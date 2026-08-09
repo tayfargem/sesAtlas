@@ -1,0 +1,86 @@
+# Cosine similarity ve vektör arama
+
+## Cosine similarity nedir?
+
+İki embedding için cosine similarity:
+
+```text
+cos(x, y) = (x · y) / (||x||₂ ||y||₂)
+```
+
+Vektörler önceden L2 normalize edildiğinde `||x||₂ = ||y||₂ = 1` olur ve formül yalnız
+`x · y` iç çarpımına indirgenir. Bu nedenle hem NumPy hem FAISS aynı temel hesabı yapar.
+
+Teorik aralık `[-1, 1]` olsa da speaker embedding skorlarının pratik dağılımı modele ve veri
+domainine bağlıdır. `0.92`, “%92 doğru” veya “%92 güven” demek değildir. Web ekranındaki
+`92.0 puan`, yalnız okunabilirlik için `0.9200 × 100` sunumudur; ham skor ayrıca gösterilir.
+
+FAISS'in resmi açıklaması da cosine araması için önce vektörleri normalize edip
+`METRIC_INNER_PRODUCT` kullanılmasını önerir:
+[FAISS metric ve distance dokümanı](https://github.com/facebookresearch/faiss/wiki/MetricType-and-distances).
+
+## L2 normalizasyon
+
+`utils/normalization.py` sıfır vektörü reddeder ve `float32` birim vektör döndürür. Normalizasyon:
+
+- kayıtlı profillere,
+- sorgu embeddingine,
+- segment/ref centroidlerine,
+- NumPy matrisine ve FAISS'e eklenen vektörlere
+
+uygulanır. Bu tekrarlar savunmacıdır; bir adapter hatası skor uzayını bozmamalıdır.
+
+## NumPy backend
+
+Profiller bir matriste tutulur ve sorgu şu şekilde hesaplanır:
+
+```python
+scores = normalized_profile_matrix @ normalized_query
+```
+
+Skorlar azalan sırada stable sort ile dizilir. Exact sonuç verir, ek bağımlılık gerektirmez ve
+küçük/orta PoC katalogları için basittir. Her servis başlangıcında SQLite profillerinden yeniden
+kurulur.
+
+## FAISS backend
+
+Mevcut yapı `IndexFlatIP + IndexIDMap2` kullanır:
+
+- `IndexFlatIP`: bütün vektörleri tarayan exact inner-product araması
+- `IndexIDMap2`: SQLite `int64` internal ID değerlerini korur
+- `.faiss` dosyası ve JSON sidecar atomik geçici dosya değişimiyle yazılır
+- metadata model anahtarı, boyut, metric, normalizasyon, indeks tipi, vektör sayısı ve
+  `catalog_revision` içerir
+
+Başlangıçta SQLite revision ve profil sayısı uyuşmazsa `search.on_mismatch=fail` hata verir;
+`rebuild` seçiliyse yalnız uyumlu SQLite profillerinden yeniden kurulur.
+
+FAISS dokümanında `IndexFlatIP` normalize vektörlerde exact cosine araması olarak belirtilir:
+[FAISS index türleri](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes).
+
+## Ne zaman hangi backend?
+
+| Durum | Öneri |
+|---|---|
+| Yüzlerce / birkaç bin profil, Windows CPU | NumPy veya FAISS Flat; ikisi de exact |
+| Tekrarlanabilir basit PoC | NumPy |
+| Diskte indeks, stabil int64 kimlik, büyümeye hazırlık | FAISS Flat |
+| Çok büyük katalog ve gecikme baskısı | Ölçüm sonrası HNSW veya IVF; approximate sonuç riski vardır |
+| Bellek baskısı | IVF-PQ / scalar quantization; kalite kaybı ayrıca ölçülmeli |
+
+## Alternatif skorlayıcılar
+
+- **Euclidean/L2:** Normalize vektörlerde cosine ile monoton ilişkilidir.
+- **PLDA:** Speaker embedding dağılımını modelleyebilir; eğitim/domain uyarlama verisi ister.
+- **Mahalanobis / metric learning:** Domain için öğrenilmiş uzaklık; yanlış bölünmede overfit riski.
+- **Cohort normalization (Z/T/S-norm):** Skoru cohort konuşmacılarla normalize eder; ek katalog ve
+  hesap maliyeti getirir.
+- **Kalibre edilmiş olasılık:** Lojistik regresyon gibi yöntemlerle ayrı calibration setinde
+  üretilebilir. Ham cosine skoru doğrudan olasılığa çevirmek doğru değildir.
+
+## Threshold nasıl seçilir?
+
+Varsayılan `0.70` yalnız başlangıç değeridir. Üretim eşiği hedef domain'de same/different trial
+manifestiyle belirlenmelidir. `calibrate-threshold` akışı EER eşiği ile hedef FAR adaylarını
+raporlar; YAML'ı otomatik değiştirmez. Telefon, mikrofon, dil ve gürültü değiştiğinde eşik yeniden
+ölçülmelidir.

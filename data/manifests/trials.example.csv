@@ -1,0 +1,3 @@
+left_path,right_path,is_same
+data/local/speaker_001/reference_01.wav,data/local/speaker_001/test_01.wav,true
+data/local/speaker_001/reference_01.wav,data/local/unknown/test_01.wav,false

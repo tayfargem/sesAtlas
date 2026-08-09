@@ -1,0 +1,3 @@
+path,expected_speaker,is_known
+data/local/speaker_001/test_01.wav,speaker_001,true
+data/local/unknown/test_01.wav,unknown,false

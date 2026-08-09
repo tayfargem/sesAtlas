@@ -1,0 +1,50 @@
+# Teknik dokümantasyon
+
+Bu klasör uygulamanın yalnız nasıl çalıştırıldığını değil, her kararın nedenini ve
+uygulanabilecek alternatifleri de açıklar. Kod her zaman nihai doğruluk kaynağıdır;
+dokümanlardaki **mevcut uygulama** ve **alternatif tasarım** ifadeleri özellikle ayrılmıştır.
+
+## Modül rehberi
+
+| Konu | Doküman | İlgili kod |
+|---|---|---|
+| Uçtan uca mimari | [architecture.md](architecture.md) | `pipeline/`, `domain/`, `config/` |
+| Ses yükleme, kanal ve VAD | [audio-and-vad.md](audio-and-vad.md) | `audio/`, `vad/` |
+| Konuşmacı özellikleri ve embedding modelleri | [speaker-embeddings.md](speaker-embeddings.md) | `embedding/`, `enrollment/aggregation.py` |
+| Cosine similarity ve vektör arama | [similarity-and-search.md](similarity-and-search.md) | `search/`, `utils/normalization.py` |
+| Identification ve verification kararları | [identification-and-verification.md](identification-and-verification.md) | `identification/` |
+| Çoklu konuşmacı ve diarization | [diarization.md](diarization.md) | `diarization/`, `pipeline/speaker_pipeline.py` |
+| Enrollment ve SQLite | [enrollment-and-persistence.md](enrollment-and-persistence.md) | `enrollment/`, `persistence/` |
+| Benchmark ve veri setleri | [benchmark-and-datasets.md](benchmark-and-datasets.md) | `benchmark/`, `scripts/` |
+| REST API, kullanıcı ekranı ve ayarlar | [api-ui-and-configuration.md](api-ui-and-configuration.md) | `api/`, `config/` |
+| İndirilmeyen büyük dosyaların envanteri | [artifacts.md](artifacts.md) | `scripts/download_models.py` |
+
+## Uçtan uca akış
+
+```mermaid
+flowchart LR
+    A["Ses dosyası"] --> B["Yükleme ve float32 dönüşümü"]
+    B --> C["Süre, resampling ve kanal kararı"]
+    C --> D["VAD: konuşma aralıkları"]
+    D --> E{"Diarization açık mı?"}
+    E -- Hayır --> F["Tek akış / kanal grupları"]
+    E -- Evet --> G["Speaker segmentleri ve clustering"]
+    F --> H["Segment embeddingleri"]
+    G --> H
+    H --> I["Normalize centroid"]
+    I --> J["NumPy veya FAISS cosine araması"]
+    J --> K["Threshold + Top1/Top2 margin"]
+    K --> L["MATCH veya UNKNOWN"]
+```
+
+## Terminoloji
+
+- **VAD:** Seste insan konuşmasının bulunduğu zaman aralıklarını çıkarır; kimin
+  konuştuğunu söylemez.
+- **Embedding:** Konuşmacı sesinden öğrenilmiş sabit uzunlukta sayısal temsil. Yaş,
+  cinsiyet veya kimlik numarası gibi açık alanlardan oluşmaz.
+- **Enrollment:** Bir kişiye ait referanslardan profil centroidi oluşturma.
+- **Identification:** Sesin kayıtlı katalogdaki hangi kişiye ait olduğunu arama.
+- **Verification:** Sesin iddia edilen tek bir kişiye ait olup olmadığını sınama.
+- **Diarization:** “Kim ne zaman konuştu?” sorusunu geçici konuşmacı etiketleriyle yanıtlama.
+- **Cosine similarity:** İki embedding yönünün benzerliği; olasılık veya güven yüzdesi değildir.

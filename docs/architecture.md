@@ -1,0 +1,68 @@
+# Mimari ve işlem hattı
+
+## Tasarım hedefi
+
+Uygulama tek Python sürecinde çalışan, sağlayıcıları yapılandırmayla değiştirilebilen bir
+PoC'tur. REST API, web arayüzü, CLI ve benchmark aynı servis fabrikasını ve aynı domain
+modellerini kullanır. Model adaptörleri ihtiyaç edilene kadar import edilmez.
+
+## Katmanlar
+
+1. `config/`: YAML yükleme ve Pydantic doğrulaması.
+2. `domain/`: Ses, segment, aday ve sonuç veri modelleri.
+3. `audio/`: Dosya okuma, süre sınırı, resampling ve kanal kararı.
+4. `vad/`: Konuşma zaman aralıkları.
+5. `diarization/`: Bir kayıttaki geçici konuşmacı segmentleri.
+6. `embedding/`: Dalga biçiminden konuşmacı vektörü.
+7. `enrollment/` ve `persistence/`: Referans doğrulama, centroid ve SQLite profilleri.
+8. `search/` ve `identification/`: En yakın adaylar ile açık-küme kararı.
+9. `pipeline/`: Bütün aşamaları sıralayan uygulama servisi.
+10. `api/`, `cli/`, `benchmark/`: Dış kullanım yüzeyleri.
+
+## Servis oluşturma
+
+`pipeline/factory.py::create_services` şu bağımlılıkları oluşturur:
+
+```text
+ApplicationConfig
+ ├─ AudioPreprocessor
+ ├─ SpeakerRepository (SQLite)
+ ├─ SpeakerEmbedder (ReDimNet2 / CAM++ / ECAPA / fake)
+ ├─ SpeakerSearchBackend (NumPy / FAISS)
+ ├─ VoiceActivityDetector (Silero / pass-through)
+ ├─ SpeakerDiarizer (sherpa-onnx / fake / single-speaker)
+ ├─ SpeakerIdentifier + SpeakerVerifier
+ ├─ SpeakerPipeline
+ └─ EnrollmentService
+```
+
+Web ayar ekranındaki **Uygula** işlemi yeni servis ağacını önce tamamen oluşturur. Başarılı
+olursa eski servisle atomik olarak yer değiştirir; oluşturma başarısızsa çalışan servis korunur.
+
+## `process` akışı
+
+1. `soundfile` dosyayı `float32`, kanal-öncelikli `[channels, samples]` biçiminde okur.
+2. Süre politikası uygulanır ve gerekirse `resample_poly` ile hedef örnekleme oranına çevrilir.
+3. Kanal yapılandırması mono veya bağımsız akışlar üretir.
+4. Her akışta VAD konuşma aralıklarını çıkarır.
+5. Tek akış ve diarization açıksa sherpa-onnx geçici speaker segmentleri üretir.
+6. Segmentler geçici speaker etiketine göre gruplanır.
+7. Yeterince uzun her segment ayrı embed edilir.
+8. Segment embeddingleri centroid olarak birleştirilip tekrar L2 normalize edilir.
+9. Arama backend'i Top-K profili döndürür.
+10. Threshold ve Top1–Top2 farkı MATCH/UNKNOWN kararını verir.
+11. Aşama süreleri ve kararlar yapılandırılmış sonuç olarak döner.
+
+## Bilinçli kapsam sınırları
+
+- Tek Uvicorn worker ve süreç içi `RLock`; dağıtık kilit yoktur.
+- Model ağırlıkları çalışma imajına veya Git deposuna gömülmez.
+- Authentication ve encryption-at-rest PoC kapsamı dışındadır.
+- Embedding bir biyometrik veridir; ham ses saklanmasa bile hassas kabul edilmelidir.
+- Transcription yapılmaz; sistem söylenen metni çıkarmaya çalışmaz.
+
+## Genişletme noktaları
+
+Yeni sağlayıcılar `SpeakerEmbedder`, `VoiceActivityDetector`, `SpeakerDiarizer` veya
+`SpeakerSearchBackend` ABC'lerinden birini uygulayıp ilgili fabrikaya eklenir. Pipeline bu
+değişiklikten etkilenmez.

@@ -1,0 +1,14 @@
+# Full mono-call profile. Other values inherit no defaults; this is a complete config.
+app: {mode: full, device: cpu}
+paths: {database: data/database/speakers.db, index: data/indexes/speakers.faiss, models: models, enrollment: data/enrollment}
+audio: {target_sample_rate: 16000, channel_mode: auto, prefer_channel_separation: true, max_duration_seconds: 25, over_duration_policy: reject}
+vad: {enabled: true, provider: silero, threshold: 0.5, min_speech_duration_ms: 250, min_silence_duration_ms: 100}
+diarization: {enabled: true, provider: sherpa_onnx, expected_speakers: null, min_speakers: 1, max_speakers: 4, overlap_detection: false, clustering_threshold: 0.5}
+embedding: {provider: redimnet2, model: b2, device: cpu, l2_normalize: true, batch_size: 8, min_segment_seconds: 1.0, segment_aggregation: duration_weighted_centroid}
+search: {enabled: true, backend: faiss, metric: cosine, top_k: 5, on_mismatch: fail, faiss: {index_type: flat_ip, use_gpu: false}}
+identification: {enabled: true, open_set: true, similarity_threshold: 0.7, min_top1_top2_margin: 0.05}
+verification: {similarity_threshold: 0.7}
+enrollment: {aggregation: centroid, min_reference_count: 2, max_reference_count: 5, min_speech_seconds_per_reference: 2.0, store_reference_audio: false}
+benchmark: {enabled: false, warmup_runs: 5, test_runs: 100, models: [redimnet2_b2, campplus, ecapa]}
+api: {max_upload_bytes: 52428800, expose_embeddings: false}
+logging: {save_intermediate_results: true, save_embeddings: false}
