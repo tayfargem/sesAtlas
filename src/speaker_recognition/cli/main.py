@@ -1,0 +1,118 @@
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+from speaker_recognition.api.app import processing_payload, serialize
+from speaker_recognition.benchmark.comparison import compare_models
+from speaker_recognition.benchmark.runner import run_benchmark, run_scaling_benchmark
+from speaker_recognition.config import load_config
+from speaker_recognition.pipeline import create_services
+
+
+def _print(value) -> None:
+    print(json.dumps(serialize(value), indent=2, ensure_ascii=False))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="speaker-recognition")
+    parser.add_argument("--config", default="config/application.yaml")
+    sub = parser.add_subparsers(dest="command", required=True)
+    enroll = sub.add_parser("enroll")
+    enroll.add_argument("--speaker-id", required=True)
+    enroll.add_argument("--display-name")
+    enroll.add_argument("files", nargs="+")
+    for command in ("identify", "diarize", "process"):
+        item = sub.add_parser(command)
+        item.add_argument("file")
+    verify = sub.add_parser("verify")
+    verify.add_argument("--speaker-id", required=True)
+    verify.add_argument("file")
+    embed = sub.add_parser("embed")
+    embed.add_argument("file")
+    embed.add_argument("--output", required=True)
+    sub.add_parser("rebuild-index")
+    benchmark = sub.add_parser("benchmark")
+    benchmark.add_argument("--manifest", required=True)
+    benchmark.add_argument("--enrollment-manifest")
+    benchmark.add_argument("--output", default="reports/benchmark.json")
+    benchmark.add_argument("--csv-output", default="reports/benchmark.csv")
+    benchmark.add_argument(
+        "--scales",
+        help="Comma-separated repeated-file counts, e.g. 1,10,50,100,250,500,1000",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    config = load_config(args.config)
+    runtime = create_services(config)
+    try:
+        if args.command == "enroll":
+            _print(runtime.enrollment.enroll(args.speaker_id, args.files, args.display_name))
+        elif args.command == "identify":
+            result = runtime.pipeline.process(args.file)
+            if len(result.speakers) != 1:
+                raise SystemExit("identify requires one speaker; use process")
+            _print(result.speakers[0])
+        elif args.command == "verify":
+            _print(runtime.pipeline.verify(args.file, args.speaker_id))
+        elif args.command == "diarize":
+            _print({"segments": runtime.pipeline.diarize(args.file)})
+        elif args.command == "process":
+            _print(processing_payload(runtime.pipeline.process(args.file)))
+        elif args.command == "embed":
+            vector = runtime.pipeline.embed_file(args.file)
+            output = Path(args.output)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            np.save(output, vector)
+            _print(
+                {
+                    "output": str(output),
+                    "dimension": vector.size,
+                    "model": runtime.embedder.model_key,
+                }
+            )
+        elif args.command == "rebuild-index":
+            profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
+            runtime.search.rebuild(profiles, runtime.repository.catalog_revision)
+            _print({"status": "REBUILT", "vectorCount": len(profiles)})
+        elif args.command == "benchmark":
+            if args.enrollment_manifest:
+                runtime.close()
+                report = compare_models(config, Path(args.enrollment_manifest), Path(args.manifest))
+                runtime = None
+            else:
+                report = (
+                    run_scaling_benchmark(
+                        runtime,
+                        Path(args.manifest),
+                        [int(item) for item in args.scales.split(",")],
+                    )
+                    if args.scales
+                    else run_benchmark(runtime, Path(args.manifest))
+                )
+            output = Path(args.output)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+            import csv
+
+            rows = report.get("models", report.get("scales", [report]))
+            csv_output = Path(args.csv_output)
+            csv_output.parent.mkdir(parents=True, exist_ok=True)
+            with csv_output.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=list(rows[0]) if rows else [])
+                if rows:
+                    writer.writeheader()
+                    writer.writerows(rows)
+            _print(report)
+    finally:
+        if runtime is not None:
+            runtime.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,65 @@
+# REST API, web arayüzü ve yapılandırma
+
+## Web ekranları
+
+- `/ui`: Kullanıcı odaklı dosya yükleme ekranı.
+- `/ui/settings`: Model, VAD, diarization, arama ve threshold ayarları.
+- `/docs`: FastAPI/OpenAPI teknik ekranı.
+
+Kullanıcı ekranı identify, enrollment, verify ve multi-speaker process işlemlerini tek formda
+sunur. Benzerlik `92.7 puan` gibi 0–100 sunum ölçeğinde görselleştirilse de ham `0.9266` skorunu
+ve bunun olasılık olmadığını gösterir.
+
+## Temel endpointler
+
+| Method/path | Amaç |
+|---|---|
+| `GET /health` | Süreç canlı mı? Modeli yüklemek zorunda değildir. |
+| `GET /ready` | Seçili model, DB, VAD/diarization dosyaları kullanılabilir mi? |
+| `GET /v1/speakers` | Aktif konuşmacıları listeleme. |
+| `POST /v1/enrollment` | Çoklu referansla profil oluşturma/değiştirme. |
+| `DELETE /v1/speakers/{id}` | Soft-delete ve indeks rebuild. |
+| `POST /v1/embed` | Tek ses embedding metadata'sı; ham vektör varsayılan kapalı. |
+| `POST /v1/identify` | Tek speaker stream için açık-küme kimlik arama. |
+| `POST /v1/verify` | İddia edilen tek profile karşı ACCEPT/REJECT. |
+| `POST /v1/diarize` | Geçici speaker zaman segmentleri. |
+| `POST /v1/process` | Kanal/diarization sonrası bütün speaker sonuçları ve timing. |
+| `POST /v1/index/rebuild` | Aktif, seçili-model profillerinden indeks kurma. |
+
+## Ayar endpointleri
+
+- `GET /v1/config`: Çalışan config.
+- `POST /v1/config/validate`: Pydantic doğrulaması; servis değiştirmez.
+- `POST /v1/config/apply`: Yeni servisleri oluşturup süreç içinde atomik değiştirir.
+- `POST /v1/config/save`: `config/application-gui.yaml` üretir; bu yerel dosya Git'e eklenmez.
+
+`application-gui.yaml` ile sonraki başlangıç:
+
+```powershell
+$env:SPEAKER_CONFIG="config/application-gui.yaml"
+.\.venv\Scripts\python.exe -m uvicorn speaker_recognition.api.app:app `
+  --host 127.0.0.1 --port 8000 --workers 1
+```
+
+## Dış JSON sözleşmesi
+
+Python modelleri `snake_case`, HTTP cevapları `camelCase` kullanır. Ham ses ve embedding loglanmaz.
+Her isteğe `X-Request-ID` eklenir. Pipeline audio load, preprocessing, VAD, diarization,
+embedding, search, decision ve total süreleri toplar.
+
+## Hata eşlemesi
+
+| Durum | HTTP |
+|---|---:|
+| Geçersiz ses, konuşma yok, enrollment doğrulaması | 422 |
+| Speaker bulunamadı | 404 |
+| Model/diarization kullanılamıyor | 503 |
+| Model boyutu veya indeks metadata uyuşmazlığı | 409 |
+| Upload boyutu aşıldı | 413 |
+| Embedding döndürme config ile kapalı | 403 |
+
+## Güvenlik sınırı
+
+PoC'ta authentication yoktur. Sunucu `127.0.0.1` üzerinde veya güvenilen ağda çalıştırılmalıdır.
+İnternete açmadan önce authentication, TLS, rate limit, audit, upload zararlı içerik kontrolleri
+ve biyometrik veri saklama politikası eklenmelidir.

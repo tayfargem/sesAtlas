@@ -1,0 +1,210 @@
+# ruff: noqa: E501
+"""Self-contained local configuration UI for the PoC API."""
+
+CONFIG_UI_HTML = r"""<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ses Kimliği · Ayarlar</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #09111f;
+      --panel: #111c2e;
+      --panel2: #16243a;
+      --line: #2a3b55;
+      --text: #e7edf6;
+      --muted: #9fb0c5;
+      --accent: #56c7ff;
+      --good: #55d69e;
+      --warn: #ffcb6b;
+      --bad: #ff7383;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(circle at top left, #132a47, var(--bg) 34%); color: var(--text); font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+    header { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; gap: 20px; align-items: center; padding: 20px clamp(20px, 4vw, 56px); background: rgba(9,17,31,.92); border-bottom: 1px solid var(--line); backdrop-filter: blur(16px); }
+    h1 { margin: 0; font-size: clamp(21px, 2.6vw, 32px); }
+    .subtitle { color: var(--muted); margin-top: 5px; font-size: 14px; }
+    .header-links { display: flex; gap: 10px; }
+    a, button { color: inherit; }
+    .shell { max-width: 1500px; margin: auto; padding: 26px clamp(18px, 4vw, 56px) 70px; }
+    .notice { padding: 15px 18px; border: 1px solid #375372; border-radius: 13px; background: rgba(25,51,78,.72); color: #cfeaff; margin-bottom: 22px; line-height: 1.5; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 18px 0 24px; }
+    button, .link-button { border: 1px solid var(--line); border-radius: 10px; padding: 10px 15px; background: var(--panel2); cursor: pointer; font-weight: 700; text-decoration: none; }
+    button.primary { background: #087db4; border-color: #32aff0; }
+    button.success { background: #147451; border-color: #3dcc95; }
+    button:hover, .link-button:hover { filter: brightness(1.16); }
+    button:disabled { opacity: .5; cursor: wait; }
+    #status { flex: 1; min-width: 280px; color: var(--muted); padding-left: 8px; }
+    #status.good { color: var(--good); } #status.bad { color: var(--bad); } #status.warn { color: var(--warn); }
+    .summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
+    .chip { background: #0d1728; border: 1px solid var(--line); border-radius: 999px; padding: 7px 11px; color: #c7d7e9; font-size: 13px; }
+    .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr)); gap: 18px; align-items: start; }
+    section { background: linear-gradient(145deg, rgba(22,36,58,.97), rgba(13,24,41,.97)); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: 0 18px 45px rgba(0,0,0,.18); }
+    section h2 { font-size: 17px; margin: 0; padding: 16px 18px; border-bottom: 1px solid var(--line); background: rgba(20,34,55,.85); }
+    .field { display: grid; grid-template-columns: minmax(150px, .9fr) minmax(160px, 1.1fr); gap: 12px; padding: 14px 18px; border-bottom: 1px solid rgba(42,59,85,.55); align-items: center; }
+    .field:last-child { border-bottom: 0; }
+    label { font-weight: 700; font-size: 14px; }
+    .help { display: block; font-weight: 400; font-size: 12px; line-height: 1.35; color: var(--muted); margin-top: 4px; }
+    input, select { width: 100%; border: 1px solid #3a4d69; background: #091322; color: var(--text); border-radius: 9px; padding: 10px 11px; outline: none; }
+    input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(86,199,255,.12); }
+    input[type=checkbox] { width: 22px; height: 22px; accent-color: #28a9e9; justify-self: start; }
+    .danger-note { color: var(--warn); }
+    pre { white-space: pre-wrap; max-height: 280px; overflow: auto; background: #07101c; border: 1px solid var(--line); border-radius: 12px; padding: 14px; color: #c8ddf0; display: none; }
+    @media (max-width: 620px) { header { align-items: flex-start; flex-direction: column; } .field { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>Ayarlar</h1><div class="subtitle">Model ve ses işleme yapılandırmasını yönetin.</div></div>
+    <div class="header-links"><a class="link-button" href="/ui">Ses İşlemleri</a><a class="link-button" href="/ui/settings" style="border-color:var(--accent)">Ayarlar</a><a class="link-button" href="/docs">API</a></div>
+  </header>
+  <main class="shell">
+    <div class="notice"><strong>Çalışma şekli:</strong> “Uygula” ayarları bu çalışan süreçte etkinleştirir. “YAML Kaydet” ayrıca <code>config/application-gui.yaml</code> dosyasını üretir. Model veya arama motoru değişiminde yeni model yüklenir; mevcut konuşmacı profilleri başka modele otomatik dönüştürülmez.</div>
+    <div id="summary" class="summary"></div>
+    <div class="toolbar">
+      <button id="reload">Yeniden yükle</button>
+      <button id="validate" class="primary">Doğrula</button>
+      <button id="apply" class="success">Uygula</button>
+      <button id="save">YAML Kaydet</button>
+      <span id="status">Ayarlar yükleniyor…</span>
+    </div>
+    <pre id="details"></pre>
+    <div id="groups" class="groups"></div>
+  </main>
+<script>
+const groups = [
+  {title:'Uygulama', fields:[
+    ['app.mode','Çalışma modu','select','Ana kullanım amacı; servisler yine aynı çekirdek hattı paylaşır.', ['embed','verify','identify','diarize','full','benchmark']],
+    ['app.device','Genel cihaz','select','PoC için CPU önerilir. CUDA seçimi uyumlu PyTorch kurulumu gerektirir.', ['cpu','cuda']]
+  ]},
+  {title:'Dosya yolları', fields:[
+    ['paths.database','SQLite veritabanı','text','Konuşmacı ve profil centroidlerinin saklandığı dosya.'],
+    ['paths.index','FAISS indeks dosyası','text','FAISS seçildiğinde indeksin kaydedileceği yol.'],
+    ['paths.models','Model klasörü','text','İnternetsiz çalışma için model cache kökü.'],
+    ['paths.enrollment','Enrollment klasörü','text','Referans ses saklama açıksa kullanılacak klasör.']
+  ]},
+  {title:'Ses işleme', fields:[
+    ['audio.target_sample_rate','Hedef örnekleme','number','Modeller için 16000 Hz önerilir.', null, 1, null, 1],
+    ['audio.channel_mode','Kanal modu','select','Auto karar verir; mono downmix yapar; split_channels her kanalı ayrı işler.', ['auto','mono','split_channels']],
+    ['audio.prefer_channel_separation','Stereo ayrımını tercih et','boolean','Auto modunda iki kanalı bağımsız konuşmacı akışları olarak işler.'],
+    ['audio.max_duration_seconds','Maksimum süre (sn)','number','Daha uzun dosyaya aşağıdaki politika uygulanır.', null, 0.1, null, 0.1],
+    ['audio.over_duration_policy','Uzun dosya politikası','select','Reject reddeder; truncate yalnız başlangıçtan keser.', ['reject','truncate']]
+  ]},
+  {title:'VAD — konuşma algılama', fields:[
+    ['vad.enabled','VAD etkin','boolean','Sessiz bölümleri embedding işleminden çıkarır.'],
+    ['vad.provider','VAD sağlayıcısı','select','Silero gerçek sağlayıcıdır; fake yalnız test/demo içindir.', ['silero','fake']],
+    ['vad.threshold','Konuşma eşiği','number','Yükseldikçe konuşma kabulü daha katı olur (0–1).', null, 0, 1, 0.01],
+    ['vad.min_speech_duration_ms','Minimum konuşma (ms)','number','Daha kısa ses aktiviteleri atılır.', null, 0, null, 10],
+    ['vad.min_silence_duration_ms','Minimum sessizlik (ms)','number','Segmentleri ayırmak için gereken sessizlik.', null, 0, null, 10]
+  ]},
+  {title:'Diarization', fields:[
+    ['diarization.enabled','Diarization etkin','boolean','Tek kayıttaki farklı konuşmacıları zaman segmentlerine ayırır.'],
+    ['diarization.provider','Sağlayıcı','select','Sherpa-ONNX gerçek sağlayıcıdır; fake test içindir.', ['sherpa_onnx','fake']],
+    ['diarization.expected_speakers','Beklenen konuşmacı','nullable-number','Biliniyorsa sabit küme sayısı; boşsa threshold kullanılır.', null, 1, null, 1],
+    ['diarization.min_speakers','Minimum konuşmacı','number','Otomatik kümelemenin alt sınırı.', null, 1, null, 1],
+    ['diarization.max_speakers','Maksimum konuşmacı','number','Otomatik kümelemenin üst sınırı.', null, 1, null, 1],
+    ['diarization.overlap_detection','Çakışmayı koru','boolean','Aynı anda konuşulan bölgelerin birden çok etikette kalmasına izin verir.'],
+    ['diarization.clustering_threshold','Kümeleme eşiği','number','Konuşmacı kümelerini birleştirme hassasiyeti (0–1).', null, 0.01, 0.99, 0.01]
+  ]},
+  {title:'Embedding modeli', fields:[
+    ['embedding.provider','Sağlayıcı','select','Konuşmacı vektörünü üreten model ailesi.', ['redimnet2','campplus','ecapa','fake']],
+    ['embedding.model','Model adı','text','ReDimNet2 için b2; diğer sağlayıcılar kendi sabit checkpointlerini kullanır.'],
+    ['embedding.device','Model cihazı','select','Mevcut kurulum CPU-only; CUDA ayrıca kurulmalıdır.', ['cpu','cuda']],
+    ['embedding.l2_normalize','L2 normalize','boolean','Cosine araması için açık tutulmalıdır.'],
+    ['embedding.batch_size','Batch boyutu','number','Toplu işlerde bir seferde hedeflenen segment sayısı.', null, 1, null, 1],
+    ['embedding.min_segment_seconds','Minimum segment (sn)','number','Daha kısa konuşma segmentlerinden embedding çıkarılmaz.', null, 0.1, null, 0.1],
+    ['embedding.segment_aggregation','Segment birleştirme','select','Süre ağırlıklı centroid uzun segmentlere daha fazla ağırlık verir.', ['centroid','duration_weighted_centroid']]
+  ]},
+  {title:'Arama', fields:[
+    ['search.enabled','Arama etkin','boolean','Kapalıysa kimlik tanımlama çalıştırılmaz.'],
+    ['search.backend','Arama motoru','select','NumPy Windows CPU için güvenli; FAISS büyük kataloglar içindir.', ['numpy','faiss']],
+    ['search.metric','Metrik','select','Normalize embeddinglerde cosine benzerliği.', ['cosine']],
+    ['search.top_k','Aday sayısı','number','Sonuçta tutulacak en yakın konuşmacı sayısı.', null, 1, null, 1],
+    ['search.on_mismatch','İndeks uyuşmazlığı','select','Fail durur; rebuild SQLite profillerinden indeksi yeniden kurar.', ['fail','rebuild']],
+    ['search.faiss.index_type','FAISS indeks tipi','select','PoC için kesin inner-product araması.', ['flat_ip']],
+    ['search.faiss.use_gpu','FAISS GPU','boolean','GPU destekli FAISS kurulumu gerektirir.']
+  ]},
+  {title:'Kimlik kararı', fields:[
+    ['identification.enabled','Tanımlama etkin','boolean','Top-K aday araması ve açık-küme kararı çalıştırılır.'],
+    ['identification.open_set','Açık küme','boolean','Kayıtlı olmayan kişilerin UNKNOWN dönmesine izin verir.'],
+    ['identification.similarity_threshold','Benzerlik eşiği','number','Top-1 bunun altındaysa UNKNOWN. Skor olasılık değildir.', null, -1, 1, 0.01],
+    ['identification.min_top1_top2_margin','Top1–Top2 farkı','number','İlk iki aday fazla yakınsa UNKNOWN döner.', null, 0, 2, 0.01],
+    ['verification.similarity_threshold','Doğrulama eşiği','number','İddia edilen profil için ACCEPT/REJECT sınırı.', null, -1, 1, 0.01]
+  ]},
+  {title:'Enrollment', fields:[
+    ['enrollment.aggregation','Referans birleştirme','select','Referans embeddinglerini tek profil centroidinde birleştirir.', ['centroid']],
+    ['enrollment.min_reference_count','Minimum referans','number','Bir konuşmacıyı kaydetmek için gereken en az dosya.', null, 1, null, 1],
+    ['enrollment.max_reference_count','Maksimum referans','number','Tek enrollment çağrısında kabul edilen en fazla dosya.', null, 1, null, 1],
+    ['enrollment.min_speech_seconds_per_reference','Referans konuşma süresi','number','Her referansta bulunması gereken minimum gerçek konuşma.', null, 0.1, null, 0.1],
+    ['enrollment.store_reference_audio','Ham referansı sakla','boolean','Gizlilik nedeniyle varsayılan olarak kapalıdır.']
+  ]},
+  {title:'Benchmark', fields:[
+    ['benchmark.enabled','Benchmark etkin','boolean','Çok-model karşılaştırma komutlarını etkinleştirir.'],
+    ['benchmark.warmup_runs','Isınma çalıştırması','number','Ölçüm öncesi model ısınma sayısı.', null, 0, null, 1],
+    ['benchmark.test_runs','Test çalıştırması','number','Sentetik benchmark tekrar sayısı.', null, 1, null, 1],
+    ['benchmark.models','Karşılaştırılacak modeller','list','Virgülle ayırın: redimnet2_b2, campplus, ecapa.']
+  ]},
+  {title:'API ve günlükleme', fields:[
+    ['api.max_upload_bytes','Maksimum yükleme (byte)','number','API’nin kabul edeceği en büyük ses dosyası.', null, 1, null, 1],
+    ['api.expose_embeddings','Embedding döndür','boolean','Ham vektörlerin API’den alınmasına izin verir; gizlilik riski taşır.'],
+    ['logging.save_intermediate_results','Ara sonuçları kaydet','boolean','Teşhis çıktılarının saklanmasına izin verir.'],
+    ['logging.save_embeddings','Embeddingleri kaydet','boolean','Gizlilik nedeniyle varsayılan olarak kapalıdır.']
+  ]}
+];
+let config = null;
+const byPath = (obj,path) => path.split('.').reduce((v,k)=>v?.[k],obj);
+function putPath(obj,path,value){ const p=path.split('.'); let x=obj; p.slice(0,-1).forEach(k=>x=x[k]); x[p.at(-1)]=value; }
+function render(){
+  const root=document.getElementById('groups'); root.innerHTML='';
+  groups.forEach(group=>{
+    const section=document.createElement('section'); section.innerHTML=`<h2>${group.title}</h2>`;
+    group.fields.forEach(spec=>{
+      const [path,label,type,help,options,min,max,step]=spec;
+      const row=document.createElement('div'); row.className='field';
+      row.innerHTML=`<label for="${path}">${label}<span class="help">${help}</span></label>`;
+      let input;
+      if(type==='select') { input=document.createElement('select'); options.forEach(v=>input.add(new Option(v,v))); }
+      else { input=document.createElement('input'); input.type=type==='boolean'?'checkbox':(type==='number'||type==='nullable-number'?'number':'text'); if(min!=null) input.min=min; if(max!=null) input.max=max; if(step!=null) input.step=step; }
+      input.id=path; input.dataset.path=path; input.dataset.type=type;
+      const value=byPath(config,path);
+      if(type==='boolean') input.checked=Boolean(value); else if(type==='list') input.value=(value||[]).join(', '); else input.value=value??'';
+      input.addEventListener('change',()=>{ readForm(); updateSummary(); setStatus('Değişiklikler henüz uygulanmadı.','warn'); });
+      row.appendChild(input); section.appendChild(row);
+    }); root.appendChild(section);
+  }); updateSummary();
+}
+function readForm(){
+  document.querySelectorAll('[data-path]').forEach(input=>{
+    const type=input.dataset.type; let value;
+    if(type==='boolean') value=input.checked;
+    else if(type==='number') value=Number(input.value);
+    else if(type==='nullable-number') value=input.value===''?null:Number(input.value);
+    else if(type==='list') value=input.value.split(',').map(v=>v.trim()).filter(Boolean);
+    else value=input.value;
+    putPath(config,input.dataset.path,value);
+  }); return config;
+}
+function updateSummary(){
+  const values=[`Model: ${byPath(config,'embedding.provider')}`,`Cihaz: ${byPath(config,'embedding.device')}`,`Arama: ${byPath(config,'search.backend')}`,`VAD: ${byPath(config,'vad.enabled')?'açık':'kapalı'}`,`Diarization: ${byPath(config,'diarization.enabled')?'açık':'kapalı'}`,`Eşik: ${byPath(config,'identification.similarity_threshold')}`];
+  document.getElementById('summary').innerHTML=values.map(v=>`<span class="chip">${v}</span>`).join('');
+}
+function setStatus(text,kind=''){ const e=document.getElementById('status'); e.textContent=text; e.className=kind; }
+function details(value){ const e=document.getElementById('details'); e.textContent=typeof value==='string'?value:JSON.stringify(value,null,2); e.style.display='block'; }
+async function request(url,method='GET'){
+  const buttons=[...document.querySelectorAll('button')]; buttons.forEach(b=>b.disabled=true);
+  try {
+    const response=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:method==='GET'?undefined:JSON.stringify(readForm())});
+    const data=await response.json(); if(!response.ok) throw data; return data;
+  } finally { buttons.forEach(b=>b.disabled=false); }
+}
+async function load(){ try { const data=await request('/v1/config'); config=data.config; render(); setStatus('Etkin yapılandırma yüklendi.','good'); document.getElementById('details').style.display='none'; } catch(e){ setStatus('Yapılandırma yüklenemedi.','bad'); details(e); } }
+document.getElementById('reload').onclick=load;
+document.getElementById('validate').onclick=async()=>{ try { const d=await request('/v1/config/validate','POST'); config=d.config; render(); setStatus('Yapılandırma geçerli.','good'); details(d); } catch(e){ setStatus('Doğrulama başarısız.','bad'); details(e); } };
+document.getElementById('apply').onclick=async()=>{ try { const d=await request('/v1/config/apply','POST'); config=d.config; render(); setStatus('Yeni ayarlar çalışan servise uygulandı.','good'); details(d); } catch(e){ setStatus('Ayarlar uygulanamadı; önceki servis çalışmaya devam ediyor.','bad'); details(e); } };
+document.getElementById('save').onclick=async()=>{ try { const d=await request('/v1/config/save','POST'); setStatus(`YAML kaydedildi: ${d.path}`,'good'); details(d); } catch(e){ setStatus('YAML kaydedilemedi.','bad'); details(e); } };
+load();
+</script>
+</body>
+</html>"""

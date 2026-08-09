@@ -1,0 +1,66 @@
+from pathlib import Path
+
+from speaker_recognition.config.models import DiarizationConfig
+from speaker_recognition.domain.models import AudioStream, DiarizedSegment
+from speaker_recognition.exceptions import DiarizationError, ModelUnavailableError
+from speaker_recognition.utils.model_manifest import verify_model_cache
+
+from .base import SpeakerDiarizer
+
+
+class SherpaOnnxDiarizer(SpeakerDiarizer):
+    def __init__(self, config: DiarizationConfig, models_dir: Path):
+        self.config = config
+        self.models_dir = models_dir
+        self.segmentation_model = (
+            models_dir / "diarization" / "pyannote-segmentation-3.0" / "model.onnx"
+        )
+        self.embedding_model = models_dir / "diarization" / "3dspeaker-eres2net-base.onnx"
+
+    def _process(self, audio: AudioStream, num_clusters: int) -> list[DiarizedSegment]:
+        try:
+            import sherpa_onnx
+        except ImportError as exc:
+            raise ModelUnavailableError(
+                "sherpa-onnx diarization is selected but unavailable. "
+                "Install the 'diarization' extra."
+            ) from exc
+        if not self.segmentation_model.is_file() or not self.embedding_model.is_file():
+            raise ModelUnavailableError(
+                "Diarization models are missing. Run: python scripts/download_models.py diarization"
+            )
+        verify_model_cache(self.models_dir, "diarization")
+        config = sherpa_onnx.OfflineSpeakerDiarizationConfig(
+            segmentation=sherpa_onnx.OfflineSpeakerSegmentationModelConfig(
+                pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(
+                    model=str(self.segmentation_model)
+                )
+            ),
+            embedding=sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(self.embedding_model)),
+            clustering=sherpa_onnx.FastClusteringConfig(
+                num_clusters=num_clusters, threshold=self.config.clustering_threshold
+            ),
+            min_duration_on=0.3,
+            min_duration_off=0.5,
+        )
+        if not config.validate():
+            raise ModelUnavailableError("Invalid sherpa-onnx diarization model configuration")
+        try:
+            result = sherpa_onnx.OfflineSpeakerDiarization(config).process(audio.samples)
+        except Exception as exc:
+            raise DiarizationError(f"sherpa-onnx diarization failed: {exc}") from exc
+        return [
+            DiarizedSegment(float(item.start), float(item.end), f"SPEAKER_{item.speaker:02d}")
+            for item in result.sort_by_start_time()
+        ]
+
+    def diarize(self, audio: AudioStream) -> list[DiarizedSegment]:
+        requested = self.config.expected_speakers or -1
+        segments = self._process(audio, requested)
+        count = len({item.speaker_label for item in segments})
+        if self.config.expected_speakers is None and count:
+            if count < self.config.min_speakers:
+                segments = self._process(audio, self.config.min_speakers)
+            elif count > self.config.max_speakers:
+                segments = self._process(audio, self.config.max_speakers)
+        return segments

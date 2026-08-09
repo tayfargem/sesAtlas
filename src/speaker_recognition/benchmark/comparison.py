@@ -1,0 +1,56 @@
+import csv
+import tempfile
+from collections import defaultdict
+from pathlib import Path
+
+from speaker_recognition.config.models import ApplicationConfig
+from speaker_recognition.pipeline import create_services
+
+from .runner import run_benchmark
+
+
+def _select_model(config: ApplicationConfig, key: str) -> None:
+    if key.startswith("redimnet2_"):
+        config.embedding.provider = "redimnet2"
+        config.embedding.model = key.removeprefix("redimnet2_")
+    elif key == "campplus":
+        config.embedding.provider = "campplus"
+        config.embedding.model = "default"
+    elif key == "ecapa":
+        config.embedding.provider = "ecapa"
+        config.embedding.model = "default"
+    elif key == "fake_deterministic":
+        config.embedding.provider = "fake"
+        config.embedding.model = "deterministic"
+    else:
+        raise ValueError(f"Unsupported benchmark model key: {key}")
+
+
+def compare_models(
+    base_config: ApplicationConfig,
+    enrollment_manifest: Path,
+    test_manifest: Path,
+) -> dict:
+    grouped: dict[str, list[str]] = defaultdict(list)
+    display_names: dict[str, str | None] = {}
+    with enrollment_manifest.open("r", encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            grouped[row["speaker_id"]].append(row["path"])
+            display_names[row["speaker_id"]] = row.get("display_name") or None
+    reports = []
+    with tempfile.TemporaryDirectory(prefix="speaker-benchmark-") as temporary:
+        root = Path(temporary)
+        for key in base_config.benchmark.models:
+            config = base_config.model_copy(deep=True)
+            _select_model(config, key)
+            config.paths.database = root / key / "speakers.db"
+            config.paths.index = root / key / "speakers.faiss"
+            config.paths.enrollment = root / key / "enrollment"
+            runtime = create_services(config)
+            try:
+                for speaker_id, files in grouped.items():
+                    runtime.enrollment.enroll(speaker_id, files, display_names.get(speaker_id))
+                reports.append(run_benchmark(runtime, test_manifest))
+            finally:
+                runtime.close()
+    return {"models": reports}

@@ -1,0 +1,78 @@
+# Ses işleme ve VAD
+
+## İç ses biçimi
+
+`audio/loader.py`, libsndfile tabanlı `soundfile` ile dosyayı okur ve şu sözleşmeyi üretir:
+
+- `float32`, değer aralığı `[-1, 1]`
+- kanal-öncelikli şekil: `[channels, samples]`
+- sonlu olmayan değerler ve boş ses reddedilir
+- kaynak örnekleme oranı korunarak `AudioData` oluşturulur
+
+Preprocessor önce süre politikasını uygular. `reject` uzun dosyayı hata ile durdurur;
+`truncate` yalnız orijinal zaman çizgisinin başından keser. Ardından
+`scipy.signal.resample_poly` ile hedef örnekleme oranına, varsayılan olarak 16 kHz'e geçilir.
+
+## Kanal kararı
+
+| `channel_mode` | Davranış |
+|---|---|
+| `mono` | Bütün kanalların örnek bazlı ortalaması alınır. |
+| `split_channels` | Her kanal bağımsız `AudioStream` olur. |
+| `auto` | Tam iki kanal ve `prefer_channel_separation=true` ise kanalları ayırır; aksi halde mono yapar. |
+
+Stereo ayrımı yapıldığında diarization atlanır; kanal zaten fiziksel bir konuşmacı ayrımı olarak
+kabul edilir. Enrollment, embed, identify ve verify tek akış beklediği için çok kanallı sonuçta
+kullanıcı mono seçmeli veya `/v1/process` kullanmalıdır.
+
+## VAD ne yapar?
+
+Voice Activity Detection, her mono akışta **konuşma var/yok** kararı verir ve
+`SpeechSegment(start_seconds, end_seconds)` listesi üretir. VAD konuşmacının kim olduğunu veya
+kaç kişi olduğunu söylemez. Sessizlik ve uzun gürültülerin embedding centroidini bozmasını ve
+gereksiz model hesaplamasını azaltır.
+
+## Mevcut yöntem: Silero VAD ONNX
+
+`vad/silero_vad.py`, resmi `silero-vad` paketini `onnx=True` ile yükler. Pipeline daha önce
+sesi 16 kHz'e dönüştürdüğü için modelin beklediği örnekleme oranı sağlanır. Resmi proje 8 ve
+16 kHz sesleri destekler; bu uygulamanın standart yolu 16 kHz'tir.
+
+Yapılandırma etkileri:
+
+- `threshold`: Konuşma olasılığı eşiği. Yükselince yanlış pozitifler azalabilir, kısık veya
+  gürültülü konuşma kaybedilebilir.
+- `min_speech_duration_ms`: Çok kısa aktiviteleri konuşma saymaz.
+- `min_silence_duration_ms`: Yakın konuşma parçalarının ayrılması için gereken sessizlik.
+- `enabled=false`: `PassThroughVad` tüm akışı tek konuşma segmenti kabul eder.
+
+Kaynak: [Silero VAD resmi deposu](https://github.com/snakers4/silero-vad)
+
+## Diarization ile ilişkisi
+
+Diarization açıkken VAD parçaları birleştirilmez. Sherpa-ONNX orijinal zaman tutarlı dalga
+biçimini işler; çıkan diarization segmentleri VAD konuşma aralıklarıyla kesiştirilir. Böylece
+clustering zaman çizelgesi korunurken konuşma dışı sonuçlar filtrelenir.
+
+## Alternatifler
+
+| Alternatif | Güçlü yanı | Zayıf yanı / ne zaman seçilir |
+|---|---|---|
+| WebRTC VAD | Çok hafif, gerçek zamanlı ve telefon sesi için pratik | Sabit frame kuralları ve agresiflik seviyeleri; müzik/gürültüde neural VAD kadar esnek olmayabilir |
+| Enerji/RMS eşiği | Bağımlılıksız ve açıklanabilir | Gürültü değişince kırılgan; üretim için ancak kontrollü ortamda |
+| pyannote.audio VAD | Diarization ekosistemiyle yakın entegrasyon | Daha ağır çalışma ortamı ve model erişim koşulları |
+| NVIDIA MarbleNet | Küçük 1D separable-convolution VAD, NeMo diarization ile uyumlu | NeMo bağımlılığı bu CPU PoC için ağır olabilir |
+| TEN VAD / benzeri ONNX VAD | Düşük gecikmeli alternatif runtime | Yeni model için Türkçe/telefon/gürültü kalibrasyonu yeniden yapılmalı |
+
+MarbleNet için [NVIDIA NeMo model dokümantasyonu](https://docs.nvidia.com/nemo/speech/nightly/asr/speech_classification/models.html),
+pyannote yaklaşımı için [pyannote.audio makalesi](https://arxiv.org/abs/1911.01255) incelenebilir.
+
+## Kalibrasyon önerisi
+
+VAD eşiği speaker-recognition threshold'undan bağımsızdır. Temiz stüdyo, telefon, uzak mikrofon
+ve gürültülü ortam kümelerinde şu değerler ayrı ölçülmelidir:
+
+- kaç saniye gerçek konuşma kaybedildiği
+- konuşma dışı sesin ne kadarının kabul edildiği
+- embedding/identification sonucuna net etkisi
+- gerçek zaman katsayısı ve CPU maliyeti
