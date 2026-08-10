@@ -76,10 +76,28 @@ jobs:
       - name: Run mypy
         run: python -m mypy src
 
+  version_policy:
+    name: version-policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate MAJOR.MINOR.PATCH format
+        run: python scripts/bump_version.py check
+      - name: Require a version increase for main pull requests
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: python scripts/bump_version.py check --greater-than "$BASE_REF"
+
   quality_gate:
     name: quality-gate
     if: always()
-    needs: [unit_tests, lint, type_check]
+    needs: [unit_tests, lint, type_check, version_policy]
     runs-on: ubuntu-latest
     steps:
       - name: Require every quality job to pass
@@ -87,3 +105,4 @@ jobs:
           test "${{ needs.unit_tests.result }}" = "success"
           test "${{ needs.lint.result }}" = "success"
           test "${{ needs.type_check.result }}" = "success"
+          test "${{ needs.version_policy.result }}" = "success"
