@@ -27,6 +27,19 @@ git merge origin/main
 git push origin dev
 ```
 
+## GitHub credential kontrolü
+
+Her klonlama işleminden sonra repodaki `pre-push` hook'unu bir kez etkinleştirin:
+
+```bash
+make hooks
+```
+
+`make install` bu adımı otomatik olarak da uygular. Hook, HTTPS ile GitHub'a yapılan her push
+öncesinde Git credential helper içinde kullanıcı ve token bulunduğunu kontrol eder. Secret
+değerini loglamaz; credential eksikse push'u durdurur. SSH ve GitHub dışı remote'lar kendi
+kimlik doğrulama mekanizmalarını kullanmaya devam eder.
+
 ## Yerel kalite kontrolü
 
 Geliştirme bağımlılıklarını kurun ve push öncesinde kalite kapısını çalıştırın:
