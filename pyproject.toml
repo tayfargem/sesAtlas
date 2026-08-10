@@ -7,7 +7,7 @@ name = "speaker-recognition-poc"
 version = "0.1.0"
 description = "Modular, self-hosted speaker recognition proof of concept"
 readme = "README.md"
-requires-python = ">=3.11,<3.12"
+requires-python = ">=3.11,<3.13"
 license = { text = "MIT" }
 dependencies = [
   "numpy>=2.0,<3",
@@ -50,14 +50,14 @@ addopts = "-ra"
 markers = ["integration: tests requiring real model weights or optional runtimes"]
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 packages = ["speaker_recognition"]
 warn_unused_ignores = true
 check_untyped_defs = true
