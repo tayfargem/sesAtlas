@@ -170,6 +170,9 @@ python -m speaker_recognition.cli.main --config config/application.yaml enroll-b
 Each speaker is validated against the configured total speech-duration range. Expected audio or
 duration failures are reported per speaker while the remaining speakers continue. The command
 returns exit code `0` when every speaker is enrolled and `2` for a partial or fully failed batch.
+The same workflow is available in the web UI through the **Toplu Kayıt** mode. Browser uploads
+remain inside an isolated temporary directory; CSV paths must refer to files inside the selected
+audio directory.
 
 ## REST API
 
