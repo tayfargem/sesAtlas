@@ -1,4 +1,5 @@
 import shutil
+from collections.abc import Sequence
 from hashlib import sha256
 from pathlib import Path
 
@@ -38,7 +39,7 @@ class EnrollmentService:
     def enroll(
         self,
         speaker_id: str,
-        files: list[str | Path],
+        files: Sequence[str | Path],
         display_name: str | None = None,
     ) -> EnrollmentResult:
         if not self.config.min_reference_count <= len(files) <= self.config.max_reference_count:
@@ -94,13 +95,14 @@ class EnrollmentService:
             speaker_folder = sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
             destination = self.audio_store / speaker_folder / self.embedder.model_key
             destination.mkdir(parents=True, exist_ok=True)
-            for index, (path_like, (_, file_hash, _)) in enumerate(
+            for index, (path_like, (_, stored_hash, _)) in enumerate(
                 zip(files, sample_metadata, strict=True), start=1
             ):
                 source = Path(path_like)
+                assert stored_hash is not None
                 shutil.copy2(
                     source,
-                    destination / f"{index:03d}_{file_hash}{source.suffix.lower()}",
+                    destination / f"{index:03d}_{stored_hash}{source.suffix.lower()}",
                 )
         self.search.add_or_update(profile)
         if hasattr(self.search, "revision"):

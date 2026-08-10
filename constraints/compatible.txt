@@ -1,0 +1,15 @@
+# Broad, tested compatibility ranges shared by Python 3.11 and 3.12.
+# Raise lower bounds only when the project starts relying on newer package behavior.
+pydantic>=2.9,<3
+PyYAML>=6.0,<7
+soundfile>=0.12,<1
+numpy>=2.0,<3
+scipy>=1.14,<2
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+python-multipart>=0.0.12,<1
+httpx>=0.27,<1
+pytest>=8.3,<10
+ruff>=0.8,<1
+faiss-cpu>=1.9.0,<2
+sherpa-onnx>=1.13.4,<2

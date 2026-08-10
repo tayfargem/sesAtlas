@@ -5,10 +5,15 @@ build-backend = "hatchling.build"
 [project]
 name = "speaker-recognition-poc"
 version = "0.1.0"
-description = "Modular, self-hosted speaker recognition proof of concept"
+description = "SesAtlas speaker recognition and voice analysis platform"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 license = { text = "MIT" }
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+]
 dependencies = [
   "numpy>=2.0,<3",
   "scipy>=1.14,<2",
@@ -31,7 +36,10 @@ ecapa = ["torch>=2.5,<3", "torchaudio>=2.5,<3", "speechbrain>=1.0,<2"]
 vad = ["silero-vad>=6.0,<7", "onnxruntime>=1.20,<2"]
 diarization = ["sherpa-onnx>=1.10.28,<2", "onnxruntime>=1.20,<2"]
 benchmark = ["psutil>=6,<8", "pyannote.metrics>=3.2,<4"]
-dev = ["httpx>=0.27,<1", "pytest>=8.3,<10", "pytest-cov>=6,<8", "ruff>=0.8,<1", "mypy>=1.13,<2"]
+dev = [
+  "httpx>=0.27,<1", "pytest>=8.3,<10", "pytest-cov>=6,<8", "ruff>=0.8,<1",
+  "mypy>=1.13,<2", "types-PyYAML>=6.0,<7",
+]
 full = [
   "faiss-cpu>=1.9,<2", "torch>=2.5,<3", "torchaudio>=2.5,<3",
   "modelscope[datasets]>=1.20,<2", "speechbrain>=1.0,<2", "silero-vad>=6.0,<7",
@@ -50,14 +58,23 @@ addopts = "-ra"
 markers = ["integration: tests requiring real model weights or optional runtimes"]
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py311"
 line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.11"
 packages = ["speaker_recognition"]
+plugins = ["pydantic.mypy"]
 warn_unused_ignores = true
 check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = [
+  "faiss", "models_utils", "modelscope.*", "onnxruntime.*", "pyannote.*",
+  "psutil", "scipy.*", "sherpa_onnx.*", "silero_vad.*", "soundfile",
+  "speechbrain.*", "torch.*", "torchaudio.*",
+]
+ignore_missing_imports = true

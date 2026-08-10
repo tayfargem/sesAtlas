@@ -1,0 +1,179 @@
+from unittest.mock import MagicMock
+
+import numpy as np
+import pytest
+
+import speaker_recognition.enrollment.service as service_module
+from speaker_recognition.config.models import EnrollmentConfig
+from speaker_recognition.domain.models import (
+    AudioData,
+    AudioStream,
+    SpeakerProfile,
+    SpeechSegment,
+)
+from speaker_recognition.enrollment.service import EnrollmentService
+from speaker_recognition.exceptions import EnrollmentValidationError
+
+
+def _profile() -> SpeakerProfile:
+    return SpeakerProfile(
+        internal_id=1,
+        speaker_id="CUSTOMER_001",
+        display_name=None,
+        embedding=np.array([1.0, 0.0], dtype=np.float32),
+        model_key="unit_test",
+        dimension=2,
+        reference_count=1,
+        normalized=True,
+    )
+
+
+def _build_service(tmp_path, config, streams, segments):
+    preprocessor = MagicMock()
+    preprocessor.preprocess.side_effect = lambda audio: audio
+    preprocessor.streams.return_value = streams
+    vad = MagicMock()
+    vad.detect.return_value = segments
+    embedder = MagicMock()
+    embedder.model_key = "unit_test"
+    embedder.embed.return_value = np.array([1.0, 0.0], dtype=np.float32)
+    repository = MagicMock()
+    repository.catalog_revision = 7
+    repository.upsert_profile.return_value = _profile()
+    search = MagicMock()
+    service = EnrollmentService(
+        config=config,
+        preprocessor=preprocessor,
+        vad=vad,
+        embedder=embedder,
+        repository=repository,
+        search=search,
+        audio_store=tmp_path / "stored",
+    )
+    return service, repository, search
+
+
+def _enrollment_config(*, store_reference_audio=False, minimum=0.1, maximum=10.0):
+    if "min_total_speech_seconds" in EnrollmentConfig.model_fields:
+        return EnrollmentConfig(
+            min_total_speech_seconds=minimum,
+            max_total_speech_seconds=maximum,
+            store_reference_audio=store_reference_audio,
+        )
+    return EnrollmentConfig(
+        min_reference_count=1,
+        max_reference_count=5,
+        min_speech_seconds_per_reference=minimum,
+        store_reference_audio=store_reference_audio,
+    )
+
+
+def test_enrollment_requires_at_least_one_file(tmp_path):
+    service, _, _ = _build_service(
+        tmp_path,
+        _enrollment_config(),
+        [],
+        [],
+    )
+
+    with pytest.raises(EnrollmentValidationError, match="requires"):
+        service.enroll("CUSTOMER_001", [])
+
+
+def test_enrollment_rejects_audio_resolved_to_multiple_channels(tmp_path, monkeypatch):
+    audio = AudioData(np.zeros((2, 1600), dtype=np.float32), 16000)
+    streams = [
+        AudioStream("CHANNEL_0", audio.samples[0], 16000, 0),
+        AudioStream("CHANNEL_1", audio.samples[1], 16000, 1),
+    ]
+    service, _, _ = _build_service(
+        tmp_path,
+        _enrollment_config(),
+        streams,
+        [SpeechSegment(0.0, 0.1)],
+    )
+    source = tmp_path / "stereo.wav"
+    source.write_bytes(b"stereo")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    with pytest.raises(EnrollmentValidationError, match="multiple channels"):
+        service.enroll("CUSTOMER_001", [source])
+
+
+def test_enrollment_rejects_speech_below_configured_minimum(tmp_path, monkeypatch):
+    audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
+    stream = AudioStream("mono", audio.samples[0], 16000)
+    service, repository, search = _build_service(
+        tmp_path,
+        _enrollment_config(minimum=1.0, maximum=10.0),
+        [stream],
+        [SpeechSegment(0.0, 0.5)],
+    )
+    source = tmp_path / "short.wav"
+    source.write_bytes(b"short")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    with pytest.raises(EnrollmentValidationError):
+        service.enroll("CUSTOMER_001", [source])
+
+    repository.upsert_profile.assert_not_called()
+    search.add_or_update.assert_not_called()
+
+
+def test_enrollment_rejects_configured_upper_limit(tmp_path, monkeypatch):
+    audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
+    stream = AudioStream("mono", audio.samples[0], 16000)
+    if "max_total_speech_seconds" in EnrollmentConfig.model_fields:
+        config = _enrollment_config(minimum=0.1, maximum=0.25)
+        files = [tmp_path / "too-long.wav"]
+    else:
+        config = EnrollmentConfig(
+            min_reference_count=1,
+            max_reference_count=1,
+            min_speech_seconds_per_reference=0.1,
+        )
+        files = [tmp_path / "one.wav", tmp_path / "two.wav"]
+    for source in files:
+        source.write_bytes(b"audio")
+    service, repository, search = _build_service(
+        tmp_path,
+        config,
+        [stream],
+        [SpeechSegment(0.0, 0.5)],
+    )
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    with pytest.raises(EnrollmentValidationError):
+        service.enroll("CUSTOMER_001", files)
+
+    repository.upsert_profile.assert_not_called()
+    search.add_or_update.assert_not_called()
+
+
+@pytest.mark.parametrize("store_reference_audio", [False, True])
+def test_successful_enrollment_updates_catalog_and_honors_audio_storage(
+    tmp_path, monkeypatch, store_reference_audio
+):
+    audio = AudioData(np.ones((1, 8000), dtype=np.float32), 16000)
+    stream = AudioStream("mono", audio.samples[0], 16000)
+    config = _enrollment_config(store_reference_audio=store_reference_audio)
+    service, repository, search = _build_service(
+        tmp_path,
+        config,
+        [stream],
+        [SpeechSegment(0.0, 0.5)],
+    )
+    source = tmp_path / "reference.wav"
+    source.write_bytes(b"reference-audio")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll("CUSTOMER_001", [source])
+
+    assert result.reference_count == 1
+    if hasattr(result, "speech_duration_seconds"):
+        assert result.speech_duration_seconds == 0.5
+    repository.upsert_profile.assert_called_once()
+    search.add_or_update.assert_called_once_with(repository.upsert_profile.return_value)
+    search.save.assert_called_once()
+    stored_files = list((tmp_path / "stored").rglob("*.wav"))
+    assert len(stored_files) == int(store_reference_audio)
