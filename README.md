@@ -1,6 +1,7 @@
-# Modular Speaker Recognition PoC
+# SesAtlas
 
-A self-hosted Python 3.11 proof of concept for answering **who is speaking**. It extracts
+A self-hosted speaker recognition and voice analysis platform for answering **who is speaking**.
+SesAtlas supports Python 3.11 and 3.12. It extracts
 speaker embeddings, enrolls speaker profiles, performs 1:1 verification and 1:N open-set
 identification, optionally diarizes mono calls, and avoids diarization when stereo channels
 already separate caller and agent.

@@ -18,15 +18,15 @@ def create_search_backend(
         return backend
     from .faiss_search import FaissSearchBackend
 
-    backend = FaissSearchBackend(config.paths.index, model_key, dimension)
+    faiss_backend = FaissSearchBackend(config.paths.index, model_key, dimension)
     try:
-        backend.load()
-        metadata_ok = backend.revision == repository.catalog_revision
-        count_ok = backend._index.ntotal == len(profiles)  # internal validation boundary
+        faiss_backend.load()
+        metadata_ok = faiss_backend.revision == repository.catalog_revision
+        count_ok = faiss_backend._index.ntotal == len(profiles)  # internal validation boundary
         if not metadata_ok or not count_ok:
             raise ValueError("catalog revision or vector count differs")
     except Exception:
         if config.search.on_mismatch == "fail" and config.paths.index.exists():
             raise
-        backend.rebuild(profiles, repository.catalog_revision)
-    return backend
+        faiss_backend.rebuild(profiles, repository.catalog_revision)
+    return faiss_backend

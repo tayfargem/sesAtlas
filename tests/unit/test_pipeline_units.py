@@ -1,0 +1,159 @@
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+import speaker_recognition.pipeline.speaker_pipeline as pipeline_module
+from speaker_recognition.domain.models import (
+    AudioData,
+    AudioStream,
+    DiarizedSegment,
+    SpeakerResult,
+    SpeechSegment,
+    StageTiming,
+)
+from speaker_recognition.exceptions import NoSpeechDetectedError
+from speaker_recognition.pipeline.speaker_pipeline import (
+    SpeakerPipeline,
+    _intersect_diarization,
+    _resolve_overlaps,
+    _slice,
+)
+
+
+class _Preprocessor:
+    def preprocess(self, audio):
+        return audio
+
+    def streams(self, audio):
+        return [
+            AudioStream(f"CHANNEL_{index}", samples, audio.sample_rate, index)
+            for index, samples in enumerate(audio.samples)
+        ]
+
+
+class _Vad:
+    def __init__(self, segments):
+        self.segments = segments
+
+    def detect(self, audio):
+        return self.segments
+
+
+class _Diarizer:
+    def __init__(self):
+        self.calls = 0
+
+    def diarize(self, audio):
+        self.calls += 1
+        return [DiarizedSegment(0.0, audio.duration_seconds, "DIARIZED")]
+
+
+class _Embedder:
+    model_key = "unit_test"
+
+    def embed(self, audio, sample_rate):
+        return np.array([1.0, 0.0], dtype=np.float32)
+
+
+class _Identifier:
+    def identify_timed(self, embedding, label, segments):
+        return (
+            SpeakerResult(
+                speaker_label=label,
+                identity=None,
+                decision="UNKNOWN",
+                similarity=None,
+                speech_duration_seconds=sum(item.duration_seconds for item in segments),
+                segments=segments,
+            ),
+            0.0,
+            0.0,
+        )
+
+
+def _pipeline(config, vad, diarizer):
+    return SpeakerPipeline(
+        config=config,
+        preprocessor=_Preprocessor(),
+        vad=vad,
+        diarizer=diarizer,
+        embedder=_Embedder(),
+        identifier=_Identifier(),
+        verifier=object(),
+        repository=object(),
+    )
+
+
+def test_slice_clamps_segment_to_stream_boundaries():
+    stream = AudioStream("mono", np.arange(10, dtype=np.float32), 10)
+
+    result = _slice(stream, SpeechSegment(-0.2, 1.4))
+
+    np.testing.assert_array_equal(result, stream.samples)
+
+
+def test_diarization_is_intersected_with_active_speech():
+    diarized = [DiarizedSegment(0.0, 2.0, "A")]
+    speech = [SpeechSegment(0.5, 1.25), SpeechSegment(1.5, 2.5)]
+
+    assert _intersect_diarization(diarized, speech) == [
+        DiarizedSegment(0.5, 1.25, "A"),
+        DiarizedSegment(1.5, 2.0, "A"),
+    ]
+
+
+def test_overlap_resolution_prefers_total_duration_then_label():
+    segments = [
+        DiarizedSegment(0.0, 2.0, "B"),
+        DiarizedSegment(0.0, 2.0, "A"),
+    ]
+
+    assert _resolve_overlaps(segments) == [DiarizedSegment(0.0, 2.0, "A")]
+
+
+def test_no_speech_raises_domain_error(demo_config):
+    pipeline = _pipeline(demo_config, _Vad([]), _Diarizer())
+    stream = AudioStream("mono", np.zeros(1600, dtype=np.float32), 16000)
+
+    with pytest.raises(NoSpeechDetectedError, match="No speech"):
+        pipeline._segments(stream, False, StageTiming())
+
+
+def test_segments_below_embedding_minimum_are_not_embedded(demo_config):
+    demo_config.embedding.min_segment_seconds = 1.0
+    pipeline = _pipeline(demo_config, _Vad([]), _Diarizer())
+    stream = AudioStream("mono", np.zeros(1600, dtype=np.float32), 16000)
+
+    with pytest.raises(NoSpeechDetectedError, match="no segment met"):
+        pipeline._embed_group(
+            stream,
+            [DiarizedSegment(0.0, 0.1, "A")],
+            StageTiming(),
+        )
+
+
+def test_stereo_processing_bypasses_diarization(demo_config, monkeypatch):
+    demo_config.diarization.enabled = True
+    demo_config.embedding.min_segment_seconds = 0.01
+    samples = np.ones((2, 1600), dtype=np.float32)
+    monkeypatch.setattr(
+        pipeline_module,
+        "load_audio",
+        lambda path: AudioData(samples=samples, sample_rate=16000),
+    )
+    diarizer = _Diarizer()
+    pipeline = _pipeline(
+        demo_config,
+        _Vad([SpeechSegment(0.0, 0.1)]),
+        diarizer,
+    )
+
+    result = pipeline.process("stereo.wav")
+
+    assert result.diarization_enabled is False
+    assert [speaker.speaker_label for speaker in result.speakers] == [
+        "CHANNEL_0",
+        "CHANNEL_1",
+    ]
+    assert diarizer.calls == 0

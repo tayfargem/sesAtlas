@@ -68,4 +68,5 @@ class EcapaEmbedder(SpeakerEmbedder):
     def dimension(self) -> int:
         if self._dimension is None:
             self.embed(np.zeros(16000, dtype=np.float32) + 1e-4, 16000)
-        return int(self._dimension)
+        assert self._dimension is not None
+        return self._dimension

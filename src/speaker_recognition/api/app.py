@@ -40,7 +40,7 @@ def _camel(value: str) -> str:
 
 
 def serialize(value: Any) -> Any:
-    if is_dataclass(value):
+    if is_dataclass(value) and not isinstance(value, type):
         value = asdict(value)
     if isinstance(value, dict):
         return {_camel(str(key)): serialize(item) for key, item in value.items()}
