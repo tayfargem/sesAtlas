@@ -28,30 +28,42 @@ class ApplicationServices:
         self.repository.close()
 
 
-def create_services(config: ApplicationConfig) -> ApplicationServices:
+def create_services(
+    config: ApplicationConfig, *, rebuild_search_index_on_mismatch: bool = False
+) -> ApplicationServices:
     preprocessor = AudioPreprocessor(config.audio)
     repository = SpeakerRepository(config.paths.database)
-    embedder = create_embedder(config.embedding, config.paths.models)
-    search = create_search_backend(config, repository, embedder.model_key, embedder.dimension)
-    vad = create_vad(config.vad)
-    diarizer = create_diarizer(config.diarization, config.paths.models)
-    identifier = SpeakerIdentifier(
-        search,
-        config.identification,
-        config.search.top_k,
-        enabled=config.identification.enabled and config.search.enabled,
-    )
-    verifier = SpeakerVerifier(config.verification.similarity_threshold)
-    pipeline = SpeakerPipeline(
-        config, preprocessor, vad, diarizer, embedder, identifier, verifier, repository
-    )
-    enrollment = EnrollmentService(
-        config.enrollment,
-        preprocessor,
-        vad,
-        embedder,
-        repository,
-        search,
-        config.paths.enrollment,
-    )
-    return ApplicationServices(config, repository, embedder, search, pipeline, enrollment)
+    try:
+        embedder = create_embedder(config.embedding, config.paths.models)
+        search = create_search_backend(
+            config,
+            repository,
+            embedder.model_key,
+            embedder.dimension,
+            rebuild_on_mismatch=rebuild_search_index_on_mismatch,
+        )
+        vad = create_vad(config.vad)
+        diarizer = create_diarizer(config.diarization, config.paths.models)
+        identifier = SpeakerIdentifier(
+            search,
+            config.identification,
+            config.search.top_k,
+            enabled=config.identification.enabled and config.search.enabled,
+        )
+        verifier = SpeakerVerifier(config.verification.similarity_threshold)
+        pipeline = SpeakerPipeline(
+            config, preprocessor, vad, diarizer, embedder, identifier, verifier, repository
+        )
+        enrollment = EnrollmentService(
+            config.enrollment,
+            preprocessor,
+            vad,
+            embedder,
+            repository,
+            search,
+            config.paths.enrollment,
+        )
+        return ApplicationServices(config, repository, embedder, search, pipeline, enrollment)
+    except Exception:
+        repository.close()
+        raise

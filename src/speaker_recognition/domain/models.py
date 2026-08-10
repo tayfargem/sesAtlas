@@ -95,9 +95,30 @@ class ProcessingResult:
 class EnrollmentResult:
     speaker_id: str
     reference_count: int
+    speech_duration_seconds: float
     embedding_model: str
     dimension: int
     status: str = "ENROLLED"
+
+
+@dataclass(slots=True)
+class BatchEnrollmentItemResult:
+    speaker_id: str
+    status: str
+    file_count: int
+    display_name: str | None = None
+    speech_duration_seconds: float | None = None
+    error: str | None = None
+
+
+@dataclass(slots=True)
+class BatchEnrollmentResult:
+    source: str
+    status: str
+    total_speakers: int
+    enrolled_count: int
+    failed_count: int
+    items: list[BatchEnrollmentItemResult]
 
 
 @dataclass(slots=True)

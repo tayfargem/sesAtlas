@@ -18,9 +18,9 @@ kapsamındadır. Checkpoint lisansı ile eğitim verisi lisansı aynı şey değ
 İndirme örnekleri:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\download_models.py redimnet2 --revision cdc875670034dd7068013ca2ab21ec083a040ff8
-.\.venv\Scripts\python.exe scripts\download_models.py campplus --revision a045b2afcaa9c3049c98a9215a2bc274407ab237
-.\.venv\Scripts\python.exe scripts\download_models.py ecapa --revision 0f99f2d0ebe89ac095bcc5903c4dd8f72b367286
+.\.venv\Scripts\python.exe scripts\download_models.py redimnet2
+.\.venv\Scripts\python.exe scripts\download_models.py campplus
+.\.venv\Scripts\python.exe scripts\download_models.py ecapa
 .\.venv\Scripts\python.exe scripts\download_models.py diarization
 ```
 

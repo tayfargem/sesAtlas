@@ -1,0 +1,4 @@
+speaker_id,path,display_name
+CUSTOMER_001,../bulk-enrollment/CUSTOMER_001/reference-1.wav,Example Speaker
+CUSTOMER_001,../bulk-enrollment/CUSTOMER_001/reference-2.wav,Example Speaker
+CUSTOMER_002,../bulk-enrollment/CUSTOMER_002/reference.wav,Example Speaker

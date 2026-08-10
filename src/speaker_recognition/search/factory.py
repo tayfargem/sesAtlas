@@ -10,6 +10,8 @@ def create_search_backend(
     repository: SpeakerRepository,
     model_key: str,
     dimension: int,
+    *,
+    rebuild_on_mismatch: bool = False,
 ) -> SpeakerSearchBackend:
     profiles = repository.list_profiles(model_key)
     if config.search.backend == "numpy":
@@ -26,7 +28,11 @@ def create_search_backend(
         if not metadata_ok or not count_ok:
             raise ValueError("catalog revision or vector count differs")
     except Exception:
-        if config.search.on_mismatch == "fail" and config.paths.index.exists():
+        if (
+            config.search.on_mismatch == "fail"
+            and not rebuild_on_mismatch
+            and config.paths.index.exists()
+        ):
             raise
         faiss_backend.rebuild(profiles, repository.catalog_revision)
     return faiss_backend
