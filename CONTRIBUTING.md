@@ -16,6 +16,17 @@ git pull --rebase origin dev
 
 Küçük, tek amaçlı ve açıklayıcı commitler oluşturun. Force push kullanmayın.
 
+`main` üzerinde bir squash merge tamamlandıktan sonra release sorumlusu squash commit'ini
+`dev` geçmişine geri birleştirmelidir. Bu adım sonraki pull request'lerde aynı değişikliklerin
+çatışma olarak yeniden görünmesini engeller:
+
+```bash
+git fetch origin main
+git switch dev
+git merge origin/main
+git push origin dev
+```
+
 ## Yerel kalite kontrolü
 
 Geliştirme bağımlılıklarını kurun ve push öncesinde kalite kapısını çalıştırın:
