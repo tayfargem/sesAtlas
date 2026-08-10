@@ -1,4 +1,4 @@
-app: {mode: identify, device: cpu}
+app: {mode: identify, device: cuda}
 paths:
   database: data/database/speakers.db
   index: data/indexes/speakers.faiss
@@ -6,9 +6,9 @@ paths:
   enrollment: data/enrollment
 audio:
   target_sample_rate: 16000
-  channel_mode: auto
+  channel_mode: mono
   prefer_channel_separation: true
-  max_duration_seconds: 25
+  max_duration_seconds: 240
   over_duration_policy: reject
 vad:
   enabled: true
@@ -25,9 +25,9 @@ diarization:
   overlap_detection: false
   clustering_threshold: 0.50
 embedding:
-  provider: redimnet2
-  model: b2
-  device: cpu
+  provider: campplus
+  model: campplus_cn_common
+  device: cuda
   l2_normalize: true
   batch_size: 8
   min_segment_seconds: 1.0
