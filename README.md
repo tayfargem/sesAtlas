@@ -170,6 +170,9 @@ python -m speaker_recognition.cli.main --config config/application.yaml enroll-b
 Each speaker is validated against the configured total speech-duration range. Expected audio or
 duration failures are reported per speaker while the remaining speakers continue. The command
 returns exit code `0` when every speaker is enrolled and `2` for a partial or fully failed batch.
+The same workflow is available in the web UI through the **Toplu Kayıt** mode. Browser uploads
+remain inside an isolated temporary directory; CSV paths must refer to files inside the selected
+audio directory.
 
 ## REST API
 
@@ -255,13 +258,27 @@ python scripts/make_telephone_variant.py clean.wav phone.wav --codec mulaw
 ## Tests and quality
 
 ```bash
-python -m pytest -m "not integration"
-python -m pytest -m integration
+python -m pytest tests/unit
+python -m pytest tests/integration
 python -m ruff check .
+python -m mypy src
 ```
 
 Unit/default tests use fake providers and never download neural models. Real provider tests are
 marked `integration` and skip when the model cache or optional runtime is absent.
+
+## Versioning
+
+SesAtlas uses `MAJOR.MINOR.PATCH` semantic versions. Use the automated command instead of editing
+`pyproject.toml` manually; it calculates the next version and creates the release commit:
+
+```bash
+make version-bump BUMP=patch
+```
+
+Use `major` for incompatible changes, `minor` for backward-compatible features, and `patch` for
+backward-compatible fixes. Pull requests targeting `main` must contain a version greater than the
+version currently on `main`.
 
 ## Docker
 

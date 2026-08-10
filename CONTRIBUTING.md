@@ -16,6 +16,30 @@ git pull --rebase origin dev
 
 Küçük, tek amaçlı ve açıklayıcı commitler oluşturun. Force push kullanmayın.
 
+`main` üzerinde bir squash merge tamamlandıktan sonra release sorumlusu squash commit'ini
+`dev` geçmişine geri birleştirmelidir. Bu adım sonraki pull request'lerde aynı değişikliklerin
+çatışma olarak yeniden görünmesini engeller:
+
+```bash
+git fetch origin main
+git switch dev
+git merge origin/main
+git push origin dev
+```
+
+## GitHub credential kontrolü
+
+Her klonlama işleminden sonra repodaki `pre-push` hook'unu bir kez etkinleştirin:
+
+```bash
+make hooks
+```
+
+`make install` bu adımı otomatik olarak da uygular. Hook, HTTPS ile GitHub'a yapılan her push
+öncesinde Git credential helper içinde kullanıcı ve token bulunduğunu kontrol eder. Secret
+değerini loglamaz; credential eksikse push'u durdurur. SSH ve GitHub dışı remote'lar kendi
+kimlik doğrulama mekanizmalarını kullanmaya devam eder.
+
 ## Yerel kalite kontrolü
 
 Geliştirme bağımlılıklarını kurun ve push öncesinde kalite kapısını çalıştırın:
@@ -36,6 +60,25 @@ python -m mypy src
 Unit testler ağ erişimi, gerçek model ağırlığı veya kalıcı kullanıcı verisi gerektirmemelidir.
 Gerçek model ve bileşenler arası senaryolar `tests/integration` altında tutulur.
 
+## Versiyonlama
+
+SesAtlas sürümleri `MAJOR.MINOR.PATCH` biçiminde Semantic Versioning kullanır:
+
+- `MAJOR`: Geriye uyumsuz API, CLI, yapılandırma veya veri biçimi değişikliği.
+- `MINOR`: Geriye uyumlu yeni özellik.
+- `PATCH`: Geriye uyumlu hata, güvenlik veya dokümantasyon düzeltmesi.
+
+`main` hedefli her pull request sürümü artırmalıdır. Sürüm dosyasını elle değiştirmeyin;
+aşağıdaki komut yeni sürümü hesaplar, yalnızca `pyproject.toml` dosyasını stage eder ve
+`chore(release): bump version to X.Y.Z` mesajıyla otomatik commit oluşturur:
+
+```bash
+make version-bump BUMP=minor
+```
+
+Geçerli değerler `major`, `minor` ve `patch` değerleridir. Birden fazla geliştirme commit'i tek
+bir release pull request'inde birleşiyorsa en yüksek gerekli seviye bir kez uygulanır.
+
 ## Pull request ve merge
 
 `main` hedefli pull request için:
@@ -45,5 +88,6 @@ Gerçek model ve bileşenler arası senaryolar `tests/integration` altında tutu
 3. Açık review konuşmaları çözülmelidir.
 4. Branch, güncel `main` ile uyumlu olmalıdır.
 5. Merge işlemi squash yöntemiyle yapılmalıdır.
+6. `pyproject.toml` sürümü `main` üzerindeki sürümden büyük olmalıdır.
 
 Yeni bir commit gönderildiğinde önceki onay geçersiz sayılır ve tekrar inceleme gerekir.
