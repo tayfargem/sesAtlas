@@ -1,3 +1,6 @@
+import pytest
+
+from speaker_recognition.exceptions import EnrollmentValidationError
 from speaker_recognition.pipeline import create_services
 
 
@@ -62,5 +65,45 @@ def test_reference_audio_storage_is_opt_in(demo_config, tone_factory):
         files = [tone_factory("a1.wav", 300), tone_factory("a2.wav", 300)]
         runtime.enrollment.enroll("A", files)
         assert len(list(demo_config.paths.enrollment.rglob("*.wav"))) == 2
+    finally:
+        runtime.close()
+
+
+def test_enrollment_uses_total_speech_duration_instead_of_file_count(demo_config, tone_factory):
+    demo_config.enrollment.min_total_speech_seconds = 0.4
+    demo_config.enrollment.max_total_speech_seconds = 2.0
+    runtime = create_services(demo_config)
+    try:
+        single = runtime.enrollment.enroll(
+            "single",
+            [tone_factory("single.wav", 300, duration=0.5)],
+        )
+        assert single.reference_count == 1
+        assert single.speech_duration_seconds == pytest.approx(0.5)
+
+        many = runtime.enrollment.enroll(
+            "many",
+            [tone_factory(f"many-{index}.wav", 400 + index, duration=0.2) for index in range(6)],
+        )
+        assert many.reference_count == 6
+        assert many.speech_duration_seconds == pytest.approx(1.2)
+    finally:
+        runtime.close()
+
+
+@pytest.mark.parametrize(
+    ("minimum", "maximum"),
+    [(0.6, 1.0), (0.1, 0.4)],
+)
+def test_enrollment_rejects_total_speech_outside_range(demo_config, tone_factory, minimum, maximum):
+    demo_config.enrollment.min_total_speech_seconds = minimum
+    demo_config.enrollment.max_total_speech_seconds = maximum
+    runtime = create_services(demo_config)
+    try:
+        with pytest.raises(EnrollmentValidationError, match="total speech"):
+            runtime.enrollment.enroll(
+                "A",
+                [tone_factory("outside-range.wav", 300, duration=0.5)],
+            )
     finally:
         runtime.close()

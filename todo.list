@@ -1,8 +1,2 @@
-make the python compatiablity extended e.g. python 3.12 also be supported, and kept the versions for packages flexible i.e. instead of limiting the exact package version use most common compatiable range
-add model revision used (default and optional ones) to the documentation so that user can quickly get it. (or put it into download model script so automaticly download the defaults)
-ünlüler, siyasetçiler, toplumda tanınmış kişilerin ses kayıtlarının eklenmesi ses eşleştirmede demo amaçlı olarak kayıtlı kişi kütüphanesi oluşturulması
-new speaker record limit to at least 13 seconds at most 5 minutes
-make default model to campplus, and if there is cuda available use it by default
-setting model change did not work it return "previous model running" error
 auto mono conversion in case of Enrollment audio resolved to multiple channels; provide mono audio or use channel_mode=mono error
 benchmark çıktılarının dashboard ekranında görülebilmesi, test koşulduğu zaman sonuçlar, tset zamanı kapsamı (hangi veriler kullanıldı, hangi configuration vs.) kayıtlanmalı, dashboardd a görsel çıktı sunulmalı, doğruluk koşu zamanı vb.

@@ -12,6 +12,13 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
+DEFAULT_REVISIONS = {
+    "redimnet2": "cdc875670034dd7068013ca2ab21ec083a040ff8",
+    "campplus": "a045b2afcaa9c3049c98a9215a2bc274407ab237",
+    "ecapa": "0f99f2d0ebe89ac095bcc5903c4dd8f72b367286",
+    "diarization": "official-release-assets",
+}
+
 SHERPA_MODELS = {
     "segmentation": (
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/"
@@ -119,13 +126,43 @@ def download_diarization(root: Path) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
+    revisions = "\n".join(
+        f"  {provider:<10} {revision}" for provider, revision in DEFAULT_REVISIONS.items()
+    )
+    parser = argparse.ArgumentParser(
+        description="Download reviewed, immutable model snapshots.",
+        epilog=f"Reviewed default revisions:\n{revisions}",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     parser.add_argument(
-        "provider", choices=["redimnet2", "campplus", "ecapa", "diarization", "all"]
+        "provider",
+        nargs="?",
+        choices=["redimnet2", "campplus", "ecapa", "diarization", "all"],
     )
     parser.add_argument("--models-dir", default="models")
-    parser.add_argument("--revision", help="Immutable source revision for repository models")
+    parser.add_argument(
+        "--revision",
+        help="Override the reviewed default revision (single repository provider only)",
+    )
+    parser.add_argument(
+        "--list-revisions",
+        action="store_true",
+        help="Print the reviewed default revisions and exit",
+    )
     args = parser.parse_args()
+
+    if args.list_revisions:
+        print("Reviewed default model revisions:")
+        for provider, revision in DEFAULT_REVISIONS.items():
+            print(f"{provider}: {revision}")
+        return
+    if args.provider is None:
+        parser.error("provider is required unless --list-revisions is used")
+    if args.revision and args.provider in {"all", "diarization"}:
+        parser.error("--revision can only override one repository provider at a time")
+    if args.revision in {"main", "master"}:
+        parser.error("--revision must be an immutable commit/revision, not a moving branch")
+
     root = Path(args.models_dir)
     selected = (
         ["redimnet2", "campplus", "ecapa", "diarization"]
@@ -142,11 +179,9 @@ def main() -> None:
         if provider == "diarization":
             manifest[provider] = download_diarization(root)
             continue
-        if not args.revision or args.revision in {"main", "master"}:
-            raise SystemExit(
-                f"{provider} requires --revision with a reviewed immutable commit/revision"
-            )
-        manifest[provider] = downloaders[provider](root, args.revision)
+        revision = args.revision or DEFAULT_REVISIONS[provider]
+        print(f"Downloading {provider} at revision {revision}")
+        manifest[provider] = downloaders[provider](root, revision)
     path = root / "model-manifest.json"
     existing = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     existing.update(manifest)

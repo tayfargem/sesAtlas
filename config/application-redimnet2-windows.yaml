@@ -8,7 +8,7 @@ audio:
   target_sample_rate: 16000
   channel_mode: auto
   prefer_channel_separation: true
-  max_duration_seconds: 25
+  max_duration_seconds: 300
   over_duration_policy: reject
 vad:
   enabled: true
@@ -43,9 +43,8 @@ identification: {enabled: true, open_set: true, similarity_threshold: 0.70, min_
 verification: {similarity_threshold: 0.70}
 enrollment:
   aggregation: centroid
-  min_reference_count: 2
-  max_reference_count: 5
-  min_speech_seconds_per_reference: 2.0
+  min_total_speech_seconds: 20.0
+  max_total_speech_seconds: 300.0
   store_reference_audio: false
 benchmark: {enabled: false, warmup_runs: 5, test_runs: 100, models: [redimnet2_b2]}
 api: {max_upload_bytes: 52428800, expose_embeddings: false}

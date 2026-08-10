@@ -16,9 +16,42 @@ def test_all_shipped_configs_validate():
         assert load_config(path).audio.target_sample_rate == 16000
 
 
+def test_default_configuration_uses_campplus_with_automatic_device_selection():
+    config = ApplicationConfig()
+
+    assert config.embedding.provider == "campplus"
+    assert config.embedding.model == "campplus_cn_common"
+    assert config.embedding.device == "auto"
+
+
+def test_primary_yaml_uses_campplus_with_automatic_device_selection():
+    config = load_config("config/application.yaml")
+
+    assert config.embedding.provider == "campplus"
+    assert config.app.device == "auto"
+    assert config.embedding.device == "auto"
+
+
+def test_invalid_device_is_rejected():
+    with pytest.raises(ValidationError):
+        ApplicationConfig.model_validate({"embedding": {"device": "metal"}})
+
+
 def test_invalid_speaker_range_is_rejected():
     with pytest.raises(ValidationError):
         ApplicationConfig.model_validate({"diarization": {"min_speakers": 4, "max_speakers": 2}})
+
+
+def test_invalid_enrollment_duration_range_is_rejected():
+    with pytest.raises(ValidationError):
+        ApplicationConfig.model_validate(
+            {
+                "enrollment": {
+                    "min_total_speech_seconds": 301,
+                    "max_total_speech_seconds": 300,
+                }
+            }
+        )
 
 
 @pytest.mark.parametrize("backend", ["numpy", "faiss"])

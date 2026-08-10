@@ -8,6 +8,11 @@ from speaker_recognition.api.app import processing_payload, serialize
 from speaker_recognition.benchmark.comparison import compare_models
 from speaker_recognition.benchmark.runner import run_benchmark, run_scaling_benchmark
 from speaker_recognition.config import load_config
+from speaker_recognition.enrollment import (
+    enroll_batch,
+    entries_from_directory,
+    entries_from_manifest,
+)
 from speaker_recognition.pipeline import create_services
 
 
@@ -23,6 +28,21 @@ def build_parser() -> argparse.ArgumentParser:
     enroll.add_argument("--speaker-id", required=True)
     enroll.add_argument("--display-name")
     enroll.add_argument("files", nargs="+")
+    enroll_batch_parser = sub.add_parser("enroll-batch")
+    batch_source = enroll_batch_parser.add_mutually_exclusive_group(required=True)
+    batch_source.add_argument(
+        "--directory",
+        help="Root directory containing one subdirectory per speaker ID",
+    )
+    batch_source.add_argument(
+        "--manifest",
+        help="CSV file with speaker_id,path and optional display_name columns",
+    )
+    enroll_batch_parser.add_argument(
+        "--output",
+        default="reports/enrollment-batch.json",
+        help="JSON result report path",
+    )
     for command in ("identify", "diarize", "process"):
         item = sub.add_parser(command)
         item.add_argument("file")
@@ -48,11 +68,31 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     config = load_config(args.config)
+    batch_entries = None
+    batch_source = None
+    if args.command == "enroll-batch":
+        batch_source = args.directory or args.manifest
+        batch_entries = (
+            entries_from_directory(args.directory)
+            if args.directory
+            else entries_from_manifest(args.manifest)
+        )
     runtime = create_services(config)
     runtime_closed = False
     try:
         if args.command == "enroll":
             _print(runtime.enrollment.enroll(args.speaker_id, args.files, args.display_name))
+        elif args.command == "enroll-batch":
+            assert batch_entries is not None and batch_source is not None
+            batch_report = enroll_batch(runtime.enrollment, batch_entries, batch_source)
+            output = Path(args.output)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(
+                json.dumps(serialize(batch_report), indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            _print(batch_report)
+            return 2 if batch_report.failed_count else 0
         elif args.command == "identify":
             result = runtime.pipeline.process(args.file)
             if len(result.speakers) != 1:

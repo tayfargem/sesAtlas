@@ -4,16 +4,30 @@
 
 `EnrollmentService` her istek için:
 
-1. Referans sayısını `min_reference_count`–`max_reference_count` aralığında doğrular.
+1. En az bir ses dosyası bulunduğunu doğrular; sabit bir dosya sayısı şartı uygulamaz.
 2. Her dosyayı ortak audio preprocessor'dan geçirir.
 3. Tek stream şartını kontrol eder.
-4. VAD ile gerçek konuşma süresini hesaplar.
-5. Her referansın `min_speech_seconds_per_reference` koşulunu sağlamasını ister.
+4. VAD ile her dosyadaki gerçek konuşma süresini hesaplar.
+5. Toplam konuşmanın `min_total_speech_seconds`–`max_total_speech_seconds` aralığında olmasını ister.
 6. Konuşma segmentlerini ayrı embed eder.
 7. Dosya adı, SHA-256 ve konuşma süresini metadata olarak kaydeder.
 
-Varsayılan en az iki referans ve referans başına en az iki saniye konuşmadır. Üretimde farklı
-oturum, cümle ve mümkünse mikrofon koşullarından 3–5 temiz referans daha sağlam profil verir.
+Varsayılan toplam konuşma aralığı 20–300 saniyedir. Tek bir dosya yeterli olabilir; birden fazla
+dosya yüklenirse süreler toplanır. Sessizlik süre koşuluna dahil edilmez.
+
+## Toplu enrollment
+
+`enroll-batch` operatör komutu iki kaynak biçimini destekler:
+
+- Dizin: kökün hemen altındaki klasör adı `speaker_id`, klasör içindeki desteklenen sesler o
+  konuşmacının referanslarıdır. Alt klasörler de taranır.
+- CSV: zorunlu `speaker_id,path`, isteğe bağlı `display_name` sütunlarını kullanır. Göreli ses
+  yolları CSV'nin bulunduğu dizine göre çözülür.
+
+Aynı ses yolu iki farklı konuşmacıya atanamaz ve aynı konuşmacı için çelişkili `display_name`
+değerleri manifest doğrulamasında reddedilir. Enrollment hataları kullanıcı bazında raporlanır;
+bir kullanıcının hatası kalan kullanıcıların işlenmesini durdurmaz. JSON raporu toplam, başarılı
+ve başarısız kullanıcı sayılarını ve her kullanıcıya ait sonucu içerir.
 
 ## İki seviyeli centroid
 
@@ -23,15 +37,15 @@ Bir referans dosyasındaki segment embeddingleri konuşma süresiyle ağırlıkl
 reference_centroid = normalize(sum(duration_i × embedding_i) / sum(duration_i))
 ```
 
-Farklı referans centroidleri eşit ağırlıklı ortalanıp tekrar normalize edilir:
+Farklı referans centroidleri konuşma süreleriyle ağırlıklı ortalanıp tekrar normalize edilir:
 
 ```text
-speaker_profile = normalize(mean(reference_centroids))
+speaker_profile = normalize(sum(reference_duration_i × reference_centroid_i) / total_duration)
 ```
 
-Bu tasarım, tek uzun dosyanın diğer bağımsız kayıtları ezmesini önler. Alternatif olarak kalite
-skoru, SNR veya model uncertainty ile ağırlıklandırma yapılabilir; bunun için güvenilir bir kalite
-ölçüsü ve kalibrasyon gerekir.
+Bu tasarım, aynı kaydı çok sayıda kısa dosyaya bölmenin profil ağırlığını yapay biçimde artırmasını
+önler. Alternatif olarak kalite skoru, SNR veya model uncertainty ile ağırlıklandırma yapılabilir;
+bunun için güvenilir bir kalite ölçüsü ve kalibrasyon gerekir.
 
 ## SQLite şeması
 

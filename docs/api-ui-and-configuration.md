@@ -33,6 +33,12 @@ ve bunun olasılık olmadığını gösterir.
 - `POST /v1/config/apply`: Yeni servisleri oluşturup süreç içinde atomik değiştirir.
 - `POST /v1/config/save`: `config/application-gui.yaml` üretir; bu yerel dosya Git'e eklenmez.
 
+Ana profil CAM++ ve `embedding.device=auto` kullanır. `auto`, aynı Python ortamındaki PyTorch
+CUDA'yı gerçekten kullanabiliyorsa `cuda`, aksi halde `cpu` seçer. Ayarlardan embedding modeli
+değiştirildiğinde önceki modele ait FAISS dosyası yeni modelin uyumlu SQLite profilleriyle yeniden
+kurulur. Uyumlu profil yoksa model değişimi yine uygulanır, indeks boş başlar ve cevapta
+`requiresEnrollment=true` döner; eski modelin embeddingleri yeni modele dönüştürülmez.
+
 `application-gui.yaml` ile sonraki başlangıç:
 
 ```powershell
