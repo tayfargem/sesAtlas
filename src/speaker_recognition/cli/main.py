@@ -49,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     config = load_config(args.config)
     runtime = create_services(config)
+    runtime_closed = False
     try:
         if args.command == "enroll":
             _print(runtime.enrollment.enroll(args.speaker_id, args.files, args.display_name))
@@ -82,8 +83,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "benchmark":
             if args.enrollment_manifest:
                 runtime.close()
+                runtime_closed = True
                 report = compare_models(config, Path(args.enrollment_manifest), Path(args.manifest))
-                runtime = None
             else:
                 report = (
                     run_scaling_benchmark(
@@ -109,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
                     writer.writerows(rows)
             _print(report)
     finally:
-        if runtime is not None:
+        if not runtime_closed:
             runtime.close()
     return 0
 
