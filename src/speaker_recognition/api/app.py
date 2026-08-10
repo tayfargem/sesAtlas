@@ -4,9 +4,9 @@ import tempfile
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import asdict, is_dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from threading import RLock
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import yaml
 from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
@@ -14,6 +14,11 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import ValidationError
 
 from speaker_recognition.config import ApplicationConfig, load_config
+from speaker_recognition.enrollment import (
+    enroll_batch,
+    entries_from_directory,
+    entries_from_manifest,
+)
 from speaker_recognition.exceptions import (
     DiarizationError,
     EmbeddingDimensionMismatchError,
@@ -164,6 +169,36 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             handle.write(payload)
         return Path(handle.name)
 
+    def batch_upload_destination(root: Path, relative_path: str) -> Path:
+        normalized = relative_path.strip().replace("\\", "/")
+        relative = PurePosixPath(normalized)
+        parts = relative.parts
+        if (
+            not normalized
+            or relative.is_absolute()
+            or any(part in {"", ".", ".."} for part in parts)
+            or (parts and ":" in parts[0])
+        ):
+            raise EnrollmentValidationError(f"Invalid batch upload relative path: {relative_path}")
+        destination = root.joinpath(*parts).resolve()
+        resolved_root = root.resolve()
+        if resolved_root not in destination.parents:
+            raise EnrollmentValidationError(f"Batch upload path escapes its root: {relative_path}")
+        return destination
+
+    async def save_batch_upload(
+        upload: UploadFile,
+        root: Path,
+        relative_path: str,
+    ) -> Path:
+        destination = batch_upload_destination(root, relative_path)
+        payload = await upload.read()
+        if len(payload) > state.config.api.max_upload_bytes:
+            raise HTTPException(status_code=413, detail="Uploaded audio exceeds max_upload_bytes")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(payload)
+        return destination
+
     @application.get("/", include_in_schema=False)
     def root():
         return RedirectResponse("/ui")
@@ -194,9 +229,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     @application.post("/v1/config/apply")
     def apply_configuration(payload: Annotated[dict[str, Any], Body()]):
         config_value = validated_config(payload)
-        previous_model = (
-            state.services.embedder.model_key if state.services is not None else None
-        )
+        previous_model = state.services.embedder.model_key if state.services is not None else None
         runtime = state.apply(config_value)
         profile_count = len(runtime.repository.list_profiles(runtime.embedder.model_key))
         return {
@@ -242,9 +275,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             status = 503
         elif isinstance(exc, SearchIndexMismatchError | EmbeddingDimensionMismatchError):
             status = 409
-        elif isinstance(
-            exc, InvalidAudioError | NoSpeechDetectedError | EnrollmentValidationError
-        ):
+        elif isinstance(exc, InvalidAudioError | NoSpeechDetectedError | EnrollmentValidationError):
             status = 422
         else:
             status = 400
@@ -310,6 +341,59 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         finally:
             for path in paths:
                 path.unlink(missing_ok=True)
+
+    @application.post("/v1/enrollment/batch")
+    async def enroll_batch_endpoint(
+        source_type: Annotated[Literal["directory", "manifest"], Form()],
+        audio_files: Annotated[list[UploadFile], File()],
+        relative_paths: Annotated[list[str], Form()],
+        manifest_file: Annotated[UploadFile | None, File()] = None,
+    ):
+        if len(audio_files) != len(relative_paths):
+            raise EnrollmentValidationError(
+                "audio_files and relative_paths must contain the same number of items"
+            )
+        with tempfile.TemporaryDirectory(prefix="speaker-batch-upload-") as temporary:
+            root = Path(temporary)
+            seen_paths: set[Path] = set()
+            for upload, relative_path in zip(audio_files, relative_paths, strict=True):
+                destination = batch_upload_destination(root, relative_path)
+                if destination in seen_paths:
+                    raise EnrollmentValidationError(
+                        f"Duplicate batch upload relative path: {relative_path}"
+                    )
+                seen_paths.add(destination)
+                await save_batch_upload(upload, root, relative_path)
+
+            if source_type == "directory":
+                entries = entries_from_directory(root)
+                source = "directory-upload"
+            else:
+                if manifest_file is None:
+                    raise EnrollmentValidationError(
+                        "manifest_file is required when source_type is manifest"
+                    )
+                manifest_path = root / "batch-enrollment.csv"
+                manifest_payload = await manifest_file.read()
+                if len(manifest_payload) > state.config.api.max_upload_bytes:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Uploaded manifest exceeds max_upload_bytes",
+                    )
+                manifest_path.write_bytes(manifest_payload)
+                entries = entries_from_manifest(manifest_path)
+                resolved_root = root.resolve()
+                if any(
+                    resolved_root not in audio_path.resolve().parents
+                    for entry in entries
+                    for audio_path in entry.files
+                ):
+                    raise EnrollmentValidationError(
+                        "Manifest audio paths must stay within the selected upload directory"
+                    )
+                source = manifest_file.filename or "manifest-upload"
+
+            return serialize(enroll_batch(services().enrollment, entries, source))
 
     @application.delete("/v1/speakers/{speaker_id}", status_code=204)
     def delete_speaker(speaker_id: str):

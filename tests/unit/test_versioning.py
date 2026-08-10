@@ -1,0 +1,58 @@
+import pytest
+
+from scripts.bump_version import (
+    Version,
+    VersioningError,
+    project_version,
+    replace_project_version,
+)
+
+
+@pytest.mark.parametrize(
+    ("level", "expected"),
+    [
+        ("major", "2.0.0"),
+        ("minor", "1.3.0"),
+        ("patch", "1.2.4"),
+    ],
+)
+def test_semantic_version_bump_resets_lower_components(level, expected):
+    assert str(Version.parse("1.2.3").bump(level)) == expected
+
+
+@pytest.mark.parametrize("value", ["v1.2.3", "1.2", "1.2.3-beta", "01.2.3"])
+def test_version_requires_exact_major_minor_patch(value):
+    with pytest.raises(VersioningError, match="MAJOR.MINOR.PATCH"):
+        Version.parse(value)
+
+
+def test_project_version_only_reads_project_section():
+    content = '''
+[build-system]
+version = "9.9.9"
+
+[project]
+name = "sesatlas"
+version = "1.2.3"
+
+[tool.example]
+version = "8.8.8"
+'''
+
+    assert project_version(content) == Version(1, 2, 3)
+
+
+def test_replace_project_version_preserves_other_version_fields():
+    content = '''
+[project]
+name = "sesatlas"
+version = "1.2.3"
+
+[tool.example]
+version = "8.8.8"
+'''
+
+    updated = replace_project_version(content, Version(2, 0, 0))
+
+    assert 'version = "2.0.0"' in updated
+    assert 'version = "8.8.8"' in updated

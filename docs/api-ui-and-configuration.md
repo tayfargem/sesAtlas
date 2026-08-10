@@ -6,9 +6,9 @@
 - `/ui/settings`: Model, VAD, diarization, arama ve threshold ayarları.
 - `/docs`: FastAPI/OpenAPI teknik ekranı.
 
-Kullanıcı ekranı identify, enrollment, verify ve multi-speaker process işlemlerini tek formda
-sunur. Benzerlik `92.7 puan` gibi 0–100 sunum ölçeğinde görselleştirilse de ham `0.9266` skorunu
-ve bunun olasılık olmadığını gösterir.
+Kullanıcı ekranı identify, tekli enrollment, klasör/CSV ile toplu enrollment, verify ve
+multi-speaker process işlemlerini tek formda sunur. Benzerlik `92.7 puan` gibi 0–100 sunum
+ölçeğinde görselleştirilse de ham `0.9266` skorunu ve bunun olasılık olmadığını gösterir.
 
 ## Temel endpointler
 
@@ -18,6 +18,7 @@ ve bunun olasılık olmadığını gösterir.
 | `GET /ready` | Seçili model, DB, VAD/diarization dosyaları kullanılabilir mi? |
 | `GET /v1/speakers` | Aktif konuşmacıları listeleme. |
 | `POST /v1/enrollment` | Çoklu referansla profil oluşturma/değiştirme. |
+| `POST /v1/enrollment/batch` | Klasör yapısı veya CSV eşlemesiyle çoklu profil oluşturma/değiştirme. |
 | `DELETE /v1/speakers/{id}` | Soft-delete ve indeks rebuild. |
 | `POST /v1/embed` | Tek ses embedding metadata'sı; ham vektör varsayılan kapalı. |
 | `POST /v1/identify` | Tek speaker stream için açık-küme kimlik arama. |
