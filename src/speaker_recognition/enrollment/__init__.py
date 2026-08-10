@@ -1,3 +1,15 @@
+from .batch import (
+    BatchEnrollmentEntry,
+    enroll_batch,
+    entries_from_directory,
+    entries_from_manifest,
+)
 from .service import EnrollmentService
 
-__all__ = ["EnrollmentService"]
+__all__ = [
+    "BatchEnrollmentEntry",
+    "EnrollmentService",
+    "enroll_batch",
+    "entries_from_directory",
+    "entries_from_manifest",
+]

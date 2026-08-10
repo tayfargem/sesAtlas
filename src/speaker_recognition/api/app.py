@@ -85,7 +85,17 @@ class ServiceState:
 
     def apply(self, config: ApplicationConfig) -> ApplicationServices:
         """Build first and swap only after the new configuration is ready."""
-        replacement = create_services(config)
+        model_changed = (
+            self.config.embedding.provider,
+            self.config.embedding.model,
+        ) != (
+            config.embedding.provider,
+            config.embedding.model,
+        )
+        replacement = create_services(
+            config,
+            rebuild_search_index_on_mismatch=model_changed,
+        )
         with self._lock:
             previous = self.services
             self.config = config
@@ -184,14 +194,23 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     @application.post("/v1/config/apply")
     def apply_configuration(payload: Annotated[dict[str, Any], Body()]):
         config_value = validated_config(payload)
+        previous_model = (
+            state.services.embedder.model_key if state.services is not None else None
+        )
         runtime = state.apply(config_value)
+        profile_count = len(runtime.repository.list_profiles(runtime.embedder.model_key))
         return {
             "status": "APPLIED",
             "components": {
                 "embedding": runtime.embedder.model_key,
+                "device": getattr(runtime.embedder, "device", "cpu"),
                 "search": config_value.search.backend,
                 "database": str(config_value.paths.database),
             },
+            "modelChanged": previous_model is not None
+            and previous_model != runtime.embedder.model_key,
+            "profileCount": profile_count,
+            "requiresEnrollment": profile_count == 0,
             "config": config_value.model_dump(mode="json"),
         }
 
@@ -264,6 +283,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 "components": {
                     "database": "ready",
                     "embedding": runtime.embedder.model_key,
+                    "device": getattr(runtime.embedder, "device", "cpu"),
                     "search": current.search.backend,
                 },
             }

@@ -7,7 +7,7 @@ embedding: {provider: redimnet2, model: b2, device: cpu, l2_normalize: true, bat
 search: {enabled: true, backend: numpy, metric: cosine, top_k: 5, on_mismatch: rebuild, faiss: {index_type: flat_ip, use_gpu: false}}
 identification: {enabled: true, open_set: true, similarity_threshold: 0.7, min_top1_top2_margin: 0.05}
 verification: {similarity_threshold: 0.7}
-enrollment: {aggregation: centroid, min_reference_count: 2, max_reference_count: 5, min_speech_seconds_per_reference: 2.0, store_reference_audio: false}
+enrollment: {aggregation: centroid, min_total_speech_seconds: 2.0, max_total_speech_seconds: 300.0, store_reference_audio: false}
 benchmark: {enabled: true, warmup_runs: 5, test_runs: 100, models: [redimnet2_b2, campplus, ecapa]}
 api: {max_upload_bytes: 52428800, expose_embeddings: false}
 logging: {save_intermediate_results: false, save_embeddings: false}

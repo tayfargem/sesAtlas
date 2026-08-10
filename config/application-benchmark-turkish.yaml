@@ -9,9 +9,8 @@ identification: {enabled: true, open_set: true, similarity_threshold: 0.7, min_t
 verification: {similarity_threshold: 0.7}
 enrollment:
   aggregation: centroid
-  min_reference_count: 3
-  max_reference_count: 5
-  min_speech_seconds_per_reference: 1.0
+  min_total_speech_seconds: 3.0
+  max_total_speech_seconds: 300.0
   store_reference_audio: false
 benchmark: {enabled: true, warmup_runs: 5, test_runs: 100, models: [redimnet2_b2, campplus, ecapa]}
 api: {max_upload_bytes: 52428800, expose_embeddings: false}

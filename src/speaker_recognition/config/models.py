@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from speaker_recognition.utils.device import DevicePreference
+
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -20,7 +22,7 @@ class AppMode(StrEnum):
 
 class AppConfig(StrictModel):
     mode: AppMode = AppMode.identify
-    device: str = "cpu"
+    device: DevicePreference = "auto"
 
 
 class PathsConfig(StrictModel):
@@ -68,9 +70,9 @@ class DiarizationConfig(StrictModel):
 
 
 class EmbeddingConfig(StrictModel):
-    provider: Literal["redimnet2", "campplus", "ecapa", "fake"] = "redimnet2"
-    model: str = "b2"
-    device: str = "cpu"
+    provider: Literal["redimnet2", "campplus", "ecapa", "fake"] = "campplus"
+    model: str = "campplus_cn_common"
+    device: DevicePreference = "auto"
     l2_normalize: bool = True
     batch_size: int = Field(8, ge=1)
     min_segment_seconds: float = Field(1.0, gt=0)
@@ -106,15 +108,14 @@ class VerificationConfig(StrictModel):
 
 class EnrollmentConfig(StrictModel):
     aggregation: Literal["centroid"] = "centroid"
-    min_reference_count: int = Field(2, ge=1)
-    max_reference_count: int = Field(5, ge=1)
-    min_speech_seconds_per_reference: float = Field(2.0, gt=0)
+    min_total_speech_seconds: float = Field(20.0, gt=0)
+    max_total_speech_seconds: float = Field(300.0, gt=0)
     store_reference_audio: bool = False
 
     @model_validator(mode="after")
-    def validate_reference_range(self) -> "EnrollmentConfig":
-        if self.min_reference_count > self.max_reference_count:
-            raise ValueError("min_reference_count cannot exceed max_reference_count")
+    def validate_speech_duration_range(self) -> "EnrollmentConfig":
+        if self.min_total_speech_seconds > self.max_total_speech_seconds:
+            raise ValueError("min_total_speech_seconds cannot exceed max_total_speech_seconds")
         return self
 
 

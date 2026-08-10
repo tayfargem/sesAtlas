@@ -5,7 +5,11 @@ import pytest
 
 faiss = pytest.importorskip("faiss")
 
+from speaker_recognition.config.models import ApplicationConfig  # noqa: E402
 from speaker_recognition.domain.models import SpeakerProfile  # noqa: E402
+from speaker_recognition.exceptions import SearchIndexMismatchError  # noqa: E402
+from speaker_recognition.persistence import SpeakerRepository  # noqa: E402
+from speaker_recognition.search.factory import create_search_backend  # noqa: E402
 from speaker_recognition.search.faiss_search import FaissSearchBackend  # noqa: E402
 from speaker_recognition.search.numpy_search import NumPySearchBackend  # noqa: E402
 
@@ -34,3 +38,38 @@ def test_numpy_faiss_parity_and_persistence(tmp_path):
     metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
     with pytest.raises(Exception, match="model_key"):
         FaissSearchBackend(tmp_path / "index.faiss", "m", 3).load()
+
+
+def test_explicit_model_switch_rebuilds_previous_model_index(tmp_path):
+    index_path = tmp_path / "speakers.faiss"
+    repository = SpeakerRepository(tmp_path / "speakers.db")
+    config = ApplicationConfig.model_validate(
+        {
+            "paths": {"index": index_path},
+            "search": {"backend": "faiss", "on_mismatch": "fail"},
+        }
+    )
+    try:
+        FaissSearchBackend(index_path, "old_model", 2).rebuild(
+            [], repository.catalog_revision
+        )
+
+        with pytest.raises(SearchIndexMismatchError, match="model_key"):
+            create_search_backend(config, repository, "new_model", 3)
+
+        replacement = create_search_backend(
+            config,
+            repository,
+            "new_model",
+            3,
+            rebuild_on_mismatch=True,
+        )
+
+        assert replacement.model_key == "new_model"
+        assert replacement.dimension == 3
+        assert replacement.search(np.ones(3, dtype=np.float32), 1) == []
+        metadata = json.loads(index_path.with_suffix(".faiss.json").read_text("utf-8"))
+        assert metadata["model_key"] == "new_model"
+        assert metadata["vector_count"] == 0
+    finally:
+        repository.close()
