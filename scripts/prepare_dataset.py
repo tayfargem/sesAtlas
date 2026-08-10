@@ -58,13 +58,16 @@ def main() -> None:
     source = Path(args.source).resolve()
     if not source.is_dir():
         raise SystemExit(f"Source directory does not exist: {source}")
-    if min(
-        args.known_speakers,
-        args.unknown_speakers,
-        args.enrollment_files,
-        args.test_files,
-        args.trials_per_speaker,
-    ) < 1:
+    if (
+        min(
+            args.known_speakers,
+            args.unknown_speakers,
+            args.enrollment_files,
+            args.test_files,
+            args.trials_per_speaker,
+        )
+        < 1
+    ):
         raise SystemExit("Speaker and file counts must all be positive")
 
     minimum_known_files = (
@@ -129,7 +132,10 @@ def main() -> None:
         enrollment = select_usable(
             files,
             args.enrollment_files,
-            config.enrollment.min_speech_seconds_per_reference,
+            max(
+                config.embedding.min_segment_seconds,
+                config.enrollment.min_total_speech_seconds / args.enrollment_files,
+            ),
         )
         selected = set(enrollment)
         tests = (

@@ -39,12 +39,12 @@ Git.
 
 ## Installation
 
-Use Python 3.11. Large model files are not stored in Git.
+Use Python 3.11 or 3.12. Large model files are not stored in Git.
 
 ```bash
 python -m venv .venv
-.venv/bin/python -m pip install -c constraints/py311.txt -e ".[full,dev]"
-python scripts/download_models.py redimnet2 --revision <reviewed-commit>
+.venv/bin/python -m pip install -c constraints/compatible.txt -e ".[full,dev]"
+python scripts/download_models.py campplus
 ```
 
 On Windows PowerShell, activation is `.venv\Scripts\Activate.ps1`; use `python` for the same
@@ -61,14 +61,33 @@ exists for automated tests and wiring demonstrations; it is not a real speaker r
 ## Model setup
 
 Each provider is lazy-imported. Install only the extras you use and run the downloader while
-online:
+online. `application.yaml` uses CAM++ by default, so a normal installation only needs:
 
 ```bash
-python scripts/download_models.py redimnet2 --revision <commit-sha>
-python scripts/download_models.py campplus --revision <modelscope-revision>
-python scripts/download_models.py ecapa --revision <huggingface-revision>
-python scripts/download_models.py diarization
+python scripts/download_models.py campplus
 ```
+
+The downloader pins these reviewed, immutable revisions automatically:
+
+| Runtime role | Provider/model | Default revision |
+|---|---|---|
+| Default embedding | CAM++ (`iic/speech_campplus_sv_zh-cn_16k-common`) | `a045b2afcaa9c3049c98a9215a2bc274407ab237` |
+| Optional embedding | ReDimNet2-B2 (`PalabraAI/redimnet2`) | `cdc875670034dd7068013ca2ab21ec083a040ff8` |
+| Optional embedding | SpeechBrain ECAPA (`speechbrain/spkrec-ecapa-voxceleb`) | `0f99f2d0ebe89ac095bcc5903c4dd8f72b367286` |
+| Optional diarization | sherpa-onnx release assets | `official-release-assets` |
+
+Download an optional provider with its reviewed default, or download everything:
+
+```bash
+python scripts/download_models.py redimnet2
+python scripts/download_models.py ecapa
+python scripts/download_models.py diarization
+python scripts/download_models.py all
+```
+
+Run `python scripts/download_models.py --list-revisions` to print the defaults. To test a
+different immutable snapshot for one repository provider, pass
+`--revision <commit-or-revision>`; moving names such as `main` and `master` are rejected.
 
 `models/model-manifest.json` records resolved source revisions and every downloaded file hash.
 ReDimNet2 uses the official local `torch.hub` entrypoint, CAM++ uses the official ModelScope
@@ -76,7 +95,7 @@ speaker-verification pipeline, and ECAPA uses SpeechBrain `EncoderClassifier`.
 
 ## Configuration
 
-- `application.yaml`: ReDimNet2, VAD, FAISS, diarization off.
+- `application.yaml`: CAM++, VAD, FAISS, diarization off.
 - `application-demo.yaml`: fake embedding, no VAD, NumPy; intended for tests/demo only.
 - `application-full.yaml`: mono diarization plus identification; stereo still bypasses diarization.
 - `application-benchmark.yaml`: repeatable model comparison profile.
@@ -84,6 +103,12 @@ speaker-verification pipeline, and ECAPA uses SpeechBrain `EncoderClassifier`.
 Select a profile with global CLI `--config` or the `SPEAKER_CONFIG` environment variable. All
 files are complete configurations and are strictly validated. Embeddings from different
 `model_key` values or dimensions are never mixed.
+
+The primary profile uses `embedding.device: auto`. At runtime this selects CUDA only when the
+installed PyTorch build reports an available CUDA GPU; otherwise it safely uses CPU. Selecting
+`cuda` explicitly is strict and returns a clear readiness error when the installed PyTorch build
+is CPU-only. A CUDA-capable NVIDIA card alone is not sufficient: install the matching CUDA-enabled
+PyTorch build in the same virtual environment.
 
 Audio is converted to channel-first float32 in `[-1,1]` and resampled to 16 kHz. Resampling an
 8 kHz telephone signal does **not** restore lost high-frequency content. Files over the maximum
@@ -93,7 +118,7 @@ duration are rejected by default; `over_duration_policy: truncate` is explicit.
 
 ```bash
 python -m speaker_recognition.cli.main --config config/application.yaml enroll \
-  --speaker-id CUSTOMER_001 refs/a.wav refs/b.wav
+  --speaker-id CUSTOMER_001 refs/voice.wav
 python -m speaker_recognition.cli.main --config config/application.yaml identify test.wav
 python -m speaker_recognition.cli.main --config config/application.yaml verify \
   --speaker-id CUSTOMER_001 test.wav
@@ -107,6 +132,44 @@ The `embed` command requires an explicit output path:
 ```bash
 python -m speaker_recognition.cli.main --config config/application.yaml embed voice.wav --output voice.npy
 ```
+
+### Bulk enrollment
+
+Bulk enrollment accepts either one directory per speaker or a CSV manifest. Directory layout:
+
+```text
+data/bulk-enrollment/
+├── CUSTOMER_001/
+│   ├── reference-1.wav
+│   └── reference-2.wav
+└── CUSTOMER_002/
+    └── reference.wav
+```
+
+```bash
+python -m speaker_recognition.cli.main --config config/application.yaml enroll-batch \
+  --directory data/bulk-enrollment --output reports/enrollment-batch.json
+```
+
+CSV columns are `speaker_id,path,display_name`; `display_name` is optional and relative audio
+paths are resolved from the manifest directory. A ready-to-copy template is available at
+`data/manifests/batch-enrollment.example.csv`:
+
+```csv
+speaker_id,path,display_name
+CUSTOMER_001,audio/customer-001-a.wav,Ayşe Yılmaz
+CUSTOMER_001,audio/customer-001-b.wav,Ayşe Yılmaz
+CUSTOMER_002,audio/customer-002.wav,Mehmet Demir
+```
+
+```bash
+python -m speaker_recognition.cli.main --config config/application.yaml enroll-batch \
+  --manifest data/bulk-enrollment.csv --output reports/enrollment-batch.json
+```
+
+Each speaker is validated against the configured total speech-duration range. Expected audio or
+duration failures are reported per speaker while the remaining speakers continue. The command
+returns exit code `0` when every speaker is enrolled and `2` for a partial or fully failed batch.
 
 ## REST API
 
@@ -131,12 +194,21 @@ Audio endpoints use multipart uploads. `/v1/embed` returns the raw vector only w
 `include_embedding=true` and `api.expose_embeddings=true`. Domain failures become stable 4xx/5xx
 JSON responses; Python tracebacks are never returned.
 
+Enrollment does not require a fixed number of reference files. One or more files are accepted
+when their combined VAD-detected speech duration is between 20 seconds and 5 minutes. The limit
+applies to total usable speech, not to the number of uploaded files.
+
 Open `http://127.0.0.1:8000/` to use the configuration GUI. Every setting includes a short
 description. **Validate** checks Pydantic constraints, **Apply** rebuilds and atomically swaps the
 in-process services, and **Save YAML** writes `config/application-gui.yaml`. Applied settings are
 in-memory until restart; start with `SPEAKER_CONFIG=config/application-gui.yaml` to reuse the saved
 profile. Do not apply a new configuration while a long-running request is active; the PoC is
 designed for a single process and one Uvicorn worker.
+
+When **Apply** changes the embedding provider/model, a FAISS file belonging to the previous model
+is rebuilt from SQLite profiles compatible with the newly selected model. Old embeddings are never
+converted or mixed. If no compatible profile exists, the new model still becomes active with an
+empty index and the UI explicitly asks for enrollment with that model.
 
 ## Persistence and FAISS
 

@@ -77,7 +77,7 @@ CONFIG_UI_HTML = r"""<!doctype html>
 const groups = [
   {title:'Uygulama', fields:[
     ['app.mode','Çalışma modu','select','Ana kullanım amacı; servisler yine aynı çekirdek hattı paylaşır.', ['embed','verify','identify','diarize','full','benchmark']],
-    ['app.device','Genel cihaz','select','PoC için CPU önerilir. CUDA seçimi uyumlu PyTorch kurulumu gerektirir.', ['cpu','cuda']]
+    ['app.device','Genel cihaz','select','Auto, CUDA destekli PyTorch ve kullanılabilir GPU varsa CUDA; aksi halde CPU seçer.', ['auto','cpu','cuda']]
   ]},
   {title:'Dosya yolları', fields:[
     ['paths.database','SQLite veritabanı','text','Konuşmacı ve profil centroidlerinin saklandığı dosya.'],
@@ -111,7 +111,7 @@ const groups = [
   {title:'Embedding modeli', fields:[
     ['embedding.provider','Sağlayıcı','select','Konuşmacı vektörünü üreten model ailesi.', ['redimnet2','campplus','ecapa','fake']],
     ['embedding.model','Model adı','text','ReDimNet2 için b2; diğer sağlayıcılar kendi sabit checkpointlerini kullanır.'],
-    ['embedding.device','Model cihazı','select','Mevcut kurulum CPU-only; CUDA ayrıca kurulmalıdır.', ['cpu','cuda']],
+    ['embedding.device','Model cihazı','select','Auto kullanılabilir CUDA GPU’yu seçer ve yoksa CPU’ya döner. Elle CUDA seçimi CUDA destekli PyTorch gerektirir.', ['auto','cpu','cuda']],
     ['embedding.l2_normalize','L2 normalize','boolean','Cosine araması için açık tutulmalıdır.'],
     ['embedding.batch_size','Batch boyutu','number','Toplu işlerde bir seferde hedeflenen segment sayısı.', null, 1, null, 1],
     ['embedding.min_segment_seconds','Minimum segment (sn)','number','Daha kısa konuşma segmentlerinden embedding çıkarılmaz.', null, 0.1, null, 0.1],
@@ -135,9 +135,8 @@ const groups = [
   ]},
   {title:'Enrollment', fields:[
     ['enrollment.aggregation','Referans birleştirme','select','Referans embeddinglerini tek profil centroidinde birleştirir.', ['centroid']],
-    ['enrollment.min_reference_count','Minimum referans','number','Bir konuşmacıyı kaydetmek için gereken en az dosya.', null, 1, null, 1],
-    ['enrollment.max_reference_count','Maksimum referans','number','Tek enrollment çağrısında kabul edilen en fazla dosya.', null, 1, null, 1],
-    ['enrollment.min_speech_seconds_per_reference','Referans konuşma süresi','number','Her referansta bulunması gereken minimum gerçek konuşma.', null, 0.1, null, 0.1],
+    ['enrollment.min_total_speech_seconds','Minimum toplam konuşma (sn)','number','Dosya sayısından bağımsız, enrollment için gereken toplam gerçek konuşma.', null, 0.1, null, 0.1],
+    ['enrollment.max_total_speech_seconds','Maksimum toplam konuşma (sn)','number','Tek enrollment çağrısında kabul edilen toplam gerçek konuşma üst sınırı.', null, 0.1, null, 0.1],
     ['enrollment.store_reference_audio','Ham referansı sakla','boolean','Gizlilik nedeniyle varsayılan olarak kapalıdır.']
   ]},
   {title:'Benchmark', fields:[
@@ -170,7 +169,16 @@ function render(){
       input.id=path; input.dataset.path=path; input.dataset.type=type;
       const value=byPath(config,path);
       if(type==='boolean') input.checked=Boolean(value); else if(type==='list') input.value=(value||[]).join(', '); else input.value=value??'';
-      input.addEventListener('change',()=>{ readForm(); updateSummary(); setStatus('Değişiklikler henüz uygulanmadı.','warn'); });
+      input.addEventListener('change',()=>{
+        readForm();
+        if(path==='embedding.provider') {
+          const modelDefaults={redimnet2:'b2',campplus:'campplus_cn_common',ecapa:'speechbrain_voxceleb',fake:'deterministic'};
+          config.embedding.model=modelDefaults[input.value];
+          const modelInput=document.getElementById('embedding.model');
+          if(modelInput) modelInput.value=config.embedding.model;
+        }
+        updateSummary(); setStatus('Değişiklikler henüz uygulanmadı.','warn');
+      });
       row.appendChild(input); section.appendChild(row);
     }); root.appendChild(section);
   }); updateSummary();
@@ -202,7 +210,7 @@ async function request(url,method='GET'){
 async function load(){ try { const data=await request('/v1/config'); config=data.config; render(); setStatus('Etkin yapılandırma yüklendi.','good'); document.getElementById('details').style.display='none'; } catch(e){ setStatus('Yapılandırma yüklenemedi.','bad'); details(e); } }
 document.getElementById('reload').onclick=load;
 document.getElementById('validate').onclick=async()=>{ try { const d=await request('/v1/config/validate','POST'); config=d.config; render(); setStatus('Yapılandırma geçerli.','good'); details(d); } catch(e){ setStatus('Doğrulama başarısız.','bad'); details(e); } };
-document.getElementById('apply').onclick=async()=>{ try { const d=await request('/v1/config/apply','POST'); config=d.config; render(); setStatus('Yeni ayarlar çalışan servise uygulandı.','good'); details(d); } catch(e){ setStatus('Ayarlar uygulanamadı; önceki servis çalışmaya devam ediyor.','bad'); details(e); } };
+document.getElementById('apply').onclick=async()=>{ try { const d=await request('/v1/config/apply','POST'); config=d.config; render(); const message=d.requiresEnrollment?'Yeni model aktif. Bu model için kayıtlı profil bulunmadığından konuşmacıları yeniden kaydedin.':`Yeni ayarlar çalışan servise uygulandı (${d.components.embedding}, ${d.components.device}).`; setStatus(message,d.requiresEnrollment?'warn':'good'); details(d); } catch(e){ const reason=e.detail||e.error||'Bilinmeyen hata'; setStatus(`Ayarlar uygulanamadı: ${reason}. Önceki servis çalışmaya devam ediyor.`,'bad'); details(e); } };
 document.getElementById('save').onclick=async()=>{ try { const d=await request('/v1/config/save','POST'); setStatus(`YAML kaydedildi: ${d.path}`,'good'); details(d); } catch(e){ setStatus('YAML kaydedilemedi.','bad'); details(e); } };
 load();
 </script>

@@ -42,13 +42,12 @@ class EnrollmentService:
         files: Sequence[str | Path],
         display_name: str | None = None,
     ) -> EnrollmentResult:
-        if not self.config.min_reference_count <= len(files) <= self.config.max_reference_count:
-            raise EnrollmentValidationError(
-                f"Enrollment requires {self.config.min_reference_count}-"
-                f"{self.config.max_reference_count} references; received {len(files)}"
-            )
+        if not files:
+            raise EnrollmentValidationError("Enrollment requires at least one audio file")
         reference_embeddings: list[np.ndarray] = []
+        reference_weights: list[float] = []
         sample_metadata: list[tuple[str, str | None, float]] = []
+        total_speech_seconds = 0.0
         for path_like in files:
             path = Path(path_like)
             audio = self.preprocessor.preprocess(load_audio(path))
@@ -61,11 +60,6 @@ class EnrollmentService:
             stream = streams[0]
             segments = self.vad.detect(stream)
             speech_seconds = sum(item.duration_seconds for item in segments)
-            if speech_seconds < self.config.min_speech_seconds_per_reference:
-                raise EnrollmentValidationError(
-                    f"Reference '{path.name}' has {speech_seconds:.3f}s speech; "
-                    f"minimum is {self.config.min_speech_seconds_per_reference:.3f}s"
-                )
             embeddings: list[np.ndarray] = []
             weights: list[float] = []
             for segment in segments:
@@ -80,9 +74,21 @@ class EnrollmentService:
             if not embeddings:
                 raise NoSpeechDetectedError(f"No usable speech in '{path.name}'")
             reference_embeddings.append(aggregate_embeddings(embeddings, weights))
+            reference_weights.append(speech_seconds)
+            total_speech_seconds += speech_seconds
             file_hash = sha256(path.read_bytes()).hexdigest()
             sample_metadata.append((path.name, file_hash, speech_seconds))
-        centroid = aggregate_embeddings(reference_embeddings)
+        if not (
+            self.config.min_total_speech_seconds
+            <= total_speech_seconds
+            <= self.config.max_total_speech_seconds
+        ):
+            raise EnrollmentValidationError(
+                f"Enrollment has {total_speech_seconds:.3f}s total speech; required range is "
+                f"{self.config.min_total_speech_seconds:.3f}-"
+                f"{self.config.max_total_speech_seconds:.3f}s"
+            )
+        centroid = aggregate_embeddings(reference_embeddings, reference_weights)
         profile = self.repository.upsert_profile(
             speaker_id,
             display_name,
@@ -111,6 +117,7 @@ class EnrollmentService:
         return EnrollmentResult(
             speaker_id=speaker_id,
             reference_count=len(files),
+            speech_duration_seconds=total_speech_seconds,
             embedding_model=self.embedder.model_key,
             dimension=centroid.size,
         )

@@ -1,0 +1,146 @@
+import csv
+import importlib
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from speaker_recognition.domain.models import EnrollmentResult
+from speaker_recognition.enrollment.batch import (
+    BatchEnrollmentEntry,
+    enroll_batch,
+    entries_from_directory,
+    entries_from_manifest,
+)
+from speaker_recognition.exceptions import EnrollmentValidationError
+
+
+def test_directory_input_uses_immediate_folder_name_as_speaker_id(tmp_path):
+    first = tmp_path / "CUSTOMER_001"
+    second = tmp_path / "CUSTOMER_002"
+    (first / "session").mkdir(parents=True)
+    second.mkdir()
+    (first / "a.wav").write_bytes(b"audio")
+    (first / "session" / "b.flac").write_bytes(b"audio")
+    (second / "notes.txt").write_text("not audio", encoding="utf-8")
+
+    entries = entries_from_directory(tmp_path)
+
+    assert [entry.speaker_id for entry in entries] == ["CUSTOMER_001", "CUSTOMER_002"]
+    assert [path.name for path in entries[0].files] == ["a.wav", "b.flac"]
+    assert entries[1].files == []
+
+
+def test_csv_input_groups_relative_paths_and_optional_display_name(tmp_path):
+    audio = tmp_path / "audio"
+    audio.mkdir()
+    first = audio / "a.wav"
+    second = audio / "b.wav"
+    first.write_bytes(b"a")
+    second.write_bytes(b"b")
+    manifest = tmp_path / "speakers.csv"
+    with manifest.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["speaker_id", "path", "display_name"])
+        writer.writeheader()
+        writer.writerows(
+            [
+                {
+                    "speaker_id": "CUSTOMER_001",
+                    "path": "audio/a.wav",
+                    "display_name": "Ayşe",
+                },
+                {
+                    "speaker_id": "CUSTOMER_001",
+                    "path": "audio/b.wav",
+                    "display_name": "Ayşe",
+                },
+            ]
+        )
+
+    entries = entries_from_manifest(manifest)
+
+    assert len(entries) == 1
+    assert entries[0].speaker_id == "CUSTOMER_001"
+    assert entries[0].display_name == "Ayşe"
+    assert entries[0].files == [first.resolve(), second.resolve()]
+
+
+def test_csv_rejects_one_audio_path_assigned_to_multiple_speakers(tmp_path):
+    audio = tmp_path / "shared.wav"
+    audio.write_bytes(b"audio")
+    manifest = tmp_path / "speakers.csv"
+    manifest.write_text(
+        "speaker_id,path\nCUSTOMER_001,shared.wav\nCUSTOMER_002,shared.wav\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(EnrollmentValidationError, match="multiple speakers"):
+        entries_from_manifest(manifest)
+
+
+def test_batch_continues_after_expected_speaker_failure(tmp_path):
+    class EnrollmentStub:
+        def enroll(self, speaker_id, files, display_name):
+            if speaker_id == "CUSTOMER_002":
+                raise EnrollmentValidationError("not enough total speech")
+            return EnrollmentResult(
+                speaker_id=speaker_id,
+                reference_count=len(files),
+                speech_duration_seconds=25.0,
+                embedding_model="test_model",
+                dimension=2,
+            )
+
+    entries = [
+        BatchEnrollmentEntry("CUSTOMER_001", [tmp_path / "a.wav"], "Ayşe"),
+        BatchEnrollmentEntry("CUSTOMER_002", [tmp_path / "b.wav"], "Mehmet"),
+    ]
+
+    result = enroll_batch(EnrollmentStub(), entries, tmp_path)
+
+    assert result.status == "PARTIAL"
+    assert result.total_speakers == 2
+    assert result.enrolled_count == 1
+    assert result.failed_count == 1
+    assert [item.status for item in result.items] == ["ENROLLED", "FAILED"]
+    assert result.items[1].error == "not enough total speech"
+
+
+def test_batch_cli_writes_json_report(tmp_path, monkeypatch):
+    cli_module = importlib.import_module("speaker_recognition.cli.main")
+    source = tmp_path / "speakers" / "CUSTOMER_001"
+    source.mkdir(parents=True)
+    (source / "reference.wav").write_bytes(b"audio")
+    output = tmp_path / "batch-report.json"
+
+    class EnrollmentStub:
+        def enroll(self, speaker_id, files, display_name):
+            return EnrollmentResult(
+                speaker_id=speaker_id,
+                reference_count=len(files),
+                speech_duration_seconds=24.0,
+                embedding_model="test_model",
+                dimension=2,
+            )
+
+    runtime = SimpleNamespace(enrollment=EnrollmentStub(), close=lambda: None)
+    monkeypatch.setattr(cli_module, "load_config", lambda _: object())
+    monkeypatch.setattr(cli_module, "create_services", lambda _: runtime)
+
+    exit_code = cli_module.main(
+        [
+            "--config",
+            "unused.yaml",
+            "enroll-batch",
+            "--directory",
+            str(tmp_path / "speakers"),
+            "--output",
+            str(output),
+        ]
+    )
+
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    assert exit_code == 0
+    assert payload["status"] == "COMPLETED"
+    assert payload["enrolledCount"] == 1
+    assert payload["items"][0]["speakerId"] == "CUSTOMER_001"

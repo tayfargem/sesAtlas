@@ -7,7 +7,7 @@ embedding: {provider: fake, model: deterministic, device: cpu, l2_normalize: tru
 search: {enabled: true, backend: numpy, metric: cosine, top_k: 5, on_mismatch: rebuild, faiss: {index_type: flat_ip, use_gpu: false}}
 identification: {enabled: true, open_set: true, similarity_threshold: 0.7, min_top1_top2_margin: 0.05}
 verification: {similarity_threshold: 0.7}
-enrollment: {aggregation: centroid, min_reference_count: 2, max_reference_count: 5, min_speech_seconds_per_reference: 0.1, store_reference_audio: false}
+enrollment: {aggregation: centroid, min_total_speech_seconds: 0.1, max_total_speech_seconds: 300.0, store_reference_audio: false}
 benchmark: {enabled: false, warmup_runs: 1, test_runs: 5, models: [fake_deterministic]}
 api: {max_upload_bytes: 52428800, expose_embeddings: true}
 logging: {save_intermediate_results: false, save_embeddings: false}
