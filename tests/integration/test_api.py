@@ -36,6 +36,8 @@ def test_configuration_ui_and_validation(demo_config):
         assert response.status_code == 200
         assert "Ses dosyanızla ne yapmak istersiniz?" in response.text
         assert "Konuşmacı Kaydet" in response.text
+        assert "Toplu Kayıt" in response.text
+        assert "Kullanıcı klasörleri" in response.text
         assert "Toplam konuşma 20 saniye–5 dakika" in response.text
         assert "Benzerlik puanı" in response.text
         assert "olasılık değildir" in response.text
@@ -58,3 +60,56 @@ def test_configuration_ui_and_validation(demo_config):
         payload["diarization"]["max_speakers"] = 2
         response = client.post("/v1/config/validate", json=payload)
         assert response.status_code == 422
+
+
+def test_batch_enrollment_api_accepts_directory_and_manifest_uploads(demo_config, tone_factory):
+    first = tone_factory("first.wav", 300)
+    second = tone_factory("second.wav", 600)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/enrollment/batch",
+            data={
+                "source_type": "directory",
+                "relative_paths": ["CUSTOMER_001/first.wav", "CUSTOMER_002/second.wav"],
+            },
+            files=[
+                ("audio_files", ("first.wav", first.read_bytes(), "audio/wav")),
+                ("audio_files", ("second.wav", second.read_bytes(), "audio/wav")),
+            ],
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "COMPLETED"
+        assert response.json()["enrolledCount"] == 2
+
+        manifest = (
+            "speaker_id,path,display_name\nCUSTOMER_003,audio/first.wav,Üçüncü Kullanıcı\n"
+        ).encode()
+        response = client.post(
+            "/v1/enrollment/batch",
+            data={
+                "source_type": "manifest",
+                "relative_paths": ["audio/first.wav"],
+            },
+            files=[
+                ("audio_files", ("first.wav", first.read_bytes(), "audio/wav")),
+                ("manifest_file", ("batch.csv", manifest, "text/csv")),
+            ],
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "COMPLETED"
+        assert response.json()["items"][0]["displayName"] == "Üçüncü Kullanıcı"
+        assert len(client.get("/v1/speakers").json()["speakers"]) == 3
+
+
+def test_batch_enrollment_api_rejects_path_traversal(demo_config, tone_factory):
+    audio = tone_factory("audio.wav", 300)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/enrollment/batch",
+            data={"source_type": "directory", "relative_paths": ["../escape.wav"]},
+            files=[("audio_files", ("audio.wav", audio.read_bytes(), "audio/wav"))],
+        )
+        assert response.status_code == 422
+        assert response.json()["error"] == "EnrollmentValidationError"
