@@ -2,8 +2,10 @@ PYTHON ?= python
 CONFIG ?= config/application.yaml
 BUMP ?= patch
 
-.PHONY: install test test-integration lint type-check quality version-bump run benchmark rebuild-index docker-build
-install:
+.PHONY: hooks install test test-integration lint type-check quality version-bump run benchmark rebuild-index docker-build
+hooks:
+	git config core.hooksPath .githooks
+install: hooks
 	$(PYTHON) -m pip install -c constraints/compatible.txt -e ".[full,dev]"
 test:
 	$(PYTHON) -m pytest tests/unit
