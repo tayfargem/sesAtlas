@@ -7,7 +7,7 @@ import numpy as np
 
 from speaker_recognition.audio import AudioPreprocessor, load_audio
 from speaker_recognition.config.models import EnrollmentConfig
-from speaker_recognition.domain.models import EnrollmentResult
+from speaker_recognition.domain.models import AudioStream, EnrollmentResult
 from speaker_recognition.embedding.base import SpeakerEmbedder
 from speaker_recognition.exceptions import EnrollmentValidationError, NoSpeechDetectedError
 from speaker_recognition.persistence import SpeakerRepository
@@ -53,10 +53,10 @@ class EnrollmentService:
             audio = self.preprocessor.preprocess(load_audio(path))
             streams = self.preprocessor.streams(audio)
             if len(streams) != 1:
-                raise EnrollmentValidationError(
-                    "Enrollment audio resolved to multiple channels; provide mono audio "
-                    "or use channel_mode=mono"
+                mono = np.ascontiguousarray(
+                    np.mean(audio.samples, axis=0, dtype=np.float32)
                 )
+                streams = [AudioStream("SPEAKER_00", mono, audio.sample_rate)]
             stream = streams[0]
             segments = self.vad.detect(stream)
             speech_seconds = sum(item.duration_seconds for item in segments)

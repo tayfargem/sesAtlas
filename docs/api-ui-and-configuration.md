@@ -3,6 +3,8 @@
 ## Web ekranları
 
 - `/ui`: Kullanıcı odaklı dosya yükleme ekranı.
+- `/ui/dashboard`: Kalıcı benchmark koşuları ve metrik grafikleri.
+- `/ui/architecture`: Dinamik veri akışı, blok ayrıntıları ve opsiyonel aşama anahtarları.
 - `/ui/settings`: Model, VAD, diarization, arama ve threshold ayarları.
 - `/docs`: FastAPI/OpenAPI teknik ekranı.
 
@@ -25,7 +27,17 @@ multi-speaker process işlemlerini tek formda sunur. Benzerlik `92.7 puan` gibi 
 | `POST /v1/verify` | İddia edilen tek profile karşı ACCEPT/REJECT. |
 | `POST /v1/diarize` | Geçici speaker zaman segmentleri. |
 | `POST /v1/process` | Kanal/diarization sonrası bütün speaker sonuçları ve timing. |
+| `WS /v1/stream` | 8 kHz PCM16LE stereo telefon akışını kanal başına konuşmacı olarak işler. |
+| `GET /v1/benchmarks` | Son benchmark koşularını dashboard için listeler. |
 | `POST /v1/index/rebuild` | Aktif, seçili-model profillerinden indeks kurma. |
+
+## Canlı telefon akışı
+
+WebSocket açıldığında sunucu beklenen biçimi `ready` mesajında bildirir. İstemci tam 4-byte
+stereo frame'lerden oluşan binary parçalar gönderir. `{"type":"process"}` tamponu WAV kabına
+alır, 16 kHz'e örnekler ve iki kanalı bağımsız işler; sonuçtan sonra tampon temizlenir.
+`{"type":"reset"}` işlem yapmadan temizler, `{"type":"close"}` oturumu kapatır. Bu sürüm
+chunk'ları kabul eder ancak model çıkarımı `process` komutunda toplu yapılır.
 
 ## Ayar endpointleri
 

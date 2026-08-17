@@ -1,7 +1,0 @@
-Tüm veri akışını özetleyen dinamik bi diagram oluştur, her bir aşama blok olarak diagramda yer alsın; kullanıcı opsiyonelblokları on/off (enable/disable) yapabilsin; diagram GUI de "Sistem Mimarisi" sekmesinde yer alsın; her bir blok için kullanım amacı girdi ve çıktı veri yapıları detayları yer alsın (detaylar question mark işareti üzeirnden veya blok seçildiğinde detay gör tıklaması ile gelsin) diagram özet ve sade olsun; her bir aşamadaki computational complexitiy belirten ve/veya process işlem zamanını yansıtan bi ölçekleme olsun e.g. matrix comparision 1 star, embedding extreaction 5 star etc.; işlem yoğun blokblar için alternatif yöntem önerileri de detaylar kısmında yer alsın.
-
-audio socket üzerinden ses akışı ( 8Khz 16 bit steroa (1 channel for one speaker, consider telephony call) alıp işleyebilecek şekilde live-stream processing handler ısmını dahil et;
-
-backlog
-auto mono conversion in case of Enrollment audio resolved to multiple channels; provide mono audio or use channel_mode=mono error
-benchmark çıktılarının dashboard ekranında görülebilmesi, test koşulduğu zaman sonuçlar, test zamanı kapsamı (hangi veriler kullanıldı, hangi configuration vs.) kayıtlanmalı, dashboardd a görsel çıktı sunulmalı, doğruluk koşu zamanı vb.

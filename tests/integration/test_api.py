@@ -1,3 +1,4 @@
+import numpy as np
 from fastapi.testclient import TestClient
 
 from speaker_recognition.api.app import create_app
@@ -42,6 +43,18 @@ def test_configuration_ui_and_validation(demo_config):
         assert "Benzerlik puanı" in response.text
         assert "olasılık değildir" in response.text
         assert 'href="/ui/settings"' in response.text
+        assert 'href="/ui/architecture"' in response.text
+        assert 'href="/ui/dashboard"' in response.text
+
+        response = client.get("/ui/architecture")
+        assert response.status_code == 200
+        assert "Sistem Mimarisi" in response.text
+        assert "8 kHz" in response.text
+
+        response = client.get("/ui/dashboard")
+        assert response.status_code == 200
+        assert "Benchmark Dashboard" in response.text
+        assert client.get("/v1/benchmarks").json()["runs"] == []
 
         response = client.get("/ui/settings")
         assert response.status_code == 200
@@ -60,6 +73,40 @@ def test_configuration_ui_and_validation(demo_config):
         payload["diarization"]["max_speakers"] = 2
         response = client.post("/v1/config/validate", json=payload)
         assert response.status_code == 422
+
+
+def test_live_stream_accepts_8khz_pcm16_stereo_and_processes_channels(demo_config):
+    app = create_app(demo_config)
+    sample_rate = 8_000
+    timeline = np.arange(sample_rate // 5, dtype=np.float32) / sample_rate
+    left = (10_000 * np.sin(2 * np.pi * 300 * timeline)).astype("<i2")
+    right = (10_000 * np.sin(2 * np.pi * 600 * timeline)).astype("<i2")
+    interleaved = np.column_stack((left, right)).astype("<i2").tobytes()
+
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/v1/stream") as socket,
+    ):
+        ready = socket.receive_json()
+        assert ready["format"] == {
+            "encoding": "pcm_s16le",
+            "sampleRate": 8000,
+            "channels": 2,
+            "channelLayout": ["speaker_0", "speaker_1"],
+            "frameBytes": 4,
+        }
+        socket.send_bytes(interleaved)
+        assert socket.receive_json()["type"] == "ack"
+        socket.send_json({"type": "process"})
+        result = socket.receive_json()
+
+    assert result["type"] == "result"
+    assert result["processing"]["sampleRate"] == 16000
+    assert result["processing"]["channelMode"] == "split_channels"
+    assert [item["speakerLabel"] for item in result["speakers"]] == [
+        "CHANNEL_0",
+        "CHANNEL_1",
+    ]
 
 
 def test_batch_enrollment_api_accepts_directory_and_manifest_uploads(demo_config, tone_factory):

@@ -124,6 +124,7 @@ class BenchmarkConfig(StrictModel):
     warmup_runs: int = Field(5, ge=0)
     test_runs: int = Field(100, ge=1)
     models: list[str] = Field(default_factory=lambda: ["redimnet2_b2", "campplus", "ecapa"])
+    history_directory: Path = Path("reports/benchmark-history")
 
 
 class ApiConfig(StrictModel):

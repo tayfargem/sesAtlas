@@ -58,7 +58,7 @@ CONFIG_UI_HTML = r"""<!doctype html>
 <body>
   <header>
     <div><h1>Ayarlar</h1><div class="subtitle">Model ve ses işleme yapılandırmasını yönetin.</div></div>
-    <div class="header-links"><a class="link-button" href="/ui">Ses İşlemleri</a><a class="link-button" href="/ui/settings" style="border-color:var(--accent)">Ayarlar</a><a class="link-button" href="/docs">API</a></div>
+    <div class="header-links"><a class="link-button" href="/ui">Ses İşlemleri</a><a class="link-button" href="/ui/dashboard">Dashboard</a><a class="link-button" href="/ui/architecture">Sistem Mimarisi</a><a class="link-button" href="/ui/settings" style="border-color:var(--accent)">Ayarlar</a><a class="link-button" href="/docs">API</a></div>
   </header>
   <main class="shell">
     <div class="notice"><strong>Çalışma şekli:</strong> “Uygula” ayarları bu çalışan süreçte etkinleştirir. “YAML Kaydet” ayrıca <code>config/application-gui.yaml</code> dosyasını üretir. Model veya arama motoru değişiminde yeni model yüklenir; mevcut konuşmacı profilleri başka modele otomatik dönüştürülmez.</div>
@@ -143,7 +143,8 @@ const groups = [
     ['benchmark.enabled','Benchmark etkin','boolean','Çok-model karşılaştırma komutlarını etkinleştirir.'],
     ['benchmark.warmup_runs','Isınma çalıştırması','number','Ölçüm öncesi model ısınma sayısı.', null, 0, null, 1],
     ['benchmark.test_runs','Test çalıştırması','number','Sentetik benchmark tekrar sayısı.', null, 1, null, 1],
-    ['benchmark.models','Karşılaştırılacak modeller','list','Virgülle ayırın: redimnet2_b2, campplus, ecapa.']
+    ['benchmark.models','Karşılaştırılacak modeller','list','Virgülle ayırın: redimnet2_b2, campplus, ecapa.'],
+    ['benchmark.history_directory','Geçmiş klasörü','text','Dashboard üzerinde gösterilen kalıcı benchmark JSON kayıtlarının klasörü.']
   ]},
   {title:'API ve günlükleme', fields:[
     ['api.max_upload_bytes','Maksimum yükleme (byte)','number','API’nin kabul edeceği en büyük ses dosyası.', null, 1, null, 1],

@@ -80,7 +80,7 @@ def test_enrollment_requires_at_least_one_file(tmp_path):
         service.enroll("CUSTOMER_001", [])
 
 
-def test_enrollment_rejects_audio_resolved_to_multiple_channels(tmp_path, monkeypatch):
+def test_enrollment_automatically_downmixes_multiple_channels(tmp_path, monkeypatch):
     audio = AudioData(np.zeros((2, 1600), dtype=np.float32), 16000)
     streams = [
         AudioStream("CHANNEL_0", audio.samples[0], 16000, 0),
@@ -96,8 +96,12 @@ def test_enrollment_rejects_audio_resolved_to_multiple_channels(tmp_path, monkey
     source.write_bytes(b"stereo")
     monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
 
-    with pytest.raises(EnrollmentValidationError, match="multiple channels"):
-        service.enroll("CUSTOMER_001", [source])
+    result = service.enroll("CUSTOMER_001", [source])
+
+    assert result.status == "ENROLLED"
+    processed_stream = service.vad.detect.call_args.args[0]
+    assert processed_stream.label == "SPEAKER_00"
+    assert processed_stream.samples.ndim == 1
 
 
 def test_enrollment_rejects_speech_below_configured_minimum(tmp_path, monkeypatch):
