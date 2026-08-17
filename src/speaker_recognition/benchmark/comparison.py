@@ -7,6 +7,7 @@ from speaker_recognition.config.models import ApplicationConfig
 from speaker_recognition.pipeline import create_services
 
 from .runner import run_benchmark
+from .store import save_benchmark_run
 
 
 def _select_model(config: ApplicationConfig, key: str) -> None:
@@ -50,7 +51,15 @@ def compare_models(
             try:
                 for speaker_id, files in grouped.items():
                     runtime.enrollment.enroll(speaker_id, files, display_names.get(speaker_id))
-                reports.append(run_benchmark(runtime, test_manifest))
+                reports.append(run_benchmark(runtime, test_manifest, record=False))
             finally:
                 runtime.close()
-    return {"models": reports}
+    report = {"models": reports}
+    save_benchmark_run(
+        report,
+        base_config,
+        test_manifest,
+        kind="model-comparison",
+        enrollment_manifest=enrollment_manifest,
+    )
+    return report

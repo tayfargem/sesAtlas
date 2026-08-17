@@ -91,7 +91,7 @@ USER_UI_HTML = r"""<!doctype html>
 <body>
   <header>
     <div class="brand"><span class="logo">◉</span><span>Ses Kimliği</span></div>
-    <nav><a class="active" href="/ui">Ses İşlemleri</a><a href="/ui/settings">Ayarlar</a></nav>
+    <nav><a class="active" href="/ui">Ses İşlemleri</a><a href="/ui/dashboard">Dashboard</a><a href="/ui/architecture">Sistem Mimarisi</a><a href="/ui/settings">Ayarlar</a></nav>
   </header>
   <main class="shell">
     <div class="intro">

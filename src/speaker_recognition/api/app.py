@@ -9,10 +9,23 @@ from threading import RLock
 from typing import Annotated, Any, Literal
 
 import yaml
-from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import (
+    Body,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import ValidationError
 
+from speaker_recognition.audio import TelephonyLiveStreamHandler, parse_stream_command
+from speaker_recognition.benchmark import list_benchmark_runs
 from speaker_recognition.config import ApplicationConfig, load_config
 from speaker_recognition.enrollment import (
     enroll_batch,
@@ -33,7 +46,9 @@ from speaker_recognition.exceptions import (
 from speaker_recognition.pipeline import ApplicationServices, create_services
 from speaker_recognition.utils.request_context import request_id_context
 
+from .architecture_ui import ARCHITECTURE_UI_HTML
 from .config_ui import CONFIG_UI_HTML
+from .dashboard_ui import DASHBOARD_UI_HTML
 from .user_ui import USER_UI_HTML
 
 logger = logging.getLogger("speaker_recognition.api")
@@ -210,6 +225,21 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     @application.get("/ui/settings", response_class=HTMLResponse, include_in_schema=False)
     def configuration_ui():
         return CONFIG_UI_HTML
+
+    @application.get("/ui/architecture", response_class=HTMLResponse, include_in_schema=False)
+    def architecture_ui():
+        return ARCHITECTURE_UI_HTML
+
+    @application.get("/ui/dashboard", response_class=HTMLResponse, include_in_schema=False)
+    def dashboard_ui():
+        return DASHBOARD_UI_HTML
+
+    @application.get("/v1/benchmarks")
+    def benchmark_history(limit: Annotated[int, Query(ge=1, le=500)] = 100):
+        return {
+            "runs": list_benchmark_runs(state.config.benchmark.history_directory, limit),
+            "historyDirectory": str(state.config.benchmark.history_directory),
+        }
 
     @application.get("/v1/config")
     def get_configuration():
@@ -464,6 +494,54 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             return processing_payload(services().pipeline.process(path))
         finally:
             path.unlink(missing_ok=True)
+
+    @application.websocket("/v1/stream")
+    async def live_stream(websocket: WebSocket):
+        await websocket.accept()
+        handler = TelephonyLiveStreamHandler(state.config.audio.max_duration_seconds)
+        await websocket.send_json(
+            {
+                "type": "ready",
+                "format": {
+                    "encoding": "pcm_s16le",
+                    "sampleRate": handler.sample_rate,
+                    "channels": handler.channels,
+                    "channelLayout": ["speaker_0", "speaker_1"],
+                    "frameBytes": handler.frame_bytes,
+                },
+                "commands": ["process", "reset", "close"],
+            }
+        )
+        try:
+            while True:
+                message = await websocket.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+                try:
+                    if message.get("bytes") is not None:
+                        await websocket.send_json(handler.append(message["bytes"]))
+                        continue
+                    if message.get("text") is None:
+                        continue
+                    command = parse_stream_command(message["text"])
+                    if command == "process":
+                        result = handler.process(services().pipeline)
+                        await websocket.send_json(
+                            {"type": "result", **processing_payload(result)}
+                        )
+                    elif command == "reset":
+                        handler.reset()
+                        await websocket.send_json({"type": "reset", "status": "ok"})
+                    else:
+                        await websocket.send_json({"type": "closing"})
+                        await websocket.close()
+                        break
+                except (SpeakerRecognitionError, ValueError) as exc:
+                    await websocket.send_json(
+                        {"type": "error", "error": type(exc).__name__, "detail": str(exc)}
+                    )
+        except WebSocketDisconnect:
+            pass
 
     @application.post("/v1/index/rebuild")
     def rebuild_index():

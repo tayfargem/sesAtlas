@@ -7,6 +7,7 @@ from speaker_recognition.exceptions import InvalidAudioError, NoSpeechDetectedEr
 from speaker_recognition.pipeline.factory import ApplicationServices
 
 from .metrics import latency_percentiles
+from .store import save_benchmark_run
 
 
 def _run_rows(runtime: ApplicationServices, rows: list[dict]) -> dict:
@@ -66,7 +67,11 @@ def _run_rows(runtime: ApplicationServices, rows: list[dict]) -> dict:
 
 
 def run_benchmark(
-    runtime: ApplicationServices, manifest: Path, file_count: int | None = None
+    runtime: ApplicationServices,
+    manifest: Path,
+    file_count: int | None = None,
+    *,
+    record: bool = True,
 ) -> dict:
     with manifest.open("r", encoding="utf-8", newline="") as handle:
         source_rows = list(csv.DictReader(handle))
@@ -81,20 +86,28 @@ def run_benchmark(
         if file_count <= 0:
             raise ValueError("Benchmark file_count must be positive")
         rows = list(itertools.islice(itertools.cycle(source_rows), file_count))
-    return _run_rows(runtime, rows)
+    report = _run_rows(runtime, rows)
+    if record:
+        save_benchmark_run(report, runtime.config, manifest)
+    return report
 
 
 def run_scaling_benchmark(runtime: ApplicationServices, manifest: Path, scales: list[int]) -> dict:
     original_warmups = runtime.config.benchmark.warmup_runs
     # Warm up exactly once before the first measured scale.
     runtime.config.benchmark.warmup_runs = original_warmups
-    first = run_benchmark(runtime, manifest, file_count=scales[0])
+    first = run_benchmark(runtime, manifest, file_count=scales[0], record=False)
     runtime.config.benchmark.warmup_runs = 0
     try:
-        remaining = [run_benchmark(runtime, manifest, file_count=size) for size in scales[1:]]
+        remaining = [
+            run_benchmark(runtime, manifest, file_count=size, record=False)
+            for size in scales[1:]
+        ]
     finally:
         runtime.config.benchmark.warmup_runs = original_warmups
-    return {
+    report = {
         "model": runtime.embedder.model_key,
         "scales": [first, *remaining],
     }
+    save_benchmark_run(report, runtime.config, manifest, kind="scaling", scales=scales)
+    return report

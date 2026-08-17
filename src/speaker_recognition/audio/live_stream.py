@@ -1,0 +1,86 @@
+import json
+import tempfile
+import wave
+from copy import copy
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from speaker_recognition.exceptions import InvalidAudioError
+
+from .preprocessor import AudioPreprocessor
+
+if TYPE_CHECKING:
+    from speaker_recognition.pipeline.speaker_pipeline import SpeakerPipeline
+
+
+class TelephonyLiveStreamHandler:
+    """Buffer and process PCM16LE telephony frames without changing channel ownership."""
+
+    sample_rate = 8_000
+    channels = 2
+    sample_width_bytes = 2
+    frame_bytes = channels * sample_width_bytes
+
+    def __init__(self, max_duration_seconds: float):
+        self.max_duration_seconds = max_duration_seconds
+        self._pcm = bytearray()
+
+    @property
+    def duration_seconds(self) -> float:
+        return len(self._pcm) / (self.sample_rate * self.frame_bytes)
+
+    def append(self, chunk: bytes) -> dict[str, Any]:
+        if not chunk:
+            raise InvalidAudioError("Streaming audio chunk is empty")
+        if len(chunk) % self.frame_bytes:
+            raise InvalidAudioError(
+                "PCM chunk must contain complete 16-bit stereo frames (4-byte alignment)"
+            )
+        next_size = len(self._pcm) + len(chunk)
+        maximum = int(self.max_duration_seconds * self.sample_rate * self.frame_bytes)
+        if next_size > maximum:
+            raise InvalidAudioError(
+                f"Stream exceeds configured limit of {self.max_duration_seconds:.3f}s"
+            )
+        self._pcm.extend(chunk)
+        return {
+            "type": "ack",
+            "receivedBytes": len(chunk),
+            "bufferedBytes": len(self._pcm),
+            "durationSeconds": self.duration_seconds,
+        }
+
+    def reset(self) -> None:
+        self._pcm.clear()
+
+    def process(self, pipeline: "SpeakerPipeline"):
+        if not self._pcm:
+            raise InvalidAudioError("No PCM audio has been received")
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as handle:
+            path = Path(handle.name)
+        try:
+            with wave.open(str(path), "wb") as output:
+                output.setnchannels(self.channels)
+                output.setsampwidth(self.sample_width_bytes)
+                output.setframerate(self.sample_rate)
+                output.writeframes(self._pcm)
+            stream_pipeline = copy(pipeline)
+            stream_audio_config = pipeline.config.audio.model_copy(
+                update={"channel_mode": "split_channels", "prefer_channel_separation": True}
+            )
+            stream_pipeline.preprocessor = AudioPreprocessor(stream_audio_config)
+            return stream_pipeline.process(path)
+        finally:
+            path.unlink(missing_ok=True)
+            self.reset()
+
+
+def parse_stream_command(payload: str) -> str:
+    try:
+        value = json.loads(payload)
+    except json.JSONDecodeError as exc:
+        raise InvalidAudioError("Stream control message must be valid JSON") from exc
+    command = value.get("type") if isinstance(value, dict) else None
+    if command not in {"process", "reset", "close"}:
+        raise InvalidAudioError("Stream control type must be process, reset, or close")
+    return command

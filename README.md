@@ -191,6 +191,8 @@ Web interface and endpoints:
 - `GET /v1/config`, `POST /v1/config/validate`, `/v1/config/apply`, `/v1/config/save`
 - `POST /v1/enrollment`, `DELETE /v1/speakers/{speaker_id}`
 - `POST /v1/embed`, `/v1/verify`, `/v1/identify`, `/v1/diarize`, `/v1/process`
+- `WS /v1/stream` (8 kHz, PCM16LE, stereo telefon akışı; kanal başına bir konuşmacı)
+- `GET /v1/benchmarks`
 - `POST /v1/index/rebuild`
 
 Audio endpoints use multipart uploads. `/v1/embed` returns the raw vector only when both
@@ -207,6 +209,14 @@ in-process services, and **Save YAML** writes `config/application-gui.yaml`. App
 in-memory until restart; start with `SPEAKER_CONFIG=config/application-gui.yaml` to reuse the saved
 profile. Do not apply a new configuration while a long-running request is active; the PoC is
 designed for a single process and one Uvicorn worker.
+
+`/ui/architecture` shows the active pipeline, per-stage input/output contracts and estimated
+compute intensity. Optional stages can be enabled or disabled from the diagram. `/ui/dashboard`
+visualizes the persistent benchmark history.
+
+For live calls, connect to `ws://127.0.0.1:8000/v1/stream`, send interleaved 8 kHz signed 16-bit
+little-endian stereo frames, then send `{"type":"process"}`. Channel 0 and channel 1 are preserved
+as independent speaker streams. `reset` clears the buffer and `close` ends the session.
 
 When **Apply** changes the embedding provider/model, a FAISS file belonging to the previous model
 is rebuilt from SQLite profiles compatible with the newly selected model. Old embeddings are never
@@ -248,6 +258,9 @@ The benchmark reports Top-1, known recall, unknown rejection, false identificati
 percentiles, wall time, throughput and RTF. The calibration manifest columns are
 `left_path,right_path,is_same`; its report includes same/different distributions, EER, FAR and
 FRR. A similarity score is not a probability, and the shipped `0.70` is only a demo threshold.
+Each benchmark also writes an atomic JSON history record under
+`benchmark.history_directory` (default `reports/benchmark-history`) with manifest hashes and row
+counts, the complete effective configuration, timestamps and metrics.
 
 Create telephone variants with:
 
@@ -297,7 +310,7 @@ Speaker embeddings are biometric-like sensitive data. Raw embeddings and audio a
 logged nor returned by default, and enrollment audio is not stored. This PoC has no authentication
 or encryption at rest and must not be exposed directly to an untrusted network.
 
-It is a single-process CPU-oriented PoC: no distributed mutation lock, streaming inference,
+It is a single-process CPU-oriented PoC: no distributed mutation lock, incremental chunk-level inference,
 cross-process FAISS coordination, transcription, overlap confidence model, approximate index or
 production threshold claim is included. Accuracy and latency must be measured on representative
 telephone audio before deployment.

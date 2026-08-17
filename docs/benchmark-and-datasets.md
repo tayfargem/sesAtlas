@@ -30,6 +30,12 @@ izolasyon zorunludur.
 Accuracy tek başına yeterli değildir. Unknown oranı, enrollment/test speaker ayrımı, dosya
 süresi ve threshold aynı raporda tutulmalıdır.
 
+Her üst seviye benchmark çağrısı `benchmark.history_directory` altında tek bir atomik JSON kaydı
+oluşturur. Kayıt; başlangıç/bitiş zamanı, toplam süre, test ve enrollment manifestlerinin mutlak
+yolu/SHA-256 değeri/satır ve kolon kapsamı, kullanılan tam config ve ham raporu içerir.
+`/ui/dashboard` bu kayıtları `GET /v1/benchmarks` üzerinden okuyarak doğruluk, p95 gecikme,
+RTF, throughput ve hata oranlarını gösterir.
+
 ## Tam VoxForge-Turkish CPU koşusu
 
 845 satırlık tam koşuda elde edilen sonuçlar yalnız bu veri bölünmesi, threshold ve cihaz için
