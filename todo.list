@@ -1,3 +1,8 @@
 Toplu Kayıt kısmı mevcut eklenen veri kaynaklarını kullanabilsin, seçim ekranındaki folder disabled hatasını gider (klasör seçimi yapılmak istendiğinde hiçbir dizin seçilemiyor); sonrasında mevcut veritabanı veya klasör yapısından doğrudan kayıt seçeneği ekle; kullanıcı tüm içeriğimi yoksa belirli sayıda kişiyi mi kaydedecek seçebilsin, hatta tespit edilen kişi listesini de alternatif olarak sun oradan seçerek kayıtoluşturabilsin.
 
 Veri kaynağından eklenen veriler tüm sistemde kullanılabilsin, örneğin bir ses klasörü eklendiyse benchmark ekranı bunu görüp kullanabilmeli veya ses işlemleri ekranında ki toplu kayıt kısmı buradan veri alabilmeli, hatta tekil testler içinde veri seçilebilmeli.
+
+review the architecture and implementation update and refine documents in docs; 
+consider you as an quality expert on software engineering, review the recent implementation, fix bugs if any, advise to improve overall design (put your advise into task/plan file created) also add the report/plan file path into to todo.list
+consider you as a voice engineer, check the implementation; report the current logic if there is logical conflict or mismatch advise to fix (put it into reports or finding docs) also add the report/findings file path into to todo.list
+consider you as a UI UX expert and improve the GUI, use common header and footer, refine the internal design, be simple and functional, fiz UI bugs
