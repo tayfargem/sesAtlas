@@ -59,6 +59,9 @@ def test_configuration_ui_and_validation(demo_config):
         assert "Konuşmacı Kaydet" in response.text
         assert "Toplu Kayıt" in response.text
         assert "Kullanıcı klasörleri" in response.text
+        assert "Kayıtlı veri kaynağı" in response.text
+        assert 'id="folderPicker"' in response.text
+        assert 'id="batchSpeakers"' in response.text
         assert "Toplam konuşma 20 saniye–5 dakika" in response.text
         assert "Benzerlik puanı" in response.text
         assert "olasılık değildir" in response.text
@@ -69,6 +72,7 @@ def test_configuration_ui_and_validation(demo_config):
         assert 'src="/ui/theme.js"' in response.text
         assert client.get("/ui/theme.css").headers["content-type"].startswith("text/css")
         assert "prefers-color-scheme" in client.get("/ui/theme.js").text
+        assert "app-footer" in client.get("/ui/theme.js").text
 
         response = client.get("/ui/architecture")
         assert response.status_code == 200
@@ -261,3 +265,115 @@ def test_batch_enrollment_api_rejects_path_traversal(demo_config, tone_factory):
         )
         assert response.status_code == 422
         assert response.json()["error"] == "EnrollmentValidationError"
+
+
+def test_registered_folder_is_shared_by_inventory_enrollment_benchmark_and_identify(
+    monkeypatch, tmp_path, demo_config, tone_factory
+):
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "shared-dataset"
+    speaker = dataset / "SHARED_001"
+    speaker.mkdir(parents=True)
+    audio = tone_factory("shared.wav", 510)
+    audio.replace(speaker / "query.wav")
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Shared", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
+        inventory = client.get(f"/v1/data-sources/{added['id']}/inventory").json()
+        assert inventory["items"][0]["speakerId"] == "SHARED_001"
+        assert inventory["items"][0]["files"] == ["SHARED_001/query.wav"]
+
+        enrolled = client.post(
+            f"/v1/data-sources/{added['id']}/enroll",
+            json={"selection": "selected", "speakerIds": ["SHARED_001"]},
+        )
+        assert enrolled.status_code == 200, enrolled.text
+        assert enrolled.json()["enrolledCount"] == 1
+
+        datasets = client.get("/v1/benchmark-datasets").json()["datasets"]
+        assert any(item["path"] == f"__source__:{added['id']}" for item in datasets)
+        benchmark = client.post(
+            "/v1/benchmarks/run",
+            json={
+                "datasetPath": f"__source__:{added['id']}",
+                "configuration": {"metric": "cosine", "testRuns": 1, "warmupRuns": 0},
+            },
+        )
+        assert benchmark.status_code == 200, benchmark.text
+        assert benchmark.json()["report"]["top1Accuracy"] == 1.0
+
+        identified = client.post(
+            f"/v1/data-sources/{added['id']}/process",
+            json={"operation": "identify", "relativePath": "SHARED_001/query.wav"},
+        )
+        assert identified.status_code == 200, identified.text
+        assert all(item["identity"] == "SHARED_001" for item in identified.json()["results"])
+
+
+def test_registered_database_profiles_can_be_imported_into_active_catalog(
+    monkeypatch, tmp_path, demo_config, tone_factory
+):
+    monkeypatch.chdir(tmp_path)
+    audio = tone_factory("database-source.wav", 640)
+    source_config = demo_config.model_copy(deep=True)
+    source_config.paths.database = tmp_path / "source.db"
+    source_config.paths.index = tmp_path / "source.faiss"
+    with TestClient(create_app(source_config)) as source_client:
+        enrolled = source_client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "DB_001", "display_name": "Veritabanı Kaydı"},
+            files=[("audio_files", (audio.name, audio.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+    active_config = demo_config.model_copy(deep=True)
+    active_config.paths.database = tmp_path / "active.db"
+    active_config.paths.index = tmp_path / "active.faiss"
+    with TestClient(create_app(active_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={
+                "name": "Source DB",
+                "path": str(source_config.paths.database),
+                "sourceType": "database",
+            },
+        ).json()["source"]
+        inventory = client.get(f"/v1/data-sources/{added['id']}/inventory").json()
+        assert inventory["items"] == [
+            {"speakerId": "DB_001", "displayName": "Veritabanı Kaydı", "profileCount": 1}
+        ]
+
+        imported = client.post(
+            f"/v1/data-sources/{added['id']}/enroll",
+            json={"selection": "all"},
+        )
+        assert imported.status_code == 200, imported.text
+        assert imported.json()["enrolledCount"] == 1
+        identified = client.post(
+            "/v1/identify",
+            data={"metric": "cosine"},
+            files={"audio_file": (audio.name, audio.read_bytes(), "audio/wav")},
+        )
+        assert identified.status_code == 200, identified.text
+        assert identified.json()["identity"] == "DB_001"
+
+
+def test_centroid_enrollment_does_not_persist_reference_evidence(demo_config, tone_factory):
+    config = demo_config.model_copy(deep=True)
+    config.enrollment.aggregation = "centroid"
+    path = tone_factory("centroid.wav", 720)
+    app = create_app(config)
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "CENTROID_ONLY"},
+            files=[("audio_files", ("centroid.wav", path.read_bytes(), "audio/wav"))],
+        )
+        assert response.status_code == 200, response.text
+        runtime = app.state.service_state.get()
+        assert runtime.repository.list_profiles(runtime.embedder.model_key)
+        assert runtime.repository.list_references(runtime.embedder.model_key) == []

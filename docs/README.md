@@ -18,6 +18,8 @@ dokümanlardaki **mevcut uygulama** ve **alternatif tasarım** ifadeleri özelli
 | Enrollment ve SQLite | [enrollment-and-persistence.md](enrollment-and-persistence.md) | `enrollment/`, `persistence/` |
 | Benchmark ve veri setleri | [benchmark-and-datasets.md](benchmark-and-datasets.md) | `benchmark/`, `scripts/` |
 | REST API, kullanıcı ekranı ve ayarlar | [api-ui-and-configuration.md](api-ui-and-configuration.md) | `api/`, `config/` |
+| Yazılım kalite incelemesi ve iyileştirme planı | [reviews/software-quality-plan.md](reviews/software-quality-plan.md) | Uygulamanın bütünü |
+| Ses mühendisliği bulguları | [reviews/voice-engineering-findings.md](reviews/voice-engineering-findings.md) | Ses işleme hattı |
 | İndirilmeyen büyük dosyaların envanteri | [artifacts.md](artifacts.md) | `scripts/download_models.py` |
 
 ## Uçtan uca akış

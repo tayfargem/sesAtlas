@@ -170,7 +170,10 @@ class EnrollmentService:
             )
 
         added = duplicates = 0
-        if isinstance(self.repository, SpeakerRepository):
+        if (
+            isinstance(self.repository, SpeakerRepository)
+            and self.config.aggregation == "multi_reference"
+        ):
             for item in processed:
                 _, inserted = self.repository.add_reference(
                     speaker_id,
@@ -216,10 +219,14 @@ class EnrollmentService:
                 len(files),
                 samples,
             )
-            self.search.add_or_update(profile)
-            if hasattr(self.search, "revision"):
-                self.search.revision = self.repository.catalog_revision
-                self.search.save()
+            if isinstance(self.repository, SpeakerRepository):
+                self.repository.delete_references(speaker_id, self.embedder.model_key)
+                self.rebuild_search_index()
+            else:
+                self.search.add_or_update(profile)
+                if hasattr(self.search, "revision"):
+                    self.search.revision = self.repository.catalog_revision
+                    self.search.save()
             added = len(processed)
 
         if self.config.store_reference_audio:

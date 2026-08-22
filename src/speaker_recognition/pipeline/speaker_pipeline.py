@@ -232,7 +232,9 @@ class SpeakerPipeline:
     def verify(self, path: str | Path, speaker_id: str, metric: str | None = None):
         embedding = self.embed_query(path)
         profile = self.repository.get_profile(speaker_id, self.embedder.model_key)
-        references = self.repository.get_active_references(speaker_id, self.embedder.model_key)
+        references = self.repository.list_references(
+            self.embedder.model_key, speaker_id, active_only=True
+        )
         return self.verifier.verify(speaker_id, embedding, profile, references, metric)
 
     def diarize(self, path: str | Path) -> list[DiarizedSegment]:

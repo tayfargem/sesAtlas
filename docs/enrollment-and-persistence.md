@@ -17,12 +17,14 @@ dosya yüklenirse süreler toplanır. Sessizlik süre koşuluna dahil edilmez.
 
 ## Toplu enrollment
 
-`enroll-batch` operatör komutu iki kaynak biçimini destekler:
+Toplu enrollment üç giriş biçimini destekler:
 
 - Dizin: kökün hemen altındaki klasör adı `speaker_id`, klasör içindeki desteklenen sesler o
   konuşmacının referanslarıdır. Alt klasörler de taranır.
 - CSV: zorunlu `speaker_id,path`, isteğe bağlı `display_name` sütunlarını kullanır. Göreli ses
   yolları CSV'nin bulunduğu dizine göre çözülür.
+- Kayıtlı veri kaynağı: klasör veya uyumlu SQLite kaynağından tüm, ilk N ya da kullanıcı
+  tarafından seçilen konuşmacıları sunucu tarafında işler; tarayıcıya yeniden yükleme gerekmez.
 
 Aynı ses yolu iki farklı konuşmacıya atanamaz ve aynı konuşmacı için çelişkili `display_name`
 değerleri manifest doğrulamasında reddedilir. Enrollment hataları kullanıcı bazında raporlanır;
@@ -47,6 +49,11 @@ Bu tasarım, aynı kaydı çok sayıda kısa dosyaya bölmenin profil ağırlı�
 önler. Alternatif olarak kalite skoru, SNR veya model uncertainty ile ağırlıklandırma yapılabilir;
 bunun için güvenilir bir kalite ölçüsü ve kalibrasyon gerekir.
 
+`enrollment.aggregation=multi_reference` reference embeddinglerini saklar, kalite/çeşitlilik
+seçimiyle aktif alt kümeyi belirler ve aramada reference + centroid kanıtını birleştirir.
+`aggregation=centroid` ise yalnız konuşma süresi ağırlıklı kişi centroidini saklar; eski
+reference-level kanıtları siler ve indeks centroid kanıtıyla çalışır.
+
 ## SQLite şeması
 
 | Tablo | Amaç |
@@ -54,9 +61,11 @@ bunun için güvenilir bir kalite ölçüsü ve kalibrasyon gerekir.
 | `speakers` | Stabil internal ID, external ID, görünen ad ve active durumu |
 | `speaker_profiles` | Model anahtarı, boyut, normalized float32 embedding BLOB, checksum ve referans sayısı |
 | `enrollment_samples` | Kaynak adı, ses SHA-256 ve konuşma süresi; varsayılan olarak ham ses değil |
+| `speaker_references` | Çoklu referans embeddingi, kalite/aktivite/clipping ölçüleri ve aktif seçim |
 | `metadata` | `schema_version` ve `catalog_revision` |
 
-Embedding little-endian `float32` BLOB olarak saklanır ve BLOB SHA-256 ile korunur. SQLite dosyası
+Embedding little-endian `float32` BLOB olarak saklanır ve BLOB SHA-256 ile korunur. Şema sürümü
+`2`dir. SQLite dosyası
 Git'e eklenmez; biyometrik profil içerir.
 
 ## Yeniden enrollment ve model güvenliği

@@ -358,6 +358,21 @@ class SpeakerRepository:
                 raise SpeakerNotFoundError(f"Speaker '{external_id}' was not found")
             self._bump_revision(connection)
 
+    def delete_references(self, external_id: str, model_key: str) -> None:
+        """Remove reference-level evidence when switching a profile to centroid-only mode."""
+        with self._lock, self.db.connection as connection:
+            speaker = connection.execute(
+                "SELECT id FROM speakers WHERE external_id=?", (external_id,)
+            ).fetchone()
+            if speaker is None:
+                raise SpeakerNotFoundError(f"Speaker '{external_id}' was not found")
+            cursor = connection.execute(
+                "DELETE FROM speaker_references WHERE speaker_id=? AND model_key=?",
+                (int(speaker[0]), model_key),
+            )
+            if cursor.rowcount:
+                self._bump_revision(connection)
+
     @staticmethod
     def _row_to_profile(row) -> SpeakerProfile:
         return SpeakerProfile(

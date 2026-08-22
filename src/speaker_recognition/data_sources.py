@@ -7,6 +7,7 @@ import sqlite3
 from builtins import list as list_type
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import RLock
 from typing import Any
 from uuid import uuid4
 
@@ -85,18 +86,74 @@ def inspect_source(path: Path, source_type: str) -> dict[str, Any]:
     return {"path": str(resolved), "sourceType": source_type, "stats": stats}
 
 
+def folder_inventory(root: Path) -> list[dict[str, Any]]:
+    """Return deterministic speaker/audio inventory using first-level folders as identities."""
+    resolved = root.resolve()
+    if not resolved.is_dir():
+        raise ValueError(f"Folder does not exist: {resolved}")
+    grouped: dict[str, list[Path]] = {}
+    for path in sorted(resolved.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in AUDIO_SUFFIXES:
+            continue
+        relative = path.relative_to(resolved)
+        speaker_id = relative.parts[0] if len(relative.parts) > 1 else "unassigned"
+        grouped.setdefault(speaker_id, []).append(path)
+    return [
+        {
+            "speakerId": speaker_id,
+            "fileCount": len(files),
+            "files": [str(path.relative_to(resolved)).replace("\\", "/") for path in files],
+        }
+        for speaker_id, files in sorted(grouped.items())
+    ]
+
+
+def database_inventory(path: Path) -> list[dict[str, Any]]:
+    connection = sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True)
+    connection.row_factory = sqlite3.Row
+    try:
+        tables = {
+            row[0]
+            for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        if "speakers" not in tables:
+            return []
+        has_profiles = "speaker_profiles" in tables
+        profile_join = (
+            "LEFT JOIN speaker_profiles p ON p.speaker_id=s.id" if has_profiles else ""
+        )
+        profile_count = "COUNT(p.id)" if has_profiles else "0"
+        rows = connection.execute(
+            f"""SELECT s.external_id, s.display_name, {profile_count} AS profile_count
+                FROM speakers s {profile_join} WHERE s.active=1
+                GROUP BY s.id ORDER BY s.external_id"""  # noqa: S608
+        ).fetchall()
+        return [
+            {
+                "speakerId": str(row["external_id"]),
+                "displayName": row["display_name"],
+                "profileCount": int(row["profile_count"]),
+            }
+            for row in rows
+        ]
+    finally:
+        connection.close()
+
+
 class DataSourceRegistry:
     def __init__(self, path: Path):
         self.path = path
+        self._lock = RLock()
 
     def list(self) -> list[dict[str, Any]]:
-        if not self.path.is_file():
-            return []
-        try:
-            value = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            return []
-        return value if isinstance(value, list) else []
+        with self._lock:
+            if not self.path.is_file():
+                return []
+            try:
+                value = json.loads(self.path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                return []
+            return value if isinstance(value, list) else []
 
     def _write(self, sources: list_type[dict[str, Any]]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -104,36 +161,74 @@ class DataSourceRegistry:
         temporary.write_text(json.dumps(sources, indent=2, ensure_ascii=False), encoding="utf-8")
         temporary.replace(self.path)
 
+    def get(self, source_id: str, *, enabled_only: bool = True) -> dict[str, Any]:
+        source = next((item for item in self.list() if item.get("id") == source_id), None)
+        if source is None or (enabled_only and not source.get("enabled", False)):
+            raise KeyError(source_id)
+        return source
+
+    def inventory(self, source_id: str) -> list_type[dict[str, Any]]:
+        source = self.get(source_id)
+        path = Path(source["path"])
+        if source["sourceType"] == "folder":
+            return folder_inventory(path)
+        return database_inventory(path)
+
+    def resolve_audio(self, source_id: str, relative_path: str) -> Path:
+        source = self.get(source_id)
+        if source["sourceType"] != "folder":
+            raise ValueError("Audio files can only be selected from folder sources")
+        root = Path(source["path"]).resolve()
+        candidate = (root / relative_path).resolve()
+        if root not in candidate.parents or not candidate.is_file():
+            raise ValueError("Audio path is outside the selected data source or does not exist")
+        if candidate.suffix.lower() not in AUDIO_SUFFIXES:
+            raise ValueError("Selected file is not a supported audio file")
+        return candidate
+
     def add(self, name: str, path: Path, source_type: str) -> dict[str, Any]:
         inspected = inspect_source(path, source_type)
-        sources = self.list()
-        source = {
-            "id": uuid4().hex,
-            "name": name.strip() or Path(inspected["path"]).name,
-            "enabled": True,
-            "updatedAt": _now(),
-            **inspected,
-        }
-        sources.append(source)
-        self._write(sources)
-        return source
+        with self._lock:
+            sources = self.list()
+            duplicate = next(
+                (
+                    item
+                    for item in sources
+                    if Path(item.get("path", "")).resolve() == Path(inspected["path"])
+                ),
+                None,
+            )
+            if duplicate is not None:
+                raise ValueError(f"Data source path is already registered: {inspected['path']}")
+            source = {
+                "id": uuid4().hex,
+                "name": name.strip() or Path(inspected["path"]).name,
+                "enabled": True,
+                "updatedAt": _now(),
+                **inspected,
+            }
+            sources.append(source)
+            self._write(sources)
+            return source
 
     def update(self, source_id: str, *, enabled: bool | None = None, refresh: bool = False):
-        sources = self.list()
-        source = next((item for item in sources if item.get("id") == source_id), None)
-        if source is None:
-            raise KeyError(source_id)
-        if enabled is not None:
-            source["enabled"] = enabled
-        if refresh:
-            source.update(inspect_source(Path(source["path"]), source["sourceType"]))
-        source["updatedAt"] = _now()
-        self._write(sources)
-        return source
+        with self._lock:
+            sources = self.list()
+            source = next((item for item in sources if item.get("id") == source_id), None)
+            if source is None:
+                raise KeyError(source_id)
+            if enabled is not None:
+                source["enabled"] = enabled
+            if refresh:
+                source.update(inspect_source(Path(source["path"]), source["sourceType"]))
+            source["updatedAt"] = _now()
+            self._write(sources)
+            return source
 
     def delete(self, source_id: str) -> None:
-        sources = self.list()
-        remaining = [item for item in sources if item.get("id") != source_id]
-        if len(remaining) == len(sources):
-            raise KeyError(source_id)
-        self._write(remaining)
+        with self._lock:
+            sources = self.list()
+            remaining = [item for item in sources if item.get("id") != source_id]
+            if len(remaining) == len(sources):
+                raise KeyError(source_id)
+            self._write(remaining)

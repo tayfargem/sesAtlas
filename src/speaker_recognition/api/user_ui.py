@@ -49,6 +49,7 @@ USER_UI_HTML = r"""<!doctype html>
     input[type=text] { width:100%; padding:11px 12px; color:var(--text); background:#081422; border:1px solid #3b506d; border-radius:10px; outline:none; }
     input[type=text]:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(73,189,255,.1); }
     select,input[type=file].picker { width:100%; padding:10px 11px; color:var(--text); background:#081422; border:1px solid #3b506d; border-radius:10px; }
+    select[multiple] { min-height:120px; }
     input[type=file].picker::file-selector-button { margin-right:10px; padding:7px 9px; color:var(--text); background:#173854; border:0; border-radius:7px; cursor:pointer; }
     .drop { display:grid; place-items:center; min-height:210px; padding:26px; text-align:center; border:2px dashed #42617f; border-radius:15px; background:rgba(7,18,32,.58); cursor:pointer; transition:.15s ease; }
     .drop:hover,.drop.drag { border-color:var(--accent); background:rgba(25,70,105,.32); }
@@ -127,8 +128,18 @@ USER_UI_HTML = r"""<!doctype html>
             <div id="displayField" class="field" hidden><label for="displayName">Görünen ad <span class="hint">(isteğe bağlı)</span></label><input id="displayName" type="text" autocomplete="off" placeholder="Örn. Ayşe Yılmaz"><small>Sonuçlarda okunabilir bir ad tutmak için.</small></div>
           </div>
           <div id="bulkFields" class="fields" hidden>
+            <div class="field"><label for="batchOrigin">Veri girişi</label><select id="batchOrigin"><option value="upload">Bilgisayardan klasör/CSV</option><option value="source">Kayıtlı veri kaynağı</option></select><small>Kayıtlı kaynak sunucudaki dosyaları yeniden yüklemeden kullanır.</small></div>
             <div class="field"><label for="batchSource">Toplu kayıt biçimi</label><select id="batchSource"><option value="directory">Kullanıcı klasörleri</option><option value="manifest">CSV manifesti</option></select><small>Klasör adları kullanıcı kimliği olarak kullanılır.</small></div>
             <div id="batchManifestField" class="field" hidden><label for="batchManifest">CSV manifesti</label><input id="batchManifest" class="picker" type="file" accept=".csv,text/csv"><small>speaker_id, path ve isteğe bağlı display_name sütunları.</small></div>
+            <div id="batchDataSourceField" class="field" hidden><label for="batchDataSource">Veri kaynağı</label><select id="batchDataSource"></select><small>Veri Kaynakları ekranında etkin olan kaynaklar.</small></div>
+            <div id="batchSelectionField" class="field" hidden><label for="batchSelection">Kişi seçimi</label><select id="batchSelection"><option value="all">Tüm kişiler</option><option value="count">İlk belirli sayıda kişi</option><option value="selected">Listeden seç</option></select><small>Kaynak içeriğini kontrollü şekilde kaydedin.</small></div>
+            <div id="batchLimitField" class="field" hidden><label for="batchLimit">Kişi sayısı</label><input id="batchLimit" type="number" min="1" value="10"><small>Alfabetik sıradaki ilk kişi sayısı.</small></div>
+            <div id="batchSpeakersField" class="field" hidden><label for="batchSpeakers">Tespit edilen kişiler</label><select id="batchSpeakers" multiple></select><small>Ctrl/Cmd ile birden çok kişi seçebilirsiniz.</small></div>
+          </div>
+          <div id="sourceAudioFields" class="fields">
+            <div class="field"><label for="audioOrigin">Ses kaynağı</label><select id="audioOrigin"><option value="upload">Dosya yükle</option><option value="source">Kayıtlı veri kaynağı</option></select><small>Tekil işlemlerde kayıtlı klasörden ses seçilebilir.</small></div>
+            <div id="audioDataSourceField" class="field" hidden><label for="audioDataSource">Veri kaynağı</label><select id="audioDataSource"></select></div>
+            <div id="sourceAudioFileField" class="field" hidden><label for="sourceAudioFile">Ses dosyası</label><select id="sourceAudioFile"></select></div>
           </div>
           <div id="metricField" class="field">
             <label for="matchingMetric">Eşleştirme metriği</label>
@@ -139,6 +150,7 @@ USER_UI_HTML = r"""<!doctype html>
             <input id="audioFiles" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg,.m4a" hidden>
             <span><span class="upload-icon">↥</span><strong id="dropTitle">Ses dosyası seçin veya buraya sürükleyin</strong><p id="dropHelp">WAV veya FLAC önerilir · En fazla 25 saniye</p></span>
           </label>
+          <div id="folderPickerField" class="field" hidden><label for="folderPicker">Ses ana klasörü</label><input id="folderPicker" class="picker" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg,.m4a" webkitdirectory directory multiple><small>Klasör içindeki alt klasörler konuşmacı kimliği olur.</small></div>
           <div id="fileList" class="file-list"></div>
           <div id="message" class="message"></div>
           <button id="submit" class="submit" type="submit">Sesi Tanı</button>
@@ -159,7 +171,7 @@ const modeInfo={
   process:{title:'Çoklu konuşmacı analizi',hint:'Kanal ayrımı veya diarization ayarlarına göre tüm konuşmacıları analiz edin.',button:'Sesi Analiz Et',multiple:false,needsId:false},
   emotion:{title:'Akustik duygu analizi',hint:'Duygu sınıfları sesin akustik özelliklerinden çıkarılır; psikolojik teşhis veya metin sentiment analizi değildir.',button:'Duyguyu Analiz Et',multiple:false,needsId:false}
 };
-let mode='identify', selectedFiles=[], speakers=[];
+let mode='identify', selectedFiles=[], speakers=[], dataSources=[], sourceInventory=[];
 const $=id=>document.getElementById(id);
 function escapeHtml(value){return String(value??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
 function setMode(value){
@@ -169,6 +181,7 @@ function setMode(value){
   $('formTitle').textContent=info.title; $('formHint').textContent=info.hint; $('submit').textContent=info.button;
   $('identityFields').hidden=!info.needsId; $('displayField').hidden=mode!=='enroll';
   $('bulkFields').hidden=mode!=='bulk';
+  $('sourceAudioFields').hidden=mode==='bulk'||mode==='enroll';
   $('metricField').hidden=!['verify','process'].includes(mode);
   $('audioFiles').multiple=info.multiple; selectedFiles=[]; $('audioFiles').value=''; renderFiles(); clearMessage();
   if(mode==='bulk'){$('audioFiles').setAttribute('webkitdirectory','');$('audioFiles').setAttribute('directory','');}
@@ -176,12 +189,26 @@ function setMode(value){
   $('dropTitle').textContent=mode==='bulk'?'Kullanıcı klasörlerini içeren ana klasörü seçin':info.multiple?'Ses dosyalarını seçin veya buraya sürükleyin':'Ses dosyası seçin veya buraya sürükleyin';
   $('dropHelp').textContent=mode==='bulk'?'Ana klasörün altında bir klasör = bir kullanıcı':mode==='enroll'?'Dosya sayısı serbest · Toplam konuşma 20 saniye–5 dakika':'WAV veya FLAC önerilir';
   updateBulkControls();
+  updateAudioOrigin();
 }
 function updateBulkControls(){
+  const registered=mode==='bulk'&&$('batchOrigin').value==='source';
   const manifest=$('batchSource').value==='manifest';
-  $('batchManifestField').hidden=mode!=='bulk'||!manifest;
-  if(mode==='bulk'){$('formHint').textContent=manifest?'CSV manifestini ve CSV yollarının bağlı olduğu ses ana klasörünü seçin.':'Ana klasörün hemen altında her kullanıcı için ayrı bir klasör bulunmalıdır.';$('dropHelp').textContent=manifest?'CSV içindeki yollar seçilen klasörün köküne göre olmalıdır.':'Ana klasörün altında bir klasör = bir kullanıcı';}
+  $('batchSource').parentElement.hidden=registered;
+  $('batchManifestField').hidden=mode!=='bulk'||registered||!manifest;
+  $('batchDataSourceField').hidden=!registered;
+  $('batchSelectionField').hidden=!registered;
+  $('batchLimitField').hidden=!registered||$('batchSelection').value!=='count';
+  $('batchSpeakersField').hidden=!registered||$('batchSelection').value!=='selected';
+  $('drop').hidden=mode==='bulk'||(mode!=='enroll'&&$('audioOrigin').value==='source');
+  $('folderPickerField').hidden=mode!=='bulk'||registered;
+  if(mode==='bulk'){$('formHint').textContent=registered?'Kayıtlı kaynaktan tüm kişileri, belirli sayıyı veya seçtiklerinizi doğrudan kaydedin.':manifest?'CSV manifestini ve CSV yollarının bağlı olduğu ses ana klasörünü seçin.':'Ana klasörün hemen altında her kullanıcı için ayrı bir klasör bulunmalıdır.';}
 }
+function updateAudioOrigin(){const registered=!$('sourceAudioFields').hidden&&$('audioOrigin').value==='source';$('audioDataSourceField').hidden=!registered;$('sourceAudioFileField').hidden=!registered;$('drop').hidden=mode==='bulk'||registered;if(registered&&$('audioDataSource').value)loadSourceAudioInventory();}
+function sourceOptions(folderOnly=false){const options=dataSources.filter(s=>s.enabled&&s.managed!==false&&(!folderOnly||s.sourceType==='folder'));const empty=folderOnly?'Kullanılabilir klasör kaynağı yok':'Kullanılabilir veri kaynağı yok';return options.length?options.map(s=>`<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} · ${escapeHtml(s.sourceType)}</option>`).join(''):`<option value="" selected disabled>${empty}</option>`}
+async function loadDataSources(){try{const data=await parseResponse(await fetch('/v1/data-sources'));dataSources=data.sources||[];$('batchDataSource').innerHTML=sourceOptions();$('audioDataSource').innerHTML=sourceOptions(true);if($('batchDataSource').value)await loadBatchInventory();if($('audioDataSource').value)await loadSourceAudioInventory();}catch(e){showMessage(`Veri kaynakları alınamadı: ${e.message}`)}}
+async function loadBatchInventory(){const id=$('batchDataSource').value;sourceInventory=[];$('batchSpeakers').innerHTML='';if(!id)return;const data=await parseResponse(await fetch(`/v1/data-sources/${id}/inventory`));sourceInventory=data.items||[];$('batchSpeakers').innerHTML=sourceInventory.map(s=>`<option value="${escapeHtml(s.speakerId)}">${escapeHtml(s.displayName||s.speakerId)} · ${s.fileCount??s.profileCount??0}</option>`).join('')}
+async function loadSourceAudioInventory(){const id=$('audioDataSource').value;$('sourceAudioFile').innerHTML='';if(!id)return;const data=await parseResponse(await fetch(`/v1/data-sources/${id}/inventory`));const files=(data.items||[]).flatMap(s=>(s.files||[]).map(path=>({path,speaker:s.speakerId})));$('sourceAudioFile').innerHTML=files.length?files.map(item=>`<option value="${escapeHtml(item.path)}">${escapeHtml(item.speaker)} · ${escapeHtml(item.path)}</option>`).join(''):'<option value="" selected disabled>Kaynakta ses dosyası yok</option>'}
 function renderFiles(){
   $('fileList').innerHTML=selectedFiles.map(file=>`<div class="file"><span>♪ ${escapeHtml(file.webkitRelativePath||file.name)}</span><em>${(file.size/1024/1024).toFixed(2)} MB</em></div>`).join('');
 }
@@ -226,26 +253,36 @@ async function loadSpeakers(){
 }
 document.querySelectorAll('.mode').forEach(button=>button.onclick=()=>setMode(button.dataset.mode));
 $('audioFiles').onchange=event=>setFiles(event.target.files);
-$('batchSource').onchange=()=>{selectedFiles=[];$('audioFiles').value='';$('batchManifest').value='';renderFiles();clearMessage();updateBulkControls();};
+$('folderPicker').onchange=event=>setFiles(event.target.files);
+$('batchOrigin').onchange=()=>{selectedFiles=[];$('folderPicker').value='';renderFiles();clearMessage();updateBulkControls();if($('batchOrigin').value==='source')loadBatchInventory()};
+$('batchSource').onchange=()=>{selectedFiles=[];$('folderPicker').value='';$('batchManifest').value='';renderFiles();clearMessage();updateBulkControls();};
+$('batchSelection').onchange=updateBulkControls;
+$('batchDataSource').onchange=loadBatchInventory;
+$('audioOrigin').onchange=updateAudioOrigin;
+$('audioDataSource').onchange=loadSourceAudioInventory;
 $('batchManifest').onchange=()=>clearMessage();
 ['dragenter','dragover'].forEach(name=>$('drop').addEventListener(name,event=>{event.preventDefault();$('drop').classList.add('drag');}));
 ['dragleave','drop'].forEach(name=>$('drop').addEventListener(name,event=>{event.preventDefault();$('drop').classList.remove('drag');}));
 $('drop').addEventListener('drop',event=>setFiles(event.dataTransfer.files));
 $('workForm').onsubmit=async event=>{
   event.preventDefault();clearMessage();const info=modeInfo[mode];const speakerId=$('speakerId').value.trim();
-  if(!selectedFiles.length){showMessage('Lütfen önce bir ses dosyası seçin.');return;}
+  const registeredBulk=mode==='bulk'&&$('batchOrigin').value==='source';
+  const registeredAudio=!['bulk','enroll'].includes(mode)&&$('audioOrigin').value==='source';
+  if(!registeredBulk&&!registeredAudio&&!selectedFiles.length){showMessage(mode==='bulk'?'Lütfen ses ana klasörünü seçin.':'Lütfen önce bir ses dosyası seçin.');return;}
   if(info.needsId&&!speakerId){showMessage('Lütfen konuşmacı kimliğini girin.');return;}
-  if(mode==='bulk'&&$('batchSource').value==='manifest'&&!$('batchManifest').files.length){showMessage('Lütfen CSV manifestini seçin.');return;}
+  if(mode==='bulk'&&!registeredBulk&&$('batchSource').value==='manifest'&&!$('batchManifest').files.length){showMessage('Lütfen CSV manifestini seçin.');return;}
+  if(registeredBulk&&!$('batchDataSource').value){showMessage('Lütfen bir veri kaynağı seçin.');return;}
+  if(registeredAudio&&(!$('audioDataSource').value||!$('sourceAudioFile').value)){showMessage('Lütfen veri kaynağı ve ses dosyası seçin.');return;}
   const form=new FormData();let endpoint;
   if(mode==='enroll'){endpoint='/v1/enrollment';form.append('speaker_id',speakerId);if($('displayName').value.trim())form.append('display_name',$('displayName').value.trim());selectedFiles.forEach(file=>form.append('audio_files',file));}
   else if(mode==='bulk'){endpoint='/v1/enrollment/batch';form.append('source_type',$('batchSource').value);if($('batchSource').value==='manifest')form.append('manifest_file',$('batchManifest').files[0]);selectedFiles.forEach(file=>{const parts=(file.webkitRelativePath||file.name).replaceAll('\\','/').split('/').filter(Boolean);const relativePath=parts.length>1?parts.slice(1).join('/'):parts[0];form.append('audio_files',file,file.name);form.append('relative_paths',relativePath);});}
   else {endpoint=mode==='identify'?'/v1/identify':mode==='verify'?'/v1/verify':mode==='emotion'?'/v1/emotion':'/v1/process';if(mode==='verify')form.append('speaker_id',speakerId);if(mode==='identify')form.append('all_metrics','true');else if(['verify','process'].includes(mode)&&$('matchingMetric').value)form.append('metric',$('matchingMetric').value);form.append('audio_file',selectedFiles[0]);}
   $('submit').disabled=true;$('submit').textContent='İşleniyor…';$('result').innerHTML='<div class="empty">Ses analiz ediliyor. İlk model yüklemesi biraz sürebilir…</div>';
-  try{const data=await parseResponse(await fetch(endpoint,{method:'POST',body:form}));renderResult(data);if(mode==='enroll'||mode==='bulk')await loadSpeakers();}
+  try{let response;if(registeredBulk){const selection=$('batchSelection').value;response=await fetch(`/v1/data-sources/${$('batchDataSource').value}/enroll`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({selection,limit:Number($('batchLimit').value),speakerIds:[...$('batchSpeakers').selectedOptions].map(x=>x.value)})});}else if(registeredAudio){response=await fetch(`/v1/data-sources/${$('audioDataSource').value}/process`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:mode,relativePath:$('sourceAudioFile').value,speakerId,metric:$('matchingMetric').value||null})});}else{response=await fetch(endpoint,{method:'POST',body:form});}const data=await parseResponse(response);renderResult(data);if(mode==='enroll'||mode==='bulk')await loadSpeakers();}
   catch(error){showMessage(error.message);$('result').innerHTML=`<div class="empty">İşlem tamamlanamadı.<br>${escapeHtml(error.message)}</div>`;}
   finally{$('submit').disabled=false;$('submit').textContent=info.button;}
 };
-setMode('identify');loadStatus();loadSpeakers();
+setMode('identify');loadStatus();loadSpeakers();loadDataSources();
 </script>
 </body>
 </html>"""
