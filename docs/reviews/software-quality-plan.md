@@ -21,15 +21,25 @@ gerçek model bağımlılıkları lazy-load edilmiştir. Son veri kaynağı geli
 - Klasör seçimi ayrı, görünür directory input üzerinden çalıştırıldı.
 - Uyumlu SQLite profilinin aktif kataloğa aktarımı uçtan uca entegrasyon testiyle doğrulandı.
 
-## Öncelikli plan
+## Uygulama durumu (2026-08-23)
 
-### P1 — servis yaşam döngüsü ve eşzamanlı istek güvenliği
+- Servis swap'i request-scope lease/reference count ile güvenli hale getirildi. Eski repository,
+  son aktif lease bırakılana kadar açık kalır. Config apply/save sonuçları runtime ve dosya
+  aşamalarını ayrı raporlar; dosya hazırlanamazsa servis swap'i yapılmaz.
+- Registry artık `schemaVersion=1` ve Pydantic kayıt şeması kullanır. Geçersiz katalog zaman
+  damgalı `.corrupt` dosyasına taşınır ve `/health` uyarısı üretir. Legacy liste biçimi okunur ve
+  bir sonraki yazımda sürümlü biçime yükseltilir.
+- Klasör benchmark'ı yanıtta `SMOKE_ONLY` olarak işaretlenir ve bağımsız session/recording split
+  gereksinimini kullanıcıya bildirir.
+- SQLite işlem adı arayüz ve belgelerde "profil aktarımı" olarak korunmalıdır; tam reference/sample
+  aktarımı yapılmış gibi sunulmaz.
 
-`ServiceState.apply`, yeni servis ağacını kurduktan sonra eski repository bağlantısını hemen
-kapatır. Uzun süren bir istek eski servisi kullanıyorsa yarış oluşabilir. Servis nesnelerine
-request-scope lease/reference count eklenmeli; eski nesne yalnız aktif kullanıcı sayısı sıfıra
-indiğinde kapatılmalıdır. Config dosyası yazımı ve servis swap'i de iki aşamalı işlem sonucu ile
-raporlanmalıdır.
+## Kalan üretim planı
+
+### Tamamlandı — servis yaşam döngüsü ve eşzamanlı istek güvenliği
+
+`ServiceState` lease sayacı ve ertelenmiş kapatma uygular. HTTP request middleware her isteği tek
+servis snapshot'ına bağlar. Swap ve config dosyası aşamaları API sonucunda ayrı gösterilir.
 
 ### P1 — API orkestrasyonunu bölme
 
@@ -44,11 +54,10 @@ Yerel yol erişimi, audit olayı, retention/hard-delete ve encryption-at-rest po
 Uygulama localhost dışına açılmadan önce authentication, role kontrolü, izinli kaynak kökleri ve
 embedding silme doğrulaması eklenmelidir.
 
-### P2 — registry dayanıklılığı
+### Tamamlandı — registry dayanıklılığı
 
-Bozuk JSON şu anda boş katalog gibi ele alınır. Sessiz veri kaybı görünümü yerine schema-version,
-Pydantic kayıt modeli, bozuk dosyanın `.corrupt` yedeği ve açık health uyarısı eklenmelidir.
-Birden çok worker hedeflenirse JSON yerine SQLite registry kullanılmalıdır.
+Schema-version, Pydantic kayıt modeli, `.corrupt` karantinası ve health uyarısı eklendi. Birden çok
+worker hedeflenirse süreç içi `RLock` yeterli olmayacağından registry yine SQLite'a taşınmalıdır.
 
 ### P2 — SQLite kaynak aktarım semantiği
 
@@ -70,8 +79,8 @@ iptal ve kalıcı hata raporu eklenmelidir. Model başına tek worker sınırı 
 - Playwright erişilebilirlik/keyboard ve responsive görsel regression testi.
 - Request ID ile benchmark/enrollment job ID korelasyonu ve yapılandırılmış audit logu.
 
-## Kabul ölçütleri
+## Kalan kabul ölçütleri
 
-P1 maddeleri tamamlandığında aktif istek sırasında config swap testi bağlantı hatası üretmemeli,
-route katmanının model/runtime oluşturma bilgisi taşımadığı kod incelemesiyle doğrulanmalı ve
-yerel yol endpointleri izinli kök dışını reddetmelidir.
+Aktif lease sırasında config swap testi bağlantının erken kapanmadığını doğrular. Üretim açılımı
+için route orkestrasyonunun uygulama servislerine taşınması ve izinli kök/auth politikalarının
+deployment profiliyle zorunlu kılınması halen gereklidir.

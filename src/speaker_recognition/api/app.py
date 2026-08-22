@@ -6,7 +6,8 @@ import os
 import sqlite3
 import tempfile
 import uuid
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, contextmanager, suppress
+from contextvars import ContextVar
 from dataclasses import asdict, is_dataclass
 from functools import partial
 from pathlib import Path, PurePosixPath
@@ -114,6 +115,8 @@ class ServiceState:
         self.services: ApplicationServices | None = None
         self.error: str | None = None
         self._lock = RLock()
+        self._active: dict[int, int] = {}
+        self._retired: dict[int, ApplicationServices] = {}
 
     def get(self) -> ApplicationServices:
         with self._lock:
@@ -144,14 +147,41 @@ class ServiceState:
             self.config = config
             self.services = replacement
             self.error = None
-        if previous is not None:
-            previous.close()
+            if previous is not None:
+                key = id(previous)
+                if self._active.get(key, 0):
+                    self._retired[key] = previous
+                else:
+                    previous.close()
         return replacement
+
+    @contextmanager
+    def lease(self):
+        runtime = self.get()
+        key = id(runtime)
+        with self._lock:
+            self._active[key] = self._active.get(key, 0) + 1
+        try:
+            yield runtime
+        finally:
+            with self._lock:
+                remaining = self._active[key] - 1
+                if remaining:
+                    self._active[key] = remaining
+                else:
+                    self._active.pop(key, None)
+                    retired = self._retired.pop(key, None)
+                    if retired is not None:
+                        retired.close()
 
     def close(self) -> None:
         with self._lock:
             if self.services:
-                self.services.close()
+                key = id(self.services)
+                if self._active.get(key, 0):
+                    self._retired[key] = self.services
+                else:
+                    self.services.close()
                 self.services = None
 
 
@@ -159,6 +189,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     selected = config or load_config()
     state = ServiceState(selected)
     data_sources = DataSourceRegistry(Path("data/data-sources.json"))
+    request_lease: ContextVar[dict[str, Any] | None] = ContextVar(
+        "request_lease", default=None
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -172,6 +205,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     async def request_id_middleware(request: Request, call_next):
         request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
         token = request_id_context.set(request_id)
+        holder: dict[str, Any] = {}
+        runtime_token = request_lease.set(holder)
         try:
             response = await call_next(request)
             response.headers["X-Request-ID"] = request_id
@@ -184,10 +219,22 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             )
             return response
         finally:
+            manager = holder.get("manager")
+            if manager is not None:
+                manager.__exit__(None, None, None)
+            request_lease.reset(runtime_token)
             request_id_context.reset(token)
 
     def services() -> ApplicationServices:
-        return state.get()
+        holder = request_lease.get()
+        if holder is None:
+            return state.get()
+        runtime = holder.get("runtime")
+        if runtime is None:
+            manager = state.lease()
+            runtime = manager.__enter__()
+            holder.update(manager=manager, runtime=runtime)
+        return runtime
 
     def validated_config(payload: dict[str, Any]) -> ApplicationConfig:
         try:
@@ -489,7 +536,14 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         finally:
             if generated_manifest is not None:
                 generated_manifest.unlink(missing_ok=True)
-        return {"status": "COMPLETED", "report": report}
+        response = {"status": "COMPLETED", "report": report}
+        if dataset_path.startswith("__source__:"):
+            response["scientificValidity"] = "SMOKE_ONLY"
+            response["warnings"] = [
+                "Aynı klasörün kayıt ve sorgu için kullanımı bağımsız model kalitesi ölçmez. "
+                "Bilimsel sonuç için ayrı session/recording split manifesti kullanın."
+            ]
+        return response
 
     @application.get("/v1/data-sources")
     def list_data_sources():
@@ -702,6 +756,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         profile_count = len(runtime.repository.list_profiles(runtime.embedder.model_key))
         return {
             "status": "APPLIED",
+            "transaction": {"runtime": "COMMITTED", "configurationFile": "NOT_REQUESTED"},
             "components": {
                 "embedding": runtime.embedder.model_key,
                 "device": getattr(runtime.embedder, "device", "cpu"),
@@ -719,20 +774,37 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def save_configuration(payload: Annotated[dict[str, Any], Body()]):
         config_value = validated_config(payload)
         previous_model = state.services.embedder.model_key if state.services is not None else None
-        runtime = state.apply(config_value)
         destination = Path("config/application-gui.yaml")
         destination.parent.mkdir(parents=True, exist_ok=True)
         temporary = destination.with_suffix(".yaml.tmp")
-        with temporary.open("w", encoding="utf-8", newline="\n") as handle:
-            yaml.safe_dump(
-                config_value.model_dump(mode="json"),
-                handle,
-                allow_unicode=True,
-                sort_keys=False,
-            )
-        temporary.replace(destination)
+        try:
+            with temporary.open("w", encoding="utf-8", newline="\n") as handle:
+                yaml.safe_dump(
+                    config_value.model_dump(mode="json"),
+                    handle,
+                    allow_unicode=True,
+                    sort_keys=False,
+                )
+            runtime = state.apply(config_value)
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
+        try:
+            temporary.replace(destination)
+        except OSError as exc:
+            raise HTTPException(
+                status_code=500,
+                detail={
+                    "message": str(exc),
+                    "transaction": {
+                        "runtime": "COMMITTED",
+                        "configurationFile": "FAILED",
+                    },
+                },
+            ) from exc
         return {
             "status": "SAVED_AND_APPLIED",
+            "transaction": {"runtime": "COMMITTED", "configurationFile": "COMMITTED"},
             "path": str(destination),
             "modelChanged": previous_model is not None
             and previous_model != runtime.embedder.model_key,
@@ -763,7 +835,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.get("/health")
     def health():
-        return {"status": "alive"}
+        payload: dict[str, Any] = {"status": "alive"}
+        if data_sources.warning:
+            payload["warnings"] = [{"component": "dataSources", "detail": data_sources.warning}]
+        return payload
 
     @application.get("/ready")
     def ready():

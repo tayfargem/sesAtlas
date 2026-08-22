@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from builtins import list as list_type
 from datetime import UTC, datetime
@@ -12,8 +13,30 @@ from typing import Any
 from uuid import uuid4
 
 import soundfile as sf
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 AUDIO_SUFFIXES = {".wav", ".flac", ".ogg", ".mp3", ".m4a"}
+REGISTRY_SCHEMA_VERSION = 1
+logger = logging.getLogger("speaker_recognition.data_sources")
+
+
+class DataSourceRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    path: str = Field(min_length=1)
+    sourceType: str
+    enabled: bool = True
+    updatedAt: str
+    stats: dict[str, Any]
+
+
+class DataSourceCatalog(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schemaVersion: int = REGISTRY_SCHEMA_VERSION
+    sources: list[DataSourceRecord] = Field(default_factory=list)
 
 
 def _now() -> str:
@@ -144,6 +167,17 @@ class DataSourceRegistry:
     def __init__(self, path: Path):
         self.path = path
         self._lock = RLock()
+        self.warning: str | None = None
+
+    def _quarantine(self, detail: str) -> None:
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+        backup = self.path.with_name(f"{self.path.name}.{stamp}.corrupt")
+        try:
+            self.path.replace(backup)
+            self.warning = f"Invalid data-source registry moved to {backup}: {detail}"
+        except OSError as exc:
+            self.warning = f"Invalid data-source registry could not be quarantined: {exc}"
+        logger.error(self.warning)
 
     def list(self) -> list[dict[str, Any]]:
         with self._lock:
@@ -151,15 +185,30 @@ class DataSourceRegistry:
                 return []
             try:
                 value = json.loads(self.path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
+                if isinstance(value, list):
+                    value = {"schemaVersion": REGISTRY_SCHEMA_VERSION, "sources": value}
+                catalog = DataSourceCatalog.model_validate(value)
+                if catalog.schemaVersion != REGISTRY_SCHEMA_VERSION:
+                    raise ValueError(
+                        f"unsupported schemaVersion {catalog.schemaVersion}"
+                    )
+            except (OSError, json.JSONDecodeError, ValidationError, ValueError) as exc:
+                self._quarantine(str(exc))
                 return []
-            return value if isinstance(value, list) else []
+            self.warning = None
+            return [source.model_dump() for source in catalog.sources]
 
     def _write(self, sources: list_type[dict[str, Any]]) -> None:
+        catalog = DataSourceCatalog.model_validate(
+            {"schemaVersion": REGISTRY_SCHEMA_VERSION, "sources": sources}
+        )
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(self.path.suffix + ".tmp")
-        temporary.write_text(json.dumps(sources, indent=2, ensure_ascii=False), encoding="utf-8")
+        temporary.write_text(
+            json.dumps(catalog.model_dump(), indent=2, ensure_ascii=False), encoding="utf-8"
+        )
         temporary.replace(self.path)
+        self.warning = None
 
     def get(self, source_id: str, *, enabled_only: bool = True) -> dict[str, Any]:
         source = next((item for item in self.list() if item.get("id") == source_id), None)

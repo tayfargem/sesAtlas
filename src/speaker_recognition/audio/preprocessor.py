@@ -38,6 +38,18 @@ class AudioPreprocessor:
         split = mode == "split_channels" or (
             mode == "auto" and audio.channels == 2 and self.config.prefer_channel_separation
         )
+        if split and mode == "auto":
+            # Strongly correlated channels are normally a stereo microphone/crosstalk copy,
+            # not two independent speakers. Explicit split_channels remains an override.
+            left = audio.samples[0]
+            right = audio.samples[1]
+            left_energy = float(np.mean(left * left))
+            right_energy = float(np.mean(right * right))
+            if min(left_energy, right_energy) < 1e-8:
+                split = False
+            else:
+                correlation = float(np.corrcoef(left, right)[0, 1])
+                split = not np.isfinite(correlation) or abs(correlation) < 0.95
         if split:
             return [
                 AudioStream(

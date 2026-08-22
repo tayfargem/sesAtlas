@@ -34,3 +34,25 @@ def test_folder_inventory_and_audio_resolution_are_source_scoped(tmp_path, tone_
         registry.add("Duplicate", root, "folder")
     with pytest.raises(ValueError, match="outside"):
         registry.resolve_audio(source["id"], "../outside.wav")
+
+
+def test_registry_quarantines_invalid_json_and_reports_warning(tmp_path):
+    path = tmp_path / "sources.json"
+    path.write_text("{broken", encoding="utf-8")
+    registry = DataSourceRegistry(path)
+
+    assert registry.list() == []
+    assert registry.warning is not None
+    assert not path.exists()
+    assert len(list(tmp_path.glob("sources.json.*.corrupt"))) == 1
+
+
+def test_registry_persists_versioned_validated_catalog(tmp_path, tone_factory):
+    root = tmp_path / "dataset"
+    root.mkdir()
+    tone_factory("source.wav", 300).replace(root / "sample.wav")
+    path = tmp_path / "sources.json"
+
+    DataSourceRegistry(path).add("Dataset", root, "folder")
+
+    assert '"schemaVersion": 1' in path.read_text(encoding="utf-8")

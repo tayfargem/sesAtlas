@@ -54,3 +54,20 @@ def test_non_model_config_change_keeps_strict_index_policy(monkeypatch):
 
     assert state.apply(updated) is replacement
     assert calls == [False]
+
+
+def test_apply_defers_close_until_active_lease_finishes(monkeypatch):
+    original = ApplicationConfig()
+    updated = original.model_copy(deep=True)
+    previous = SimpleNamespace(close=Mock(), embedder=SimpleNamespace(model_key="campplus"))
+    replacement = SimpleNamespace(close=Mock(), embedder=SimpleNamespace(model_key="campplus"))
+    monkeypatch.setattr(api_module, "create_services", lambda *args, **kwargs: replacement)
+    state = ServiceState(original)
+    state.services = previous
+
+    with state.lease() as leased:
+        assert leased is previous
+        state.apply(updated)
+        previous.close.assert_not_called()
+
+    previous.close.assert_called_once_with()
