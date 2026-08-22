@@ -41,6 +41,9 @@ CONFIG_UI_HTML = r"""<!doctype html>
     .summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
     .chip { background: #0d1728; border: 1px solid var(--line); border-radius: 999px; padding: 7px 11px; color: #c7d7e9; font-size: 13px; }
     .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr)); gap: 18px; align-items: start; }
+    .tabs { display:flex; gap:8px; overflow:auto; padding-bottom:4px; margin:0 0 18px; }
+    .tabs button { white-space:nowrap; color:var(--muted); }
+    .tabs button.active { color:var(--text); border-color:var(--accent); background:#133451; }
     section { background: linear-gradient(145deg, rgba(22,36,58,.97), rgba(13,24,41,.97)); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: 0 18px 45px rgba(0,0,0,.18); }
     section h2 { font-size: 17px; margin: 0; padding: 16px 18px; border-bottom: 1px solid var(--line); background: rgba(20,34,55,.85); }
     .field { display: grid; grid-template-columns: minmax(150px, .9fr) minmax(160px, 1.1fr); gap: 12px; padding: 14px 18px; border-bottom: 1px solid rgba(42,59,85,.55); align-items: center; }
@@ -53,25 +56,25 @@ CONFIG_UI_HTML = r"""<!doctype html>
     .danger-note { color: var(--warn); }
     pre { white-space: pre-wrap; max-height: 280px; overflow: auto; background: #07101c; border: 1px solid var(--line); border-radius: 12px; padding: 14px; color: #c8ddf0; display: none; }
     @media (max-width: 620px) { header { align-items: flex-start; flex-direction: column; } .field { grid-template-columns: 1fr; } }
-  </style>
+  </style><link rel="stylesheet" href="/ui/theme.css"><script defer src="/ui/theme.js"></script>
 </head>
 <body>
   <header>
     <div><h1>Ayarlar</h1><div class="subtitle">Model ve ses işleme yapılandırmasını yönetin.</div></div>
-    <div class="header-links"><a class="link-button" href="/ui">Ses İşlemleri</a><a class="link-button" href="/ui/dashboard">Dashboard</a><a class="link-button" href="/ui/architecture">Sistem Mimarisi</a><a class="link-button" href="/ui/settings" style="border-color:var(--accent)">Ayarlar</a><a class="link-button" href="/docs">API</a></div>
+    <div class="header-links"><a class="link-button" href="/ui">Ses İşlemleri</a><a class="link-button" href="/ui/dashboard">Dashboard</a><a class="link-button" href="/ui/data">Veri Kaynakları</a><a class="link-button" href="/ui/architecture">Sistem</a><a class="link-button" href="/ui/settings" style="border-color:var(--accent)">Ayarlar</a><a class="link-button" href="/docs">API</a></div>
   </header>
   <main class="shell">
-    <div class="notice"><strong>Çalışma şekli:</strong> “Uygula” ayarları bu çalışan süreçte etkinleştirir. “YAML Kaydet” ayrıca <code>config/application-gui.yaml</code> dosyasını üretir. Model veya arama motoru değişiminde yeni model yüklenir; mevcut konuşmacı profilleri başka modele otomatik dönüştürülmez.</div>
+    <div class="notice"><strong>Çalışma şekli:</strong> “Kaydet ve uygula” ayarları hemen etkinleştirir ve sonraki açılış için <code>config/application-gui.yaml</code> dosyasına kalıcı yazar. Model veya arama motoru değişiminde yeni model yüklenir; mevcut konuşmacı profilleri başka modele otomatik dönüştürülmez.</div>
     <div id="summary" class="summary"></div>
     <div class="toolbar">
       <button id="reload">Yeniden yükle</button>
       <button id="validate" class="primary">Doğrula</button>
       <button id="apply" class="success">Uygula</button>
-      <button id="save">YAML Kaydet</button>
+      <button id="save">Kaydet ve uygula</button>
       <span id="status">Ayarlar yükleniyor…</span>
     </div>
     <pre id="details"></pre>
-    <div id="groups" class="groups"></div>
+    <div id="tabs" class="tabs"></div><div id="groups" class="groups"></div>
   </main>
 <script>
 const groups = [
@@ -188,11 +191,22 @@ const groups = [
   ]}
 ];
 let config = null;
+let activeCategory='Temel';
+const categories={
+  'Temel':['Uygulama','Dosya yolları','Ses işleme'],
+  'Konuşma':['VAD — konuşma algılama','Diarization'],
+  'Modeller':['Embedding modeli','Akustik duygu analizi'],
+  'Eşleştirme':['Arama','Kimlik kararı'],
+  'Kayıt':['Enrollment'],
+  'Operasyon':['Benchmark','API ve günlükleme']
+};
 const byPath = (obj,path) => path.split('.').reduce((v,k)=>v?.[k],obj);
 function putPath(obj,path,value){ const p=path.split('.'); let x=obj; p.slice(0,-1).forEach(k=>x=x[k]); x[p.at(-1)]=value; }
 function render(){
   const root=document.getElementById('groups'); root.innerHTML='';
-  groups.forEach(group=>{
+  const tabs=document.getElementById('tabs'); tabs.innerHTML='';
+  Object.keys(categories).forEach(name=>{const button=document.createElement('button');button.textContent=name;button.className=name===activeCategory?'active':'';button.onclick=()=>{readForm();activeCategory=name;render()};tabs.appendChild(button)});
+  groups.filter(group=>categories[activeCategory].includes(group.title)).forEach(group=>{
     const section=document.createElement('section'); section.innerHTML=`<h2>${group.title}</h2>`;
     group.fields.forEach(spec=>{
       const [path,label,type,help,options,min,max,step]=spec;
@@ -246,7 +260,7 @@ async function load(){ try { const data=await request('/v1/config'); config=data
 document.getElementById('reload').onclick=load;
 document.getElementById('validate').onclick=async()=>{ try { const d=await request('/v1/config/validate','POST'); config=d.config; render(); setStatus('Yapılandırma geçerli.','good'); details(d); } catch(e){ setStatus('Doğrulama başarısız.','bad'); details(e); } };
 document.getElementById('apply').onclick=async()=>{ try { const d=await request('/v1/config/apply','POST'); config=d.config; render(); const message=d.requiresEnrollment?'Yeni model aktif. Bu model için kayıtlı profil bulunmadığından konuşmacıları yeniden kaydedin.':`Yeni ayarlar çalışan servise uygulandı (${d.components.embedding}, ${d.components.device}).`; setStatus(message,d.requiresEnrollment?'warn':'good'); details(d); } catch(e){ const reason=e.detail||e.error||'Bilinmeyen hata'; setStatus(`Ayarlar uygulanamadı: ${reason}. Önceki servis çalışmaya devam ediyor.`,'bad'); details(e); } };
-document.getElementById('save').onclick=async()=>{ try { const d=await request('/v1/config/save','POST'); setStatus(`YAML kaydedildi: ${d.path}`,'good'); details(d); } catch(e){ setStatus('YAML kaydedilemedi.','bad'); details(e); } };
+document.getElementById('save').onclick=async()=>{ try { const d=await request('/v1/config/save','POST'); config=d.config; render(); setStatus(`Ayarlar uygulandı ve sonraki açılış için kaydedildi: ${d.path}`,'good'); details(d); } catch(e){ setStatus('Ayarlar kaydedilip uygulanamadı; önceki servis çalışmaya devam ediyor.','bad'); details(e); } };
 load();
 </script>
 </body>

@@ -225,6 +225,10 @@ Web interface and endpoints:
 - `GET /v1/benchmarks`
 - `POST /v1/index/rebuild`
 
+The identify view evaluates Hybrid, Cosine, L2, and Hamming from one shared query embedding and
+shows the nearest candidate for UNKNOWN decisions. All UI pages inherit the browser/OS theme by
+default and persist an explicit light/dark selection locally.
+
 Audio endpoints use multipart uploads. `/v1/embed` returns the raw vector only when both
 `include_embedding=true` and `api.expose_embeddings=true`. Domain failures become stable 4xx/5xx
 JSON responses; Python tracebacks are never returned.
@@ -235,14 +239,17 @@ applies to total usable speech, not to the number of uploaded files.
 
 Open `http://127.0.0.1:8000/` to use the configuration GUI. Every setting includes a short
 description. **Validate** checks Pydantic constraints, **Apply** rebuilds and atomically swaps the
-in-process services, and **Save YAML** writes `config/application-gui.yaml`. Applied settings are
-in-memory until restart; start with `SPEAKER_CONFIG=config/application-gui.yaml` to reuse the saved
-profile. Do not apply a new configuration while a long-running request is active; the PoC is
+in-process services, and **Save and apply** writes `config/application-gui.yaml`. This persisted
+file is automatically preferred on the next startup (unless `SPEAKER_CONFIG` is set). Settings are
+active immediately and survive restart. Do not apply a new configuration while a long-running
+request is active; the PoC is
 designed for a single process and one Uvicorn worker.
 
 `/ui/architecture` shows the active pipeline, per-stage input/output contracts and estimated
 compute intensity. Optional stages can be enabled or disabled from the diagram. `/ui/dashboard`
-visualizes the persistent benchmark history.
+lists benchmark datasets, runs threshold/metric experiments (including an isolated built-in smoke
+baseline), and visualizes persistent history. `/ui/data` manages local folder and SQLite data-source
+statistics without deleting the underlying files.
 
 For live calls, connect to `ws://127.0.0.1:8000/v1/stream`, send interleaved 8 kHz signed 16-bit
 little-endian stereo frames, then send `{"type":"process"}`. Channel 0 and channel 1 are preserved

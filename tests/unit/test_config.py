@@ -69,3 +69,18 @@ def test_search_backend_variants(backend):
 def test_channel_modes(mode):
     config = ApplicationConfig.model_validate({"audio": {"channel_mode": mode}})
     assert config.audio.channel_mode == mode
+
+
+def test_gui_configuration_is_preferred_on_restart(monkeypatch, tmp_path):
+    config_directory = tmp_path / "config"
+    config_directory.mkdir()
+    (config_directory / "application.yaml").write_text(
+        "audio: {max_duration_seconds: 300}\n", encoding="utf-8"
+    )
+    (config_directory / "application-gui.yaml").write_text(
+        "audio: {max_duration_seconds: 900}\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SPEAKER_CONFIG", raising=False)
+
+    assert load_config().audio.max_duration_seconds == 900

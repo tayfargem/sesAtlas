@@ -9,6 +9,7 @@ USER_UI_HTML = r"""<!doctype html>
   <title>Ses Kimliği</title>
   <style>
     :root { color-scheme: dark; --bg:#07111f; --panel:#101d30; --panel2:#16263c; --line:#2a3d58; --text:#eef4fb; --muted:#9fb0c5; --accent:#49bdff; --accent2:#177db5; --good:#50d39a; --warn:#ffc963; --bad:#ff7585; }
+    :root[data-theme="light"] { color-scheme:light; --bg:#f3f7fb; --panel:#fff; --panel2:#e8f0f8; --line:#c8d6e5; --text:#15243a; --muted:#5c6f85; --accent:#087db4; --accent2:#126da3; --good:#087a53; --warn:#9a6300; --bad:#bd3145; }
     * { box-sizing:border-box; }
     [hidden] { display:none !important; }
     body { margin:0; min-height:100vh; background:radial-gradient(circle at 12% 0,#173657 0,var(--bg) 38%); color:var(--text); font-family:Inter,ui-sans-serif,system-ui,sans-serif; }
@@ -19,6 +20,8 @@ USER_UI_HTML = r"""<!doctype html>
     nav { display:flex; gap:7px; }
     nav a { color:var(--muted); padding:9px 13px; border-radius:10px; text-decoration:none; font-weight:700; font-size:14px; }
     nav a.active { color:white; background:var(--panel2); border:1px solid var(--line); }
+    :root[data-theme="light"] nav a.active { color:var(--text); }
+    .theme-toggle { width:38px;height:38px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text);cursor:pointer;font-size:18px; }
     .shell { width:min(1120px,calc(100% - 32px)); margin:34px auto 70px; }
     .intro { display:flex; justify-content:space-between; align-items:end; gap:20px; margin-bottom:24px; }
     h1 { margin:0 0 7px; font-size:clamp(28px,4vw,43px); letter-spacing:-.035em; }
@@ -34,6 +37,7 @@ USER_UI_HTML = r"""<!doctype html>
     .mode strong { display:block; margin-bottom:5px; }
     .mode span { display:block; color:#b3c4d7; font-size:12px; line-height:1.35; }
     .workspace { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(280px,.65fr); gap:18px; align-items:start; }
+    .workspace.identify-layout { grid-template-columns:minmax(260px,.7fr) minmax(0,1.3fr); }
     .card { background:linear-gradient(145deg,rgba(18,34,55,.98),rgba(12,24,41,.98)); border:1px solid var(--line); border-radius:18px; box-shadow:0 22px 55px rgba(0,0,0,.2); }
     .card-head { padding:19px 21px 0; }
     .card h2 { margin:0 0 5px; font-size:19px; }
@@ -77,6 +81,14 @@ USER_UI_HTML = r"""<!doctype html>
     .metric span:first-child { color:var(--muted); }
     .speaker-result { padding:12px 0; border-bottom:1px solid var(--line); }
     .speaker-result:last-child { border-bottom:0; }
+    .metric-results { display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px; }
+    .metric-result { padding:14px;border:1px solid var(--line);border-radius:13px;background:var(--panel2); }
+    .metric-result .identity { font-size:20px; }
+    .nearest { margin:6px 0;color:var(--muted);font-size:12px; }
+    :root[data-theme="light"] body { background:radial-gradient(circle at 12% 0,#d8ebfa,var(--bg) 38%); }
+    :root[data-theme="light"] header { background:rgba(255,255,255,.9); }
+    :root[data-theme="light"] .card,:root[data-theme="light"] .mode { background:var(--panel); }
+    :root[data-theme="light"] input[type=text],:root[data-theme="light"] select,:root[data-theme="light"] input[type=file].picker,:root[data-theme="light"] .drop,:root[data-theme="light"] .file,:root[data-theme="light"] .speaker-chip { background:#f7fafc;color:var(--text); }
     details { margin-top:14px; }
     summary { color:var(--muted); cursor:pointer; font-size:12px; }
     pre { max-height:260px; overflow:auto; padding:11px; color:#bcd0e4; background:#06101c; border-radius:9px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:11px; }
@@ -84,14 +96,14 @@ USER_UI_HTML = r"""<!doctype html>
     .speaker-list { display:flex; flex-wrap:wrap; gap:7px; margin-top:12px; }
     .speaker-chip { padding:7px 9px; border:1px solid var(--line); background:#0a1727; border-radius:999px; color:#cbd8e7; font-size:12px; }
     .message { display:none; margin-top:12px; padding:11px 12px; border-radius:10px; color:var(--bad); background:rgba(255,117,133,.1); border:1px solid rgba(255,117,133,.3); font-size:13px; line-height:1.4; }
-    @media(max-width:850px){ .modes{grid-template-columns:1fr 1fr}.workspace{grid-template-columns:1fr}.side{grid-template-columns:1fr 1fr}.intro{align-items:start} }
-    @media(max-width:590px){ header{align-items:flex-start;flex-direction:column}.shell{margin-top:24px}.intro{display:block}.ready{margin-top:13px}.modes{grid-template-columns:1fr}.fields,.side{grid-template-columns:1fr}.drop{min-height:180px} }
-  </style>
+    @media(max-width:850px){ .modes{grid-template-columns:1fr 1fr}.workspace,.workspace.identify-layout{grid-template-columns:1fr}.side{grid-template-columns:1fr 1fr}.intro{align-items:start} }
+    @media(max-width:590px){ header{align-items:flex-start;flex-direction:column}.shell{margin-top:24px}.intro{display:block}.ready{margin-top:13px}.modes{grid-template-columns:1fr}.fields,.side,.metric-results{grid-template-columns:1fr}.drop{min-height:180px} }
+  </style><link rel="stylesheet" href="/ui/theme.css"><script defer src="/ui/theme.js"></script>
 </head>
 <body>
   <header>
     <div class="brand"><span class="logo">◉</span><span>Ses Kimliği</span></div>
-    <nav><a class="active" href="/ui">Ses İşlemleri</a><a href="/ui/dashboard">Dashboard</a><a href="/ui/architecture">Sistem Mimarisi</a><a href="/ui/settings">Ayarlar</a></nav>
+    <nav><a class="active" href="/ui">Ses İşlemleri</a><a href="/ui/dashboard">Dashboard</a><a href="/ui/data">Veri Kaynakları</a><a href="/ui/architecture">Sistem Mimarisi</a><a href="/ui/settings">Ayarlar</a><button id="themeToggle" class="theme-toggle" type="button" title="Temayı değiştir" aria-label="Temayı değiştir">◐</button></nav>
   </header>
   <main class="shell">
     <div class="intro">
@@ -152,11 +164,12 @@ const $=id=>document.getElementById(id);
 function escapeHtml(value){return String(value??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
 function setMode(value){
   mode=value; const info=modeInfo[mode];
+  document.querySelector('.workspace').classList.toggle('identify-layout',mode==='identify');
   document.querySelectorAll('.mode').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));
   $('formTitle').textContent=info.title; $('formHint').textContent=info.hint; $('submit').textContent=info.button;
   $('identityFields').hidden=!info.needsId; $('displayField').hidden=mode!=='enroll';
   $('bulkFields').hidden=mode!=='bulk';
-  $('metricField').hidden=!['identify','verify','process'].includes(mode);
+  $('metricField').hidden=!['verify','process'].includes(mode);
   $('audioFiles').multiple=info.multiple; selectedFiles=[]; $('audioFiles').value=''; renderFiles(); clearMessage();
   if(mode==='bulk'){$('audioFiles').setAttribute('webkitdirectory','');$('audioFiles').setAttribute('directory','');}
   else {$('audioFiles').removeAttribute('webkitdirectory');$('audioFiles').removeAttribute('directory');}
@@ -185,14 +198,16 @@ function scoreVisual(value){
 function technical(data){return `<details><summary>Teknik ayrıntıları göster</summary><pre>${escapeHtml(JSON.stringify(data,null,2))}</pre></details>`;}
 function speakerBlock(item){
   const matched=item.decision==='MATCH'; const name=item.identity||(item.speakerLabel?`${item.speakerLabel} · Bilinmiyor`:'Bilinmiyor');
-  return `<div class="speaker-result">${stateBadge(matched?'EŞLEŞTİ':'BİLİNMİYOR',matched?'':'warn')}<div class="identity">${escapeHtml(name)}</div>${scoreVisual(item.similarity)}<div class="metric"><span>Metrik</span><strong>${escapeHtml(item.metric||'cosine')}</strong></div>${item.referenceEvidence!=null?`<div class="metric"><span>Reference kanıtı</span><strong>${score(item.referenceEvidence)}</strong></div><div class="metric"><span>Centroid kanıtı</span><strong>${score(item.centroidEvidence)}</strong></div><div class="metric"><span>Aday havuzu</span><strong>${item.candidatePoolSize}</strong></div>`:''}${item.speechDurationSeconds!=null?`<div class="metric"><span>Konuşma süresi</span><strong>${Number(item.speechDurationSeconds).toFixed(2)} sn</strong></div>`:''}</div>`;
+  const nearest=!matched&&item.candidates?.length?`<div class="nearest">En yakın: <strong>${escapeHtml(item.candidates[0].speakerId)}</strong> · ${score(item.candidates[0].score)}</div>`:'';
+  return `<div class="speaker-result">${stateBadge(matched?'EŞLEŞTİ':'BİLİNMİYOR',matched?'':'warn')}<div class="identity">${escapeHtml(name)}</div>${nearest}${scoreVisual(item.similarity)}<div class="metric"><span>Metrik</span><strong>${escapeHtml(item.metric||'cosine')}</strong></div>${item.referenceEvidence!=null?`<div class="metric"><span>Reference kanıtı</span><strong>${score(item.referenceEvidence)}</strong></div><div class="metric"><span>Centroid kanıtı</span><strong>${score(item.centroidEvidence)}</strong></div><div class="metric"><span>Aday havuzu</span><strong>${item.candidatePoolSize}</strong></div>`:''}${item.speechDurationSeconds!=null?`<div class="metric"><span>Konuşma süresi</span><strong>${Number(item.speechDurationSeconds).toFixed(2)} sn</strong></div>`:''}</div>`;
 }
+function metricResult(item){const matched=item.decision==='MATCH',nearest=item.candidates?.[0];return `<article class="metric-result">${stateBadge(matched?'EŞLEŞTİ':'BİLİNMİYOR',matched?'':'warn')}<div class="identity">${escapeHtml(item.metric)}</div><div class="metric"><span>Sonuç</span><strong>${escapeHtml(item.identity||'Bilinmiyor')}</strong></div><div class="metric"><span>Skor</span><strong>${score(item.similarity)}</strong></div>${!matched&&nearest?`<div class="nearest">En yakın eşleşme: <strong>${escapeHtml(nearest.speakerId)}</strong> · ${score(nearest.score)}</div>`:''}</article>`}
 const emotionNames={angry:'Öfkeli',disgusted:'Tiksinmiş',fearful:'Korkulu',happy:'Mutlu',neutral:'Nötr',other:'Diğer',sad:'Üzgün',surprised:'Şaşırmış',unknown:'Bilinmiyor'};
 const sentimentNames={positive:'Pozitif',negative:'Negatif',neutral:'Nötr',uncertain:'Belirsiz'};
 function emotionBlock(track){const s=track.summary;if(!s)return `<div class="speaker-result">${stateBadge('YETERSİZ KONUŞMA','warn')}<div class="identity">${escapeHtml(track.speakerLabel)}</div></div>`;const scores=Object.entries(s.emotionScores||{}).sort((a,b)=>b[1]-a[1]);return `<div class="speaker-result">${stateBadge(sentimentNames[s.dominantSentiment]||s.dominantSentiment,s.dominantSentiment==='negative'?'bad':s.dominantSentiment==='uncertain'?'warn':'')}<div class="identity">${escapeHtml(track.speakerLabel)} · ${escapeHtml(emotionNames[s.dominantEmotion]||s.dominantEmotion)}</div><div class="metric"><span>Baskın duygu skoru</span><strong>${(Number(s.dominantEmotionScore)*100).toFixed(1)}%</strong></div>${scores.map(([name,value])=>`<div class="metric"><span>${escapeHtml(emotionNames[name]||name)}</span><strong>${(Number(value)*100).toFixed(1)}%</strong></div>`).join('')}<div class="hint">Sentiment, duygu skorlarından türetilmiş kaba bir özettir.</div></div>`;}
 function renderResult(data){
   let html='';
-  if(mode==='identify') html=speakerBlock(data);
+  if(mode==='identify') html=data.results?`${stateBadge('4 METRİK')}<div class="metric-results">${data.results.map(metricResult).join('')}</div>`:speakerBlock(data);
   else if(mode==='enroll') html=`${stateBadge('KAYDEDİLDİ')}<div class="identity">${escapeHtml(data.speakerId)}</div><div class="metric"><span>Toplam konuşma</span><strong>${Number(data.speechDurationSeconds).toFixed(2)} sn</strong></div><div class="metric"><span>Dosya sayısı</span><strong>${data.referenceCount}</strong></div><div class="metric"><span>Model</span><strong>${escapeHtml(data.embeddingModel)}</strong></div>`;
   else if(mode==='bulk'){const items=data.items||[];html=`${stateBadge(data.status,data.failedCount?'warn':'')}<div class="metric"><span>Toplam kullanıcı</span><strong>${data.totalSpeakers}</strong></div><div class="metric"><span>Kaydedilen</span><strong>${data.enrolledCount}</strong></div><div class="metric"><span>Başarısız</span><strong>${data.failedCount}</strong></div>${items.map(item=>`<div class="speaker-result">${stateBadge(item.status,item.status==='FAILED'?'bad':'')}<div class="identity">${escapeHtml(item.displayName||item.speakerId)}</div><div class="metric"><span>Dosya sayısı</span><strong>${item.fileCount}</strong></div>${item.speechDurationSeconds!=null?`<div class="metric"><span>Toplam konuşma</span><strong>${Number(item.speechDurationSeconds).toFixed(2)} sn</strong></div>`:''}${item.error?`<div class="hint">${escapeHtml(item.error)}</div>`:''}</div>`).join('')}`;}
   else if(mode==='verify'){const accepted=data.decision==='ACCEPT';html=`${stateBadge(accepted?'DOĞRULANDI':'REDDEDİLDİ',accepted?'':'bad')}<div class="identity">${escapeHtml(data.speakerId)}</div>${scoreVisual(data.similarity)}<div class="metric"><span>Metrik</span><strong>${escapeHtml(data.metric||'cosine')}</strong></div><div class="metric"><span>Reference kanıtı</span><strong>${score(data.referenceEvidence)}</strong></div><div class="metric"><span>Centroid kanıtı</span><strong>${score(data.centroidEvidence)}</strong></div><div class="metric"><span>Karar eşiği (ham skor)</span><strong>${score(data.threshold)}</strong></div>`;}
@@ -224,7 +239,7 @@ $('workForm').onsubmit=async event=>{
   const form=new FormData();let endpoint;
   if(mode==='enroll'){endpoint='/v1/enrollment';form.append('speaker_id',speakerId);if($('displayName').value.trim())form.append('display_name',$('displayName').value.trim());selectedFiles.forEach(file=>form.append('audio_files',file));}
   else if(mode==='bulk'){endpoint='/v1/enrollment/batch';form.append('source_type',$('batchSource').value);if($('batchSource').value==='manifest')form.append('manifest_file',$('batchManifest').files[0]);selectedFiles.forEach(file=>{const parts=(file.webkitRelativePath||file.name).replaceAll('\\','/').split('/').filter(Boolean);const relativePath=parts.length>1?parts.slice(1).join('/'):parts[0];form.append('audio_files',file,file.name);form.append('relative_paths',relativePath);});}
-  else {endpoint=mode==='identify'?'/v1/identify':mode==='verify'?'/v1/verify':mode==='emotion'?'/v1/emotion':'/v1/process';if(mode==='verify')form.append('speaker_id',speakerId);if(['identify','verify','process'].includes(mode)&&$('matchingMetric').value)form.append('metric',$('matchingMetric').value);form.append('audio_file',selectedFiles[0]);}
+  else {endpoint=mode==='identify'?'/v1/identify':mode==='verify'?'/v1/verify':mode==='emotion'?'/v1/emotion':'/v1/process';if(mode==='verify')form.append('speaker_id',speakerId);if(mode==='identify')form.append('all_metrics','true');else if(['verify','process'].includes(mode)&&$('matchingMetric').value)form.append('metric',$('matchingMetric').value);form.append('audio_file',selectedFiles[0]);}
   $('submit').disabled=true;$('submit').textContent='İşleniyor…';$('result').innerHTML='<div class="empty">Ses analiz ediliyor. İlk model yüklemesi biraz sürebilir…</div>';
   try{const data=await parseResponse(await fetch(endpoint,{method:'POST',body:form}));renderResult(data);if(mode==='enroll'||mode==='bulk')await loadSpeakers();}
   catch(error){showMessage(error.message);$('result').innerHTML=`<div class="empty">İşlem tamamlanamadı.<br>${escapeHtml(error.message)}</div>`;}

@@ -26,6 +26,20 @@ def test_health_ready_and_routes(demo_config, tone_factory):
         assert response.json()["metric"] == "hybrid"
         assert response.json()["candidatePoolSize"] == 1
         assert "referenceEvidence" in response.json()
+        response = client.post(
+            "/v1/identify",
+            data={"all_metrics": "true"},
+            files={"audio_file": ("a.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert response.status_code == 200, response.text
+        metric_results = response.json()["results"]
+        assert [item["metric"] for item in metric_results] == [
+            "hybrid",
+            "cosine",
+            "l2",
+            "hamming",
+        ]
+        assert all(item["identity"] == "A" for item in metric_results)
         assert client.get("/v1/speakers").json()["speakers"][0]["externalId"] == "A"
         response = client.post(
             "/v1/process",
@@ -51,6 +65,10 @@ def test_configuration_ui_and_validation(demo_config):
         assert 'href="/ui/settings"' in response.text
         assert 'href="/ui/architecture"' in response.text
         assert 'href="/ui/dashboard"' in response.text
+        assert 'href="/ui/theme.css"' in response.text
+        assert 'src="/ui/theme.js"' in response.text
+        assert client.get("/ui/theme.css").headers["content-type"].startswith("text/css")
+        assert "prefers-color-scheme" in client.get("/ui/theme.js").text
 
         response = client.get("/ui/architecture")
         assert response.status_code == 200
@@ -61,6 +79,11 @@ def test_configuration_ui_and_validation(demo_config):
         assert response.status_code == 200
         assert "Benchmark Dashboard" in response.text
         assert client.get("/v1/benchmarks").json()["runs"] == []
+        assert "Yeni kimlik tanıma testi" in response.text
+
+        response = client.get("/ui/data")
+        assert response.status_code == 200
+        assert "Veri Kaynakları" in response.text
 
         response = client.get("/ui/settings")
         assert response.status_code == 200
@@ -79,6 +102,46 @@ def test_configuration_ui_and_validation(demo_config):
         payload["diarization"]["max_speakers"] = 2
         response = client.post("/v1/config/validate", json=payload)
         assert response.status_code == 422
+
+
+def test_save_configuration_applies_to_session_and_persists(monkeypatch, tmp_path, demo_config):
+    monkeypatch.chdir(tmp_path)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        payload = client.get("/v1/config").json()["config"]
+        payload["audio"]["max_duration_seconds"] = 900
+        response = client.post("/v1/config/save", json=payload)
+
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "SAVED_AND_APPLIED"
+        assert client.get("/v1/config").json()["config"]["audio"]["max_duration_seconds"] == 900
+        assert (tmp_path / "config" / "application-gui.yaml").is_file()
+
+
+def test_builtin_benchmark_baseline_is_ready_and_feasible(demo_config):
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        datasets = client.get("/v1/benchmark-datasets").json()["datasets"]
+        assert datasets[0]["path"] == "__builtin_smoke__"
+        assert datasets[0]["ready"] is True
+
+        response = client.post(
+            "/v1/benchmarks/run",
+            json={
+                "datasetPath": "__builtin_smoke__",
+                "configuration": {
+                    "metric": "cosine",
+                    "similarityThreshold": 0.7,
+                    "margin": 0.0,
+                    "testRuns": 4,
+                    "warmupRuns": 0,
+                },
+            },
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["report"]["top1Accuracy"] > 0.4
+        assert len(client.get("/v1/benchmarks").json()["runs"]) == 1
 
 
 def test_live_stream_accepts_8khz_pcm16_stereo_and_processes_channels(demo_config):

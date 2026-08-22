@@ -13,12 +13,13 @@ from speaker_recognition.domain.models import (
     AudioStream,
     DiarizedSegment,
     ProcessingResult,
+    SpeakerResult,
     SpeechSegment,
     StageTiming,
 )
 from speaker_recognition.embedding.base import SpeakerEmbedder
 from speaker_recognition.embedding.windowing import embedding_windows
-from speaker_recognition.exceptions import NoSpeechDetectedError
+from speaker_recognition.exceptions import InvalidAudioError, NoSpeechDetectedError
 from speaker_recognition.identification import SpeakerIdentifier, SpeakerVerifier
 from speaker_recognition.persistence import SpeakerRepository
 from speaker_recognition.utils.request_context import request_id_context
@@ -195,6 +196,27 @@ class SpeakerPipeline:
             speakers=results,
             timing=timing,
         )
+
+    def identify_metrics(self, path: str | Path, metrics: list[str]) -> list[SpeakerResult]:
+        """Preprocess and embed once, then evaluate the same query with every metric."""
+        timing = StageTiming()
+        _, streams = self._load(path, timing)
+        diarization_used = self.config.diarization.enabled and len(streams) == 1
+        queries = []
+        for stream in streams:
+            segments = self._segments(stream, diarization_used, timing)
+            groups: dict[str, list[DiarizedSegment]] = defaultdict(list)
+            for item in segments:
+                groups[item.speaker_label].append(item)
+            for label, items in sorted(groups.items()):
+                speech_segments: list[SpeechSegment] = list(items)
+                queries.append((self._embed_group(stream, items, timing), label, speech_segments))
+        if len(queries) != 1:
+            raise InvalidAudioError(
+                "Identify expects one speaker stream; use /v1/process for multi-speaker audio"
+            )
+        embedding, label, segments = queries[0]
+        return [self.identifier.identify(embedding, label, segments, metric) for metric in metrics]
 
     def embed_file(self, path: str | Path) -> np.ndarray:
         return self.embed_query(path).centroid

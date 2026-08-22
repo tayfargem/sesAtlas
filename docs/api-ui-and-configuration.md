@@ -3,7 +3,8 @@
 ## Web ekranları
 
 - `/ui`: Kullanıcı odaklı dosya yükleme ekranı.
-- `/ui/dashboard`: Kalıcı benchmark koşuları ve metrik grafikleri.
+- `/ui/dashboard`: Veri seti seçimi, yeni deney çalıştırma ve kalıcı benchmark geçmişi.
+- `/ui/data`: Klasör/SQLite veri kaynakları ile dosya, konuşmacı, boyut ve süre istatistikleri.
 - `/ui/architecture`: Dinamik veri akışı, blok ayrıntıları ve opsiyonel aşama anahtarları.
 - `/ui/settings`: Model, VAD, diarization, arama ve threshold ayarları.
 - `/docs`: FastAPI/OpenAPI teknik ekranı.
@@ -11,6 +12,11 @@
 Kullanıcı ekranı identify, tekli enrollment, klasör/CSV ile toplu enrollment, verify ve
 multi-speaker process işlemlerini tek formda sunur. Benzerlik `92.7 puan` gibi 0–100 sunum
 ölçeğinde görselleştirilse de ham `0.9266` skorunu ve bunun olasılık olmadığını gösterir.
+
+“Kişiyi Tanı” tek ön işleme/embedding çalıştırmasıyla Hybrid, Cosine, L2 ve Hamming sonuçlarını
+yan yana gösterir; UNKNOWN kararında en yakın adayın kimliği ve ham skoru da korunur. Tüm web
+ekranları sistem temasını varsayılan alır; tema düğmesiyle seçilen açık/koyu tercih tarayıcıda
+kalıcı tutulur.
 
 ## Temel endpointler
 
@@ -23,7 +29,7 @@ multi-speaker process işlemlerini tek formda sunur. Benzerlik `92.7 puan` gibi 
 | `POST /v1/enrollment/batch` | Klasör yapısı veya CSV eşlemesiyle çoklu profil oluşturma/değiştirme. |
 | `DELETE /v1/speakers/{id}` | Soft-delete ve indeks rebuild. |
 | `POST /v1/embed` | Tek ses embedding metadata'sı; ham vektör varsayılan kapalı. |
-| `POST /v1/identify` | Tek speaker stream için açık-küme kimlik arama. |
+| `POST /v1/identify` | Tek speaker stream araması; `all_metrics=true` dört metriği birlikte döndürür. |
 | `POST /v1/verify` | İddia edilen tek profile karşı ACCEPT/REJECT. |
 | `POST /v1/diarize` | Geçici speaker zaman segmentleri. |
 | `POST /v1/process` | Kanal/diarization sonrası bütün speaker sonuçları ve timing. |
@@ -31,6 +37,10 @@ multi-speaker process işlemlerini tek formda sunur. Benzerlik `92.7 puan` gibi 
 | `WS /v1/stream` | 8 kHz PCM16LE stereo telefon akışını kanal başına konuşmacı olarak işler. |
 | `WS /v1/stream?emotion=true` | Mevcut akışa 10/5 saniyelik periyodik duygu olaylarını opt-in ekler. |
 | `GET /v1/benchmarks` | Son benchmark koşularını dashboard için listeler. |
+| `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır. |
+| `GET /v1/benchmark-datasets` | Kullanılabilir manifestleri ve yerleşik hızlı doğrulamayı listeler. |
+| `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler. |
+| `PATCH/DELETE /v1/data-sources/{id}` | Kaynağı yeniler, etkinleştirir veya envanterden kaldırır. |
 | `POST /v1/index/rebuild` | Aktif, seçili-model profillerinden indeks kurma. |
 
 ## Canlı telefon akışı
@@ -46,7 +56,8 @@ chunk'ları kabul eder ancak model çıkarımı `process` komutunda toplu yapıl
 - `GET /v1/config`: Çalışan config.
 - `POST /v1/config/validate`: Pydantic doğrulaması; servis değiştirmez.
 - `POST /v1/config/apply`: Yeni servisleri oluşturup süreç içinde atomik değiştirir.
-- `POST /v1/config/save`: `config/application-gui.yaml` üretir; bu yerel dosya Git'e eklenmez.
+- `POST /v1/config/save`: Ayarı çalışana uygular ve `config/application-gui.yaml` dosyasına
+  kalıcı yazar; bu yerel dosya Git'e eklenmez.
 
 Ana profil CAM++ ve `embedding.device=auto` kullanır. `auto`, aynı Python ortamındaki PyTorch
 CUDA'yı gerçekten kullanabiliyorsa `cuda`, aksi halde `cpu` seçer. Ayarlardan embedding modeli
@@ -58,7 +69,8 @@ kurulur. Uyumlu profil yoksa model değişimi yine uygulanır, indeks boş başl
 Emotion2Vec skorları metin sentiment'i değildir; dört durumlu sentiment alanı akustik duygu
 skorlarından türetilir.
 
-`application-gui.yaml` ile sonraki başlangıç:
+`application-gui.yaml` varsa sonraki başlangıçta otomatik tercih edilir. `SPEAKER_CONFIG` açıkça
+verilmişse her zaman o yol önceliklidir:
 
 ```powershell
 $env:SPEAKER_CONFIG="config/application-gui.yaml"
