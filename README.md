@@ -134,6 +134,9 @@ use `extends: base.yaml`; nested mappings are deep-merged and lists/scalars are 
 result is strictly validated. Docker paths can be relocated with `SPEAKER_DATA_DIR` and
 `SPEAKER_MODEL_DIR`. Embeddings from different `model_key` values or dimensions are never mixed.
 
+`pyproject.toml` is the single source of truth for runtime and optional dependency ranges. The
+bootstrap script installs the editable `full` (and normally `dev`) extras directly from it.
+
 The primary profile uses `embedding.device: auto`. At runtime this selects CUDA only when the
 installed PyTorch build reports an available CUDA GPU; otherwise it safely uses CPU. Selecting
 `cuda` explicitly is strict and returns a clear readiness error when the installed PyTorch build

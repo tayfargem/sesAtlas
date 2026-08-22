@@ -107,8 +107,6 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "-m",
                 "pip",
                 "install",
-                "-c",
-                "constraints/compatible.txt",
                 "-e",
                 f".[{extras}]",
             )

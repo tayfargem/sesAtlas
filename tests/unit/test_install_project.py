@@ -27,8 +27,6 @@ def test_default_install_includes_dependencies_and_profile_models(monkeypatch):
         "-m",
         "pip",
         "install",
-        "-c",
-        "constraints/compatible.txt",
         "-e",
         ".[full,dev]",
     )
