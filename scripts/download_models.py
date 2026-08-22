@@ -17,6 +17,8 @@ DEFAULT_REVISIONS = {
     "campplus": "a045b2afcaa9c3049c98a9215a2bc274407ab237",
     "ecapa": "0f99f2d0ebe89ac095bcc5903c4dd8f72b367286",
     "diarization": "official-release-assets",
+    "emotion2vec_plus_base": "ff826f296ee8d43eccf03f955defdde668c21648",
+    "emotion2vec_plus_large": "6b7a78bba3268a48d87d3d8ebb99f68a93c41d6b",
 }
 
 SHERPA_MODELS = {
@@ -31,12 +33,39 @@ SHERPA_MODELS = {
 }
 
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        while chunk := source.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def hashes(root: Path) -> dict[str, str]:
     return {
-        str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+        str(path.relative_to(root)): sha256_file(path)
         for path in sorted(root.rglob("*"))
-        if path.is_file()
+        if path.is_file() and ".cache" not in path.relative_to(root).parts
     }
+
+
+def is_verified_install(
+    models_root: Path, provider: str, revision: str, manifest: dict[str, dict]
+) -> bool:
+    """Return true only when every recorded artifact still has its recorded checksum."""
+    entry = manifest.get(provider)
+    if not entry or entry.get("revision") != revision or not entry.get("files"):
+        return False
+    provider_root = models_root / str(entry.get("root", ""))
+    if not provider_root.is_dir():
+        return False
+    for relative_path, expected_hash in entry["files"].items():
+        artifact = provider_root / relative_path
+        if not artifact.is_file():
+            return False
+        if sha256_file(artifact) != expected_hash:
+            return False
+    return True
 
 
 def download_redimnet(root: Path, revision: str) -> dict:
@@ -125,6 +154,20 @@ def download_diarization(root: Path) -> dict:
     }
 
 
+def download_emotion2vec(root: Path, model_name: str, revision: str) -> dict:
+    from huggingface_hub import snapshot_download
+
+    repository = f"emotion2vec/{model_name}"
+    target = root / "emotion2vec" / model_name
+    snapshot_download(repository, revision=revision, local_dir=target)
+    return {
+        "source": repository,
+        "revision": revision,
+        "root": f"emotion2vec/{model_name}",
+        "files": hashes(target),
+    }
+
+
 def main() -> None:
     revisions = "\n".join(
         f"  {provider:<10} {revision}" for provider, revision in DEFAULT_REVISIONS.items()
@@ -137,7 +180,16 @@ def main() -> None:
     parser.add_argument(
         "provider",
         nargs="?",
-        choices=["redimnet2", "campplus", "ecapa", "diarization", "all"],
+        choices=[
+            "redimnet2",
+            "campplus",
+            "ecapa",
+            "diarization",
+            "emotion2vec_plus_base",
+            "emotion2vec_plus_large",
+            "ser",
+            "all",
+        ],
     )
     parser.add_argument("--models-dir", default="models")
     parser.add_argument(
@@ -158,34 +210,51 @@ def main() -> None:
         return
     if args.provider is None:
         parser.error("provider is required unless --list-revisions is used")
-    if args.revision and args.provider in {"all", "diarization"}:
+    if args.revision and args.provider in {"all", "ser", "diarization"}:
         parser.error("--revision can only override one repository provider at a time")
     if args.revision in {"main", "master"}:
         parser.error("--revision must be an immutable commit/revision, not a moving branch")
 
     root = Path(args.models_dir)
     selected = (
-        ["redimnet2", "campplus", "ecapa", "diarization"]
+        [
+            "redimnet2",
+            "campplus",
+            "ecapa",
+            "diarization",
+            "emotion2vec_plus_base",
+            "emotion2vec_plus_large",
+        ]
         if args.provider == "all"
-        else [args.provider]
+        else (
+            ["emotion2vec_plus_base", "emotion2vec_plus_large"]
+            if args.provider == "ser"
+            else [args.provider]
+        )
     )
-    manifest = {}
+    path = root / "model-manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     downloaders = {
         "redimnet2": download_redimnet,
         "campplus": download_campplus,
         "ecapa": download_ecapa,
     }
     for provider in selected:
+        revision = args.revision or DEFAULT_REVISIONS[provider]
+        if is_verified_install(root, provider, revision, manifest):
+            print(f"Using verified {provider} at revision {revision}")
+            continue
         if provider == "diarization":
             manifest[provider] = download_diarization(root)
             continue
-        revision = args.revision or DEFAULT_REVISIONS[provider]
+        if provider.startswith("emotion2vec_plus_"):
+            print(f"Downloading {provider} at revision {revision}")
+            manifest[provider] = download_emotion2vec(root, provider, revision)
+            continue
         print(f"Downloading {provider} at revision {revision}")
         manifest[provider] = downloaders[provider](root, revision)
-    path = root / "model-manifest.json"
-    existing = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    existing.update(manifest)
-    path.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+    root.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(f"Wrote verified file hashes to {path}")
 
 

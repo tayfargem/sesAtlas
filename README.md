@@ -43,15 +43,23 @@ Use Python 3.11 or 3.12. Large model files are not stored in Git.
 
 ```bash
 python -m venv .venv
-.venv/bin/python -m pip install -c constraints/compatible.txt -e ".[full,dev]"
-python scripts/download_models.py campplus
+.venv/bin/python scripts/install_project.py
 ```
 
-On Windows PowerShell, activation is `.venv\Scripts\Activate.ps1`; use `python` for the same
-commands. The lightweight demo profile uses a deterministic test embedder and needs no model:
+On Windows PowerShell the equivalent bootstrap command is:
 
 ```powershell
-python -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe scripts\install_project.py
+```
+
+The installer adds the `full,dev` dependency groups, configures repository hooks and downloads
+the default CAM++ and Emotion2Vec+ Base snapshots. Downloads use immutable revisions and are
+SHA-256 verified on subsequent installer runs. `make install` runs the same bootstrap flow.
+
+The lightweight demo profile uses a deterministic test embedder and needs no model:
+
+```powershell
+python scripts/install_project.py --models none
 python -m uvicorn speaker_recognition.api.app:app --workers 1
 ```
 
@@ -60,12 +68,23 @@ exists for automated tests and wiring demonstrations; it is not a real speaker r
 
 ## Model setup
 
-Each provider is lazy-imported. Install only the extras you use and run the downloader while
-online. `application.yaml` uses CAM++ by default, so a normal installation only needs:
+Each provider is lazy-imported. A normal installation prepares the default speaker-recognition
+and SER models:
 
 ```bash
-python scripts/download_models.py campplus
+python scripts/install_project.py
 ```
+
+Use `--without-dev` for a runtime-only environment, `--models ser` for both Emotion2Vec+ sizes,
+or `--models all` for every supported model. A comma-separated list is also accepted:
+
+```bash
+python scripts/install_project.py --without-dev --models ser
+python scripts/install_project.py --skip-dependencies --models redimnet2,emotion2vec_plus_base
+```
+
+`--models none` skips weights. The lower-level `download_models.py` commands remain available for
+preparing one provider at a time.
 
 The downloader pins these reviewed, immutable revisions automatically:
 
@@ -75,6 +94,8 @@ The downloader pins these reviewed, immutable revisions automatically:
 | Optional embedding | ReDimNet2-B2 (`PalabraAI/redimnet2`) | `cdc875670034dd7068013ca2ab21ec083a040ff8` |
 | Optional embedding | SpeechBrain ECAPA (`speechbrain/spkrec-ecapa-voxceleb`) | `0f99f2d0ebe89ac095bcc5903c4dd8f72b367286` |
 | Optional diarization | sherpa-onnx release assets | `official-release-assets` |
+| Default acoustic emotion | Emotion2Vec+ Base | `ff826f296ee8d43eccf03f955defdde668c21648` |
+| Optional acoustic emotion | Emotion2Vec+ Large | `6b7a78bba3268a48d87d3d8ebb99f68a93c41d6b` |
 
 Download an optional provider with its reviewed default, or download everything:
 
@@ -82,6 +103,7 @@ Download an optional provider with its reviewed default, or download everything:
 python scripts/download_models.py redimnet2
 python scripts/download_models.py ecapa
 python scripts/download_models.py diarization
+python scripts/download_models.py ser
 python scripts/download_models.py all
 ```
 
@@ -302,7 +324,17 @@ docker run --rm -p 8000:8000 \
 ```
 
 The image selects `config/application-docker.yaml`, whose model paths point under `/models` and
-database/index/enrollment paths point under `/data`. Weights are not baked into the image.
+database/index/enrollment paths point under `/data`. By default weights are not baked into the
+image; mount a model directory as above. For a self-contained/offline image, explicitly prepare
+the Docker profile's ReDimNet2 and Emotion2Vec+ Base snapshots during the build:
+
+```bash
+docker build --build-arg INSTALL_MODELS=true -t speaker-recognition-poc:with-models .
+# or: make docker-build INSTALL_MODELS=true
+```
+
+The opt-in image is substantially larger. A bind mount at `/models` hides baked weights, so omit
+the model bind mount when running that image.
 
 ## Privacy, security and limitations
 

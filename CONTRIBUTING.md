@@ -35,17 +35,20 @@ Her klonlama işleminden sonra repodaki `pre-push` hook'unu bir kez etkinleştir
 make hooks
 ```
 
-`make install` bu adımı otomatik olarak da uygular. Hook, HTTPS ile GitHub'a yapılan her push
+`make install` bu adımı otomatik olarak da uygular; ayrıca tüm geliştirme bağımlılıklarını ve
+varsayılan CAM++ ile Emotion2Vec+ Base modellerini hazırlar. Yalnız bağımlılık
+gereken hafif bir geliştirme ortamı için `make install MODELS=none`, yalnız model hazırlamak için
+`make install-models MODELS=default` kullanılabilir. Hook, HTTPS ile GitHub'a yapılan her push
 öncesinde Git credential helper içinde kullanıcı ve token bulunduğunu kontrol eder. Secret
 değerini loglamaz; credential eksikse push'u durdurur. SSH ve GitHub dışı remote'lar kendi
 kimlik doğrulama mekanizmalarını kullanmaya devam eder.
 
 ## Yerel kalite kontrolü
 
-Geliştirme bağımlılıklarını kurun ve push öncesinde kalite kapısını çalıştırın:
+Geliştirme bağımlılıklarını ve varsayılan modelleri kurup push öncesinde kalite kapısını çalıştırın:
 
 ```bash
-python -m pip install -c constraints/compatible.txt -e ".[dev]"
+python scripts/install_project.py
 make quality
 ```
 

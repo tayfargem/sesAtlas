@@ -1,12 +1,16 @@
 PYTHON ?= python
 CONFIG ?= config/application.yaml
 BUMP ?= patch
+MODELS ?= default
+INSTALL_MODELS ?= false
 
-.PHONY: hooks install test test-integration lint type-check quality version-bump run benchmark rebuild-index docker-build
+.PHONY: hooks install install-models test test-integration lint type-check quality version-bump run benchmark rebuild-index docker-build
 hooks:
 	git config core.hooksPath .githooks
-install: hooks
-	$(PYTHON) -m pip install -c constraints/compatible.txt -e ".[full,dev]"
+install:
+	$(PYTHON) scripts/install_project.py --models $(MODELS)
+install-models:
+	$(PYTHON) scripts/install_project.py --skip-dependencies --skip-hooks --models $(MODELS)
 test:
 	$(PYTHON) -m pytest tests/unit
 test-integration:
@@ -25,4 +29,4 @@ benchmark:
 rebuild-index:
 	$(PYTHON) scripts/rebuild_index.py --config $(CONFIG)
 docker-build:
-	docker build -t speaker-recognition-poc .
+	docker build --build-arg INSTALL_MODELS=$(INSTALL_MODELS) -t speaker-recognition-poc .
