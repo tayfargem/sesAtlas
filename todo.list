@@ -1,6 +1,1 @@
-Integrate Local Speech Emotion Recognition (SER) Module using Emotion2Vec+ (check https://github.com/modelscope/FunASR) so that the sesAtla have ability to do sentiment analysis on a given or streaming phone audio.
-check suppliment1.md for the funasr integration (no need to do all but evaluate first then apply approved)
-get few sample phone record from public dataset and test the sentiment analysis on voice, so that make sure it is working or not.
-advise if any state of the art dataset baseline for  Speech Emotion Recognition ig there guide to run benchmark.
-If there is better SER approach for our use case advise it.
-evaluate to use faster whisper https://github.com/SYSTRAN/faster-whisper to analyze sentiment from text, if it is trivial to integrate do implementatiton so that user can use text based analysis. (not mandatory but a toolset in our sesAtla repo) 
+evaluate to use faster whisper https://github.com/SYSTRAN/faster-whisper to analyze sentiment from text, if it is trivial to integrate do implementatiton so that user can use text based analysis. (not mandatory but a toolset in our sesAtla repo)
