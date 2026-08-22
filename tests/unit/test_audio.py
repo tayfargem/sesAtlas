@@ -15,10 +15,10 @@ def test_resampling_and_canonical_shape(tone_factory):
     assert processed.samples.ndim == 2
 
 
-def test_stereo_auto_splits_before_downmix(tone_factory):
+def test_stereo_auto_downmixes_strongly_correlated_channels(tone_factory):
     audio = load_audio(tone_factory("stereo.wav", 440, stereo=True))
     streams = AudioPreprocessor(AudioConfig()).streams(audio)
-    assert [item.label for item in streams] == ["CHANNEL_0", "CHANNEL_1"]
+    assert [item.label for item in streams] == ["SPEAKER_00"]
 
 
 def test_duration_reject(tone_factory):

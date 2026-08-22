@@ -36,7 +36,18 @@ tek referans olarak kullanıyor.
 kapalıyken atomik zaman aralıkları toplam çevre süresi en yüksek konuşmacıya, eşitlikte stabil
 etikete atanıyor. Bu, source separation değildir; tek etiketli downstream sözleşmeyi sağlar.
 
-## Açık riskler ve öneriler
+## Uygulama durumu (2026-08-23)
+
+- `auto + prefer_channel_separation` artık sessiz kanalı veya mutlak korelasyonu `0.95` ve üzeri
+  olan stereo çifti iki konuşmacı saymaz; mono akışa düşürür. Gerçek iki-kanal kullanımında
+  `split_channels` açık kullanıcı override'ı olarak korunur.
+- Kayıtlı klasörden üretilen benchmark sonucu `SMOKE_ONLY` ve veri sızıntısı uyarısıyla döner.
+  Bilimsel rapor için manifest/session split gereksinimi değişmemiştir.
+- Domain kalibrasyonu, yeni kalite ölçüleri, pencere seçimi, Hybrid ablation ve SER frame-level
+  birleştirme değişiklikleri gerçek veri matrisi olmadan varsayılan davranışa alınmadı. Bunlar
+  aşağıdaki doğrulama matrisiyle ölçülmesi gereken deney işleridir.
+
+## Açık deney riskleri ve öneriler
 
 ### Yüksek öncelik
 
@@ -46,9 +57,9 @@ etikete atanıyor. Bu, source separation değildir; tek etiketli downstream söz
 2. **Klasör benchmark sızıntısı:** Aynı klasör hem enrollment hem test için kullanılırsa sonuç
    işlevsel smoke testidir, model kalitesi değildir. Bilimsel rapor ayrı recording/session split ve
    enrollment dışı unknown kişiler içeren manifestten üretilmelidir.
-3. **Stereo varsayımı:** `auto + prefer_channel_separation`, iki kanalın iki kişiye ait olduğunu
-   varsayar. Çift mikrofon/crosstalk kaydında aynı kişiyi iki kez raporlayabilir. Kanal korelasyonu
-   ve enerji kontrolü ya da açık kullanıcı seçimi eklenmelidir.
+3. **Stereo varsayımı (koruma eklendi):** Enerji/korelasyon koruması bariz kopya ve crosstalk
+   çiftlerini mono yapar. Eşik gerçek dual-channel veriyle ayrıca ölçülmeli; açık kullanıcı seçimi
+   `split_channels` ile yapılır.
 
 ### Orta öncelik
 
