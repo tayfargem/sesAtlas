@@ -18,6 +18,7 @@ class AppMode(StrEnum):
     diarize = "diarize"
     full = "full"
     benchmark = "benchmark"
+    emotion = "emotion"
 
 
 class AppConfig(StrictModel):
@@ -30,6 +31,7 @@ class PathsConfig(StrictModel):
     index: Path = Path("data/indexes/speakers.faiss")
     models: Path = Path("models")
     enrollment: Path = Path("data/enrollment")
+    calibration: Path = Path("data/calibration/matching.json")
 
 
 class AudioConfig(StrictModel):
@@ -79,6 +81,35 @@ class EmbeddingConfig(StrictModel):
     segment_aggregation: Literal["centroid", "duration_weighted_centroid"] = (
         "duration_weighted_centroid"
     )
+    window_seconds: float = Field(3.0, gt=0)
+    window_hop_seconds: float = Field(1.5, gt=0)
+    max_query_windows: int = Field(6, ge=1)
+
+    @model_validator(mode="after")
+    def validate_windowing(self) -> "EmbeddingConfig":
+        if self.window_hop_seconds > self.window_seconds:
+            raise ValueError("embedding.window_hop_seconds cannot exceed window_seconds")
+        return self
+
+
+class EmotionConfig(StrictModel):
+    enabled: bool = False
+    provider: Literal["emotion2vec", "fake"] = "emotion2vec"
+    model: Literal["emotion2vec_plus_base", "emotion2vec_plus_large"] = (
+        "emotion2vec_plus_base"
+    )
+    device: DevicePreference = "auto"
+    window_seconds: float = Field(10.0, gt=0)
+    hop_seconds: float = Field(5.0, gt=0)
+    min_speech_seconds: float = Field(1.0, gt=0)
+
+    @model_validator(mode="after")
+    def validate_windowing(self) -> "EmotionConfig":
+        if self.hop_seconds > self.window_seconds:
+            raise ValueError("emotion.hop_seconds cannot exceed emotion.window_seconds")
+        if self.min_speech_seconds > self.window_seconds:
+            raise ValueError("emotion.min_speech_seconds cannot exceed emotion.window_seconds")
+        return self
 
 
 class FaissConfig(StrictModel):
@@ -86,13 +117,69 @@ class FaissConfig(StrictModel):
     use_gpu: bool = False
 
 
+class HybridMetricConfig(StrictModel):
+    cosine_weight: float = Field(0.8, ge=0, le=1)
+    hamming_weight: float = Field(0.2, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def validate_weights(self) -> "HybridMetricConfig":
+        if abs(self.cosine_weight + self.hamming_weight - 1.0) > 1e-6:
+            raise ValueError("search.hybrid cosine_weight and hamming_weight must sum to 1")
+        return self
+
+
+MatchingMetric = Literal["cosine", "l2", "hamming", "hybrid"]
+
+
 class SearchConfig(StrictModel):
     enabled: bool = True
     backend: Literal["numpy", "faiss"] = "faiss"
-    metric: Literal["cosine"] = "cosine"
+    metric: MatchingMetric = "hybrid"
     top_k: int = Field(5, ge=1)
+    reference_top_k: int = Field(200, ge=1)
+    centroid_top_k: int = Field(50, ge=1)
+    max_candidate_speakers: int = Field(100, ge=1)
+    rerank_top_m: int = Field(3, ge=1)
+    reference_evidence_weight: float = Field(0.75, ge=0, le=1)
+    centroid_evidence_weight: float = Field(0.25, ge=0, le=1)
+    simhash_bits: Literal[256] = 256
+    simhash_seed: int = 1701
+    require_calibration: bool = False
+    hybrid: HybridMetricConfig = Field(default_factory=HybridMetricConfig)
     on_mismatch: Literal["fail", "rebuild"] = "fail"
     faiss: FaissConfig = Field(default_factory=FaissConfig)
+
+    @model_validator(mode="after")
+    def validate_evidence_weights(self) -> "SearchConfig":
+        if abs(self.reference_evidence_weight + self.centroid_evidence_weight - 1.0) > 1e-6:
+            raise ValueError(
+                "search reference_evidence_weight and centroid_evidence_weight must sum to 1"
+            )
+        if self.max_candidate_speakers < self.top_k:
+            raise ValueError("search.max_candidate_speakers cannot be smaller than top_k")
+        return self
+
+
+class IdentificationMetricProfile(StrictModel):
+    similarity_threshold: float = Field(0.7, ge=-1, le=1)
+    min_top1_top2_margin: float = Field(0.05, ge=0, le=2)
+
+
+def _identification_profiles() -> dict[str, IdentificationMetricProfile]:
+    return {
+        "cosine": IdentificationMetricProfile(
+            similarity_threshold=0.70, min_top1_top2_margin=0.05
+        ),
+        "l2": IdentificationMetricProfile(
+            similarity_threshold=0.613, min_top1_top2_margin=0.03
+        ),
+        "hamming": IdentificationMetricProfile(
+            similarity_threshold=0.70, min_top1_top2_margin=0.05
+        ),
+        "hybrid": IdentificationMetricProfile(
+            similarity_threshold=0.82, min_top1_top2_margin=0.03
+        ),
+    }
 
 
 class IdentificationConfig(StrictModel):
@@ -100,22 +187,83 @@ class IdentificationConfig(StrictModel):
     open_set: bool = True
     similarity_threshold: float = Field(0.7, ge=-1, le=1)
     min_top1_top2_margin: float = Field(0.05, ge=0, le=2)
+    metric_profiles: dict[str, IdentificationMetricProfile] = Field(
+        default_factory=_identification_profiles
+    )
+
+    @model_validator(mode="after")
+    def validate_metric_profiles(self) -> "IdentificationConfig":
+        missing = {"cosine", "l2", "hamming", "hybrid"} - set(self.metric_profiles)
+        if missing:
+            raise ValueError(
+                "identification.metric_profiles is missing: " + ", ".join(sorted(missing))
+            )
+        return self
+
+    def profile_for(self, metric: str) -> IdentificationMetricProfile:
+        if metric == "cosine":
+            return IdentificationMetricProfile(
+                similarity_threshold=self.similarity_threshold,
+                min_top1_top2_margin=self.min_top1_top2_margin,
+            )
+        return self.metric_profiles[metric]
+
+
+class VerificationMetricProfile(StrictModel):
+    similarity_threshold: float = Field(0.7, ge=-1, le=1)
+
+
+def _verification_profiles() -> dict[str, VerificationMetricProfile]:
+    return {
+        "cosine": VerificationMetricProfile(similarity_threshold=0.70),
+        "l2": VerificationMetricProfile(similarity_threshold=0.613),
+        "hamming": VerificationMetricProfile(similarity_threshold=0.70),
+        "hybrid": VerificationMetricProfile(similarity_threshold=0.82),
+    }
 
 
 class VerificationConfig(StrictModel):
     similarity_threshold: float = Field(0.7, ge=-1, le=1)
+    metric_profiles: dict[str, VerificationMetricProfile] = Field(
+        default_factory=_verification_profiles
+    )
+
+    @model_validator(mode="after")
+    def validate_metric_profiles(self) -> "VerificationConfig":
+        missing = {"cosine", "l2", "hamming", "hybrid"} - set(self.metric_profiles)
+        if missing:
+            raise ValueError(
+                "verification.metric_profiles is missing: " + ", ".join(sorted(missing))
+            )
+        return self
+
+    def threshold_for(self, metric: str) -> float:
+        if metric == "cosine":
+            return self.similarity_threshold
+        return self.metric_profiles[metric].similarity_threshold
 
 
 class EnrollmentConfig(StrictModel):
-    aggregation: Literal["centroid"] = "centroid"
+    aggregation: Literal["centroid", "multi_reference"] = "multi_reference"
     min_total_speech_seconds: float = Field(20.0, gt=0)
     max_total_speech_seconds: float = Field(300.0, gt=0)
+    min_reference_speech_seconds: float = Field(2.0, gt=0)
+    max_clipping_ratio: float = Field(0.05, ge=0, le=1)
+    duration_saturation_seconds: float = Field(10.0, gt=0)
+    activity_saturation_ratio: float = Field(0.30, gt=0, le=1)
+    max_active_references: int = Field(32, ge=1)
+    quality_selection_weight: float = Field(0.75, ge=0, le=1)
+    diversity_selection_weight: float = Field(0.25, ge=0, le=1)
     store_reference_audio: bool = False
 
     @model_validator(mode="after")
     def validate_speech_duration_range(self) -> "EnrollmentConfig":
         if self.min_total_speech_seconds > self.max_total_speech_seconds:
             raise ValueError("min_total_speech_seconds cannot exceed max_total_speech_seconds")
+        if abs(self.quality_selection_weight + self.diversity_selection_weight - 1.0) > 1e-6:
+            raise ValueError(
+                "enrollment quality_selection_weight and diversity_selection_weight must sum to 1"
+            )
         return self
 
 
@@ -144,6 +292,7 @@ class ApplicationConfig(StrictModel):
     vad: VadConfig = Field(default_factory=lambda: VadConfig())
     diarization: DiarizationConfig = Field(default_factory=lambda: DiarizationConfig())
     embedding: EmbeddingConfig = Field(default_factory=lambda: EmbeddingConfig())
+    emotion: EmotionConfig = Field(default_factory=lambda: EmotionConfig())
     search: SearchConfig = Field(default_factory=lambda: SearchConfig())
     identification: IdentificationConfig = Field(default_factory=lambda: IdentificationConfig())
     verification: VerificationConfig = Field(default_factory=lambda: VerificationConfig())

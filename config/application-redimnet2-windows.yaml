@@ -32,17 +32,25 @@ embedding:
   batch_size: 8
   min_segment_seconds: 1.0
   segment_aggregation: duration_weighted_centroid
+emotion:
+  enabled: true
+  provider: emotion2vec
+  model: emotion2vec_plus_base
+  device: cpu
+  window_seconds: 10
+  hop_seconds: 5
+  min_speech_seconds: 1
 search:
   enabled: true
   backend: numpy
-  metric: cosine
+  metric: hybrid
   top_k: 5
   on_mismatch: fail
   faiss: {index_type: flat_ip, use_gpu: false}
 identification: {enabled: true, open_set: true, similarity_threshold: 0.70, min_top1_top2_margin: 0.05}
 verification: {similarity_threshold: 0.70}
 enrollment:
-  aggregation: centroid
+  aggregation: multi_reference
   min_total_speech_seconds: 20.0
   max_total_speech_seconds: 300.0
   store_reference_audio: false

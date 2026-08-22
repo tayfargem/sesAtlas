@@ -23,6 +23,7 @@ data/indexes/*
 !data/indexes/.gitkeep
 data/enrollment/*
 !data/enrollment/.gitkeep
+data/ser-smoke/
 models/
 reports/
 *.log

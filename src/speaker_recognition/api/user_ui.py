@@ -27,7 +27,7 @@ USER_UI_HTML = r"""<!doctype html>
     .dot { width:9px; height:9px; border-radius:50%; background:var(--warn); box-shadow:0 0 0 4px rgba(255,201,99,.12); }
     .ready.good .dot { background:var(--good); box-shadow:0 0 0 4px rgba(80,211,154,.12); }
     .ready.bad .dot { background:var(--bad); }
-    .modes { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin-bottom:18px; }
+    .modes { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:18px; }
     .mode { min-height:88px; padding:14px; text-align:left; color:var(--text); background:rgba(16,29,48,.75); border:1px solid var(--line); border-radius:14px; cursor:pointer; }
     .mode:hover { border-color:#477099; transform:translateY(-1px); }
     .mode.active { background:linear-gradient(145deg,rgba(32,112,164,.72),rgba(21,69,113,.72)); border-color:var(--accent); box-shadow:0 0 0 3px rgba(73,189,255,.08); }
@@ -104,6 +104,7 @@ USER_UI_HTML = r"""<!doctype html>
       <button class="mode" type="button" data-mode="bulk"><strong>Toplu Kayıt</strong><span>Klasör yapısı veya CSV ile birden fazla kişiyi ekler.</span></button>
       <button class="mode" type="button" data-mode="verify"><strong>Kimlik Doğrula</strong><span>Sesin belirtilen kişiye ait olup olmadığını sınar.</span></button>
       <button class="mode" type="button" data-mode="process"><strong>Çoklu Konuşmacı</strong><span>Ses içindeki konuşmacıları ve bölümleri analiz eder.</span></button>
+      <button class="mode" type="button" data-mode="emotion"><strong>Duygu Analizi</strong><span>Akustik duygu ve türetilmiş sentiment skorlarını gösterir.</span></button>
     </div>
     <div class="workspace">
       <section class="card">
@@ -116,6 +117,11 @@ USER_UI_HTML = r"""<!doctype html>
           <div id="bulkFields" class="fields" hidden>
             <div class="field"><label for="batchSource">Toplu kayıt biçimi</label><select id="batchSource"><option value="directory">Kullanıcı klasörleri</option><option value="manifest">CSV manifesti</option></select><small>Klasör adları kullanıcı kimliği olarak kullanılır.</small></div>
             <div id="batchManifestField" class="field" hidden><label for="batchManifest">CSV manifesti</label><input id="batchManifest" class="picker" type="file" accept=".csv,text/csv"><small>speaker_id, path ve isteğe bağlı display_name sütunları.</small></div>
+          </div>
+          <div id="metricField" class="field">
+            <label for="matchingMetric">Eşleştirme metriği</label>
+            <select id="matchingMetric"><option value="">Global varsayılan</option><option value="hybrid">Hibrit (önerilen)</option><option value="cosine">Cosine</option><option value="l2">L2</option><option value="hamming">Hamming</option></select>
+            <small>Bu işlem için global ayarı geçici olarak değiştirir.</small>
           </div>
           <label id="drop" class="drop" for="audioFiles">
             <input id="audioFiles" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg,.m4a" hidden>
@@ -138,7 +144,8 @@ const modeInfo={
   enroll:{title:'Konuşmacı kaydet',hint:'Tek veya birden fazla dosyada toplam 20 saniye–5 dakika gerçek konuşma sağlayın.',button:'Konuşmacıyı Kaydet',multiple:true,needsId:true},
   bulk:{title:'Toplu konuşmacı kaydı',hint:'Kullanıcı klasörlerini veya CSV ile eşleşen ses klasörünü seçin.',button:'Toplu Kaydı Başlat',multiple:true,needsId:false},
   verify:{title:'Kimlik doğrula',hint:'Sesin belirttiğiniz kayıtlı konuşmacıya ait olup olmadığını kontrol edin.',button:'Kimliği Doğrula',multiple:false,needsId:true},
-  process:{title:'Çoklu konuşmacı analizi',hint:'Kanal ayrımı veya diarization ayarlarına göre tüm konuşmacıları analiz edin.',button:'Sesi Analiz Et',multiple:false,needsId:false}
+  process:{title:'Çoklu konuşmacı analizi',hint:'Kanal ayrımı veya diarization ayarlarına göre tüm konuşmacıları analiz edin.',button:'Sesi Analiz Et',multiple:false,needsId:false},
+  emotion:{title:'Akustik duygu analizi',hint:'Duygu sınıfları sesin akustik özelliklerinden çıkarılır; psikolojik teşhis veya metin sentiment analizi değildir.',button:'Duyguyu Analiz Et',multiple:false,needsId:false}
 };
 let mode='identify', selectedFiles=[], speakers=[];
 const $=id=>document.getElementById(id);
@@ -149,6 +156,7 @@ function setMode(value){
   $('formTitle').textContent=info.title; $('formHint').textContent=info.hint; $('submit').textContent=info.button;
   $('identityFields').hidden=!info.needsId; $('displayField').hidden=mode!=='enroll';
   $('bulkFields').hidden=mode!=='bulk';
+  $('metricField').hidden=!['identify','verify','process'].includes(mode);
   $('audioFiles').multiple=info.multiple; selectedFiles=[]; $('audioFiles').value=''; renderFiles(); clearMessage();
   if(mode==='bulk'){$('audioFiles').setAttribute('webkitdirectory','');$('audioFiles').setAttribute('directory','');}
   else {$('audioFiles').removeAttribute('webkitdirectory');$('audioFiles').removeAttribute('directory');}
@@ -177,14 +185,18 @@ function scoreVisual(value){
 function technical(data){return `<details><summary>Teknik ayrıntıları göster</summary><pre>${escapeHtml(JSON.stringify(data,null,2))}</pre></details>`;}
 function speakerBlock(item){
   const matched=item.decision==='MATCH'; const name=item.identity||(item.speakerLabel?`${item.speakerLabel} · Bilinmiyor`:'Bilinmiyor');
-  return `<div class="speaker-result">${stateBadge(matched?'EŞLEŞTİ':'BİLİNMİYOR',matched?'':'warn')}<div class="identity">${escapeHtml(name)}</div>${scoreVisual(item.similarity)}${item.speechDurationSeconds!=null?`<div class="metric"><span>Konuşma süresi</span><strong>${Number(item.speechDurationSeconds).toFixed(2)} sn</strong></div>`:''}</div>`;
+  return `<div class="speaker-result">${stateBadge(matched?'EŞLEŞTİ':'BİLİNMİYOR',matched?'':'warn')}<div class="identity">${escapeHtml(name)}</div>${scoreVisual(item.similarity)}<div class="metric"><span>Metrik</span><strong>${escapeHtml(item.metric||'cosine')}</strong></div>${item.referenceEvidence!=null?`<div class="metric"><span>Reference kanıtı</span><strong>${score(item.referenceEvidence)}</strong></div><div class="metric"><span>Centroid kanıtı</span><strong>${score(item.centroidEvidence)}</strong></div><div class="metric"><span>Aday havuzu</span><strong>${item.candidatePoolSize}</strong></div>`:''}${item.speechDurationSeconds!=null?`<div class="metric"><span>Konuşma süresi</span><strong>${Number(item.speechDurationSeconds).toFixed(2)} sn</strong></div>`:''}</div>`;
 }
+const emotionNames={angry:'Öfkeli',disgusted:'Tiksinmiş',fearful:'Korkulu',happy:'Mutlu',neutral:'Nötr',other:'Diğer',sad:'Üzgün',surprised:'Şaşırmış',unknown:'Bilinmiyor'};
+const sentimentNames={positive:'Pozitif',negative:'Negatif',neutral:'Nötr',uncertain:'Belirsiz'};
+function emotionBlock(track){const s=track.summary;if(!s)return `<div class="speaker-result">${stateBadge('YETERSİZ KONUŞMA','warn')}<div class="identity">${escapeHtml(track.speakerLabel)}</div></div>`;const scores=Object.entries(s.emotionScores||{}).sort((a,b)=>b[1]-a[1]);return `<div class="speaker-result">${stateBadge(sentimentNames[s.dominantSentiment]||s.dominantSentiment,s.dominantSentiment==='negative'?'bad':s.dominantSentiment==='uncertain'?'warn':'')}<div class="identity">${escapeHtml(track.speakerLabel)} · ${escapeHtml(emotionNames[s.dominantEmotion]||s.dominantEmotion)}</div><div class="metric"><span>Baskın duygu skoru</span><strong>${(Number(s.dominantEmotionScore)*100).toFixed(1)}%</strong></div>${scores.map(([name,value])=>`<div class="metric"><span>${escapeHtml(emotionNames[name]||name)}</span><strong>${(Number(value)*100).toFixed(1)}%</strong></div>`).join('')}<div class="hint">Sentiment, duygu skorlarından türetilmiş kaba bir özettir.</div></div>`;}
 function renderResult(data){
   let html='';
   if(mode==='identify') html=speakerBlock(data);
   else if(mode==='enroll') html=`${stateBadge('KAYDEDİLDİ')}<div class="identity">${escapeHtml(data.speakerId)}</div><div class="metric"><span>Toplam konuşma</span><strong>${Number(data.speechDurationSeconds).toFixed(2)} sn</strong></div><div class="metric"><span>Dosya sayısı</span><strong>${data.referenceCount}</strong></div><div class="metric"><span>Model</span><strong>${escapeHtml(data.embeddingModel)}</strong></div>`;
   else if(mode==='bulk'){const items=data.items||[];html=`${stateBadge(data.status,data.failedCount?'warn':'')}<div class="metric"><span>Toplam kullanıcı</span><strong>${data.totalSpeakers}</strong></div><div class="metric"><span>Kaydedilen</span><strong>${data.enrolledCount}</strong></div><div class="metric"><span>Başarısız</span><strong>${data.failedCount}</strong></div>${items.map(item=>`<div class="speaker-result">${stateBadge(item.status,item.status==='FAILED'?'bad':'')}<div class="identity">${escapeHtml(item.displayName||item.speakerId)}</div><div class="metric"><span>Dosya sayısı</span><strong>${item.fileCount}</strong></div>${item.speechDurationSeconds!=null?`<div class="metric"><span>Toplam konuşma</span><strong>${Number(item.speechDurationSeconds).toFixed(2)} sn</strong></div>`:''}${item.error?`<div class="hint">${escapeHtml(item.error)}</div>`:''}</div>`).join('')}`;}
-  else if(mode==='verify'){const accepted=data.decision==='ACCEPT';html=`${stateBadge(accepted?'DOĞRULANDI':'REDDEDİLDİ',accepted?'':'bad')}<div class="identity">${escapeHtml(data.speakerId)}</div>${scoreVisual(data.similarity)}<div class="metric"><span>Karar eşiği (ham skor)</span><strong>${score(data.threshold)}</strong></div>`;}
+  else if(mode==='verify'){const accepted=data.decision==='ACCEPT';html=`${stateBadge(accepted?'DOĞRULANDI':'REDDEDİLDİ',accepted?'':'bad')}<div class="identity">${escapeHtml(data.speakerId)}</div>${scoreVisual(data.similarity)}<div class="metric"><span>Metrik</span><strong>${escapeHtml(data.metric||'cosine')}</strong></div><div class="metric"><span>Reference kanıtı</span><strong>${score(data.referenceEvidence)}</strong></div><div class="metric"><span>Centroid kanıtı</span><strong>${score(data.centroidEvidence)}</strong></div><div class="metric"><span>Karar eşiği (ham skor)</span><strong>${score(data.threshold)}</strong></div>`;}
+  else if(mode==='emotion'){const tracks=data.tracks||[];html=`${stateBadge(`${tracks.length} AKIŞ`)}${tracks.length?tracks.map(emotionBlock).join(''):'<div class="empty">Analiz edilebilir konuşma bulunamadı.</div>'}`;}
   else {const list=data.speakers||[];html=`${stateBadge(`${list.length} KONUŞMACI`)}${list.length?list.map(speakerBlock).join(''):'<div class="empty">Konuşmacı bulunamadı.</div>'}`;}
   $('result').innerHTML=html+technical(data);
 }
@@ -212,7 +224,7 @@ $('workForm').onsubmit=async event=>{
   const form=new FormData();let endpoint;
   if(mode==='enroll'){endpoint='/v1/enrollment';form.append('speaker_id',speakerId);if($('displayName').value.trim())form.append('display_name',$('displayName').value.trim());selectedFiles.forEach(file=>form.append('audio_files',file));}
   else if(mode==='bulk'){endpoint='/v1/enrollment/batch';form.append('source_type',$('batchSource').value);if($('batchSource').value==='manifest')form.append('manifest_file',$('batchManifest').files[0]);selectedFiles.forEach(file=>{const parts=(file.webkitRelativePath||file.name).replaceAll('\\','/').split('/').filter(Boolean);const relativePath=parts.length>1?parts.slice(1).join('/'):parts[0];form.append('audio_files',file,file.name);form.append('relative_paths',relativePath);});}
-  else {endpoint=mode==='identify'?'/v1/identify':mode==='verify'?'/v1/verify':'/v1/process';if(mode==='verify')form.append('speaker_id',speakerId);form.append('audio_file',selectedFiles[0]);}
+  else {endpoint=mode==='identify'?'/v1/identify':mode==='verify'?'/v1/verify':mode==='emotion'?'/v1/emotion':'/v1/process';if(mode==='verify')form.append('speaker_id',speakerId);if(['identify','verify','process'].includes(mode)&&$('matchingMetric').value)form.append('metric',$('matchingMetric').value);form.append('audio_file',selectedFiles[0]);}
   $('submit').disabled=true;$('submit').textContent='İşleniyor…';$('result').innerHTML='<div class="empty">Ses analiz ediliyor. İlk model yüklemesi biraz sürebilir…</div>';
   try{const data=await parseResponse(await fetch(endpoint,{method:'POST',body:form}));renderResult(data);if(mode==='enroll'||mode==='bulk')await loadSpeakers();}
   catch(error){showMessage(error.message);$('result').innerHTML=`<div class="empty">İşlem tamamlanamadı.<br>${escapeHtml(error.message)}</div>`;}

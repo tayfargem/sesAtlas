@@ -5,8 +5,8 @@ import pytest
 
 faiss = pytest.importorskip("faiss")
 
-from speaker_recognition.config.models import ApplicationConfig  # noqa: E402
-from speaker_recognition.domain.models import SpeakerProfile  # noqa: E402
+from speaker_recognition.config.models import ApplicationConfig, SearchConfig  # noqa: E402
+from speaker_recognition.domain.models import SpeakerProfile, SpeakerReference  # noqa: E402
 from speaker_recognition.exceptions import SearchIndexMismatchError  # noqa: E402
 from speaker_recognition.persistence import SpeakerRepository  # noqa: E402
 from speaker_recognition.search.factory import create_search_backend  # noqa: E402
@@ -73,3 +73,57 @@ def test_explicit_model_switch_rebuilds_previous_model_index(tmp_path):
         assert metadata["vector_count"] == 0
     finally:
         repository.close()
+
+
+@pytest.mark.parametrize("metric", ["cosine", "l2", "hamming", "hybrid"])
+def test_multi_reference_numpy_faiss_parity_for_all_metrics(tmp_path, metric):
+    config = SearchConfig(
+        metric=metric,
+        top_k=2,
+        reference_top_k=4,
+        centroid_top_k=2,
+        max_candidate_speakers=2,
+    )
+    profiles = [
+        SpeakerProfile(1, "A", None, np.array([1, 0, 0, 0]), "m", 4, 2, True),
+        SpeakerProfile(2, "B", None, np.array([0, 1, 0, 0]), "m", 4, 2, True),
+    ]
+    references = []
+    for identifier, speaker_id, owner, vector in [
+        (11, "A", 1, [1, 0, 0, 0]),
+        (12, "A", 1, [0.9, 0.1, 0, 0]),
+        (21, "B", 2, [0, 1, 0, 0]),
+        (22, "B", 2, [0.1, 0.9, 0, 0]),
+    ]:
+        references.append(
+            SpeakerReference(
+                identifier,
+                owner,
+                speaker_id,
+                None,
+                np.asarray(vector, dtype=np.float32),
+                "m",
+                4,
+                f"hash-{identifier}",
+                f"{identifier}.wav",
+                None,
+                0,
+                3.0,
+                1.0,
+                0.0,
+                1.0,
+                True,
+            )
+        )
+    numpy_backend = NumPySearchBackend("m", 4, config)
+    faiss_backend = FaissSearchBackend(tmp_path / f"{metric}.faiss", "m", 4, config)
+    numpy_backend.rebuild(profiles, 1, references)
+    faiss_backend.rebuild(profiles, 1, references)
+
+    expected = numpy_backend.search(np.array([1, 0, 0, 0], dtype=np.float32), 2, metric)
+    actual = faiss_backend.search(np.array([1, 0, 0, 0], dtype=np.float32), 2, metric)
+
+    assert [item.speaker_id for item in actual] == [item.speaker_id for item in expected]
+    np.testing.assert_allclose(
+        [item.score for item in actual], [item.score for item in expected], atol=1e-6
+    )

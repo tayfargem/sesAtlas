@@ -6,9 +6,10 @@ from pathlib import Path
 import numpy as np
 
 from speaker_recognition.audio import AudioPreprocessor, load_audio
-from speaker_recognition.config.models import EnrollmentConfig
+from speaker_recognition.config.models import EmbeddingConfig, EnrollmentConfig
 from speaker_recognition.domain.models import AudioStream, EnrollmentResult
 from speaker_recognition.embedding.base import SpeakerEmbedder
+from speaker_recognition.embedding.windowing import embedding_windows
 from speaker_recognition.exceptions import EnrollmentValidationError, NoSpeechDetectedError
 from speaker_recognition.persistence import SpeakerRepository
 from speaker_recognition.search.base import SpeakerSearchBackend
@@ -27,8 +28,10 @@ class EnrollmentService:
         repository: SpeakerRepository,
         search: SpeakerSearchBackend,
         audio_store: Path,
+        embedding_config: EmbeddingConfig | None = None,
     ):
         self.config = config
+        self.embedding_config = embedding_config or EmbeddingConfig(provider="fake")
         self.preprocessor = preprocessor
         self.vad = vad
         self.embedder = embedder
@@ -36,48 +39,119 @@ class EnrollmentService:
         self.search = search
         self.audio_store = audio_store
 
+    def _stream(self, audio, channel_index: int | None) -> AudioStream:
+        if channel_index is not None:
+            if channel_index < 0 or channel_index >= audio.channels:
+                raise EnrollmentValidationError(
+                    f"channel_index {channel_index} is invalid for {audio.channels}-channel audio"
+                )
+            return AudioStream(
+                f"CHANNEL_{channel_index}",
+                np.ascontiguousarray(audio.samples[channel_index], dtype=np.float32),
+                audio.sample_rate,
+                channel_index,
+            )
+        streams = self.preprocessor.streams(audio)
+        if len(streams) == 1:
+            return streams[0]
+        mono = np.ascontiguousarray(np.mean(audio.samples, axis=0, dtype=np.float32))
+        return AudioStream("SPEAKER_00", mono, audio.sample_rate)
+
+    def _quality(
+        self, stream: AudioStream, speech_seconds: float
+    ) -> tuple[float, float, float]:
+        activity_ratio = min(1.0, speech_seconds / max(stream.duration_seconds, 1e-6))
+        clipping_ratio = float(np.mean(np.abs(stream.samples) >= 0.999))
+        duration_score = min(1.0, speech_seconds / self.config.duration_saturation_seconds)
+        clipping_score = 1.0 - min(1.0, clipping_ratio / max(self.config.max_clipping_ratio, 1e-6))
+        activity_score = min(1.0, activity_ratio / self.config.activity_saturation_ratio)
+        quality = 0.50 * duration_score + 0.30 * clipping_score + 0.20 * activity_score
+        return float(quality), activity_ratio, clipping_ratio
+
+    def rebuild_search_index(self) -> None:
+        profiles = self.repository.list_profiles(self.embedder.model_key)
+        references = self.repository.list_references(self.embedder.model_key)
+        self.search.rebuild(profiles, self.repository.catalog_revision, references or None)
+
     def enroll(
         self,
         speaker_id: str,
         files: Sequence[str | Path],
         display_name: str | None = None,
+        *,
+        channel_indexes: Sequence[int | None] | None = None,
+        recording_ids: Sequence[str | None] | None = None,
+        rebuild_index: bool = True,
     ) -> EnrollmentResult:
         if not files:
             raise EnrollmentValidationError("Enrollment requires at least one audio file")
-        reference_embeddings: list[np.ndarray] = []
-        reference_weights: list[float] = []
-        sample_metadata: list[tuple[str, str | None, float]] = []
+        if channel_indexes is not None and len(channel_indexes) != len(files):
+            raise EnrollmentValidationError("channel_indexes must match enrollment files")
+        if recording_ids is not None and len(recording_ids) != len(files):
+            raise EnrollmentValidationError("recording_ids must match enrollment files")
+
+        processed: list[dict] = []
         total_speech_seconds = 0.0
-        for path_like in files:
+        effective_minimum = min(
+            self.config.min_reference_speech_seconds,
+            self.config.min_total_speech_seconds / len(files),
+        )
+        below_minimum: list[tuple[str, float]] = []
+        for index, path_like in enumerate(files):
             path = Path(path_like)
             audio = self.preprocessor.preprocess(load_audio(path))
-            streams = self.preprocessor.streams(audio)
-            if len(streams) != 1:
-                mono = np.ascontiguousarray(
-                    np.mean(audio.samples, axis=0, dtype=np.float32)
-                )
-                streams = [AudioStream("SPEAKER_00", mono, audio.sample_rate)]
-            stream = streams[0]
+            channel_index = channel_indexes[index] if channel_indexes is not None else None
+            stream = self._stream(audio, channel_index)
             segments = self.vad.detect(stream)
             speech_seconds = sum(item.duration_seconds for item in segments)
-            embeddings: list[np.ndarray] = []
-            weights: list[float] = []
-            for segment in segments:
-                start = max(0, round(segment.start_seconds * stream.sample_rate))
-                end = min(stream.samples.size, round(segment.end_seconds * stream.sample_rate))
-                if end <= start:
-                    continue
-                embeddings.append(
-                    self.embedder.embed(stream.samples[start:end], stream.sample_rate)
+            if total_speech_seconds + speech_seconds > self.config.max_total_speech_seconds:
+                raise EnrollmentValidationError(
+                    f"Enrollment exceeds maximum total speech of "
+                    f"{self.config.max_total_speech_seconds:.3f}s"
                 )
-                weights.append((end - start) / stream.sample_rate)
-            if not embeddings:
-                raise NoSpeechDetectedError(f"No usable speech in '{path.name}'")
-            reference_embeddings.append(aggregate_embeddings(embeddings, weights))
-            reference_weights.append(speech_seconds)
+            quality, activity_ratio, clipping_ratio = self._quality(stream, speech_seconds)
+            if speech_seconds < effective_minimum:
+                below_minimum.append((path.name, speech_seconds))
+                total_speech_seconds += speech_seconds
+                continue
+            if (
+                isinstance(self.repository, SpeakerRepository)
+                and clipping_ratio > self.config.max_clipping_ratio
+            ):
+                raise EnrollmentValidationError(
+                    f"Reference '{path.name}' clipping ratio {clipping_ratio:.4f} exceeds "
+                    f"{self.config.max_clipping_ratio:.4f}"
+                )
+            try:
+                query = embedding_windows(
+                    stream,
+                    segments,
+                    self.embedder,
+                    window_seconds=self.embedding_config.window_seconds,
+                    hop_seconds=self.embedding_config.window_hop_seconds,
+                    max_windows=self.embedding_config.max_query_windows,
+                    min_segment_seconds=min(
+                        self.embedding_config.min_segment_seconds, effective_minimum
+                    ),
+                )
+            except ValueError as exc:
+                raise NoSpeechDetectedError(f"No usable speech in '{path.name}'") from exc
+            audio_hash = sha256(path.read_bytes()).hexdigest()
+            processed.append(
+                {
+                    "path": path,
+                    "embedding": query.centroid,
+                    "speech_seconds": speech_seconds,
+                    "quality": quality,
+                    "activity_ratio": activity_ratio,
+                    "clipping_ratio": clipping_ratio,
+                    "audio_hash": audio_hash,
+                    "channel_index": channel_index or 0,
+                    "recording_id": recording_ids[index] if recording_ids is not None else None,
+                }
+            )
             total_speech_seconds += speech_seconds
-            file_hash = sha256(path.read_bytes()).hexdigest()
-            sample_metadata.append((path.name, file_hash, speech_seconds))
+
         if not (
             self.config.min_total_speech_seconds
             <= total_speech_seconds
@@ -88,36 +162,84 @@ class EnrollmentService:
                 f"{self.config.min_total_speech_seconds:.3f}-"
                 f"{self.config.max_total_speech_seconds:.3f}s"
             )
-        centroid = aggregate_embeddings(reference_embeddings, reference_weights)
-        profile = self.repository.upsert_profile(
-            speaker_id,
-            display_name,
-            self.embedder.model_key,
-            centroid,
-            len(files),
-            sample_metadata,
-        )
+        if below_minimum:
+            name, duration = below_minimum[0]
+            raise EnrollmentValidationError(
+                f"Reference '{name}' has {duration:.3f}s speech; "
+                f"minimum is {effective_minimum:.3f}s"
+            )
+
+        added = duplicates = 0
+        if isinstance(self.repository, SpeakerRepository):
+            for item in processed:
+                _, inserted = self.repository.add_reference(
+                    speaker_id,
+                    display_name,
+                    self.embedder.model_key,
+                    item["embedding"],
+                    audio_sha256=item["audio_hash"],
+                    source_name=item["path"].name,
+                    recording_id=item["recording_id"],
+                    channel_index=item["channel_index"],
+                    speech_duration_seconds=item["speech_seconds"],
+                    vad_activity_ratio=item["activity_ratio"],
+                    clipping_ratio=item["clipping_ratio"],
+                    quality_score=item["quality"],
+                )
+                added += int(inserted)
+                duplicates += int(not inserted)
+            if added:
+                profile = self.repository.select_active_references(
+                    speaker_id,
+                    self.embedder.model_key,
+                    limit=self.config.max_active_references,
+                    quality_weight=self.config.quality_selection_weight,
+                    diversity_weight=self.config.diversity_selection_weight,
+                )
+            else:
+                profile = self.repository.get_profile(speaker_id, self.embedder.model_key)
+            if rebuild_index and added:
+                self.rebuild_search_index()
+        else:
+            embeddings = [item["embedding"] for item in processed]
+            weights = [item["speech_seconds"] for item in processed]
+            centroid = aggregate_embeddings(embeddings, weights)
+            samples = [
+                (item["path"].name, item["audio_hash"], item["speech_seconds"])
+                for item in processed
+            ]
+            profile = self.repository.upsert_profile(
+                speaker_id,
+                display_name,
+                self.embedder.model_key,
+                centroid,
+                len(files),
+                samples,
+            )
+            self.search.add_or_update(profile)
+            if hasattr(self.search, "revision"):
+                self.search.revision = self.repository.catalog_revision
+                self.search.save()
+            added = len(processed)
+
         if self.config.store_reference_audio:
             speaker_folder = sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
             destination = self.audio_store / speaker_folder / self.embedder.model_key
             destination.mkdir(parents=True, exist_ok=True)
-            for index, (path_like, (_, stored_hash, _)) in enumerate(
-                zip(files, sample_metadata, strict=True), start=1
-            ):
-                source = Path(path_like)
-                assert stored_hash is not None
+            for index, item in enumerate(processed, start=1):
+                source = item["path"]
                 shutil.copy2(
                     source,
-                    destination / f"{index:03d}_{stored_hash}{source.suffix.lower()}",
+                    destination / f"{index:03d}_{item['audio_hash']}{source.suffix.lower()}",
                 )
-        self.search.add_or_update(profile)
-        if hasattr(self.search, "revision"):
-            self.search.revision = self.repository.catalog_revision
-            self.search.save()
+
         return EnrollmentResult(
             speaker_id=speaker_id,
             reference_count=len(files),
             speech_duration_seconds=total_speech_seconds,
             embedding_model=self.embedder.model_key,
-            dimension=centroid.size,
+            dimension=profile.dimension,
+            added_reference_count=added,
+            duplicate_reference_count=duplicates,
+            active_reference_count=profile.reference_count,
         )

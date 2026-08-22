@@ -1,10 +1,12 @@
 from dataclasses import dataclass
 
 from speaker_recognition.audio import AudioPreprocessor
+from speaker_recognition.calibration import apply_calibration
 from speaker_recognition.config.models import ApplicationConfig
 from speaker_recognition.diarization import create_diarizer
 from speaker_recognition.embedding import create_embedder
 from speaker_recognition.embedding.base import SpeakerEmbedder
+from speaker_recognition.emotion import EmotionAnalysisService, create_emotion_service
 from speaker_recognition.enrollment import EnrollmentService
 from speaker_recognition.identification import SpeakerIdentifier, SpeakerVerifier
 from speaker_recognition.persistence import SpeakerRepository
@@ -23,6 +25,7 @@ class ApplicationServices:
     search: SpeakerSearchBackend
     pipeline: SpeakerPipeline
     enrollment: EnrollmentService
+    emotion: EmotionAnalysisService | None = None
 
     def close(self) -> None:
         self.repository.close()
@@ -35,6 +38,7 @@ def create_services(
     repository = SpeakerRepository(config.paths.database)
     try:
         embedder = create_embedder(config.embedding, config.paths.models)
+        apply_calibration(config, embedder.model_key)
         search = create_search_backend(
             config,
             repository,
@@ -49,8 +53,13 @@ def create_services(
             config.identification,
             config.search.top_k,
             enabled=config.identification.enabled and config.search.enabled,
+            default_metric=config.search.metric,
         )
-        verifier = SpeakerVerifier(config.verification.similarity_threshold)
+        verifier = SpeakerVerifier(
+            config.verification,
+            config.search,
+            default_metric=config.search.metric,
+        )
         pipeline = SpeakerPipeline(
             config, preprocessor, vad, diarizer, embedder, identifier, verifier, repository
         )
@@ -62,8 +71,12 @@ def create_services(
             repository,
             search,
             config.paths.enrollment,
+            config.embedding,
         )
-        return ApplicationServices(config, repository, embedder, search, pipeline, enrollment)
+        emotion = create_emotion_service(config) if config.emotion.enabled else None
+        return ApplicationServices(
+            config, repository, embedder, search, pipeline, enrollment, emotion
+        )
     except Exception:
         repository.close()
         raise

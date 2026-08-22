@@ -20,6 +20,9 @@ have different terms.
 | 3D-Speaker / CAM++ | Speaker embedding | Apache-2.0, https://github.com/modelscope/3D-Speaker |
 | SpeechBrain / spkrec-ecapa-voxceleb | ECAPA embedding | Apache-2.0, https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb |
 | pyannote segmentation 3.0 | Diarization segmentation model | MIT, https://huggingface.co/pyannote/segmentation-3.0 |
+| FunASR | Emotion2Vec inference toolkit | MIT, https://github.com/modelscope/FunASR |
+| Emotion2Vec+ Base/Large | Acoustic emotion recognition model | FunASR model license; review before production, https://huggingface.co/emotion2vec |
+| CREMA-D | SER smoke-test source data (downloaded, not committed) | ODbL-1.0, https://github.com/CheyneyComputerScience/CREMA-D |
 
 The downloader writes resolved revisions and SHA-256 hashes to `models/model-manifest.json`.
 The Rev.ai Reverb diarization model is deliberately not used because its public license is

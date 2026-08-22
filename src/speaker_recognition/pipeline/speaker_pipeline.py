@@ -17,7 +17,7 @@ from speaker_recognition.domain.models import (
     StageTiming,
 )
 from speaker_recognition.embedding.base import SpeakerEmbedder
-from speaker_recognition.enrollment.aggregation import aggregate_embeddings
+from speaker_recognition.embedding.windowing import embedding_windows
 from speaker_recognition.exceptions import NoSpeechDetectedError
 from speaker_recognition.identification import SpeakerIdentifier, SpeakerVerifier
 from speaker_recognition.persistence import SpeakerRepository
@@ -124,30 +124,28 @@ class SpeakerPipeline:
 
     def _embed_group(
         self, stream: AudioStream, segments: list[DiarizedSegment], timing: StageTiming
-    ) -> np.ndarray:
-        embeddings: list[np.ndarray] = []
-        durations: list[float] = []
+    ):
         start = perf_counter()
-        for segment in segments:
-            if segment.duration_seconds < self.config.embedding.min_segment_seconds:
-                continue
-            waveform = _slice(stream, segment)
-            if waveform.size:
-                embeddings.append(self.embedder.embed(waveform, stream.sample_rate))
-                durations.append(segment.duration_seconds)
-        timing.embedding_ms += (perf_counter() - start) * 1000
-        if not embeddings:
+        try:
+            result = embedding_windows(
+                stream,
+                segments,
+                self.embedder,
+                window_seconds=self.config.embedding.window_seconds,
+                hop_seconds=self.config.embedding.window_hop_seconds,
+                max_windows=self.config.embedding.max_query_windows,
+                min_segment_seconds=self.config.embedding.min_segment_seconds,
+            )
+        except ValueError as exc:
             raise NoSpeechDetectedError(
                 "Speech was found, but no segment met embedding.min_segment_seconds"
-            )
-        weights = (
-            durations
-            if self.config.embedding.segment_aggregation == "duration_weighted_centroid"
-            else None
-        )
-        return aggregate_embeddings(embeddings, weights)
+            ) from exc
+        timing.embedding_ms += (perf_counter() - start) * 1000
+        if self.config.embedding.segment_aggregation == "centroid":
+            result.weights = np.ones(result.windows.shape[0], dtype=np.float32)
+        return result
 
-    def process(self, path: str | Path) -> ProcessingResult:
+    def process(self, path: str | Path, metric: str | None = None) -> ProcessingResult:
         total_start = perf_counter()
         timing = StageTiming()
         audio, streams = self._load(path, timing)
@@ -160,9 +158,16 @@ class SpeakerPipeline:
                 groups[item.speaker_label].append(item)
             for label, items in sorted(groups.items()):
                 embedding = self._embed_group(stream, items, timing)
-                result, search_ms, decision_ms = self.identifier.identify_timed(
-                    embedding, label, list(items)
-                )
+                try:
+                    result, search_ms, decision_ms = self.identifier.identify_timed(
+                        embedding, label, list(items), metric
+                    )
+                except TypeError as exc:
+                    if "positional argument" not in str(exc):
+                        raise
+                    result, search_ms, decision_ms = self.identifier.identify_timed(
+                        embedding.centroid, label, list(items)
+                    )
                 timing.search_ms += search_ms
                 timing.decision_ms += decision_ms
                 results.append(result)
@@ -192,6 +197,9 @@ class SpeakerPipeline:
         )
 
     def embed_file(self, path: str | Path) -> np.ndarray:
+        return self.embed_query(path).centroid
+
+    def embed_query(self, path: str | Path):
         timing = StageTiming()
         _, streams = self._load(path, timing)
         if len(streams) != 1:
@@ -199,10 +207,11 @@ class SpeakerPipeline:
         segments = self._segments(streams[0], False, timing)
         return self._embed_group(streams[0], segments, timing)
 
-    def verify(self, path: str | Path, speaker_id: str):
-        embedding = self.embed_file(path)
+    def verify(self, path: str | Path, speaker_id: str, metric: str | None = None):
+        embedding = self.embed_query(path)
         profile = self.repository.get_profile(speaker_id, self.embedder.model_key)
-        return self.verifier.verify(speaker_id, embedding, profile)
+        references = self.repository.get_active_references(speaker_id, self.embedder.model_key)
+        return self.verifier.verify(speaker_id, embedding, profile, references, metric)
 
     def diarize(self, path: str | Path) -> list[DiarizedSegment]:
         timing = StageTiming()

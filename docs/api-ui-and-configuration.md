@@ -27,7 +27,9 @@ multi-speaker process işlemlerini tek formda sunur. Benzerlik `92.7 puan` gibi 
 | `POST /v1/verify` | İddia edilen tek profile karşı ACCEPT/REJECT. |
 | `POST /v1/diarize` | Geçici speaker zaman segmentleri. |
 | `POST /v1/process` | Kanal/diarization sonrası bütün speaker sonuçları ve timing. |
+| `POST /v1/emotion` | Kanal/diarization başına akustik duygu zaman çizelgesi ve özet skorlar. |
 | `WS /v1/stream` | 8 kHz PCM16LE stereo telefon akışını kanal başına konuşmacı olarak işler. |
+| `WS /v1/stream?emotion=true` | Mevcut akışa 10/5 saniyelik periyodik duygu olaylarını opt-in ekler. |
 | `GET /v1/benchmarks` | Son benchmark koşularını dashboard için listeler. |
 | `POST /v1/index/rebuild` | Aktif, seçili-model profillerinden indeks kurma. |
 
@@ -51,6 +53,10 @@ CUDA'yı gerçekten kullanabiliyorsa `cuda`, aksi halde `cpu` seçer. Ayarlardan
 değiştirildiğinde önceki modele ait FAISS dosyası yeni modelin uyumlu SQLite profilleriyle yeniden
 kurulur. Uyumlu profil yoksa model değişimi yine uygulanır, indeks boş başlar ve cevapta
 `requiresEnrollment=true` döner; eski modelin embeddingleri yeni modele dönüştürülmez.
+
+`emotion` grubu SER'yi, Base/Large model profilini, cihazı ve kayan pencere sürelerini yönetir.
+Emotion2Vec skorları metin sentiment'i değildir; dört durumlu sentiment alanı akustik duygu
+skorlarından türetilir.
 
 `application-gui.yaml` ile sonraki başlangıç:
 
