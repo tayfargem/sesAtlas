@@ -1,16 +1,34 @@
 evaluate to use faster whisper https://github.com/SYSTRAN/faster-whisper to analyze sentiment from text, if it is trivial to integrate do implementatiton so that user can use text based analysis. (not mandatory but a toolset in our sesAtla repo)
 bugs to fix:
 - saving enrollment setting do not persistance e.g. set max voice  duration from 300 to 900 on GUI settings tab do not apply it to current session and reset to default app restart although it is save to the yaml
-- 
+-
 add to confgure and run new test on dashboard benchmark tab so that user can see the eexisitng benchmark results and run new test with different configurations e.g. to test matching distance effect on the performance for speaker identification task
 - also list the available deatset for benchmark e.g. as a baseline for the new configuration test (to make sure functionality and data streaming works well before the overall data run)
 - have options to include new dataset (advise test based reference SOTA dataset e.g. SER, speaker identification tesks etc. have baseline small dataset) (also include core baselines in the project to test funcitonality and if the implementtation proper or not (want to see at least a feasible result on the test rather then 0.4 accuracy)
 
 make the setting pages compact and user friendl, instead of putting all setting on the same page, use tabs and grouping so that on the settings page user have sub tabs and find relevant configuration easily (categorize based on the task and the common main config parameter like sampling frequenct etc.)
 
-add a existing database (data source) viewer on the GUI, it can be a dedicated page and have a tab as in header (settings, system, dashboard etc.) 
+add a existing database (data source) viewer on the GUI, it can be a dedicated page and have a tab as in header (settings, system, dashboard etc.)
 -> existing data page will show the core statistic about the used or selected data including number of file, number of unique speaker, total size, total duration and usefull statistics on the data
 -> the stats be calculated when the new data source added (it can be a folde or database)
 -> have option to include new data sourece either as folder or database
 -> have a simple management on the existing data source (ther might be several data source and can be configure managed independently)
 
+bugs to fix:
+- saving enrollment setting do not persistance e.g. set max voice  duration from 300 to 900 on GUI settings tab do not apply it to current session and reset to default app restart although it is save to the yaml
+-
+add to confgure and run new test on dashboard benchmark tab so that user can see the eexisitng benchmark results and run new test with different configurations e.g. to test matching distance effect on the performance for speaker identification task
+- also list the available deatset for benchmark e.g. as a baseline for the new configuration test (to make sure functionality and data streaming works well before the overall data run)
+- have options to include new dataset (advise test based reference SOTA dataset e.g. SER, speaker identification tesks etc. have baseline small dataset) (also include core baselines in the project to test funcitonality and if the implementtation proper or not (want to see at least a feasible result on the test rather then 0.4 accuracy)
+
+make the setting pages compact and user friendl, instead of putting all setting on the same page, use tabs and grouping so that on the settings page user have sub tabs and find relevant configuration easily (categorize based on the task and the common main config parameter like sampling frequenct etc.)
+
+add a existing database (data source) viewer on the GUI, it can be a dedicated page and have a tab as in header (settings, system, dashboard etc.)
+-> existing data page will show the core statistic about the used or selected data including number of file, number of unique speaker, total size, total duration and usefull statistics on the data
+-> the stats be calculated when the new data source added (it can be a folde or database)
+-> have option to include new data sourece either as folder or database
+-> have a simple management on the existing data source (ther might be several data source and can be configure managed independently)
+
+GUI üzeirnden "Kişiyi Tanı" sorgusu yapıldığında tüm eşleştirme matriklerine ait eşleşme çıktılarını sorgu sınucunda görsel olarak göstersin; her bir metrik için eşleşme varsa skor ile birlikte sonucu belirtsin; eşleşme yoksa bilinmiyor ve en yakın eşleşme değerini de göstersin; "Kişiyi Tanı" ekranındaki sorgu section daralt (1 column) sonuç section ı genişlet (2 column) tasarımı uygun şekilde  revize et
+
+GUI'ye Light/Dark theme seçimini ekle (varsayılan tema sistem/tarayıcıdan alsın) kullanıcı bir ikon ile tema geçişi yapabilsin.
