@@ -44,6 +44,9 @@ Git.
 
 Use Python 3.11 or 3.12. Large model files are not stored in Git.
 
+For short fresh-install and existing-repository upgrade steps, see
+[`INSTALL.md`](INSTALL.md).
+
 ```bash
 python -m venv .venv
 .venv/bin/python scripts/install_project.py
