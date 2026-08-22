@@ -1,0 +1,3 @@
+Toplu Kayıt kısmı mevcut eklenen veri kaynaklarını kullanabilsin, seçim ekranındaki folder disabled hatasını gider (klasör seçimi yapılmak istendiğinde hiçbir dizin seçilemiyor); sonrasında mevcut veritabanı veya klasör yapısından doğrudan kayıt seçeneği ekle; kullanıcı tüm içeriğimi yoksa belirli sayıda kişiyi mi kaydedecek seçebilsin, hatta tespit edilen kişi listesini de alternatif olarak sun oradan seçerek kayıtoluşturabilsin.
+
+Veri kaynağından eklenen veriler tüm sistemde kullanılabilsin, örneğin bir ses klasörü eklendiyse benchmark ekranı bunu görüp kullanabilmeli veya ses işlemleri ekranında ki toplu kayıt kısmı buradan veri alabilmeli, hatta tekil testler içinde veri seçilebilmeli.
