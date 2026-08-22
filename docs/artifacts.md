@@ -14,10 +14,13 @@ kapsamındadır. Checkpoint lisansı ile eğitim verisi lisansı aynı şey değ
 | SpeechBrain ECAPA | `speechbrain/spkrec-ecapa-voxceleb` | `0f99f2d0ebe89ac095bcc5903c4dd8f72b367286` | `embedding_model.ckpt`: `0575cb64845e6b9a10db9bcb74d5ac32b326b8dc90352671d345e2ee3d0126a2` |
 | sherpa segmentation | official release asset | `official-release-assets` | `model.onnx`: `220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079` |
 | sherpa 3D-Speaker embedding | official release asset | `official-release-assets` | `3dspeaker-eres2net-base.onnx`: `1a331345f04805badbb495c775a6ddffcdd1a732567d5ec8b3d5749e3c7a5e4b` |
+| Emotion2Vec+ Base | `emotion2vec/emotion2vec_plus_base` | `ff826f296ee8d43eccf03f955defdde668c21648` | Tüm snapshot hashleri yerel manifestte |
+| Emotion2Vec+ Large | `emotion2vec/emotion2vec_plus_large` | `6b7a78bba3268a48d87d3d8ebb99f68a93c41d6b` | Tüm snapshot hashleri yerel manifestte |
 
 İndirme örnekleri:
 
 ```powershell
+.\.venv\Scripts\python.exe scripts\install_project.py
 .\.venv\Scripts\python.exe scripts\download_models.py redimnet2
 .\.venv\Scripts\python.exe scripts\download_models.py campplus
 .\.venv\Scripts\python.exe scripts\download_models.py ecapa
@@ -25,8 +28,10 @@ kapsamındadır. Checkpoint lisansı ile eğitim verisi lisansı aynı şey değ
 ```
 
 Downloader tüm indirilen dosyaların hashlerini yerel `models/model-manifest.json` dosyasına
-yazar. Bu ayrıntılı manifest çalışma cache'iyle birlikte ignore edilir; bu dokümanda dağıtım için
-kritik revision ve ana ağırlık hashleri tutulur.
+yazar. `install_project.py` varsayılan kurulumun CAM++ ve Emotion2Vec+ Base dosyalarını otomatik
+olarak çağırır; geçerli manifest ve hashler varsa tekrar indirmez. Bu ayrıntılı manifest çalışma
+cache'iyle birlikte ignore edilir; bu dokümanda dağıtım için kritik revision ve ana ağırlık
+hashleri tutulur.
 
 ## Google FLEURS Türkçe
 

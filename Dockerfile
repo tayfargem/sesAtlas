@@ -1,5 +1,6 @@
 ARG PYTHON_VERSION=3.12
 FROM python:${PYTHON_VERSION}-slim AS runtime
+ARG INSTALL_MODELS=false
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -13,9 +14,15 @@ WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
 COPY config ./config
-RUN python -m pip install --no-cache-dir ".[faiss,vad,diarization,redimnet2]"
+COPY scripts/download_models.py ./scripts/download_models.py
+RUN python -m pip install --no-cache-dir ".[faiss,vad,diarization,redimnet2,ser]"
 
-RUN mkdir -p /models /data/database /data/indexes && chown -R appuser:appuser /app /models /data
+RUN mkdir -p /models /data/database /data/indexes \
+    && if [ "$INSTALL_MODELS" = "true" ]; then \
+         python scripts/download_models.py redimnet2 --models-dir /models \
+         && python scripts/download_models.py emotion2vec_plus_base --models-dir /models; \
+       fi \
+    && chown -R appuser:appuser /app /models /data
 USER appuser
 VOLUME ["/models", "/data"]
 EXPOSE 8000

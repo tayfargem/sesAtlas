@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import json
 import sys
@@ -48,3 +49,57 @@ def test_list_revisions_does_not_require_provider(monkeypatch, capsys):
     output = capsys.readouterr().out
     for provider, revision in script.DEFAULT_REVISIONS.items():
         assert f"{provider}: {revision}" in output
+
+
+def test_emotion2vec_downloader_uses_pinned_revision(monkeypatch, tmp_path):
+    script = load_download_script()
+    observed = {}
+
+    def fake_download(root, model_name, revision):
+        observed.update(root=root, model=model_name, revision=revision)
+        return {"revision": revision, "files": {}}
+
+    monkeypatch.setattr(script, "download_emotion2vec", fake_download)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["download_models.py", "emotion2vec_plus_base", "--models-dir", str(tmp_path)],
+    )
+    script.main()
+
+    assert observed == {
+        "root": tmp_path,
+        "model": "emotion2vec_plus_base",
+        "revision": script.DEFAULT_REVISIONS["emotion2vec_plus_base"],
+    }
+
+
+def test_verified_model_is_not_downloaded_again(monkeypatch, tmp_path, capsys):
+    script = load_download_script()
+    artifact_root = tmp_path / "emotion2vec" / "emotion2vec_plus_base"
+    artifact_root.mkdir(parents=True)
+    artifact = artifact_root / "model.pt"
+    artifact.write_bytes(b"immutable model")
+    revision = script.DEFAULT_REVISIONS["emotion2vec_plus_base"]
+    manifest = {
+        "emotion2vec_plus_base": {
+            "revision": revision,
+            "root": "emotion2vec/emotion2vec_plus_base",
+            "files": {"model.pt": hashlib.sha256(artifact.read_bytes()).hexdigest()},
+        }
+    }
+    (tmp_path / "model-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    def unexpected_download(*_args):
+        raise AssertionError("verified model should not be downloaded")
+
+    monkeypatch.setattr(script, "download_emotion2vec", unexpected_download)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["download_models.py", "emotion2vec_plus_base", "--models-dir", str(tmp_path)],
+    )
+
+    script.main()
+
+    assert "Using verified emotion2vec_plus_base" in capsys.readouterr().out
