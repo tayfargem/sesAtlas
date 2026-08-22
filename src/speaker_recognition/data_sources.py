@@ -260,16 +260,46 @@ class DataSourceRegistry:
             self._write(sources)
             return source
 
-    def update(self, source_id: str, *, enabled: bool | None = None, refresh: bool = False):
+    def update(
+        self,
+        source_id: str,
+        *,
+        name: str | None = None,
+        path: Path | None = None,
+        source_type: str | None = None,
+        enabled: bool | None = None,
+        refresh: bool = False,
+    ):
         with self._lock:
             sources = self.list()
             source = next((item for item in sources if item.get("id") == source_id), None)
             if source is None:
                 raise KeyError(source_id)
+            target_type = source_type or source["sourceType"]
+            target_path = path if path is not None else Path(source["path"])
+            if path is not None or source_type is not None or refresh:
+                inspected = inspect_source(target_path, target_type)
+                duplicate = next(
+                    (
+                        item
+                        for item in sources
+                        if item.get("id") != source_id
+                        and Path(item.get("path", "")).resolve() == Path(inspected["path"])
+                    ),
+                    None,
+                )
+                if duplicate is not None:
+                    raise ValueError(
+                        f"Data source path is already registered: {inspected['path']}"
+                    )
+                source.update(inspected)
+            if name is not None:
+                cleaned_name = name.strip()
+                if not cleaned_name:
+                    raise ValueError("name cannot be empty")
+                source["name"] = cleaned_name
             if enabled is not None:
                 source["enabled"] = enabled
-            if refresh:
-                source.update(inspect_source(Path(source["path"]), source["sourceType"]))
             source["updatedAt"] = _now()
             self._write(sources)
             return source

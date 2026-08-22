@@ -4,7 +4,9 @@
 
 - `/ui`: Kullanıcı odaklı dosya yükleme ekranı.
 - `/ui/dashboard`: Veri seti seçimi, yeni deney çalıştırma ve kalıcı benchmark geçmişi.
-- `/ui/data`: Klasör/SQLite veri kaynakları ile dosya, konuşmacı, boyut ve süre istatistikleri.
+- `/ui/data`: Klasör/SQLite veri kaynakları ile dosya, konuşmacı, boyut ve süre istatistikleri;
+  yol elle girilebilir veya masaüstü dosya yöneticisinden seçilebilir. Taşınan/yeniden adlandırılan
+  kaynakların adı, türü ve yolu düzenlenebilir.
 - `/ui/architecture`: Dinamik veri akışı, blok ayrıntıları ve opsiyonel aşama anahtarları.
 - `/ui/settings`: Model, VAD, diarization, arama ve threshold ayarları.
 - `/docs`: FastAPI/OpenAPI teknik ekranı.
@@ -46,6 +48,7 @@ kalıcı tutulur.
 | `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır. |
 | `GET /v1/benchmark-datasets` | Kullanılabilir manifestleri ve yerleşik hızlı doğrulamayı listeler. |
 | `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler. |
+| `POST /v1/data-sources/select-path` | Yerel masaüstü dosya yöneticisiyle klasör/SQLite yolu seçer. |
 | `PATCH/DELETE /v1/data-sources/{id}` | Kaynağı yeniler, etkinleştirir veya envanterden kaldırır. |
 | `GET /v1/data-sources/{id}/inventory` | Kaynaktaki kişi, profil ve ses dosyalarını listeler. |
 | `POST /v1/data-sources/{id}/enroll` | Kaynaktan tüm/ilk N/seçili kişileri aktif kataloğa kaydeder. |

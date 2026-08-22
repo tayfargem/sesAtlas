@@ -314,6 +314,37 @@ def test_registered_folder_is_shared_by_inventory_enrollment_benchmark_and_ident
         assert all(item["identity"] == "SHARED_001" for item in identified.json()["results"])
 
 
+def test_data_source_picker_and_moved_path_update(
+    monkeypatch, tmp_path, demo_config, tone_factory
+):
+    monkeypatch.chdir(tmp_path)
+    original = tmp_path / "original-source"
+    moved = tmp_path / "moved-source"
+    original.mkdir()
+    tone_factory("picked.wav", 440).replace(original / "sample.wav")
+    app = create_app(demo_config)
+    api_module = __import__("speaker_recognition.api.app", fromlist=["select_local_path"])
+    monkeypatch.setattr(api_module, "select_local_path", lambda *_: original)
+
+    with TestClient(app) as client:
+        picked = client.post(
+            "/v1/data-sources/select-path", json={"sourceType": "folder"}
+        )
+        assert picked.json() == {"status": "SELECTED", "path": str(original)}
+        source = client.post(
+            "/v1/data-sources",
+            json={"name": "Original", "path": str(original), "sourceType": "folder"},
+        ).json()["source"]
+        original.rename(moved)
+        updated = client.patch(
+            f"/v1/data-sources/{source['id']}",
+            json={"name": "Moved", "path": str(moved), "sourceType": "folder"},
+        )
+        assert updated.status_code == 200, updated.text
+        assert updated.json()["source"]["name"] == "Moved"
+        assert updated.json()["source"]["path"] == str(moved)
+
+
 def test_registered_database_profiles_can_be_imported_into_active_catalog(
     monkeypatch, tmp_path, demo_config, tone_factory
 ):

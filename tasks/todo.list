@@ -1,6 +1,4 @@
 do all the listed task in given order; after each task done, remove it from the todo.list and do commit; then go to next task;
 
-veri kaynağı eklemede klasör yolu elle yazılabilfdiği gibi file manager üzerinden de seçilebilsin; mevcut kaynakları düzenleme ekle (dosya  yolu değiştirilebilsin (move, rename durumları)
-
 read the tasks/refine_config.md file carefully, examine the advise and feedback given in, fix approved ones and argue if you reject the advise, put your argues in a file locate it in tasks/argues with proper name
 read the tasks/refine_dependency.md file carefully, examine the advise and feedback given in, apply advised changes, if you reject the advise put your argues in a file locate it in tasks/argues with proper name

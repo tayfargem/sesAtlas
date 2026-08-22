@@ -56,3 +56,19 @@ def test_registry_persists_versioned_validated_catalog(tmp_path, tone_factory):
     DataSourceRegistry(path).add("Dataset", root, "folder")
 
     assert '"schemaVersion": 1' in path.read_text(encoding="utf-8")
+
+
+def test_registered_source_path_and_name_can_be_updated_after_move(tmp_path, tone_factory):
+    original = tmp_path / "original"
+    moved = tmp_path / "moved"
+    original.mkdir()
+    tone_factory("move.wav", 300).replace(original / "sample.wav")
+    registry = DataSourceRegistry(tmp_path / "sources.json")
+    source = registry.add("Original", original, "folder")
+    original.rename(moved)
+
+    updated = registry.update(source["id"], name="Moved", path=moved)
+
+    assert updated["name"] == "Moved"
+    assert updated["path"] == str(moved.resolve())
+    assert updated["stats"]["fileCount"] == 1
