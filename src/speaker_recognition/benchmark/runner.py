@@ -31,7 +31,10 @@ def _run_rows(runtime: ApplicationServices, rows: list[dict]) -> dict:
         latencies.append((perf_counter() - start) * 1000)
         speaker = result.speakers[0] if result.speakers else None
         if is_known:
-            if speaker and speaker.identity == row["speaker_id"]:
+            expected = row.get("speaker_id") or row.get("expected_speaker")
+            if not expected:
+                raise ValueError("Benchmark rows require speaker_id or expected_speaker")
+            if speaker and speaker.identity == expected:
                 correct += 1
         else:
             if speaker and speaker.decision == "UNKNOWN":

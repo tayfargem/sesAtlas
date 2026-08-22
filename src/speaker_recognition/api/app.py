@@ -1,7 +1,9 @@
 import asyncio
+import csv
 import json
 import logging
 import os
+import sqlite3
 import tempfile
 import uuid
 from contextlib import asynccontextmanager, suppress
@@ -9,8 +11,10 @@ from dataclasses import asdict, is_dataclass
 from functools import partial
 from pathlib import Path, PurePosixPath
 from threading import RLock
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
+import numpy as np
+import soundfile as sf
 import yaml
 from fastapi import (
     Body,
@@ -24,13 +28,16 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from speaker_recognition.audio import TelephonyLiveStreamHandler, parse_stream_command
 from speaker_recognition.benchmark import list_benchmark_runs
+from speaker_recognition.benchmark.runner import run_benchmark
 from speaker_recognition.config import ApplicationConfig, load_config
+from speaker_recognition.config.models import MatchingMetric
+from speaker_recognition.data_sources import DataSourceRegistry, inspect_source
 from speaker_recognition.enrollment import (
     enroll_batch,
     entries_from_directory,
@@ -55,6 +62,8 @@ from speaker_recognition.utils.request_context import request_id_context
 from .architecture_ui import ARCHITECTURE_UI_HTML
 from .config_ui import CONFIG_UI_HTML
 from .dashboard_ui import DASHBOARD_UI_HTML
+from .data_ui import DATA_UI_HTML
+from .theme import THEME_CSS, THEME_JS
 from .user_ui import USER_UI_HTML
 
 logger = logging.getLogger("speaker_recognition.api")
@@ -144,6 +153,7 @@ class ServiceState:
 def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     selected = config or load_config()
     state = ServiceState(selected)
+    data_sources = DataSourceRegistry(Path("data/data-sources.json"))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -231,6 +241,14 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def user_ui():
         return USER_UI_HTML
 
+    @application.get("/ui/theme.css", include_in_schema=False)
+    def theme_css():
+        return Response(THEME_CSS, media_type="text/css")
+
+    @application.get("/ui/theme.js", include_in_schema=False)
+    def theme_js():
+        return Response(THEME_JS, media_type="application/javascript")
+
     @application.get("/ui/settings", response_class=HTMLResponse, include_in_schema=False)
     def configuration_ui():
         return CONFIG_UI_HTML
@@ -243,12 +261,234 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def dashboard_ui():
         return DASHBOARD_UI_HTML
 
+    @application.get("/ui/data", response_class=HTMLResponse, include_in_schema=False)
+    def data_ui():
+        return DATA_UI_HTML
+
     @application.get("/v1/benchmarks")
     def benchmark_history(limit: Annotated[int, Query(ge=1, le=500)] = 100):
         return {
             "runs": list_benchmark_runs(state.config.benchmark.history_directory, limit),
             "historyDirectory": str(state.config.benchmark.history_directory),
         }
+
+    @application.get("/v1/benchmark-datasets")
+    def benchmark_datasets():
+        roots = [Path("data/manifests")]
+        roots.extend(
+            Path(item["path"])
+            for item in data_sources.list()
+            if item.get("enabled") and item.get("sourceType") == "folder"
+        )
+        datasets: list[dict[str, Any]] = []
+        seen: set[Path] = set()
+        for root in roots:
+            if not root.is_dir():
+                continue
+            for path in sorted(root.rglob("*.csv")):
+                resolved = path.resolve()
+                if resolved in seen:
+                    continue
+                seen.add(resolved)
+                try:
+                    with resolved.open("r", encoding="utf-8", newline="") as handle:
+                        reader = csv.DictReader(handle)
+                        rows = list(reader)
+                        columns = reader.fieldnames or []
+                    usable = "path" in columns and bool(
+                        {"speaker_id", "expected_speaker"} & set(columns)
+                    )
+                    existing_audio = sum(
+                        1 for row in rows if Path(row.get("path", "")).expanduser().is_file()
+                    )
+                    datasets.append(
+                        {
+                            "name": resolved.stem,
+                            "path": str(resolved),
+                            "rows": len(rows),
+                            "columns": columns,
+                            "existingAudioFiles": existing_audio,
+                            "ready": usable and existing_audio == len(rows) and bool(rows),
+                        }
+                    )
+                except (OSError, UnicodeError, csv.Error):
+                    continue
+        datasets.insert(
+            0,
+            {
+                "name": "Yerleşik hızlı doğrulama (sentetik)",
+                "path": "__builtin_smoke__",
+                "rows": 4,
+                "columns": ["path", "speaker_id", "is_known"],
+                "existingAudioFiles": 4,
+                "ready": True,
+                "baseline": True,
+            },
+        )
+        return {"datasets": datasets}
+
+    def run_builtin_smoke_benchmark(options: dict[str, Any]) -> dict[str, Any]:
+        """Run a deterministic, isolated end-to-end baseline without user data."""
+        with tempfile.TemporaryDirectory(prefix="speaker-smoke-") as directory:
+            root = Path(directory)
+            candidate = state.config.model_copy(deep=True)
+            candidate.embedding.provider = "fake"
+            candidate.embedding.model = "deterministic"
+            candidate.embedding.window_seconds = 0.5
+            candidate.embedding.window_hop_seconds = 0.25
+            candidate.embedding.min_segment_seconds = 0.1
+            candidate.vad.enabled = False
+            candidate.diarization.enabled = False
+            candidate.emotion.enabled = False
+            candidate.search.backend = "numpy"
+            candidate.search.metric = cast(
+                MatchingMetric, str(options.get("metric", "cosine"))
+            )
+            candidate.search.on_mismatch = "rebuild"
+            profile = candidate.identification.profile_for(candidate.search.metric)
+            profile.similarity_threshold = float(options.get("similarityThreshold", 0.7))
+            profile.min_top1_top2_margin = float(options.get("margin", 0.0))
+            if candidate.search.metric == "cosine":
+                candidate.identification.similarity_threshold = profile.similarity_threshold
+                candidate.identification.min_top1_top2_margin = profile.min_top1_top2_margin
+            else:
+                candidate.identification.metric_profiles[candidate.search.metric] = profile
+            candidate.enrollment.min_total_speech_seconds = 0.1
+            candidate.enrollment.min_reference_speech_seconds = 0.1
+            candidate.enrollment.max_total_speech_seconds = 10.0
+            candidate.benchmark.warmup_runs = int(options.get("warmupRuns", 0))
+            candidate.benchmark.test_runs = int(options.get("testRuns", 4))
+            candidate.paths.database = root / "baseline.db"
+            candidate.paths.index = root / "baseline.index"
+            candidate.paths.enrollment = root / "enrollment"
+            candidate = ApplicationConfig.model_validate(candidate.model_dump())
+            sample_rate = 16_000
+            timeline = np.arange(sample_rate, dtype=np.float32) / sample_rate
+            manifest_rows: list[tuple[Path, str, bool]] = []
+            runtime = create_services(candidate)
+            try:
+                for speaker_id, frequency in (("baseline-a", 260.0), ("baseline-b", 610.0)):
+                    reference = root / f"{speaker_id}-reference.wav"
+                    query = root / f"{speaker_id}-query.wav"
+                    reference_samples = 0.35 * np.sin(2 * np.pi * frequency * timeline)
+                    sf.write(reference, reference_samples, sample_rate)
+                    sf.write(
+                        query,
+                        0.32 * np.sin(2 * np.pi * frequency * timeline + 0.15),
+                        sample_rate,
+                    )
+                    runtime.enrollment.enroll(speaker_id, [reference])
+                    manifest_rows.append((query, speaker_id, True))
+                unknown = root / "unknown.wav"
+                sf.write(unknown, 0.35 * np.sin(2 * np.pi * 1200 * timeline), sample_rate)
+                manifest_rows.extend([(unknown, "unknown", False), (unknown, "unknown", False)])
+                manifest = root / "builtin-smoke.csv"
+                with manifest.open("w", encoding="utf-8", newline="") as handle:
+                    writer = csv.writer(handle)
+                    writer.writerow(["path", "speaker_id", "is_known"])
+                    writer.writerows(manifest_rows)
+                return run_benchmark(runtime, manifest)
+            finally:
+                runtime.close()
+
+    @application.post("/v1/benchmarks/run")
+    def run_dashboard_benchmark(payload: Annotated[dict[str, Any], Body()]):
+        dataset_path = str(payload.get("datasetPath", ""))
+        options = payload.get("configuration") or {}
+        if dataset_path == "__builtin_smoke__":
+            return {"status": "COMPLETED", "report": run_builtin_smoke_benchmark(options)}
+        manifest = Path(dataset_path).expanduser().resolve()
+        if not manifest.is_file() or manifest.suffix.lower() != ".csv":
+            raise HTTPException(status_code=422, detail="A readable CSV datasetPath is required")
+        candidate = state.config.model_copy(deep=True)
+        try:
+            if "metric" in options:
+                candidate.search.metric = options["metric"]
+            if "similarityThreshold" in options:
+                profile = candidate.identification.profile_for(candidate.search.metric)
+                profile.similarity_threshold = float(options["similarityThreshold"])
+                if candidate.search.metric == "cosine":
+                    candidate.identification.similarity_threshold = profile.similarity_threshold
+                else:
+                    candidate.identification.metric_profiles[candidate.search.metric] = profile
+            if "margin" in options:
+                profile = candidate.identification.profile_for(candidate.search.metric)
+                profile.min_top1_top2_margin = float(options["margin"])
+                if candidate.search.metric == "cosine":
+                    candidate.identification.min_top1_top2_margin = profile.min_top1_top2_margin
+                else:
+                    candidate.identification.metric_profiles[candidate.search.metric] = profile
+            if "testRuns" in options:
+                candidate.benchmark.test_runs = int(options["testRuns"])
+            if "warmupRuns" in options:
+                candidate.benchmark.warmup_runs = int(options["warmupRuns"])
+            candidate = ApplicationConfig.model_validate(candidate.model_dump())
+        except (TypeError, ValueError, ValidationError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        runtime = create_services(candidate)
+        try:
+            report = run_benchmark(runtime, manifest)
+        finally:
+            runtime.close()
+        return {"status": "COMPLETED", "report": report}
+
+    @application.get("/v1/data-sources")
+    def list_data_sources():
+        sources = data_sources.list()
+        database = state.config.paths.database
+        already_registered = any(
+            Path(item["path"]) == database.resolve() for item in sources
+        )
+        if database.is_file() and not already_registered:
+            active = inspect_source(database, "database")
+            sources.insert(
+                0,
+                {
+                    "id": "active-database",
+                    "name": "Aktif konuşmacı veritabanı",
+                    "enabled": True,
+                    "managed": False,
+                    **active,
+                },
+            )
+        return {"sources": sources}
+
+    @application.post("/v1/data-sources")
+    def add_data_source(payload: Annotated[dict[str, Any], Body()]):
+        raw_path = str(payload.get("path", "")).strip()
+        if not raw_path:
+            raise HTTPException(status_code=422, detail="path is required")
+        try:
+            source = data_sources.add(
+                str(payload.get("name", "")),
+                Path(raw_path),
+                str(payload.get("sourceType", "")),
+            )
+        except (OSError, ValueError, sqlite3.DatabaseError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"status": "ADDED", "source": source}
+
+    @application.patch("/v1/data-sources/{source_id}")
+    def update_data_source(source_id: str, payload: Annotated[dict[str, Any], Body()]):
+        try:
+            source = data_sources.update(
+                source_id,
+                enabled=payload.get("enabled"),
+                refresh=bool(payload.get("refresh", False)),
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Data source was not found") from exc
+        except (OSError, ValueError, sqlite3.DatabaseError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"status": "UPDATED", "source": source}
+
+    @application.delete("/v1/data-sources/{source_id}")
+    def delete_data_source(source_id: str):
+        try:
+            data_sources.delete(source_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Data source was not found") from exc
+        return {"status": "DELETED"}
 
     @application.get("/v1/config")
     def get_configuration():
@@ -289,6 +529,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     @application.post("/v1/config/save")
     def save_configuration(payload: Annotated[dict[str, Any], Body()]):
         config_value = validated_config(payload)
+        previous_model = state.services.embedder.model_key if state.services is not None else None
+        runtime = state.apply(config_value)
         destination = Path("config/application-gui.yaml")
         destination.parent.mkdir(parents=True, exist_ok=True)
         temporary = destination.with_suffix(".yaml.tmp")
@@ -301,8 +543,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             )
         temporary.replace(destination)
         return {
-            "status": "SAVED",
+            "status": "SAVED_AND_APPLIED",
             "path": str(destination),
+            "modelChanged": previous_model is not None
+            and previous_model != runtime.embedder.model_key,
             "config": config_value.model_dump(mode="json"),
         }
 
@@ -518,10 +762,17 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         metric: Annotated[
             Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()
         ] = None,
+        all_metrics: Annotated[bool, Form()] = False,
     ):
         path = await save_upload(audio_file)
         try:
-            result = services().pipeline.process(path, metric)
+            pipeline = services().pipeline
+            if all_metrics:
+                results = pipeline.identify_metrics(
+                    path, ["hybrid", "cosine", "l2", "hamming"]
+                )
+                return {"results": serialize(results)}
+            result = pipeline.process(path, metric)
             if len(result.speakers) != 1:
                 raise InvalidAudioError(
                     "Identify expects one speaker stream; use /v1/process for multi-speaker audio"
