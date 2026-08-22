@@ -37,6 +37,43 @@ def test_primary_yaml_uses_campplus_with_automatic_device_selection():
     assert config.emotion.model == "emotion2vec_plus_base"
 
 
+def test_profile_deep_merge_preserves_base_nested_values():
+    config = load_config("config/application-redimnet2-windows.yaml")
+
+    assert config.search.metric == "hybrid"
+    assert config.search.hybrid.cosine_weight == 0.8
+    assert config.search.hybrid.hamming_weight == 0.2
+    assert config.search.reference_top_k == 200
+
+
+def test_benchmark_turkish_inherits_benchmark_profile():
+    config = load_config("config/application-benchmark-turkish.yaml")
+
+    assert config.embedding.provider == "redimnet2"
+    assert config.benchmark.enabled is True
+    assert config.enrollment.min_total_speech_seconds == 3.0
+
+
+def test_docker_paths_support_environment_overrides(monkeypatch, tmp_path):
+    monkeypatch.setenv("SPEAKER_DATA_DIR", str(tmp_path / "runtime-data"))
+    monkeypatch.setenv("SPEAKER_MODEL_DIR", str(tmp_path / "runtime-models"))
+
+    config = load_config("config/application-docker.yaml")
+
+    assert config.paths.database == tmp_path / "runtime-data" / "database" / "speakers.db"
+    assert config.paths.models == tmp_path / "runtime-models"
+
+
+def test_circular_configuration_inheritance_is_rejected(tmp_path):
+    first = tmp_path / "first.yaml"
+    second = tmp_path / "second.yaml"
+    first.write_text("extends: second.yaml\n", encoding="utf-8")
+    second.write_text("extends: first.yaml\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Circular configuration inheritance"):
+        load_config(first)
+
+
 def test_invalid_device_is_rejected():
     with pytest.raises(ValidationError):
         ApplicationConfig.model_validate({"embedding": {"device": "metal"}})

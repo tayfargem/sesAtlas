@@ -71,6 +71,11 @@ chunk'ları kabul eder ancak model çıkarımı `process` komutunda toplu yapıl
 - `POST /v1/config/save`: Ayarı çalışana uygular ve `config/application-gui.yaml` dosyasına
   kalıcı yazar; bu yerel dosya Git'e eklenmez.
 
+Dağıtılan profiller `config/base.yaml` dosyasını `extends` ile devralır. İç içe mapping alanları
+deep-merge edilir; liste ve scalar değerler profil tarafından tamamen değiştirilir. Docker profili
+veri ve model köklerini sırasıyla `SPEAKER_DATA_DIR` ve `SPEAKER_MODEL_DIR` ile değiştirebilir.
+Profil süre ve enrollment eşikleri kullanım amacına göre açık override olarak tutulur.
+
 Ana profil CAM++ ve `embedding.device=auto` kullanır. `auto`, aynı Python ortamındaki PyTorch
 CUDA'yı gerçekten kullanabiliyorsa `cuda`, aksi halde `cpu` seçer. Ayarlardan embedding modeli
 değiştirildiğinde önceki modele ait FAISS dosyası yeni modelin uyumlu SQLite profilleriyle yeniden
