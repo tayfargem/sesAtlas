@@ -5,8 +5,9 @@ from threading import RLock
 
 import numpy as np
 
-from speaker_recognition.domain.models import SpeakerProfile
+from speaker_recognition.domain.models import SpeakerProfile, SpeakerReference
 from speaker_recognition.exceptions import SpeakerNotFoundError
+from speaker_recognition.utils.normalization import normalize_l2, normalize_l2_batch
 
 from .database import Database
 
@@ -44,6 +45,200 @@ class SpeakerRepository:
             "UPDATE metadata SET value=? WHERE key='catalog_revision'", (str(revision),)
         )
         return revision
+
+    def _upsert_speaker(self, connection, external_id: str, display_name: str | None) -> int:
+        timestamp = _now()
+        connection.execute(
+            """
+            INSERT INTO speakers(external_id, display_name, active, created_at, updated_at)
+            VALUES (?, ?, 1, ?, ?)
+            ON CONFLICT(external_id) DO UPDATE SET
+              display_name=COALESCE(excluded.display_name, speakers.display_name),
+              active=1, updated_at=excluded.updated_at
+            """,
+            (external_id, display_name, timestamp, timestamp),
+        )
+        row = connection.execute(
+            "SELECT id FROM speakers WHERE external_id=?", (external_id,)
+        ).fetchone()
+        return int(row[0])
+
+    def add_reference(
+        self,
+        external_id: str,
+        display_name: str | None,
+        model_key: str,
+        embedding: np.ndarray,
+        *,
+        audio_sha256: str,
+        source_name: str,
+        recording_id: str | None,
+        channel_index: int,
+        speech_duration_seconds: float,
+        vad_activity_ratio: float,
+        clipping_ratio: float,
+        quality_score: float,
+    ) -> tuple[SpeakerReference, bool]:
+        value = normalize_l2(embedding)
+        blob = _encode(value)
+        timestamp = _now()
+        with self._lock, self.db.connection as connection:
+            speaker_id = self._upsert_speaker(connection, external_id, display_name)
+            existing = connection.execute(
+                """SELECT id FROM speaker_references
+                   WHERE speaker_id=? AND model_key=? AND audio_sha256=? AND channel_index=?""",
+                (speaker_id, model_key, audio_sha256, channel_index),
+            ).fetchone()
+            inserted = existing is None
+            if inserted:
+                connection.execute(
+                    """
+                    INSERT INTO speaker_references(
+                      speaker_id, model_key, dimension, embedding, embedding_sha256,
+                      audio_sha256, source_name, recording_id, channel_index,
+                      speech_duration_seconds, vad_activity_ratio, clipping_ratio,
+                      quality_score, active, normalized, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)
+                    """,
+                    (
+                        speaker_id,
+                        model_key,
+                        value.size,
+                        blob,
+                        sha256(blob).hexdigest(),
+                        audio_sha256,
+                        source_name,
+                        recording_id,
+                        channel_index,
+                        speech_duration_seconds,
+                        vad_activity_ratio,
+                        clipping_ratio,
+                        quality_score,
+                        timestamp,
+                        timestamp,
+                    ),
+                )
+            row = connection.execute(
+                """SELECT r.*, s.external_id, s.display_name
+                   FROM speaker_references r JOIN speakers s ON s.id=r.speaker_id
+                   WHERE r.speaker_id=? AND r.model_key=? AND r.audio_sha256=?
+                     AND r.channel_index=?""",
+                (speaker_id, model_key, audio_sha256, channel_index),
+            ).fetchone()
+        return self._row_to_reference(row), inserted
+
+    def select_active_references(
+        self,
+        external_id: str,
+        model_key: str,
+        *,
+        limit: int,
+        quality_weight: float,
+        diversity_weight: float,
+    ) -> SpeakerProfile:
+        references = self.list_references(model_key, external_id, active_only=False)
+        if not references:
+            raise SpeakerNotFoundError(
+                f"No references for speaker '{external_id}' and model '{model_key}'"
+            )
+        ordered = sorted(references, key=lambda item: (-item.quality_score, item.internal_id))
+        selected: list[SpeakerReference] = []
+        remaining = ordered.copy()
+        while remaining and len(selected) < limit:
+            if not selected:
+                chosen = remaining[0]
+            else:
+                selected_matrix = normalize_l2_batch(
+                    np.stack([item.embedding for item in selected])
+                )
+                chosen = max(
+                    remaining,
+                    key=lambda item: (
+                        quality_weight * item.quality_score
+                        + diversity_weight
+                        * (1.0 - float(np.max(selected_matrix @ normalize_l2(item.embedding)))),
+                        -item.internal_id,
+                    ),
+                )
+            selected.append(chosen)
+            remaining.remove(chosen)
+        selected_ids = {item.internal_id for item in selected}
+        weights = np.asarray([max(item.quality_score, 1e-6) for item in selected], dtype=np.float32)
+        centroid = normalize_l2(
+            np.average(
+                normalize_l2_batch(np.stack([item.embedding for item in selected])),
+                axis=0,
+                weights=weights,
+            )
+        )
+        blob = _encode(centroid)
+        timestamp = _now()
+        speaker_internal_id = references[0].speaker_internal_id
+        with self._lock, self.db.connection as connection:
+            connection.execute(
+                """UPDATE speaker_references SET active=0, updated_at=?
+                   WHERE speaker_id=? AND model_key=?""",
+                (timestamp, speaker_internal_id, model_key),
+            )
+            connection.executemany(
+                "UPDATE speaker_references SET active=1, updated_at=? WHERE id=?",
+                [(timestamp, identifier) for identifier in sorted(selected_ids)],
+            )
+            connection.execute(
+                """
+                INSERT INTO speaker_profiles(
+                  speaker_id, model_key, dimension, embedding, embedding_sha256,
+                  reference_count, normalized, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+                ON CONFLICT(speaker_id, model_key) DO UPDATE SET
+                  dimension=excluded.dimension, embedding=excluded.embedding,
+                  embedding_sha256=excluded.embedding_sha256,
+                  reference_count=excluded.reference_count, normalized=1,
+                  updated_at=excluded.updated_at
+                """,
+                (
+                    speaker_internal_id,
+                    model_key,
+                    centroid.size,
+                    blob,
+                    sha256(blob).hexdigest(),
+                    len(selected),
+                    timestamp,
+                    timestamp,
+                ),
+            )
+            self._bump_revision(connection)
+        return self.get_profile(external_id, model_key)
+
+    def list_references(
+        self,
+        model_key: str,
+        external_id: str | None = None,
+        *,
+        active_only: bool = True,
+    ) -> list[SpeakerReference]:
+        clauses = ["r.model_key=?", "s.active=1"]
+        values: list[object] = [model_key]
+        if external_id is not None:
+            clauses.append("s.external_id=?")
+            values.append(external_id)
+        if active_only:
+            clauses.append("r.active=1")
+        rows = self.db.connection.execute(
+            f"""SELECT r.*, s.external_id, s.display_name
+                FROM speaker_references r JOIN speakers s ON s.id=r.speaker_id
+                WHERE {' AND '.join(clauses)} ORDER BY r.id""",  # noqa: S608
+            values,
+        ).fetchall()
+        return [self._row_to_reference(row) for row in rows]
+
+    def get_active_references(self, external_id: str, model_key: str) -> list[SpeakerReference]:
+        references = self.list_references(model_key, external_id, active_only=True)
+        if not references:
+            raise SpeakerNotFoundError(
+                f"No active references for speaker '{external_id}' and model '{model_key}'"
+            )
+        return references
 
     def upsert_profile(
         self,
@@ -173,6 +368,28 @@ class SpeakerRepository:
             model_key=str(row["model_key"]),
             dimension=int(row["dimension"]),
             reference_count=int(row["reference_count"]),
+            normalized=bool(row["normalized"]),
+        )
+
+    @staticmethod
+    def _row_to_reference(row) -> SpeakerReference:
+        return SpeakerReference(
+            internal_id=int(row["id"]),
+            speaker_internal_id=int(row["speaker_id"]),
+            speaker_id=str(row["external_id"]),
+            display_name=row["display_name"],
+            embedding=_decode(row["embedding"], int(row["dimension"])),
+            model_key=str(row["model_key"]),
+            dimension=int(row["dimension"]),
+            audio_sha256=str(row["audio_sha256"]),
+            source_name=str(row["source_name"]),
+            recording_id=row["recording_id"],
+            channel_index=int(row["channel_index"]),
+            speech_duration_seconds=float(row["speech_duration_seconds"]),
+            vad_activity_ratio=float(row["vad_activity_ratio"]),
+            clipping_ratio=float(row["clipping_ratio"]),
+            quality_score=float(row["quality_score"]),
+            active=bool(row["active"]),
             normalized=bool(row["normalized"]),
         )
 

@@ -40,3 +40,21 @@ def test_stream_commands_are_explicit_json_messages():
     assert parse_stream_command('{"type":"process"}') == "process"
     with pytest.raises(InvalidAudioError):
         parse_stream_command('{"type":"unknown"}')
+
+
+def test_telephony_handler_emits_ten_second_windows_every_five_seconds():
+    handler = TelephonyLiveStreamHandler(max_duration_seconds=30)
+    handler.append(b"\x00\x00\x00\x00" * (8_000 * 20))
+
+    windows = handler.emotion_windows(10, 5)
+
+    assert [(sequence, start, end) for sequence, start, end, _ in windows] == [
+        (1, 0, 10),
+        (2, 5, 15),
+        (3, 10, 20),
+    ]
+    assert all(len(pcm) == 10 * 8_000 * 4 for *_, pcm in windows)
+    generation = handler.generation
+    handler.reset()
+    assert handler.generation == generation + 1
+    assert handler.emotion_windows(10, 5) == []

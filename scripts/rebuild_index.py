@@ -11,8 +11,15 @@ def main() -> None:
     runtime = create_services(load_config(args.config))
     try:
         profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
-        runtime.search.rebuild(profiles, runtime.repository.catalog_revision)
-        print(f"Rebuilt {len(profiles)} vectors for {runtime.embedder.model_key}")
+        references = runtime.repository.list_references(runtime.embedder.model_key)
+        runtime.search.rebuild(
+            profiles, runtime.repository.catalog_revision, references or None
+        )
+        print(
+            f"Rebuilt {len(profiles)} speakers / "
+            f"{len(references) if references else len(profiles)} references "
+            f"for {runtime.embedder.model_key}"
+        )
     finally:
         runtime.close()
 

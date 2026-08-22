@@ -79,7 +79,7 @@ check_untyped_defs = true
 
 [[tool.mypy.overrides]]
 module = [
-  "faiss", "models_utils", "modelscope.*", "onnxruntime.*", "pyannote.*",
+  "faiss", "funasr.*", "models_utils", "modelscope.*", "onnxruntime.*", "pyannote.*",
   "psutil", "scipy.*", "sherpa_onnx.*", "silero_vad.*", "soundfile",
   "speechbrain.*", "torch.*", "torchaudio.*",
 ]

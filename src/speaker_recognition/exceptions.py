@@ -32,3 +32,7 @@ class SearchIndexMismatchError(SpeakerRecognitionError):
 
 class DiarizationError(SpeakerRecognitionError):
     pass
+
+
+class EmotionAnalysisError(SpeakerRecognitionError):
+    pass

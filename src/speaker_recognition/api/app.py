@@ -1,9 +1,12 @@
+import asyncio
+import json
 import logging
 import os
 import tempfile
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, is_dataclass
+from functools import partial
 from pathlib import Path, PurePosixPath
 from threading import RLock
 from typing import Annotated, Any, Literal
@@ -23,6 +26,7 @@ from fastapi import (
 )
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from speaker_recognition.audio import TelephonyLiveStreamHandler, parse_stream_command
 from speaker_recognition.benchmark import list_benchmark_runs
@@ -30,11 +34,13 @@ from speaker_recognition.config import ApplicationConfig, load_config
 from speaker_recognition.enrollment import (
     enroll_batch,
     entries_from_directory,
+    entries_from_external_mapping,
     entries_from_manifest,
 )
 from speaker_recognition.exceptions import (
     DiarizationError,
     EmbeddingDimensionMismatchError,
+    EmotionAnalysisError,
     EnrollmentValidationError,
     InvalidAudioError,
     ModelUnavailableError,
@@ -69,8 +75,8 @@ def serialize(value: Any) -> Any:
     return value
 
 
-def processing_payload(result) -> dict[str, Any]:
-    return {
+def processing_payload(result, emotion=None) -> dict[str, Any]:
+    payload = {
         "file": result.file,
         "processing": {
             "sampleRate": result.sample_rate,
@@ -83,6 +89,9 @@ def processing_payload(result) -> dict[str, Any]:
         "speakers": serialize(result.speakers),
         "timing": serialize(result.timing),
     }
+    if emotion is not None:
+        payload["emotion"] = serialize(emotion)
+    return payload
 
 
 class ServiceState:
@@ -305,7 +314,13 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             status = 503
         elif isinstance(exc, SearchIndexMismatchError | EmbeddingDimensionMismatchError):
             status = 409
-        elif isinstance(exc, InvalidAudioError | NoSpeechDetectedError | EnrollmentValidationError):
+        elif isinstance(
+            exc,
+            InvalidAudioError
+            | NoSpeechDetectedError
+            | EnrollmentValidationError
+            | EmotionAnalysisError,
+        ):
             status = 422
         else:
             status = 400
@@ -339,6 +354,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     raise ModelUnavailableError(
                         "Diarization model files are missing: " + ", ".join(missing)
                     )
+            if runtime.emotion is not None and hasattr(runtime.emotion.analyzer, "_load"):
+                runtime.emotion.analyzer._load()
             return {
                 "status": "ready",
                 "components": {
@@ -346,6 +363,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     "embedding": runtime.embedder.model_key,
                     "device": getattr(runtime.embedder, "device", "cpu"),
                     "search": current.search.backend,
+                    "emotion": (
+                        runtime.emotion.model_key if runtime.emotion is not None else "disabled"
+                    ),
                 },
             }
         except Exception as exc:
@@ -374,10 +394,14 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.post("/v1/enrollment/batch")
     async def enroll_batch_endpoint(
-        source_type: Annotated[Literal["directory", "manifest"], Form()],
+        source_type: Annotated[
+            Literal["directory", "manifest", "external_mapping"], Form()
+        ],
         audio_files: Annotated[list[UploadFile], File()],
         relative_paths: Annotated[list[str], Form()],
         manifest_file: Annotated[UploadFile | None, File()] = None,
+        mapping_file: Annotated[UploadFile | None, File()] = None,
+        fixed_channel_index: Annotated[int | None, Form()] = None,
     ):
         if len(audio_files) != len(relative_paths):
             raise EnrollmentValidationError(
@@ -396,7 +420,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 await save_batch_upload(upload, root, relative_path)
 
             if source_type == "directory":
-                entries = entries_from_directory(root)
+                entries = entries_from_directory(root, fixed_channel_index)
                 source = "directory-upload"
             else:
                 if manifest_file is None:
@@ -411,7 +435,22 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                         detail="Uploaded manifest exceeds max_upload_bytes",
                     )
                 manifest_path.write_bytes(manifest_payload)
-                entries = entries_from_manifest(manifest_path)
+                if source_type == "external_mapping":
+                    if mapping_file is None:
+                        raise EnrollmentValidationError(
+                            "mapping_file is required for external_mapping source_type"
+                        )
+                    mapping_path = root / "batch-identity-mapping.csv"
+                    mapping_payload = await mapping_file.read()
+                    if len(mapping_payload) > state.config.api.max_upload_bytes:
+                        raise HTTPException(
+                            status_code=413,
+                            detail="Uploaded mapping exceeds max_upload_bytes",
+                        )
+                    mapping_path.write_bytes(mapping_payload)
+                    entries = entries_from_external_mapping(manifest_path, mapping_path)
+                else:
+                    entries = entries_from_manifest(manifest_path, fixed_channel_index)
                 resolved_root = root.resolve()
                 if any(
                     resolved_root not in audio_path.resolve().parents
@@ -432,6 +471,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         runtime.search.rebuild(
             runtime.repository.list_profiles(runtime.embedder.model_key),
             runtime.repository.catalog_revision,
+            runtime.repository.list_references(runtime.embedder.model_key) or None,
         )
         return None
 
@@ -459,18 +499,29 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             path.unlink(missing_ok=True)
 
     @application.post("/v1/verify")
-    async def verify(speaker_id: Annotated[str, Form()], audio_file: Annotated[UploadFile, File()]):
+    async def verify(
+        speaker_id: Annotated[str, Form()],
+        audio_file: Annotated[UploadFile, File()],
+        metric: Annotated[
+            Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()
+        ] = None,
+    ):
         path = await save_upload(audio_file)
         try:
-            return serialize(services().pipeline.verify(path, speaker_id))
+            return serialize(services().pipeline.verify(path, speaker_id, metric))
         finally:
             path.unlink(missing_ok=True)
 
     @application.post("/v1/identify")
-    async def identify(audio_file: Annotated[UploadFile, File()]):
+    async def identify(
+        audio_file: Annotated[UploadFile, File()],
+        metric: Annotated[
+            Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()
+        ] = None,
+    ):
         path = await save_upload(audio_file)
         try:
-            result = services().pipeline.process(path)
+            result = services().pipeline.process(path, metric)
             if len(result.speakers) != 1:
                 raise InvalidAudioError(
                     "Identify expects one speaker stream; use /v1/process for multi-speaker audio"
@@ -488,18 +539,86 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             path.unlink(missing_ok=True)
 
     @application.post("/v1/process")
-    async def process(audio_file: Annotated[UploadFile, File()]):
+    async def process(
+        audio_file: Annotated[UploadFile, File()],
+        metric: Annotated[
+            Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()
+        ] = None,
+    ):
         path = await save_upload(audio_file)
         try:
-            return processing_payload(services().pipeline.process(path))
+            runtime = services()
+            result = runtime.pipeline.process(path, metric)
+            emotion_result = runtime.emotion.analyze_audio(path) if runtime.emotion else None
+            return processing_payload(result, emotion_result)
+        finally:
+            path.unlink(missing_ok=True)
+
+    @application.post("/v1/emotion")
+    async def analyze_emotion(audio_file: Annotated[UploadFile, File()]):
+        path = await save_upload(audio_file)
+        try:
+            runtime = services()
+            if runtime.emotion is None:
+                raise ModelUnavailableError("Emotion analysis is disabled by configuration")
+            return serialize(runtime.emotion.analyze_audio(path))
         finally:
             path.unlink(missing_ok=True)
 
     @application.websocket("/v1/stream")
-    async def live_stream(websocket: WebSocket):
+    async def live_stream(websocket: WebSocket, emotion: bool = False):
         await websocket.accept()
         handler = TelephonyLiveStreamHandler(state.config.audio.max_duration_seconds)
-        await websocket.send_json(
+        emotion_active = emotion and state.config.emotion.enabled
+        emotion_queue: asyncio.Queue[tuple[int, int, float, float, bytes]] = asyncio.Queue(
+            maxsize=1
+        )
+        send_lock = asyncio.Lock()
+        dropped_windows = 0
+
+        async def send_json(payload: dict[str, Any]) -> None:
+            async with send_lock:
+                await websocket.send_json(payload)
+
+        async def emotion_worker() -> None:
+            nonlocal dropped_windows
+            while True:
+                generation, sequence, start, end, pcm = await emotion_queue.get()
+                path = None
+                try:
+                    runtime = services()
+                    if runtime.emotion is None:
+                        continue
+                    path = handler.window_path(pcm)
+                    result = await run_in_threadpool(
+                        partial(runtime.emotion.analyze_audio, path, channel_mode="split_channels")
+                    )
+                    if generation != handler.generation:
+                        continue
+                    dropped = dropped_windows
+                    dropped_windows = 0
+                    await send_json(
+                        {
+                            "type": "emotion",
+                            "sequence": sequence,
+                            "startSeconds": start,
+                            "endSeconds": end,
+                            "droppedWindows": dropped,
+                            "tracks": serialize(result.tracks),
+                        }
+                    )
+                except (SpeakerRecognitionError, ValueError) as exc:
+                    if generation == handler.generation:
+                        await send_json(
+                            {"type": "error", "error": type(exc).__name__, "detail": str(exc)}
+                        )
+                finally:
+                    if path is not None:
+                        path.unlink(missing_ok=True)
+                    emotion_queue.task_done()
+
+        worker_task = asyncio.create_task(emotion_worker()) if emotion_active else None
+        await send_json(
             {
                 "type": "ready",
                 "format": {
@@ -510,6 +629,12 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     "frameBytes": handler.frame_bytes,
                 },
                 "commands": ["process", "reset", "close"],
+                "emotion": {
+                    "enabled": emotion_active,
+                    "available": state.config.emotion.enabled,
+                    "windowSeconds": state.config.emotion.window_seconds,
+                    "hopSeconds": state.config.emotion.hop_seconds,
+                },
             }
         )
         try:
@@ -519,39 +644,78 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     break
                 try:
                     if message.get("bytes") is not None:
-                        await websocket.send_json(handler.append(message["bytes"]))
+                        await send_json(handler.append(message["bytes"]))
+                        if emotion_active:
+                            for sequence, start, end, pcm in handler.emotion_windows(
+                                state.config.emotion.window_seconds,
+                                state.config.emotion.hop_seconds,
+                            ):
+                                if emotion_queue.full():
+                                    emotion_queue.get_nowait()
+                                    emotion_queue.task_done()
+                                    dropped_windows += 1
+                                emotion_queue.put_nowait(
+                                    (handler.generation, sequence, start, end, pcm)
+                                )
                         continue
                     if message.get("text") is None:
                         continue
                     command = parse_stream_command(message["text"])
+                    control = json.loads(message["text"])
+                    metric = control.get("metric") if isinstance(control, dict) else None
+                    if metric not in {None, "cosine", "l2", "hamming", "hybrid"}:
+                        raise InvalidAudioError("Unsupported stream matching metric")
                     if command == "process":
-                        result = handler.process(services().pipeline)
-                        await websocket.send_json(
-                            {"type": "result", **processing_payload(result)}
-                        )
+                        await emotion_queue.join()
+                        runtime = services()
+                        if emotion_active and runtime.emotion is not None:
+                            result, final_emotion = await run_in_threadpool(
+                                handler.process_with_emotion,
+                                runtime.pipeline,
+                                runtime.emotion,
+                                metric,
+                            )
+                            await send_json(
+                                {"type": "result", **processing_payload(result, final_emotion)}
+                            )
+                        else:
+                            result = await run_in_threadpool(
+                                handler.process, runtime.pipeline, metric
+                            )
+                            await send_json({"type": "result", **processing_payload(result)})
                     elif command == "reset":
                         handler.reset()
-                        await websocket.send_json({"type": "reset", "status": "ok"})
+                        while not emotion_queue.empty():
+                            emotion_queue.get_nowait()
+                            emotion_queue.task_done()
+                        await send_json({"type": "reset", "status": "ok"})
                     else:
-                        await websocket.send_json({"type": "closing"})
+                        await send_json({"type": "closing"})
                         await websocket.close()
                         break
                 except (SpeakerRecognitionError, ValueError) as exc:
-                    await websocket.send_json(
+                    await send_json(
                         {"type": "error", "error": type(exc).__name__, "detail": str(exc)}
                     )
         except WebSocketDisconnect:
             pass
+        finally:
+            if worker_task is not None:
+                worker_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await worker_task
 
     @application.post("/v1/index/rebuild")
     def rebuild_index():
         runtime = services()
         profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
-        runtime.search.rebuild(profiles, runtime.repository.catalog_revision)
+        references = runtime.repository.list_references(runtime.embedder.model_key)
+        runtime.search.rebuild(profiles, runtime.repository.catalog_revision, references or None)
         return {
             "status": "REBUILT",
             "modelKey": runtime.embedder.model_key,
             "vectorCount": len(profiles),
+            "referenceVectorCount": len(references) if references else len(profiles),
             "catalogRevision": runtime.repository.catalog_revision,
         }
 

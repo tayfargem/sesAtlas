@@ -17,7 +17,8 @@ modellerini kullanır. Model adaptörleri ihtiyaç edilene kadar import edilmez.
 7. `enrollment/` ve `persistence/`: Referans doğrulama, centroid ve SQLite profilleri.
 8. `search/` ve `identification/`: En yakın adaylar ile açık-küme kararı.
 9. `pipeline/`: Bütün aşamaları sıralayan uygulama servisi.
-10. `api/`, `cli/`, `benchmark/`: Dış kullanım yüzeyleri.
+10. `emotion/`: Pencere bazlı akustik duygu ve türetilmiş sentiment analizi.
+11. `api/`, `cli/`, `benchmark/`: Dış kullanım yüzeyleri.
 
 ## Servis oluşturma
 
@@ -33,6 +34,7 @@ ApplicationConfig
  ├─ SpeakerDiarizer (sherpa-onnx / fake / single-speaker)
  ├─ SpeakerIdentifier + SpeakerVerifier
  ├─ SpeakerPipeline
+ ├─ EmotionAnalysisService (Emotion2Vec+ / fake, isteğe bağlı)
  └─ EnrollmentService
 ```
 
@@ -52,6 +54,10 @@ olursa eski servisle atomik olarak yer değiştirir; oluşturma başarısızsa �
 9. Arama backend'i Top-K profili döndürür.
 10. Threshold ve Top1–Top2 farkı MATCH/UNKNOWN kararını verir.
 11. Aşama süreleri ve kararlar yapılandırılmış sonuç olarak döner.
+
+SER etkinse aynı ön işleme/VAD/kanal kararı kullanılarak ayrıca 10 saniyelik kayan duygu
+pencereleri üretilir. Mono diarization etiketleri veya stereo kanal etiketleri duygu track'lerine
+korunarak aktarılır. Bu kol konuşmacı embeddingi ve kimlik kararından bağımsızdır.
 
 ## Bilinçli kapsam sınırları
 

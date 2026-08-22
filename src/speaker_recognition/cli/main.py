@@ -6,11 +6,13 @@ import numpy as np
 
 from speaker_recognition.api.app import processing_payload, serialize
 from speaker_recognition.benchmark.comparison import compare_models
+from speaker_recognition.benchmark.emotion import run_emotion_benchmark
 from speaker_recognition.benchmark.runner import run_benchmark, run_scaling_benchmark
 from speaker_recognition.config import load_config
 from speaker_recognition.enrollment import (
     enroll_batch,
     entries_from_directory,
+    entries_from_external_mapping,
     entries_from_manifest,
 )
 from speaker_recognition.pipeline import create_services
@@ -38,12 +40,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--manifest",
         help="CSV file with speaker_id,path and optional display_name columns",
     )
+    batch_source.add_argument(
+        "--recordings-manifest",
+        help="CSV with recording_id,path; requires --identity-mapping",
+    )
+    enroll_batch_parser.add_argument(
+        "--identity-mapping",
+        help="CSV with recording_id,channel_index,speaker_id",
+    )
+    enroll_batch_parser.add_argument("--fixed-channel-index", type=int)
     enroll_batch_parser.add_argument(
         "--output",
         default="reports/enrollment-batch.json",
         help="JSON result report path",
     )
-    for command in ("identify", "diarize", "process"):
+    for command in ("identify", "diarize", "process", "emotion"):
         item = sub.add_parser(command)
         item.add_argument("file")
     verify = sub.add_parser("verify")
@@ -62,6 +73,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--scales",
         help="Comma-separated repeated-file counts, e.g. 1,10,50,100,250,500,1000",
     )
+    ser_benchmark = sub.add_parser("ser-benchmark")
+    ser_benchmark.add_argument("--manifest", required=True)
+    ser_benchmark.add_argument("--output", default="reports/ser-benchmark.json")
     return parser
 
 
@@ -71,12 +85,17 @@ def main(argv: list[str] | None = None) -> int:
     batch_entries = None
     batch_source = None
     if args.command == "enroll-batch":
-        batch_source = args.directory or args.manifest
-        batch_entries = (
-            entries_from_directory(args.directory)
-            if args.directory
-            else entries_from_manifest(args.manifest)
-        )
+        batch_source = args.directory or args.manifest or args.recordings_manifest
+        if args.directory:
+            batch_entries = entries_from_directory(args.directory, args.fixed_channel_index)
+        elif args.manifest:
+            batch_entries = entries_from_manifest(args.manifest, args.fixed_channel_index)
+        else:
+            if not args.identity_mapping:
+                raise SystemExit("--recordings-manifest requires --identity-mapping")
+            batch_entries = entries_from_external_mapping(
+                args.recordings_manifest, args.identity_mapping
+            )
     runtime = create_services(config)
     runtime_closed = False
     try:
@@ -103,7 +122,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "diarize":
             _print({"segments": runtime.pipeline.diarize(args.file)})
         elif args.command == "process":
-            _print(processing_payload(runtime.pipeline.process(args.file)))
+            emotion = runtime.emotion.analyze_audio(args.file) if runtime.emotion else None
+            _print(processing_payload(runtime.pipeline.process(args.file), emotion))
+        elif args.command == "emotion":
+            if runtime.emotion is None:
+                raise SystemExit("Emotion analysis is disabled by configuration")
+            _print(runtime.emotion.analyze_audio(args.file))
         elif args.command == "embed":
             vector = runtime.pipeline.embed_file(args.file)
             output = Path(args.output)
@@ -118,8 +142,17 @@ def main(argv: list[str] | None = None) -> int:
             )
         elif args.command == "rebuild-index":
             profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
-            runtime.search.rebuild(profiles, runtime.repository.catalog_revision)
-            _print({"status": "REBUILT", "vectorCount": len(profiles)})
+            references = runtime.repository.list_references(runtime.embedder.model_key)
+            runtime.search.rebuild(
+                profiles, runtime.repository.catalog_revision, references or None
+            )
+            _print(
+                {
+                    "status": "REBUILT",
+                    "vectorCount": len(profiles),
+                    "referenceVectorCount": len(references) if references else len(profiles),
+                }
+            )
         elif args.command == "benchmark":
             if args.enrollment_manifest:
                 runtime.close()
@@ -148,6 +181,14 @@ def main(argv: list[str] | None = None) -> int:
                 if rows:
                     writer.writeheader()
                     writer.writerows(rows)
+            _print(report)
+        elif args.command == "ser-benchmark":
+            if runtime.emotion is None:
+                raise SystemExit("Emotion analysis is disabled by configuration")
+            report = run_emotion_benchmark(runtime.emotion, config, Path(args.manifest))
+            output = Path(args.output)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
             _print(report)
     finally:
         if not runtime_closed:

@@ -4,6 +4,7 @@ audio: {target_sample_rate: 16000, channel_mode: mono, prefer_channel_separation
 vad: {enabled: false, provider: silero, threshold: 0.5, min_speech_duration_ms: 250, min_silence_duration_ms: 100}
 diarization: {enabled: false, provider: sherpa_onnx, expected_speakers: null, min_speakers: 1, max_speakers: 4, overlap_detection: false, clustering_threshold: 0.5}
 embedding: {provider: fake, model: deterministic, device: cpu, l2_normalize: true, batch_size: 8, min_segment_seconds: 0.1, segment_aggregation: duration_weighted_centroid}
+emotion: {enabled: true, provider: fake, model: emotion2vec_plus_base, device: cpu, window_seconds: 10, hop_seconds: 5, min_speech_seconds: 0.1}
 search: {enabled: true, backend: numpy, metric: cosine, top_k: 5, on_mismatch: rebuild, faiss: {index_type: flat_ip, use_gpu: false}}
 identification: {enabled: true, open_set: true, similarity_threshold: 0.7, min_top1_top2_margin: 0.05}
 verification: {similarity_threshold: 0.7}

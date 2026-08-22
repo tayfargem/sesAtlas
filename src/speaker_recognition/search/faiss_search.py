@@ -6,119 +6,358 @@ from threading import RLock
 
 import numpy as np
 
-from speaker_recognition.domain.models import SpeakerCandidate, SpeakerProfile
+from speaker_recognition.config.models import SearchConfig
+from speaker_recognition.domain.models import QueryEmbeddingSet, SpeakerProfile, SpeakerReference
 from speaker_recognition.exceptions import (
     EmbeddingDimensionMismatchError,
     ModelUnavailableError,
     SearchIndexMismatchError,
 )
-from speaker_recognition.utils.normalization import normalize_l2
+from speaker_recognition.matching import simhash_codes
+from speaker_recognition.utils.normalization import normalize_l2_batch
 
-from .base import SpeakerSearchBackend
+from .base import CandidateSearchBackend
 
 
-class FaissSearchBackend(SpeakerSearchBackend):
-    def __init__(self, path: Path, model_key: str, dimension: int):
+class FaissSearchBackend(CandidateSearchBackend):
+    scoring_version = 2
+
+    def __init__(
+        self,
+        path: Path,
+        model_key: str,
+        dimension: int,
+        config: SearchConfig | None = None,
+    ):
         try:
             import faiss
         except ImportError as exc:
             raise ModelUnavailableError("FAISS is selected but faiss-cpu is not installed") from exc
+        super().__init__(model_key, dimension, config)
         self.faiss = faiss
         self.path = path
         self.metadata_path = path.with_suffix(path.suffix + ".json")
-        self.model_key = model_key
-        self.dimension = dimension
-        self._index = faiss.IndexIDMap2(faiss.IndexFlatIP(dimension))
-        self._speaker_ids: dict[int, str] = {}
+        self.centroid_path = path.with_suffix(path.suffix + ".centroids")
+        self.binary_path = path.with_suffix(path.suffix + ".binary")
+        self.centroid_binary_path = path.with_suffix(path.suffix + ".centroids.binary")
+        self._index = self._new_float_index()
+        self._centroid_index = self._new_float_index()
+        self._binary_index = self._new_binary_index()
+        self._centroid_binary_index = self._new_binary_index()
         self.revision = 0
         self._lock = RLock()
 
-    def search(self, query: np.ndarray, top_k: int) -> list[SpeakerCandidate]:
-        value = normalize_l2(query)
-        if value.size != self.dimension:
-            raise EmbeddingDimensionMismatchError("Query dimension does not match FAISS index")
+    def _new_float_index(self):
+        return self.faiss.IndexIDMap2(self.faiss.IndexFlatIP(self.dimension))
+
+    def _new_binary_index(self):
+        return self.faiss.IndexBinaryIDMap2(
+            self.faiss.IndexBinaryFlat(self.config.simhash_bits)
+        )
+
+    @staticmethod
+    def _float_similarity(score: float, metric: str) -> float:
+        if metric == "l2":
+            return 1.0 - float(np.sqrt(max(0.0, 2.0 - 2.0 * score))) / 2.0
+        if metric == "hybrid":
+            return (score + 1.0) / 2.0
+        return score
+
+    def _collect_float_hits(
+        self,
+        index,
+        queries: np.ndarray,
+        count: int,
+        metric: str,
+        id_to_speaker: dict[int, str],
+        best: dict[str, float],
+    ) -> None:
+        if index.ntotal == 0:
+            return
+        values = normalize_l2_batch(queries)
+        scores, identifiers = index.search(values, min(count, index.ntotal))
+        for row_scores, row_ids in zip(scores, identifiers, strict=True):
+            for score, identifier in zip(row_scores, row_ids, strict=True):
+                speaker_id = id_to_speaker.get(int(identifier))
+                if speaker_id is not None:
+                    value = self._float_similarity(float(score), metric)
+                    best[speaker_id] = max(best.get(speaker_id, -float("inf")), value)
+
+    def _collect_binary_hits(
+        self,
+        index,
+        queries: np.ndarray,
+        count: int,
+        id_to_speaker: dict[int, str],
+        best: dict[str, float],
+    ) -> None:
+        if index.ntotal == 0:
+            return
+        codes = simhash_codes(queries, self.config.simhash_bits, self.config.simhash_seed)
+        distances, identifiers = index.search(codes, min(count, index.ntotal))
+        for row_distances, row_ids in zip(distances, identifiers, strict=True):
+            for distance, identifier in zip(row_distances, row_ids, strict=True):
+                speaker_id = id_to_speaker.get(int(identifier))
+                if speaker_id is not None:
+                    value = 1.0 - float(distance) / self.config.simhash_bits
+                    best[speaker_id] = max(best.get(speaker_id, -float("inf")), value)
+
+    def _candidate_speakers(self, query: QueryEmbeddingSet, metric: str) -> list[str]:
         with self._lock:
-            if self._index.ntotal == 0:
-                return []
-            scores, ids = self._index.search(value.reshape(1, -1), min(top_k, self._index.ntotal))
+            best: dict[str, float] = {}
+            reference_speakers = {
+                identifier: item.speaker_id for identifier, item in self._references_by_id.items()
+            }
+            profile_speakers = {
+                item.internal_id: item.speaker_id for item in self._profiles_by_speaker.values()
+            }
+            if metric in {"cosine", "l2", "hybrid"}:
+                self._collect_float_hits(
+                    self._index,
+                    query.windows,
+                    self.config.reference_top_k,
+                    metric,
+                    reference_speakers,
+                    best,
+                )
+                self._collect_float_hits(
+                    self._centroid_index,
+                    query.centroid.reshape(1, -1),
+                    self.config.centroid_top_k,
+                    metric,
+                    profile_speakers,
+                    best,
+                )
+            if metric in {"hamming", "hybrid"}:
+                self._collect_binary_hits(
+                    self._binary_index,
+                    query.windows,
+                    self.config.reference_top_k,
+                    reference_speakers,
+                    best,
+                )
+                self._collect_binary_hits(
+                    self._centroid_binary_index,
+                    query.centroid.reshape(1, -1),
+                    self.config.centroid_top_k,
+                    profile_speakers,
+                    best,
+                )
             return [
-                SpeakerCandidate(self._speaker_ids[int(identifier)], float(score), int(identifier))
-                for score, identifier in zip(scores[0], ids[0], strict=True)
-                if int(identifier) >= 0 and int(identifier) in self._speaker_ids
+                speaker_id
+                for speaker_id, _ in sorted(best.items(), key=lambda item: (-item[1], item[0]))[
+                    : self.config.max_candidate_speakers
+                ]
             ]
 
-    def rebuild(self, profiles: Sequence[SpeakerProfile], revision: int = 0) -> None:
-        selected = list(profiles)
-        for profile in selected:
+    def rebuild(
+        self,
+        profiles: Sequence[SpeakerProfile],
+        revision: int = 0,
+        references: Sequence[SpeakerReference] | None = None,
+    ) -> None:
+        selected_profiles = list(profiles)
+        selected_references = (
+            list(references)
+            if references is not None
+            else self._synthetic_references(selected_profiles)
+        )
+        for profile in selected_profiles:
             if profile.model_key != self.model_key or profile.dimension != self.dimension:
                 raise EmbeddingDimensionMismatchError(
-                    "Profile is incompatible with the FAISS index"
+                    "Profile or reference is incompatible with the FAISS index"
+                )
+        for reference in selected_references:
+            if reference.model_key != self.model_key or reference.dimension != self.dimension:
+                raise EmbeddingDimensionMismatchError(
+                    "Profile or reference is incompatible with the FAISS index"
                 )
         with self._lock:
-            self._index = self.faiss.IndexIDMap2(self.faiss.IndexFlatIP(self.dimension))
-            self._speaker_ids = {}
-            if selected:
-                vectors = np.ascontiguousarray(
-                    np.stack([normalize_l2(item.embedding) for item in selected]), dtype=np.float32
+            selected_references = self._set_catalog(selected_profiles, selected_references)
+            self._index = self._new_float_index()
+            self._centroid_index = self._new_float_index()
+            self._binary_index = self._new_binary_index()
+            self._centroid_binary_index = self._new_binary_index()
+            if selected_references:
+                vectors = normalize_l2_batch(
+                    np.stack([item.embedding for item in selected_references])
                 )
-                ids = np.asarray([item.internal_id for item in selected], dtype=np.int64)
+                ids = np.asarray([item.internal_id for item in selected_references], dtype=np.int64)
                 self._index.add_with_ids(vectors, ids)
-                self._speaker_ids = {item.internal_id: item.speaker_id for item in selected}
+                self._binary_index.add_with_ids(
+                    simhash_codes(vectors, self.config.simhash_bits, self.config.simhash_seed),
+                    ids,
+                )
+            if selected_profiles:
+                centroids = normalize_l2_batch(
+                    np.stack([item.embedding for item in selected_profiles])
+                )
+                ids = np.asarray([item.internal_id for item in selected_profiles], dtype=np.int64)
+                self._centroid_index.add_with_ids(centroids, ids)
+                self._centroid_binary_index.add_with_ids(
+                    simhash_codes(
+                        centroids, self.config.simhash_bits, self.config.simhash_seed
+                    ),
+                    ids,
+                )
             self.revision = revision
             self.save()
 
     def add_or_update(self, profile: SpeakerProfile) -> None:
-        if profile.dimension != self.dimension or profile.model_key != self.model_key:
-            raise EmbeddingDimensionMismatchError("Profile is incompatible with the FAISS index")
-        with self._lock:
-            ids = np.asarray([profile.internal_id], dtype=np.int64)
-            self._index.remove_ids(ids)
-            self._index.add_with_ids(normalize_l2(profile.embedding).reshape(1, -1), ids)
-            self._speaker_ids[profile.internal_id] = profile.speaker_id
+        profiles = [
+            item
+            for item in self._profiles_by_speaker.values()
+            if item.internal_id != profile.internal_id
+        ]
+        profiles.append(profile)
+        profiles.sort(key=lambda item: item.internal_id)
+        references = [
+            item
+            for item in self._references_by_id.values()
+            if item.speaker_internal_id != profile.internal_id
+        ]
+        references.extend(self._synthetic_references([profile]))
+        self.rebuild(profiles, self.revision, references)
 
     def remove(self, internal_id: int) -> None:
-        with self._lock:
-            self._index.remove_ids(np.asarray([internal_id], dtype=np.int64))
-            self._speaker_ids.pop(internal_id, None)
+        profiles = [
+            item for item in self._profiles_by_speaker.values() if item.internal_id != internal_id
+        ]
+        references = [
+            item
+            for item in self._references_by_id.values()
+            if item.speaker_internal_id != internal_id
+        ]
+        self.rebuild(profiles, self.revision, references)
+
+    def _metadata(self) -> dict:
+        return {
+            "scoring_version": self.scoring_version,
+            "model_key": self.model_key,
+            "dimension": self.dimension,
+            "normalization": "l2",
+            "index_type": "flat_ip+binary_flat",
+            "simhash_bits": self.config.simhash_bits,
+            "simhash_seed": self.config.simhash_seed,
+            "reference_count": int(self._index.ntotal),
+            "vector_count": int(self._index.ntotal),
+            "profile_count": int(self._centroid_index.ntotal),
+            "catalog_revision": self.revision,
+            "profiles": {
+                str(item.internal_id): {
+                    "speaker_id": item.speaker_id,
+                    "display_name": item.display_name,
+                    "reference_count": item.reference_count,
+                }
+                for item in self._profiles_by_speaker.values()
+            },
+            "references": {
+                str(item.internal_id): {
+                    "speaker_internal_id": item.speaker_internal_id,
+                    "speaker_id": item.speaker_id,
+                    "display_name": item.display_name,
+                    "audio_sha256": item.audio_sha256,
+                    "source_name": item.source_name,
+                    "recording_id": item.recording_id,
+                    "channel_index": item.channel_index,
+                    "speech_duration_seconds": item.speech_duration_seconds,
+                    "vad_activity_ratio": item.vad_activity_ratio,
+                    "clipping_ratio": item.clipping_ratio,
+                    "quality_score": item.quality_score,
+                }
+                for item in self._references_by_id.values()
+            },
+        }
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_index = self.path.with_suffix(self.path.suffix + ".tmp")
-        tmp_meta = self.metadata_path.with_suffix(self.metadata_path.suffix + ".tmp")
-        self.faiss.write_index(self._index, str(tmp_index))
-        metadata = {
-            "model_key": self.model_key,
-            "dimension": self.dimension,
-            "metric": "cosine",
-            "normalization": "l2",
-            "index_type": "flat_ip",
-            "vector_count": int(self._index.ntotal),
-            "catalog_revision": self.revision,
-            "speaker_ids": {str(key): value for key, value in self._speaker_ids.items()},
-        }
-        tmp_meta.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
-        os.replace(tmp_index, self.path)
-        os.replace(tmp_meta, self.metadata_path)
+        targets = [self.path, self.centroid_path, self.binary_path, self.centroid_binary_path]
+        temporaries = [path.with_suffix(path.suffix + ".tmp") for path in targets]
+        metadata_tmp = self.metadata_path.with_suffix(self.metadata_path.suffix + ".tmp")
+        self.faiss.write_index(self._index, str(temporaries[0]))
+        self.faiss.write_index(self._centroid_index, str(temporaries[1]))
+        self.faiss.write_index_binary(self._binary_index, str(temporaries[2]))
+        self.faiss.write_index_binary(self._centroid_binary_index, str(temporaries[3]))
+        metadata_tmp.write_text(json.dumps(self._metadata(), indent=2), encoding="utf-8")
+        for temporary, target in zip(temporaries, targets, strict=True):
+            os.replace(temporary, target)
+        os.replace(metadata_tmp, self.metadata_path)
 
     def load(self) -> None:
-        if not self.path.is_file() or not self.metadata_path.is_file():
-            raise SearchIndexMismatchError("FAISS index or metadata file is missing")
+        required = [
+            self.path,
+            self.centroid_path,
+            self.binary_path,
+            self.centroid_binary_path,
+            self.metadata_path,
+        ]
+        if not all(path.is_file() for path in required):
+            raise SearchIndexMismatchError("FAISS hybrid index files are missing")
         metadata = json.loads(self.metadata_path.read_text(encoding="utf-8"))
         expected = {
+            "scoring_version": self.scoring_version,
             "model_key": self.model_key,
             "dimension": self.dimension,
-            "metric": "cosine",
             "normalization": "l2",
-            "index_type": "flat_ip",
+            "index_type": "flat_ip+binary_flat",
+            "simhash_bits": self.config.simhash_bits,
+            "simhash_seed": self.config.simhash_seed,
         }
         for key, value in expected.items():
             if metadata.get(key) != value:
                 raise SearchIndexMismatchError(
                     f"FAISS metadata mismatch for {key}: {metadata.get(key)!r} != {value!r}"
                 )
-        index = self.faiss.read_index(str(self.path))
-        if index.d != self.dimension or index.ntotal != metadata.get("vector_count"):
+        self._index = self.faiss.read_index(str(self.path))
+        self._centroid_index = self.faiss.read_index(str(self.centroid_path))
+        self._binary_index = self.faiss.read_index_binary(str(self.binary_path))
+        self._centroid_binary_index = self.faiss.read_index_binary(
+            str(self.centroid_binary_path)
+        )
+        if (
+            self._index.ntotal != metadata.get("reference_count")
+            or self._centroid_index.ntotal != metadata.get("profile_count")
+        ):
             raise SearchIndexMismatchError("FAISS index content does not match metadata")
-        self._index = index
-        self._speaker_ids = {int(key): value for key, value in metadata["speaker_ids"].items()}
+        profiles: list[SpeakerProfile] = []
+        for identifier, item in metadata["profiles"].items():
+            internal_id = int(identifier)
+            profiles.append(
+                SpeakerProfile(
+                    internal_id=internal_id,
+                    speaker_id=item["speaker_id"],
+                    display_name=item.get("display_name"),
+                    embedding=np.asarray(
+                        self._centroid_index.reconstruct(internal_id), dtype=np.float32
+                    ),
+                    model_key=self.model_key,
+                    dimension=self.dimension,
+                    reference_count=int(item.get("reference_count", 1)),
+                    normalized=True,
+                )
+            )
+        references: list[SpeakerReference] = []
+        for identifier, item in metadata["references"].items():
+            internal_id = int(identifier)
+            references.append(
+                SpeakerReference(
+                    internal_id=internal_id,
+                    speaker_internal_id=int(item["speaker_internal_id"]),
+                    speaker_id=item["speaker_id"],
+                    display_name=item.get("display_name"),
+                    embedding=np.asarray(self._index.reconstruct(internal_id), dtype=np.float32),
+                    model_key=self.model_key,
+                    dimension=self.dimension,
+                    audio_sha256=item["audio_sha256"],
+                    source_name=item["source_name"],
+                    recording_id=item.get("recording_id"),
+                    channel_index=int(item.get("channel_index", 0)),
+                    speech_duration_seconds=float(item.get("speech_duration_seconds", 1.0)),
+                    vad_activity_ratio=float(item.get("vad_activity_ratio", 1.0)),
+                    clipping_ratio=float(item.get("clipping_ratio", 0.0)),
+                    quality_score=float(item.get("quality_score", 1.0)),
+                    active=True,
+                )
+            )
+        self._set_catalog(profiles, references)
         self.revision = int(metadata.get("catalog_revision", 0))

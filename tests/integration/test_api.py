@@ -17,10 +17,15 @@ def test_health_ready_and_routes(demo_config, tone_factory):
         assert response.json()["referenceCount"] == 1
         assert response.json()["speechDurationSeconds"] == 0.5
         response = client.post(
-            "/v1/identify", files={"audio_file": ("a.wav", path.read_bytes(), "audio/wav")}
+            "/v1/identify",
+            data={"metric": "hybrid"},
+            files={"audio_file": ("a.wav", path.read_bytes(), "audio/wav")},
         )
         assert response.status_code == 200, response.text
         assert response.json()["identity"] == "A"
+        assert response.json()["metric"] == "hybrid"
+        assert response.json()["candidatePoolSize"] == 1
+        assert "referenceEvidence" in response.json()
         assert client.get("/v1/speakers").json()["speakers"][0]["externalId"] == "A"
         response = client.post(
             "/v1/process",
@@ -28,6 +33,7 @@ def test_health_ready_and_routes(demo_config, tone_factory):
         )
         assert response.status_code == 200
         assert response.json()["processing"]["embeddingModel"] == "fake_deterministic"
+        assert response.json()["emotion"]["emotionModel"] == "fake_emotion_deterministic"
 
 
 def test_configuration_ui_and_validation(demo_config):
@@ -107,6 +113,38 @@ def test_live_stream_accepts_8khz_pcm16_stereo_and_processes_channels(demo_confi
         "CHANNEL_0",
         "CHANNEL_1",
     ]
+
+
+def test_emotion_endpoint_and_opt_in_stream_events(demo_config, tone_factory):
+    path = tone_factory("emotion.wav", 440)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/emotion",
+            files={"audio_file": ("emotion.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["tracks"][0]["summary"]["dominantSentiment"] in {
+            "positive",
+            "negative",
+            "neutral",
+            "uncertain",
+        }
+
+        samples = np.zeros((80_000, 2), dtype="<i2").tobytes()
+        with client.websocket_connect("/v1/stream?emotion=true") as socket:
+            ready = socket.receive_json()
+            assert ready["emotion"]["enabled"] is True
+            socket.send_bytes(samples)
+            assert socket.receive_json()["type"] == "ack"
+            event = socket.receive_json()
+            assert event["type"] == "emotion"
+            assert event["startSeconds"] == 0
+            assert event["endSeconds"] == 10
+            assert [track["speakerLabel"] for track in event["tracks"]] == [
+                "CHANNEL_0",
+                "CHANNEL_1",
+            ]
 
 
 def test_batch_enrollment_api_accepts_directory_and_manifest_uploads(demo_config, tone_factory):

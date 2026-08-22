@@ -76,7 +76,7 @@ CONFIG_UI_HTML = r"""<!doctype html>
 <script>
 const groups = [
   {title:'Uygulama', fields:[
-    ['app.mode','Çalışma modu','select','Ana kullanım amacı; servisler yine aynı çekirdek hattı paylaşır.', ['embed','verify','identify','diarize','full','benchmark']],
+    ['app.mode','Çalışma modu','select','Ana kullanım amacı; servisler yine aynı çekirdek hattı paylaşır.', ['embed','verify','identify','diarize','emotion','full','benchmark']],
     ['app.device','Genel cihaz','select','Auto, CUDA destekli PyTorch ve kullanılabilir GPU varsa CUDA; aksi halde CPU seçer.', ['auto','cpu','cuda']]
   ]},
   {title:'Dosya yolları', fields:[
@@ -116,12 +116,32 @@ const groups = [
     ['embedding.batch_size','Batch boyutu','number','Toplu işlerde bir seferde hedeflenen segment sayısı.', null, 1, null, 1],
     ['embedding.min_segment_seconds','Minimum segment (sn)','number','Daha kısa konuşma segmentlerinden embedding çıkarılmaz.', null, 0.1, null, 0.1],
     ['embedding.segment_aggregation','Segment birleştirme','select','Süre ağırlıklı centroid uzun segmentlere daha fazla ağırlık verir.', ['centroid','duration_weighted_centroid']]
+    ,['embedding.window_seconds','Embedding penceresi (sn)','number','Sorgu ve referans için sabit pencere uzunluğu.', null, 0.1, null, 0.1]
+    ,['embedding.window_hop_seconds','Embedding pencere adımı (sn)','number','Ardışık pencereler arasındaki adım.', null, 0.1, null, 0.1]
+    ,['embedding.max_query_windows','Maksimum sorgu penceresi','number','Tek sorguda rerank için tutulacak pencere sayısı.', null, 1, null, 1]
+  ]},
+  {title:'Akustik duygu analizi', fields:[
+    ['emotion.enabled','Duygu analizi etkin','boolean','Emotion2Vec tabanlı akustik duygu analizini açar.'],
+    ['emotion.provider','SER sağlayıcısı','select','Emotion2Vec gerçek sağlayıcıdır; fake yalnız test/demo içindir.', ['emotion2vec','fake']],
+    ['emotion.model','SER modeli','select','Base CPU için dengeli, Large daha yüksek kapasitelidir.', ['emotion2vec_plus_base','emotion2vec_plus_large']],
+    ['emotion.device','SER cihazı','select','Auto kullanılabilir CUDA varsa GPU, aksi halde CPU seçer.', ['auto','cpu','cuda']],
+    ['emotion.window_seconds','Duygu penceresi (sn)','number','Her duygu tahmininde kullanılan kayan pencere süresi.', null, 0.1, null, 0.1],
+    ['emotion.hop_seconds','Pencere adımı (sn)','number','Canlı akışta iki duygu sonucu arasındaki ilerleme.', null, 0.1, null, 0.1],
+    ['emotion.min_speech_seconds','Minimum konuşma (sn)','number','Altındaki pencereler yetersiz konuşma olarak raporlanır.', null, 0.1, null, 0.1]
   ]},
   {title:'Arama', fields:[
     ['search.enabled','Arama etkin','boolean','Kapalıysa kimlik tanımlama çalıştırılmaz.'],
     ['search.backend','Arama motoru','select','NumPy Windows CPU için güvenli; FAISS büyük kataloglar içindir.', ['numpy','faiss']],
-    ['search.metric','Metrik','select','Normalize embeddinglerde cosine benzerliği.', ['cosine']],
+    ['search.metric','Metrik','select','Global matching varsayılanı; hibrit cosine ve Hamming skorlarını birleştirir.', ['hybrid','cosine','l2','hamming']],
     ['search.top_k','Aday sayısı','number','Sonuçta tutulacak en yakın konuşmacı sayısı.', null, 1, null, 1],
+    ['search.reference_top_k','Reference Top-K','number','Her sorgu penceresi için aday havuzuna alınan kayıt embeddingi.', null, 1, null, 1],
+    ['search.centroid_top_k','Centroid Top-K','number','Kişi centroid indeksinden aday havuzuna alınan kişi sayısı.', null, 1, null, 1],
+    ['search.max_candidate_speakers','Maksimum aday kişi','number','Ayrıntılı rerank uygulanacak kişi üst sınırı.', null, 1, null, 1],
+    ['search.rerank_top_m','Reference Top-M','number','Her sorgu penceresinde ortalaması alınan en iyi referans sayısı.', null, 1, null, 1],
+    ['search.reference_evidence_weight','Reference ağırlığı','number','Nihai skorda çoklu reference kanıtının ağırlığı.', null, 0, 1, 0.01],
+    ['search.centroid_evidence_weight','Centroid ağırlığı','number','Nihai skorda kişi centroid kanıtının ağırlığı.', null, 0, 1, 0.01],
+    ['search.hybrid.cosine_weight','Hibrit cosine ağırlığı','number','Hibrit skordaki normalize cosine payı.', null, 0, 1, 0.01],
+    ['search.hybrid.hamming_weight','Hibrit Hamming ağırlığı','number','Hibrit skordaki SimHash Hamming payı.', null, 0, 1, 0.01],
     ['search.on_mismatch','İndeks uyuşmazlığı','select','Fail durur; rebuild SQLite profillerinden indeksi yeniden kurar.', ['fail','rebuild']],
     ['search.faiss.index_type','FAISS indeks tipi','select','PoC için kesin inner-product araması.', ['flat_ip']],
     ['search.faiss.use_gpu','FAISS GPU','boolean','GPU destekli FAISS kurulumu gerektirir.']
@@ -131,12 +151,26 @@ const groups = [
     ['identification.open_set','Açık küme','boolean','Kayıtlı olmayan kişilerin UNKNOWN dönmesine izin verir.'],
     ['identification.similarity_threshold','Benzerlik eşiği','number','Top-1 bunun altındaysa UNKNOWN. Skor olasılık değildir.', null, -1, 1, 0.01],
     ['identification.min_top1_top2_margin','Top1–Top2 farkı','number','İlk iki aday fazla yakınsa UNKNOWN döner.', null, 0, 2, 0.01],
-    ['verification.similarity_threshold','Doğrulama eşiği','number','İddia edilen profil için ACCEPT/REJECT sınırı.', null, -1, 1, 0.01]
+    ['verification.similarity_threshold','Cosine doğrulama eşiği','number','Geriye uyumlu cosine ACCEPT/REJECT sınırı.', null, -1, 1, 0.01],
+    ['identification.metric_profiles.l2.similarity_threshold','L2 tanıma eşiği','number','L2 final skoru için MATCH sınırı.', null, -1, 1, 0.01],
+    ['identification.metric_profiles.l2.min_top1_top2_margin','L2 margin','number','L2 Top1–Top2 minimum farkı.', null, 0, 2, 0.01],
+    ['identification.metric_profiles.hamming.similarity_threshold','Hamming tanıma eşiği','number','Hamming final skoru için MATCH sınırı.', null, -1, 1, 0.01],
+    ['identification.metric_profiles.hamming.min_top1_top2_margin','Hamming margin','number','Hamming Top1–Top2 minimum farkı.', null, 0, 2, 0.01],
+    ['identification.metric_profiles.hybrid.similarity_threshold','Hibrit tanıma eşiği','number','Hibrit final skoru için MATCH sınırı.', null, -1, 1, 0.01],
+    ['identification.metric_profiles.hybrid.min_top1_top2_margin','Hibrit margin','number','Hibrit Top1–Top2 minimum farkı.', null, 0, 2, 0.01],
+    ['verification.metric_profiles.l2.similarity_threshold','L2 doğrulama eşiği','number','L2 ACCEPT/REJECT sınırı.', null, -1, 1, 0.01],
+    ['verification.metric_profiles.hamming.similarity_threshold','Hamming doğrulama eşiği','number','Hamming ACCEPT/REJECT sınırı.', null, -1, 1, 0.01],
+    ['verification.metric_profiles.hybrid.similarity_threshold','Hibrit doğrulama eşiği','number','Hibrit ACCEPT/REJECT sınırı.', null, -1, 1, 0.01]
   ]},
   {title:'Enrollment', fields:[
-    ['enrollment.aggregation','Referans birleştirme','select','Referans embeddinglerini tek profil centroidinde birleştirir.', ['centroid']],
+    ['enrollment.aggregation','Referans birleştirme','select','Multi-reference kayıt embeddinglerini korur ve kişi centroidini türetir.', ['multi_reference','centroid']],
     ['enrollment.min_total_speech_seconds','Minimum toplam konuşma (sn)','number','Dosya sayısından bağımsız, enrollment için gereken toplam gerçek konuşma.', null, 0.1, null, 0.1],
     ['enrollment.max_total_speech_seconds','Maksimum toplam konuşma (sn)','number','Tek enrollment çağrısında kabul edilen toplam gerçek konuşma üst sınırı.', null, 0.1, null, 0.1],
+    ['enrollment.min_reference_speech_seconds','Minimum reference konuşması','number','Tek kanal kaydında gerekli minimum konuşma.', null, 0.1, null, 0.1],
+    ['enrollment.max_clipping_ratio','Maksimum clipping oranı','number','Bu oranın üzerindeki referanslar reddedilir.', null, 0, 1, 0.01],
+    ['enrollment.max_active_references','Aktif reference kotası','number','Kişi başına indekslenecek en kaliteli ve çeşitli kayıt sayısı.', null, 1, null, 1],
+    ['enrollment.quality_selection_weight','Kalite seçim ağırlığı','number','Aktif reference seçiminde kalite payı.', null, 0, 1, 0.01],
+    ['enrollment.diversity_selection_weight','Çeşitlilik seçim ağırlığı','number','Aktif reference seçiminde embedding çeşitliliği payı.', null, 0, 1, 0.01],
     ['enrollment.store_reference_audio','Ham referansı sakla','boolean','Gizlilik nedeniyle varsayılan olarak kapalıdır.']
   ]},
   {title:'Benchmark', fields:[

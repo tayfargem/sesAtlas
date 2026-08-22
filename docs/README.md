@@ -14,6 +14,7 @@ dokümanlardaki **mevcut uygulama** ve **alternatif tasarım** ifadeleri özelli
 | Cosine similarity ve vektör arama | [similarity-and-search.md](similarity-and-search.md) | `search/`, `utils/normalization.py` |
 | Identification ve verification kararları | [identification-and-verification.md](identification-and-verification.md) | `identification/` |
 | Çoklu konuşmacı ve diarization | [diarization.md](diarization.md) | `diarization/`, `pipeline/speaker_pipeline.py` |
+| Akustik duygu analizi ve SER benchmark | [speech-emotion-recognition.md](speech-emotion-recognition.md) | `emotion/`, `benchmark/emotion.py` |
 | Enrollment ve SQLite | [enrollment-and-persistence.md](enrollment-and-persistence.md) | `enrollment/`, `persistence/` |
 | Benchmark ve veri setleri | [benchmark-and-datasets.md](benchmark-and-datasets.md) | `benchmark/`, `scripts/` |
 | REST API, kullanıcı ekranı ve ayarlar | [api-ui-and-configuration.md](api-ui-and-configuration.md) | `api/`, `config/` |
@@ -48,3 +49,4 @@ flowchart LR
 - **Verification:** Sesin iddia edilen tek bir kişiye ait olup olmadığını sınama.
 - **Diarization:** “Kim ne zaman konuştu?” sorusunu geçici konuşmacı etiketleriyle yanıtlama.
 - **Cosine similarity:** İki embedding yönünün benzerliği; olasılık veya güven yüzdesi değildir.
+- **SER:** Konuşmanın akustik özelliklerinden algılanan duygu sınıfını tahmin eder; metin sentiment analizi veya psikolojik teşhis değildir.

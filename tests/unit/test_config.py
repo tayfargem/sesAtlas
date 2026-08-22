@@ -11,7 +11,10 @@ def test_all_shipped_configs_validate():
         "config/application-demo.yaml",
         "config/application-full.yaml",
         "config/application-benchmark.yaml",
+        "config/application-benchmark-turkish.yaml",
+        "config/application-ser-benchmark.yaml",
         "config/application-docker.yaml",
+        "config/application-redimnet2-windows.yaml",
     ):
         assert load_config(path).audio.target_sample_rate == 16000
 
@@ -30,6 +33,8 @@ def test_primary_yaml_uses_campplus_with_automatic_device_selection():
     assert config.embedding.provider == "campplus"
     assert config.app.device == "auto"
     assert config.embedding.device == "auto"
+    assert config.emotion.enabled is True
+    assert config.emotion.model == "emotion2vec_plus_base"
 
 
 def test_invalid_device_is_rejected():

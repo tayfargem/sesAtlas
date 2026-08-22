@@ -1,6 +1,6 @@
 import csv
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from speaker_recognition.domain.models import (
@@ -19,6 +19,14 @@ class BatchEnrollmentEntry:
     speaker_id: str
     files: list[Path]
     display_name: str | None = None
+    channel_indexes: list[int | None] = field(default_factory=list)
+    recording_ids: list[str | None] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.channel_indexes:
+            self.channel_indexes = [None] * len(self.files)
+        if not self.recording_ids:
+            self.recording_ids = [None] * len(self.files)
 
 
 def _require_source(path: str | Path, kind: str) -> Path:
@@ -29,7 +37,9 @@ def _require_source(path: str | Path, kind: str) -> Path:
     return source
 
 
-def entries_from_directory(root: str | Path) -> list[BatchEnrollmentEntry]:
+def entries_from_directory(
+    root: str | Path, fixed_channel_index: int | None = None
+) -> list[BatchEnrollmentEntry]:
     source = _require_source(root, "directory")
     speaker_directories = sorted(item for item in source.iterdir() if item.is_dir())
     if not speaker_directories:
@@ -50,7 +60,9 @@ def entries_from_directory(root: str | Path) -> list[BatchEnrollmentEntry]:
     ]
 
 
-def entries_from_manifest(manifest: str | Path) -> list[BatchEnrollmentEntry]:
+def entries_from_manifest(
+    manifest: str | Path, fixed_channel_index: int | None = None
+) -> list[BatchEnrollmentEntry]:
     source = _require_source(manifest, "file")
     grouped: OrderedDict[str, BatchEnrollmentEntry] = OrderedDict()
     path_owners: dict[Path, str] = {}
@@ -66,6 +78,9 @@ def entries_from_manifest(manifest: str | Path) -> list[BatchEnrollmentEntry]:
             speaker_id = (row.get("speaker_id") or "").strip()
             path_value = (row.get("path") or "").strip()
             display_name = (row.get("display_name") or "").strip() or None
+            channel_value = (row.get("channel_index") or "").strip()
+            channel_index = int(channel_value) if channel_value else fixed_channel_index
+            recording_id = (row.get("recording_id") or "").strip() or None
             if not speaker_id or not path_value:
                 raise EnrollmentValidationError(
                     f"Batch enrollment CSV row {row_number} requires speaker_id and path"
@@ -92,8 +107,62 @@ def entries_from_manifest(manifest: str | Path) -> list[BatchEnrollmentEntry]:
                 entry.display_name = display_name
             if audio_path not in entry.files:
                 entry.files.append(audio_path)
+                entry.channel_indexes.append(channel_index)
+                entry.recording_ids.append(recording_id)
     if not grouped:
         raise EnrollmentValidationError(f"Batch enrollment CSV is empty: {source}")
+    return list(grouped.values())
+
+
+def entries_from_external_mapping(
+    recordings_manifest: str | Path,
+    identity_mapping: str | Path,
+) -> list[BatchEnrollmentEntry]:
+    recordings_path = _require_source(recordings_manifest, "file")
+    mapping_path = _require_source(identity_mapping, "file")
+    recordings: dict[str, Path] = {}
+    with recordings_path.open("r", encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if not {"recording_id", "path"}.issubset(set(reader.fieldnames or [])):
+            raise EnrollmentValidationError(
+                "Recordings CSV requires recording_id and path columns"
+            )
+        for row in reader:
+            recording_id = (row.get("recording_id") or "").strip()
+            path_value = (row.get("path") or "").strip()
+            if not recording_id or not path_value:
+                raise EnrollmentValidationError(
+                    "Recordings CSV rows require recording_id and path"
+                )
+            audio_path = Path(path_value)
+            if not audio_path.is_absolute():
+                audio_path = recordings_path.parent / audio_path
+            recordings[recording_id] = audio_path.resolve()
+    grouped: OrderedDict[str, BatchEnrollmentEntry] = OrderedDict()
+    with mapping_path.open("r", encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        required = {"recording_id", "channel_index", "speaker_id"}
+        if not required.issubset(set(reader.fieldnames or [])):
+            raise EnrollmentValidationError(
+                "Identity mapping CSV requires recording_id, channel_index and speaker_id"
+            )
+        for row in reader:
+            recording_id = (row.get("recording_id") or "").strip()
+            speaker_id = (row.get("speaker_id") or "").strip()
+            if recording_id not in recordings or not speaker_id:
+                raise EnrollmentValidationError(
+                    f"Identity mapping references an unknown recording or speaker: {recording_id}"
+                )
+            display_name = (row.get("display_name") or "").strip() or None
+            entry = grouped.setdefault(
+                speaker_id,
+                BatchEnrollmentEntry(speaker_id, [], display_name),
+            )
+            entry.files.append(recordings[recording_id])
+            entry.channel_indexes.append(int(row["channel_index"]))
+            entry.recording_ids.append(recording_id)
+    if not grouped:
+        raise EnrollmentValidationError("Identity mapping CSV is empty")
     return list(grouped.values())
 
 
@@ -105,7 +174,19 @@ def enroll_batch(
     items: list[BatchEnrollmentItemResult] = []
     for entry in entries:
         try:
-            result = service.enroll(entry.speaker_id, entry.files, entry.display_name)
+            try:
+                result = service.enroll(
+                    entry.speaker_id,
+                    entry.files,
+                    entry.display_name,
+                    channel_indexes=entry.channel_indexes,
+                    recording_ids=entry.recording_ids,
+                    rebuild_index=False,
+                )
+            except TypeError as exc:
+                if "unexpected keyword argument" not in str(exc):
+                    raise
+                result = service.enroll(entry.speaker_id, entry.files, entry.display_name)
             items.append(
                 BatchEnrollmentItemResult(
                     speaker_id=entry.speaker_id,
@@ -128,6 +209,8 @@ def enroll_batch(
     enrolled_count = sum(item.status == "ENROLLED" for item in items)
     failed_count = len(items) - enrolled_count
     status = "COMPLETED" if not failed_count else "FAILED" if not enrolled_count else "PARTIAL"
+    if enrolled_count and hasattr(service, "rebuild_search_index"):
+        service.rebuild_search_index()
     return BatchEnrollmentResult(
         source=str(Path(source).resolve()),
         status=status,
