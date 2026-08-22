@@ -124,13 +124,15 @@ speaker-verification pipeline, and ECAPA uses SpeechBrain `EncoderClassifier`.
 ## Configuration
 
 - `application.yaml`: CAM++, VAD, FAISS, diarization off.
+- `base.yaml`: all shared and optional validated keys in one place.
 - `application-demo.yaml`: fake embedding, no VAD, NumPy; intended for tests/demo only.
 - `application-full.yaml`: mono diarization plus identification; stereo still bypasses diarization.
 - `application-benchmark.yaml`: repeatable model comparison profile.
 
-Select a profile with global CLI `--config` or the `SPEAKER_CONFIG` environment variable. All
-files are complete configurations and are strictly validated. Embeddings from different
-`model_key` values or dimensions are never mixed.
+Select a profile with global CLI `--config` or the `SPEAKER_CONFIG` environment variable. Profiles
+use `extends: base.yaml`; nested mappings are deep-merged and lists/scalars are replaced. The
+result is strictly validated. Docker paths can be relocated with `SPEAKER_DATA_DIR` and
+`SPEAKER_MODEL_DIR`. Embeddings from different `model_key` values or dimensions are never mixed.
 
 The primary profile uses `embedding.device: auto`. At runtime this selects CUDA only when the
 installed PyTorch build reports an available CUDA GPU; otherwise it safely uses CPU. Selecting
