@@ -9,9 +9,15 @@
 - `/ui/settings`: Model, VAD, diarization, arama ve threshold ayarları.
 - `/docs`: FastAPI/OpenAPI teknik ekranı.
 
+Tüm ekranlar aynı sabit ürün başlığı, ana gezinme, tema anahtarı ve yardımcı bağlantıları
+içeren altlığı kullanır. Dar ekranlarda gezinme ve altlık dikey düzene geçer.
+
 Kullanıcı ekranı identify, tekli enrollment, klasör/CSV ile toplu enrollment, verify ve
 multi-speaker process işlemlerini tek formda sunur. Benzerlik `92.7 puan` gibi 0–100 sunum
 ölçeğinde görselleştirilse de ham `0.9266` skorunu ve bunun olasılık olmadığını gösterir.
+Toplu kayıt, bilgisayardan klasör/CSV yüklemeye ek olarak kayıtlı klasör veya uyumlu SQLite
+kaynağından tüm, ilk N ya da açıkça seçilen kişileri alabilir. Identify, verify, process ve
+emotion işlemleri kayıtlı klasör kaynaklarındaki tek bir ses dosyasını doğrudan kullanabilir.
 
 “Kişiyi Tanı” tek ön işleme/embedding çalıştırmasıyla Hybrid, Cosine, L2 ve Hamming sonuçlarını
 yan yana gösterir; UNKNOWN kararında en yakın adayın kimliği ve ham skoru da korunur. Tüm web
@@ -41,6 +47,9 @@ kalıcı tutulur.
 | `GET /v1/benchmark-datasets` | Kullanılabilir manifestleri ve yerleşik hızlı doğrulamayı listeler. |
 | `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler. |
 | `PATCH/DELETE /v1/data-sources/{id}` | Kaynağı yeniler, etkinleştirir veya envanterden kaldırır. |
+| `GET /v1/data-sources/{id}/inventory` | Kaynaktaki kişi, profil ve ses dosyalarını listeler. |
+| `POST /v1/data-sources/{id}/enroll` | Kaynaktan tüm/ilk N/seçili kişileri aktif kataloğa kaydeder. |
+| `POST /v1/data-sources/{id}/process` | Klasör kaynağındaki güvenli göreli yolla tekil ses işlemi yapar. |
 | `POST /v1/index/rebuild` | Aktif, seçili-model profillerinden indeks kurma. |
 
 ## Canlı telefon akışı

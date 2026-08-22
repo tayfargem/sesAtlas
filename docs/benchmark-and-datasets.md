@@ -36,6 +36,12 @@ yolu/SHA-256 değeri/satır ve kolon kapsamı, kullanılan tam config ve ham rap
 `/ui/dashboard` bu kayıtları `GET /v1/benchmarks` üzerinden okuyarak doğruluk, p95 gecikme,
 RTF, throughput ve hata oranlarını gösterir.
 
+Etkin bir klasör veri kaynağı ayrıca dashboard'da sentetik bir manifest seçeneği olarak görünür.
+İlk klasör seviyesi speaker ID, altındaki desteklenen sesler test örneği kabul edilir. Bu hızlı
+akış yalnız `is_known=true` satırları üretir; dolayısıyla Top-1/known recall ve işleme sağlığını
+ölçer, unknown rejection/FAR ölçmez. Açık-küme değerlendirmesi için açıkça unknown kayıtlar içeren
+CSV manifest kullanılmalıdır.
+
 ## Tam VoxForge-Turkish CPU koşusu
 
 845 satırlık tam koşuda elde edilen sonuçlar yalnız bu veri bölünmesi, threshold ve cihaz için

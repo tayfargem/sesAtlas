@@ -18,7 +18,8 @@ modellerini kullanır. Model adaptörleri ihtiyaç edilene kadar import edilmez.
 8. `search/` ve `identification/`: En yakın adaylar ile açık-küme kararı.
 9. `pipeline/`: Bütün aşamaları sıralayan uygulama servisi.
 10. `emotion/`: Pencere bazlı akustik duygu ve türetilmiş sentiment analizi.
-11. `api/`, `cli/`, `benchmark/`: Dış kullanım yüzeyleri.
+11. `data_sources.py`: Yerel klasör/SQLite kaynak kataloğu, envanter ve güvenli dosya çözümleme.
+12. `api/`, `cli/`, `benchmark/`: Dış kullanım yüzeyleri.
 
 ## Servis oluşturma
 
@@ -40,6 +41,23 @@ ApplicationConfig
 
 Web ayar ekranındaki **Uygula** işlemi yeni servis ağacını önce tamamen oluşturur. Başarılı
 olursa eski servisle atomik olarak yer değiştirir; oluşturma başarısızsa çalışan servis korunur.
+
+## Ortak veri kaynağı akışı
+
+`DataSourceRegistry`, uygulama veritabanından ayrı bir kontrol düzlemi olarak
+`data/data-sources.json` içinde yalnız kaynak kimliği, türü, yolu, etkinlik durumu ve özet
+istatistikleri tutar. Ses dosyalarını kopyalamaz. Etkin klasör kaynakları üç tüketiciye açılır:
+
+1. Toplu enrollment, ilk klasör seviyesini `speaker_id` kabul ederek tüm/ilk N/seçili kişileri
+   doğrudan işler.
+2. Benchmark dashboard klasörden geçici manifest üretir; manifest koşu kaydına hash ve kapsam
+   olarak yazıldıktan sonra silinir.
+3. Tekil ses işlemleri registry kimliği + göreli yol kullanır. Sunucu çözümlediği yolun kayıtlı
+   kökün dışına çıkmadığını ve desteklenen bir ses uzantısı taşıdığını doğrular.
+
+SQLite kaynak aktarımı yalnız aktif embedding modeline ait uyumlu centroid profillerini içe
+aktarır. Farklı `model_key` kayıtları dönüştürülmez ve `INCOMPATIBLE_MODEL` olarak raporlanır.
+Bu aktarım ham referans sesini veya reference embedding geçmişini yeniden üretmez.
 
 ## `process` akışı
 
@@ -66,6 +84,7 @@ korunarak aktarılır. Bu kol konuşmacı embeddingi ve kimlik kararından bağ�
 - Authentication ve encryption-at-rest PoC kapsamı dışındadır.
 - Embedding bir biyometrik veridir; ham ses saklanmasa bile hassas kabul edilmelidir.
 - Transcription yapılmaz; sistem söylenen metni çıkarmaya çalışmaz.
+- Veri kaynağı yolları yerel dosya sistemi yetkisidir; API internete açık çalıştırılmamalıdır.
 
 ## Genişletme noktaları
 

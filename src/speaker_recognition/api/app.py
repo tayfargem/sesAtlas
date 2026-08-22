@@ -37,7 +37,12 @@ from speaker_recognition.benchmark import list_benchmark_runs
 from speaker_recognition.benchmark.runner import run_benchmark
 from speaker_recognition.config import ApplicationConfig, load_config
 from speaker_recognition.config.models import MatchingMetric
-from speaker_recognition.data_sources import DataSourceRegistry, inspect_source
+from speaker_recognition.data_sources import (
+    DataSourceRegistry,
+    database_inventory,
+    folder_inventory,
+    inspect_source,
+)
 from speaker_recognition.enrollment import (
     enroll_batch,
     entries_from_directory,
@@ -281,6 +286,23 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             if item.get("enabled") and item.get("sourceType") == "folder"
         )
         datasets: list[dict[str, Any]] = []
+        for source in data_sources.list():
+            if not source.get("enabled") or source.get("sourceType") != "folder":
+                continue
+            inventory = folder_inventory(Path(source["path"]))
+            rows = sum(item["fileCount"] for item in inventory if item["speakerId"] != "unassigned")
+            if rows:
+                datasets.append(
+                    {
+                        "name": f"{source['name']} · klasör veri seti",
+                        "path": f"__source__:{source['id']}",
+                        "rows": rows,
+                        "columns": ["path", "speaker_id", "is_known"],
+                        "existingAudioFiles": rows,
+                        "ready": True,
+                        "dataSourceId": source["id"],
+                    }
+                )
         seen: set[Path] = set()
         for root in roots:
             if not root.is_dir():
@@ -391,15 +413,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             finally:
                 runtime.close()
 
-    @application.post("/v1/benchmarks/run")
-    def run_dashboard_benchmark(payload: Annotated[dict[str, Any], Body()]):
-        dataset_path = str(payload.get("datasetPath", ""))
-        options = payload.get("configuration") or {}
-        if dataset_path == "__builtin_smoke__":
-            return {"status": "COMPLETED", "report": run_builtin_smoke_benchmark(options)}
-        manifest = Path(dataset_path).expanduser().resolve()
-        if not manifest.is_file() or manifest.suffix.lower() != ".csv":
-            raise HTTPException(status_code=422, detail="A readable CSV datasetPath is required")
+    def execute_benchmark(manifest: Path, options: dict[str, Any]) -> dict[str, Any]:
         candidate = state.config.model_copy(deep=True)
         try:
             if "metric" in options:
@@ -427,9 +441,54 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         runtime = create_services(candidate)
         try:
-            report = run_benchmark(runtime, manifest)
+            return run_benchmark(runtime, manifest)
         finally:
             runtime.close()
+
+    @application.post("/v1/benchmarks/run")
+    def run_dashboard_benchmark(payload: Annotated[dict[str, Any], Body()]):
+        dataset_path = str(payload.get("datasetPath", ""))
+        options = payload.get("configuration") or {}
+        if dataset_path == "__builtin_smoke__":
+            return {"status": "COMPLETED", "report": run_builtin_smoke_benchmark(options)}
+        generated_manifest: Path | None = None
+        if dataset_path.startswith("__source__:"):
+            source_id = dataset_path.partition(":")[2]
+            try:
+                source = data_sources.get(source_id)
+                if source["sourceType"] != "folder":
+                    raise ValueError("Benchmark source must be a folder")
+                with tempfile.NamedTemporaryFile(
+                    mode="w", delete=False, suffix=".csv", encoding="utf-8", newline=""
+                ) as handle:
+                    writer = csv.writer(handle)
+                    writer.writerow(["path", "speaker_id", "is_known"])
+                    for speaker in folder_inventory(Path(source["path"])):
+                        if speaker["speakerId"] == "unassigned":
+                            continue
+                        for relative_path in speaker["files"]:
+                            writer.writerow(
+                                [
+                                    str(Path(source["path"]) / relative_path),
+                                    speaker["speakerId"],
+                                    "true",
+                                ]
+                            )
+                    generated_manifest = Path(handle.name)
+                manifest = generated_manifest
+            except (KeyError, OSError, ValueError) as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+        else:
+            manifest = Path(dataset_path).expanduser().resolve()
+        try:
+            if not manifest.is_file() or manifest.suffix.lower() != ".csv":
+                raise HTTPException(
+                    status_code=422, detail="A readable CSV datasetPath is required"
+                )
+            report = execute_benchmark(manifest, options)
+        finally:
+            if generated_manifest is not None:
+                generated_manifest.unlink(missing_ok=True)
         return {"status": "COMPLETED", "report": report}
 
     @application.get("/v1/data-sources")
@@ -452,6 +511,136 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 },
             )
         return {"sources": sources}
+
+    @application.get("/v1/data-sources/{source_id}/inventory")
+    def data_source_inventory(source_id: str):
+        if source_id == "active-database":
+            return {
+                "sourceId": source_id,
+                "sourceType": "database",
+                "items": database_inventory(state.config.paths.database),
+            }
+        try:
+            source = data_sources.get(source_id)
+            return {
+                "sourceId": source_id,
+                "sourceType": source["sourceType"],
+                "items": data_sources.inventory(source_id),
+            }
+        except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
+            raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
+
+    def selected_speaker_ids(payload: dict[str, Any], available: list[str]) -> list[str]:
+        selection = str(payload.get("selection", "all"))
+        if selection == "all":
+            return available
+        if selection == "count":
+            limit = int(payload.get("limit", 0))
+            if limit < 1:
+                raise ValueError("limit must be positive")
+            return available[:limit]
+        if selection == "selected":
+            requested = [str(item) for item in payload.get("speakerIds", [])]
+            selected = [item for item in available if item in requested]
+            if not selected:
+                raise ValueError("Select at least one available speaker")
+            return selected
+        raise ValueError("selection must be all, count, or selected")
+
+    @application.post("/v1/data-sources/{source_id}/enroll")
+    def enroll_from_data_source(source_id: str, payload: Annotated[dict[str, Any], Body()]):
+        try:
+            source = data_sources.get(source_id)
+            inventory = data_sources.inventory(source_id)
+            available = [str(item["speakerId"]) for item in inventory]
+            selected = set(selected_speaker_ids(payload, available))
+            if source["sourceType"] == "folder":
+                entries = [
+                    item
+                    for item in entries_from_directory(
+                        Path(source["path"]), payload.get("fixedChannelIndex")
+                    )
+                    if item.speaker_id in selected
+                ]
+                return serialize(enroll_batch(services().enrollment, entries, source["path"]))
+
+            runtime = services()
+            connection = sqlite3.connect(
+                f"file:{Path(source['path']).resolve()}?mode=ro", uri=True
+            )
+            connection.row_factory = sqlite3.Row
+            imported: list[dict[str, Any]] = []
+            try:
+                for speaker_id in sorted(selected):
+                    row = connection.execute(
+                        """SELECT s.external_id, s.display_name, p.embedding, p.dimension,
+                                  p.reference_count
+                           FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
+                           WHERE s.external_id=? AND s.active=1 AND p.model_key=?""",
+                        (speaker_id, runtime.embedder.model_key),
+                    ).fetchone()
+                    if row is None:
+                        imported.append({"speakerId": speaker_id, "status": "INCOMPATIBLE_MODEL"})
+                        continue
+                    embedding = np.frombuffer(row["embedding"], dtype="<f4").copy()
+                    if embedding.size != int(row["dimension"]):
+                        imported.append({"speakerId": speaker_id, "status": "INVALID_VECTOR"})
+                        continue
+                    runtime.repository.upsert_profile(
+                        speaker_id,
+                        row["display_name"],
+                        runtime.embedder.model_key,
+                        embedding,
+                        int(row["reference_count"]),
+                        [],
+                    )
+                    imported.append({"speakerId": speaker_id, "status": "ENROLLED"})
+            finally:
+                connection.close()
+            runtime.enrollment.rebuild_search_index()
+            enrolled = sum(item["status"] == "ENROLLED" for item in imported)
+            return {
+                "status": "COMPLETED" if enrolled == len(imported) else "PARTIAL",
+                "totalSpeakers": len(imported),
+                "enrolledCount": enrolled,
+                "failedCount": len(imported) - enrolled,
+                "items": imported,
+            }
+        except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/v1/data-sources/{source_id}/process")
+    def process_data_source_audio(
+        source_id: str, payload: Annotated[dict[str, Any], Body()]
+    ):
+        try:
+            path = data_sources.resolve_audio(source_id, str(payload.get("relativePath", "")))
+            operation = str(payload.get("operation", "identify"))
+            runtime = services()
+            if operation == "identify":
+                return {
+                    "results": serialize(
+                        runtime.pipeline.identify_metrics(
+                            path, ["hybrid", "cosine", "l2", "hamming"]
+                        )
+                    )
+                }
+            if operation == "verify":
+                speaker_id = str(payload.get("speakerId", "")).strip()
+                if not speaker_id:
+                    raise ValueError("speakerId is required for verification")
+                return serialize(runtime.pipeline.verify(path, speaker_id, payload.get("metric")))
+            if operation == "process":
+                result = runtime.pipeline.process(path, payload.get("metric"))
+                emotion = runtime.emotion.analyze_audio(path) if runtime.emotion else None
+                return processing_payload(result, emotion)
+            if operation == "emotion":
+                if runtime.emotion is None:
+                    raise ModelUnavailableError("Emotion analysis is disabled")
+                return serialize(runtime.emotion.analyze_audio(path))
+            raise ValueError("Unsupported operation")
+        except (KeyError, OSError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.post("/v1/data-sources")
     def add_data_source(payload: Annotated[dict[str, Any], Body()]):
