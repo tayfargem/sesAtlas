@@ -69,6 +69,7 @@ from .architecture_ui import ARCHITECTURE_UI_HTML
 from .config_ui import CONFIG_UI_HTML
 from .dashboard_ui import DASHBOARD_UI_HTML
 from .data_ui import DATA_UI_HTML
+from .local_path_picker import select_local_path
 from .theme import THEME_CSS, THEME_JS
 from .user_ui import USER_UI_HTML
 
@@ -711,11 +712,35 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {"status": "ADDED", "source": source}
 
+    @application.post("/v1/data-sources/select-path")
+    def select_data_source_path(payload: Annotated[dict[str, Any], Body()]):
+        try:
+            selected_path = select_local_path(
+                str(payload.get("sourceType", "folder")),
+                str(payload.get("currentPath", "")),
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "status": "SELECTED" if selected_path is not None else "CANCELLED",
+            "path": str(selected_path) if selected_path is not None else None,
+        }
+
     @application.patch("/v1/data-sources/{source_id}")
     def update_data_source(source_id: str, payload: Annotated[dict[str, Any], Body()]):
         try:
+            raw_path = payload.get("path")
+            if raw_path is not None and not str(raw_path).strip():
+                raise ValueError("path cannot be empty")
             source = data_sources.update(
                 source_id,
+                name=payload.get("name"),
+                path=(
+                    Path(str(raw_path).strip())
+                    if raw_path is not None
+                    else None
+                ),
+                source_type=payload.get("sourceType"),
                 enabled=payload.get("enabled"),
                 refresh=bool(payload.get("refresh", False)),
             )
