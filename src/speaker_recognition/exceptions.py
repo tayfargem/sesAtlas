@@ -36,3 +36,7 @@ class DiarizationError(SpeakerRecognitionError):
 
 class EmotionAnalysisError(SpeakerRecognitionError):
     pass
+
+
+class TranscriptionError(SpeakerRecognitionError):
+    pass

@@ -1,8 +1,5 @@
 do all the listed task in given order; after each task done, remove it from the todo.list and do commit; then go to next task;
 
-insert STT option to the sesATLAS (make it optional and have ability to select STT model use, put proper output foldering to store runned voice output texts, use the guide given in tasks/turkish_stt_implementation_guide.md (you may reject part of content if argue)
-
-
 include test coverage and report current test case, then update the unit and module test to cover missing implementations, then re-run the test covereage, have two report at the and (one before the re implement test, second is the final coverage report, where  stored at reports/coverage/)
 
 inside the GUI there are some missed section style so that light/dark theme will not change the background color and text color, as a UI UX expert review all the styling on GUI and identify issues, refine the GUI styling according to SOLID and clean code, improve and fix the frontend design.

@@ -6,6 +6,7 @@ vad: {enabled: true, provider: silero, threshold: 0.5, min_speech_duration_ms: 2
 diarization: {enabled: false, provider: sherpa_onnx, expected_speakers: null, min_speakers: 1, max_speakers: 4, overlap_detection: false, clustering_threshold: 0.5}
 embedding: {provider: campplus, model: campplus_cn_common, device: auto, l2_normalize: true, batch_size: 8, min_segment_seconds: 1.0, segment_aggregation: duration_weighted_centroid, window_seconds: 3.0, window_hop_seconds: 1.5, max_query_windows: 6}
 emotion: {enabled: true, provider: emotion2vec, model: emotion2vec_plus_base, device: auto, window_seconds: 10, hop_seconds: 5, min_speech_seconds: 1}
+stt: {enabled: false, provider: faster_whisper, model: ogulcanakca/faster-whisper-small-tr, device: auto, compute_type: int8, output_directory: data/transcripts}
 search:
   enabled: true
   backend: faiss

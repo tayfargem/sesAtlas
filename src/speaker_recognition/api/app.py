@@ -61,6 +61,7 @@ from speaker_recognition.exceptions import (
     SearchIndexMismatchError,
     SpeakerNotFoundError,
     SpeakerRecognitionError,
+    TranscriptionError,
 )
 from speaker_recognition.pipeline import ApplicationServices, create_services
 from speaker_recognition.utils.request_context import request_id_context
@@ -110,6 +111,10 @@ def processing_payload(result, emotion=None) -> dict[str, Any]:
     if emotion is not None:
         payload["emotion"] = serialize(emotion)
     return payload
+
+
+def transcription_payload(result, artifacts: dict[str, str]) -> dict[str, Any]:
+    return {"transcript": serialize(result), "artifacts": artifacts}
 
 
 class ServiceState:
@@ -699,6 +704,11 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 if runtime.emotion is None:
                     raise ModelUnavailableError("Emotion analysis is disabled")
                 return serialize(runtime.emotion.analyze_audio(path))
+            if operation == "transcribe":
+                if runtime.transcription is None:
+                    raise ModelUnavailableError("Speech-to-text is disabled")
+                stt_result, artifacts = runtime.transcription.transcribe(path, path.name)
+                return transcription_payload(stt_result, artifacts)
             raise ValueError("Unsupported operation")
         except (KeyError, OSError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -855,7 +865,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             InvalidAudioError
             | NoSpeechDetectedError
             | EnrollmentValidationError
-            | EmotionAnalysisError,
+            | EmotionAnalysisError
+            | TranscriptionError,
         ):
             status = 422
         else:
@@ -905,6 +916,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     "emotion": (
                         runtime.emotion.model_key if runtime.emotion is not None else "disabled"
                     ),
+                    "stt": current.stt.model if runtime.transcription is not None else "disabled",
                 },
             }
         except Exception as exc:
@@ -1108,6 +1120,20 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             if runtime.emotion is None:
                 raise ModelUnavailableError("Emotion analysis is disabled by configuration")
             return serialize(runtime.emotion.analyze_audio(path))
+        finally:
+            path.unlink(missing_ok=True)
+
+    @application.post("/v1/transcribe")
+    async def transcribe(audio_file: Annotated[UploadFile, File()]):
+        path = await save_upload(audio_file)
+        try:
+            runtime = services()
+            if runtime.transcription is None:
+                raise ModelUnavailableError("Speech-to-text is disabled by configuration")
+            result, artifacts = runtime.transcription.transcribe(
+                path, audio_file.filename or "audio"
+            )
+            return transcription_payload(result, artifacts)
         finally:
             path.unlink(missing_ok=True)
 

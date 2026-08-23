@@ -25,6 +25,7 @@ data/indexes/*
 !data/indexes/.gitkeep
 data/enrollment/*
 !data/enrollment/.gitkeep
+data/transcripts/
 data/ser-smoke/
 models/
 reports/

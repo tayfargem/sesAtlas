@@ -112,6 +112,15 @@ class EmotionConfig(StrictModel):
         return self
 
 
+class STTConfig(StrictModel):
+    enabled: bool = False
+    provider: Literal["faster_whisper", "wav2vec2", "noisy_whisper"] = "faster_whisper"
+    model: str = "ogulcanakca/faster-whisper-small-tr"
+    device: DevicePreference = "auto"
+    compute_type: Literal["int8", "float16", "float32"] = "int8"
+    output_directory: Path = Path("data/transcripts")
+
+
 class FaissConfig(StrictModel):
     index_type: Literal["flat_ip"] = "flat_ip"
     use_gpu: bool = False
@@ -293,6 +302,7 @@ class ApplicationConfig(StrictModel):
     diarization: DiarizationConfig = Field(default_factory=lambda: DiarizationConfig())
     embedding: EmbeddingConfig = Field(default_factory=lambda: EmbeddingConfig())
     emotion: EmotionConfig = Field(default_factory=lambda: EmotionConfig())
+    stt: STTConfig = Field(default_factory=lambda: STTConfig())
     search: SearchConfig = Field(default_factory=lambda: SearchConfig())
     identification: IdentificationConfig = Field(default_factory=lambda: IdentificationConfig())
     verification: VerificationConfig = Field(default_factory=lambda: VerificationConfig())
