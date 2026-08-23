@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager, contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import asdict, is_dataclass
 from functools import partial
+from importlib.resources import files
 from pathlib import Path, PurePosixPath
 from threading import RLock
 from typing import Annotated, Any, Literal, cast
@@ -77,8 +78,7 @@ from .theme import THEME_CSS, THEME_JS
 from .user_ui import USER_UI_HTML
 
 logger = logging.getLogger("speaker_recognition.api")
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-PROJECT_LOGO = PROJECT_ROOT / "data" / "logo" / "sesAtlas.jpeg"
+PROJECT_LOGO = Path(str(files("speaker_recognition").joinpath("_assets", "sesAtlas.jpeg")))
 
 
 def _camel(value: str) -> str:

@@ -57,7 +57,7 @@ Windows üzerinde `make` yoksa eşdeğer komutlar şunlardır:
 ```powershell
 python -m pytest tests/unit
 python -m ruff check .
-python -m mypy src
+python -m mypy
 ```
 
 Unit testler ağ erişimi, gerçek model ağırlığı veya kalıcı kullanıcı verisi gerektirmemelidir.

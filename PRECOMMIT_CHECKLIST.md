@@ -3,7 +3,7 @@
 - [ ] Re-read `git status --short`; only intended files are staged.
 - [ ] `.venv\\Scripts\\python -m pytest tests/unit` passes.
 - [ ] `.venv\\Scripts\\python -m ruff check .` passes.
-- [ ] `.venv\\Scripts\\python -m mypy src` passes.
+- [ ] `.venv\\Scripts\\python -m mypy` passes.
 - [ ] Relevant integration tests pass when optional runtimes/models are available.
 - [ ] New behavior and bug fixes have deterministic tests.
 - [ ] Optional dependencies remain lazy and produce actionable selection-time errors.
