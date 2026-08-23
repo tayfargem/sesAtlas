@@ -71,16 +71,19 @@ SesAtlas sürümleri `MAJOR.MINOR.PATCH` biçiminde Semantic Versioning kullanı
 - `MINOR`: Geriye uyumlu yeni özellik.
 - `PATCH`: Geriye uyumlu hata, güvenlik veya dokümantasyon düzeltmesi.
 
-`main` hedefli her pull request sürümü artırmalıdır. Sürüm dosyasını elle değiştirmeyin;
-aşağıdaki komut yeni sürümü hesaplar, yalnızca `pyproject.toml` dosyasını stage eder ve
-`chore(release): bump version to X.Y.Z` mesajıyla otomatik commit oluşturur:
+`main` hedefli her pull request sürümü artırmalıdır. Sürüm dosyalarını elle değiştirmeyin;
+aşağıdaki komut `pyproject.toml` ile paket `__version__` değerini birlikte günceller ve açıklama
+gövdeli, doğrulanmış türde bir commit oluşturur:
 
 ```bash
-make version-bump BUMP=minor
+make version-bump BUMP=minor TYPE=feat \
+  DESCRIPTION="add batch transcription" \
+  DETAILS="Allow queued Turkish transcription runs with persisted artifacts."
 ```
 
-Geçerli değerler `major`, `minor` ve `patch` değerleridir. Birden fazla geliştirme commit'i tek
-bir release pull request'inde birleşiyorsa en yüksek gerekli seviye bir kez uygulanır.
+Seviye/tür eşleşmesi zorunludur: `major/release`, `minor/feat` ve patch için
+`fix|docs|test|maint`. Birden fazla geliştirme commit'i tek bir release pull request'inde
+birleşiyorsa en yüksek gerekli seviye bir kez uygulanır.
 
 ## Pull request ve merge
 

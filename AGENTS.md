@@ -30,7 +30,8 @@ and documentation from disk. Preserve unrelated user changes.
 
 ## Versioning and commits
 
-The project version is in `pyproject.toml`. Use Semantic Versioning:
+The project version is synchronized in `pyproject.toml` and
+`src/speaker_recognition/__init__.py`. Use Semantic Versioning:
 
 - patch: fixes, refactors, docs, tests, or maintenance;
 - minor: backward-compatible features;
@@ -39,6 +40,8 @@ The project version is in `pyproject.toml`. Use Semantic Versioning:
 Allowed commit types are `fix`, `feat`, `release`, `docs`, `test`, and `maint`.
 Use `{type}(sesatlas {version}): {summary}` and add a short body explaining the main change.
 Every completed task should be removed from `tasks/todo.list` immediately before its commit.
+Use `scripts/bump_version.py bump` for future automated bumps; it enforces major/release,
+minor/feat, and patch/fix|docs|test|maint pairings.
 
 ## Verification
 
