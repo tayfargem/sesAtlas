@@ -13,6 +13,9 @@
 
 Tüm ekranlar aynı sabit ürün başlığı, ana gezinme, tema anahtarı ve yardımcı bağlantıları
 içeren altlığı kullanır. Dar ekranlarda gezinme ve altlık dikey düzene geçer.
+Renk, yüzey, sınır, durum ve odak değerleri `api/theme.py` içindeki ortak semantik tasarım
+token'larından gelir. Sayfaya özel stiller yerleşimi yönetir; tema rengi tanımlamaz. Böylece kart,
+form, mimari düğüm, metrik ve kod yüzeyleri açık/koyu modda aynı kontrast kurallarını izler.
 
 Kullanıcı ekranı identify, tekli enrollment, klasör/CSV ile toplu enrollment, verify ve
 multi-speaker process işlemlerini tek formda sunur. Benzerlik `92.7 puan` gibi 0–100 sunum
@@ -42,6 +45,7 @@ kalıcı tutulur.
 | `POST /v1/diarize` | Geçici speaker zaman segmentleri. |
 | `POST /v1/process` | Kanal/diarization sonrası bütün speaker sonuçları ve timing. |
 | `POST /v1/emotion` | Kanal/diarization başına akustik duygu zaman çizelgesi ve özet skorlar. |
+| `POST /v1/transcribe` | Seçili yerel STT modeliyle Türkçe transkript ve kalıcı koşu artefaktları. |
 | `WS /v1/stream` | 8 kHz PCM16LE stereo telefon akışını kanal başına konuşmacı olarak işler. |
 | `WS /v1/stream?emotion=true` | Mevcut akışa 10/5 saniyelik periyodik duygu olaylarını opt-in ekler. |
 | `GET /v1/benchmarks` | Son benchmark koşularını dashboard için listeler. |

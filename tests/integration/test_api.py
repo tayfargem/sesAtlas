@@ -84,6 +84,11 @@ def test_configuration_ui_and_validation(demo_config):
         assert 'href="/ui/theme.css"' in response.text
         assert 'src="/ui/theme.js"' in response.text
         assert client.get("/ui/theme.css").headers["content-type"].startswith("text/css")
+        theme_css = client.get("/ui/theme.css").text
+        assert "--surface-input" in theme_css
+        assert ':root[data-theme="light"]' in theme_css
+        assert "focus-visible" in theme_css
+        assert "@media(max-width:600px)" in theme_css
         assert "prefers-color-scheme" in client.get("/ui/theme.js").text
         assert "app-footer" in client.get("/ui/theme.js").text
         assert 'src="/ui/logo"' in client.get("/ui/theme.js").text
