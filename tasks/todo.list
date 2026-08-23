@@ -1,8 +1,5 @@
 do all the listed task in given order; after each task done, remove it from the todo.list and do commit; then go to next task;
 
-consider the tasks/example_AGENTS.md and tasks/example_PRECOMMIT_CHECKLIST.md files given, read content and get the idea (usage purpose) evaluate the sesAtlas repository and decide if using such guidence be better or not. If it would be helpful, provide AGENTS.md to guide the llm agent (before each session the  AGENTS.md content be loaded) and PRECOMMIT_CHECKLIST.md to use just before every commit.
-also use proper versioning and brief commit message that mention main feature inserted or bug fixed inside the commit message (so in additione to the one line tex put some brief)
-
 put a mockup logo (either svg or png file, or just put an empty image (we will be replace it later) and do required html file updates to use the offical project logo (data/sesAtlas.jpeg)
 
 insert STT option to the sesATLAS (make it optional and have ability to select STT model use, put proper output foldering to store runned voice output texts, use the guide given in tasks/turkish_stt_implementation_guide.md (you may reject part of content if argue)

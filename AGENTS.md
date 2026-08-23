@@ -1,0 +1,54 @@
+# SesAtlas Agent Guide
+
+## Session start
+
+Before planning or editing, run `git status --short`, `git log --oneline -10`, and
+`python scripts/bump_version.py check`. Re-read the relevant source, tests, configuration,
+and documentation from disk. Preserve unrelated user changes.
+
+## Repository map
+
+- `src/speaker_recognition/`: application code; adapters are grouped by capability.
+- `src/speaker_recognition/api/`: FastAPI and NiceGUI presentation layer.
+- `config/`: layered YAML configuration profiles.
+- `tests/unit/`: deterministic tests that do not download models.
+- `tests/integration/`: tests that may require optional runtimes or model weights.
+- `scripts/`: installation, model, benchmark, and version utilities.
+- `docs/`: architecture, behavior, configuration, and operational guidance.
+- `data/`: runtime inputs and generated artifacts; keep large/private data out of Git.
+
+## Design constraints
+
+- Keep optional model backends behind the existing abstract interfaces and factories.
+- Do not import optional heavyweight dependencies at module import time. Raise an actionable
+  error only when the corresponding backend is selected.
+- Keep domain and service code independent of NiceGUI/FastAPI presentation details.
+- Put user-selectable behavior in typed configuration; avoid hard-coded paths and model IDs.
+- Use `pathlib.Path`, type every public signature, and avoid mutable global state.
+- Never add secrets, downloaded model weights, recordings, transcripts, databases, or indexes.
+- Update relevant docs when configuration, behavior, CLI/API, or artifact layouts change.
+
+## Versioning and commits
+
+The project version is in `pyproject.toml`. Use Semantic Versioning:
+
+- patch: fixes, refactors, docs, tests, or maintenance;
+- minor: backward-compatible features;
+- major: breaking changes, only with user approval.
+
+Allowed commit types are `fix`, `feat`, `release`, `docs`, `test`, and `maint`.
+Use `{type}(sesatlas {version}): {summary}` and add a short body explaining the main change.
+Every completed task should be removed from `tasks/todo.list` immediately before its commit.
+
+## Verification
+
+Run checks from the repository root with the project virtual environment when available:
+
+- Unit tests: `.venv\\Scripts\\python -m pytest tests/unit`
+- Lint: `.venv\\Scripts\\python -m ruff check .`
+- Types: `.venv\\Scripts\\python -m mypy src`
+- Full local quality gate: `make quality` (or run the three commands above on Windows)
+- Integration tests: `.venv\\Scripts\\python -m pytest tests/integration` only when their
+  optional dependencies and model assets are installed.
+
+Read and apply `PRECOMMIT_CHECKLIST.md` before every commit.
