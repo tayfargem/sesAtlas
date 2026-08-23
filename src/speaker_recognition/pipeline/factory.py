@@ -12,6 +12,7 @@ from speaker_recognition.identification import SpeakerIdentifier, SpeakerVerifie
 from speaker_recognition.persistence import SpeakerRepository
 from speaker_recognition.search import create_search_backend
 from speaker_recognition.search.base import SpeakerSearchBackend
+from speaker_recognition.stt import TranscriptionService, create_transcription_service
 from speaker_recognition.vad import create_vad
 
 from .speaker_pipeline import SpeakerPipeline
@@ -26,6 +27,7 @@ class ApplicationServices:
     pipeline: SpeakerPipeline
     enrollment: EnrollmentService
     emotion: EmotionAnalysisService | None = None
+    transcription: TranscriptionService | None = None
 
     def close(self) -> None:
         self.repository.close()
@@ -74,8 +76,9 @@ def create_services(
             config.embedding,
         )
         emotion = create_emotion_service(config) if config.emotion.enabled else None
+        transcription = create_transcription_service(config.stt) if config.stt.enabled else None
         return ApplicationServices(
-            config, repository, embedder, search, pipeline, enrollment, emotion
+            config, repository, embedder, search, pipeline, enrollment, emotion, transcription
         )
     except Exception:
         repository.close()

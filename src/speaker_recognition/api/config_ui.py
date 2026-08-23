@@ -132,6 +132,14 @@ const groups = [
     ['emotion.hop_seconds','Pencere adımı (sn)','number','Canlı akışta iki duygu sonucu arasındaki ilerleme.', null, 0.1, null, 0.1],
     ['emotion.min_speech_seconds','Minimum konuşma (sn)','number','Altındaki pencereler yetersiz konuşma olarak raporlanır.', null, 0.1, null, 0.1]
   ]},
+  {title:'Konuşmayı metne çevirme', fields:[
+    ['stt.enabled','STT etkin','boolean','Türkçe konuşmayı metne çevirme API ve arayüz seçeneğini açar.'],
+    ['stt.provider','STT sağlayıcısı','select','Faster-Whisper dengeli varsayılan; Wav2Vec araştırma; Noisy Whisper gürültülü kayıtlar içindir.', ['faster_whisper','wav2vec2','noisy_whisper']],
+    ['stt.model','STT model kimliği','text','Hugging Face veya Faster-Whisper tarafından çözümlenen model kimliği.'],
+    ['stt.device','STT cihazı','select','Auto kullanılabilir CUDA varsa GPU, aksi halde CPU seçer.', ['auto','cpu','cuda']],
+    ['stt.compute_type','Hesaplama türü','select','Faster-Whisper için INT8 CPU varsayılanıdır; diğer sağlayıcılar bu alanı yok sayar.', ['int8','float16','float32']],
+    ['stt.output_directory','Transkript klasörü','text','Her koşu tarih/kimlik altında TXT ve JSON olarak saklanır.']
+  ]},
   {title:'Arama', fields:[
     ['search.enabled','Arama etkin','boolean','Kapalıysa kimlik tanımlama çalıştırılmaz.'],
     ['search.backend','Arama motoru','select','NumPy Windows CPU için güvenli; FAISS büyük kataloglar içindir.', ['numpy','faiss']],
@@ -195,7 +203,7 @@ let activeCategory='Temel';
 const categories={
   'Temel':['Uygulama','Dosya yolları','Ses işleme'],
   'Konuşma':['VAD — konuşma algılama','Diarization'],
-  'Modeller':['Embedding modeli','Akustik duygu analizi'],
+  'Modeller':['Embedding modeli','Akustik duygu analizi','Konuşmayı metne çevirme'],
   'Eşleştirme':['Arama','Kimlik kararı'],
   'Kayıt':['Enrollment'],
   'Operasyon':['Benchmark','API ve günlükleme']
@@ -226,6 +234,12 @@ function render(){
           const modelInput=document.getElementById('embedding.model');
           if(modelInput) modelInput.value=config.embedding.model;
         }
+        if(path==='stt.provider') {
+          const modelDefaults={faster_whisper:'ogulcanakca/faster-whisper-small-tr',wav2vec2:'mpoyraz/wav2vec2-xls-r-300m-cv7-turkish',noisy_whisper:'Cosmobillian/turkish_whisper_for_noisy_datas_v1'};
+          config.stt.model=modelDefaults[input.value];
+          const modelInput=document.getElementById('stt.model');
+          if(modelInput) modelInput.value=config.stt.model;
+        }
         updateSummary(); setStatus('Değişiklikler henüz uygulanmadı.','warn');
       });
       row.appendChild(input); section.appendChild(row);
@@ -244,7 +258,7 @@ function readForm(){
   }); return config;
 }
 function updateSummary(){
-  const values=[`Model: ${byPath(config,'embedding.provider')}`,`Cihaz: ${byPath(config,'embedding.device')}`,`Arama: ${byPath(config,'search.backend')}`,`VAD: ${byPath(config,'vad.enabled')?'açık':'kapalı'}`,`Diarization: ${byPath(config,'diarization.enabled')?'açık':'kapalı'}`,`Eşik: ${byPath(config,'identification.similarity_threshold')}`];
+  const values=[`Model: ${byPath(config,'embedding.provider')}`,`Cihaz: ${byPath(config,'embedding.device')}`,`Arama: ${byPath(config,'search.backend')}`,`VAD: ${byPath(config,'vad.enabled')?'açık':'kapalı'}`,`Diarization: ${byPath(config,'diarization.enabled')?'açık':'kapalı'}`,`STT: ${byPath(config,'stt.enabled')?byPath(config,'stt.provider'):'kapalı'}`,`Eşik: ${byPath(config,'identification.similarity_threshold')}`];
   document.getElementById('summary').innerHTML=values.map(v=>`<span class="chip">${v}</span>`).join('');
 }
 function setStatus(text,kind=''){ const e=document.getElementById('status'); e.textContent=text; e.className=kind; }

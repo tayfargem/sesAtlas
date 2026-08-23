@@ -2,6 +2,19 @@ import numpy as np
 from fastapi.testclient import TestClient
 
 from speaker_recognition.api.app import create_app
+from speaker_recognition.stt import STTResult, TranscriptionService, TranscriptSegment
+
+
+class StubSTTEngine:
+    def transcribe(self, audio, *, return_timestamps=True):
+        assert return_timestamps is True
+        assert audio.is_file()
+        return STTResult(
+            text="Deneme metni.",
+            segments=[TranscriptSegment(0.0, 0.5, "Deneme metni.")],
+            processing_time_seconds=0.01,
+            model_name="stub-tr",
+        )
 
 
 def test_health_ready_and_routes(demo_config, tone_factory):
@@ -78,6 +91,11 @@ def test_configuration_ui_and_validation(demo_config):
         assert logo.status_code == 200
         assert logo.headers["content-type"] == "image/jpeg"
         assert logo.content.startswith(b"\xff\xd8\xff")
+        assert "Konuşmayı Metne Çevir" in response.text
+        assert client.post(
+            "/v1/transcribe",
+            files={"audio_file": ("a.wav", b"audio", "audio/wav")},
+        ).status_code == 503
 
         response = client.get("/ui/architecture")
         assert response.status_code == 200
@@ -112,6 +130,27 @@ def test_configuration_ui_and_validation(demo_config):
         response = client.post("/v1/config/validate", json=payload)
         assert response.status_code == 422
 
+
+def test_transcription_endpoint_returns_and_persists_result(demo_config, tone_factory, tmp_path):
+    audio = tone_factory("stt.wav", 220)
+    app = create_app(demo_config)
+    app.state.service_state.get().transcription = TranscriptionService(
+        StubSTTEngine(), tmp_path / "transcripts"
+    )
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/transcribe",
+            files={"audio_file": ("stt.wav", audio.read_bytes(), "audio/wav")},
+        )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["transcript"]["text"] == "Deneme metni."
+    assert payload["transcript"]["modelName"] == "stub-tr"
+    transcripts = list((tmp_path / "transcripts").glob("*/*/transcript.txt"))
+    assert len(transcripts) == 1
+    assert transcripts[0].read_text(encoding="utf-8") == "Deneme metni.\n"
 
 def test_save_configuration_applies_to_session_and_persists(monkeypatch, tmp_path, demo_config):
     monkeypatch.chdir(tmp_path)

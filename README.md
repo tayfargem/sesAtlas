@@ -7,8 +7,9 @@ speaker embeddings, enrolls speaker profiles, performs 1:1 verification and 1:N 
 identification, optionally diarizes mono calls, and avoids diarization when stereo channels
 already separate caller and agent.
 
-This project does not perform transcription and does not call cloud inference APIs. Its optional
-SER module performs acoustic emotion classification, not text sentiment analysis.
+The optional, local STT module transcribes Turkish audio with a selectable open-source model;
+it does not call cloud inference APIs. The optional SER module performs acoustic emotion
+classification, not text sentiment analysis.
 
 ## Concepts
 
@@ -17,6 +18,7 @@ SER module performs acoustic emotion classification, not text sentiment analysis
 - **Open-set identification:** Return `UNKNOWN` if threshold or Top1/Top2 margin fails.
 - **Diarization:** Produce temporary `SPEAKER_00` timelines. Identification maps those
   temporary labels to enrolled identities.
+- **STT:** Optionally turn Turkish speech into timestamped text and persist run artifacts.
 
 ```mermaid
 flowchart TD
@@ -136,6 +138,12 @@ result is strictly validated. Docker paths can be relocated with `SPEAKER_DATA_D
 
 `pyproject.toml` is the single source of truth for runtime and optional dependency ranges. The
 bootstrap script installs the editable `full` (and normally `dev`) extras directly from it.
+
+STT is disabled by default. Enable `stt.enabled`, select `stt.provider` and `stt.model` in the
+settings page, and install the matching extra (`stt`, `stt-wav2vec`, or `stt-noisy`). Each run
+writes `transcript.txt` and `result.json` below
+`data/transcripts/YYYY-MM-DD/<time>-<run-id>/`; uploaded audio is not retained. See
+[`docs/speech-to-text.md`](docs/speech-to-text.md).
 
 The primary profile uses `embedding.device: auto`. At runtime this selects CUDA only when the
 installed PyTorch build reports an available CUDA GPU; otherwise it safely uses CPU. Selecting
