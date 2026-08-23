@@ -1,6 +1,7 @@
 import numpy as np
 from fastapi.testclient import TestClient
 
+from speaker_recognition import __version__
 from speaker_recognition.api.app import create_app
 from speaker_recognition.stt import STTResult, TranscriptionService, TranscriptSegment
 
@@ -106,7 +107,7 @@ def test_configuration_ui_and_validation(demo_config):
 
         version = client.get("/v1/version")
         assert version.status_code == 200
-        assert version.json()["application"] == "0.5.0"
+        assert version.json()["application"] == __version__
         assert version.json()["algorithms"]["matching"] == "2.0.0"
         assert version.json()["runtime"]["embedding"] == "fake_deterministic"
         assert version.json()["runtime"]["transcription"] == "disabled"
