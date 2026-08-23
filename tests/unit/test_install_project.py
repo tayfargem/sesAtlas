@@ -70,6 +70,7 @@ def test_invalid_model_selection_is_rejected():
 def test_optional_stt_type_imports_do_not_require_model_extras():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     wheel = project["tool"]["hatch"]["build"]["targets"]["wheel"]
+    first_party = project["tool"]["ruff"]["lint"]["isort"]["known-first-party"]
     ignored_modules = {
         module
         for override in project["tool"]["mypy"]["overrides"]
@@ -81,6 +82,7 @@ def test_optional_stt_type_imports_do_not_require_model_extras():
         "src": "speaker_recognition",
         "data/logo/sesAtlas.jpeg": "speaker_recognition/_assets/sesAtlas.jpeg",
     }
+    assert first_party == ["speaker_recognition"]
     assert "faster_whisper.*" in ignored_modules
     assert "torch.*" in ignored_modules
     assert "torchaudio.*" in ignored_modules

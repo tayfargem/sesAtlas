@@ -80,6 +80,9 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["speaker_recognition"]
+
 [tool.mypy]
 python_version = "3.11"
 packages = ["speaker_recognition"]
