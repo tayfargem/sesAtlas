@@ -51,6 +51,17 @@ def test_list_revisions_does_not_require_provider(monkeypatch, capsys):
         assert f"{provider}: {revision}" in output
 
 
+def test_hashes_ignore_python_cache_artifacts(tmp_path):
+    script = load_download_script()
+    (tmp_path / "model.bin").write_bytes(b"model")
+    cache = tmp_path / "repository" / "__pycache__"
+    cache.mkdir(parents=True)
+    (cache / "module.cpython-311.pyc").write_bytes(b"cache")
+    (tmp_path / "compiled.pyo").write_bytes(b"optimized cache")
+
+    assert set(script.hashes(tmp_path)) == {"model.bin"}
+
+
 def test_emotion2vec_downloader_uses_pinned_revision(monkeypatch, tmp_path):
     script = load_download_script()
     observed = {}

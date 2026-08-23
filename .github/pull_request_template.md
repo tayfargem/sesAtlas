@@ -4,9 +4,9 @@
 
 ## Test kaniti
 
-- [ ] `python -m pytest tests/unit`
+- [ ] `make test` (unit + deterministic API/pipeline/benchmark tests)
 - [ ] `python -m ruff check .`
-- [ ] `python -m mypy src`
+- [ ] `python -m mypy`
 - [ ] `python scripts/bump_version.py check`
 
 ## Risk ve uyumluluk

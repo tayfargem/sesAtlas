@@ -57,7 +57,7 @@ class _Embedder:
 
 
 class _Identifier:
-    def identify_timed(self, embedding, label, segments):
+    def identify_timed(self, embedding, label, segments, metric=None):
         return (
             SpeakerResult(
                 speaker_label=label,

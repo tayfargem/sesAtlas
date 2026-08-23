@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT_FILE = ROOT / "pyproject.toml"
-PACKAGE_VERSION_FILE = ROOT / "src" / "__init__.py"
+PACKAGE_VERSION_FILE = ROOT / "src" / "speaker_recognition" / "__init__.py"
 VALID_TYPES = ("fix", "feat", "release", "docs", "test", "maint")
 LEVEL_TYPES = {
     "major": ("release",),

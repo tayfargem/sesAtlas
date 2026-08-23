@@ -57,10 +57,7 @@ class SpeakerIdentifier:
             )
         search_start = perf_counter()
         selected_metric = metric or self.default_metric
-        try:
-            candidates = self.search.search(embedding, self.top_k, selected_metric)
-        except TypeError:
-            candidates = self.search.search(embedding, self.top_k)
+        candidates = self.search.search(embedding, self.top_k, selected_metric)
         search_ms = (perf_counter() - search_start) * 1000
         decision_start = perf_counter()
         profile = self.config.profile_for(selected_metric)

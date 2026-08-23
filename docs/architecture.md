@@ -83,7 +83,7 @@ korunarak aktarılır. Bu kol konuşmacı embeddingi ve kimlik kararından bağ�
 - Model ağırlıkları çalışma imajına veya Git deposuna gömülmez.
 - Authentication ve encryption-at-rest PoC kapsamı dışındadır.
 - Embedding bir biyometrik veridir; ham ses saklanmasa bile hassas kabul edilmelidir.
-- Transcription yapılmaz; sistem söylenen metni çıkarmaya çalışmaz.
+- Transcription varsayılan olarak kapalıdır; STT sağlayıcısı seçilirse ayrı servis kolunda çalışır.
 - Veri kaynağı yolları yerel dosya sistemi yetkisidir; API internete açık çalıştırılmamalıdır.
 
 ## Genişletme noktaları

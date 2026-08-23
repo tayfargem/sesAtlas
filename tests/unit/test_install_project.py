@@ -78,10 +78,9 @@ def test_optional_stt_type_imports_do_not_require_model_extras():
         for module in override["module"]
     }
 
-    assert wheel["force-include"] == {
-        "src": "speaker_recognition",
-        "data/logo/sesAtlas.jpeg": "speaker_recognition/_assets/sesAtlas.jpeg",
-    }
+    assert wheel["packages"] == ["src/speaker_recognition"]
+    assert "force-include" not in wheel
+    assert (ROOT / "src" / "speaker_recognition" / "_assets" / "sesAtlas.jpeg").is_file()
     assert first_party == ["speaker_recognition"]
     assert "faster_whisper.*" in ignored_modules
     assert "torch.*" in ignored_modules

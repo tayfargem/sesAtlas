@@ -56,7 +56,7 @@ kalıcı tutulur.
 | `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır. |
 | `GET /v1/benchmark-datasets` | Kullanılabilir manifestleri ve yerleşik hızlı doğrulamayı listeler. |
 | `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler. |
-| `POST /v1/data-sources/select-path` | Yerel masaüstü dosya yöneticisiyle klasör/SQLite yolu seçer. |
+| `POST /v1/data-sources/select-path` | Yalnız `api.allow_local_file_dialog=true` iken yerel klasör/SQLite yolu seçer. |
 | `PATCH/DELETE /v1/data-sources/{id}` | Kaynağı yeniler, etkinleştirir veya envanterden kaldırır. |
 | `GET /v1/data-sources/{id}/inventory` | Kaynaktaki kişi, profil ve ses dosyalarını listeler. |
 | `POST /v1/data-sources/{id}/enroll` | Kaynaktan tüm/ilk N/seçili kişileri aktif kataloğa kaydeder. |
@@ -83,6 +83,10 @@ Dağıtılan profiller `config/base.yaml` dosyasını `extends` ile devralır. �
 deep-merge edilir; liste ve scalar değerler profil tarafından tamamen değiştirilir. Docker profili
 veri ve model köklerini sırasıyla `SPEAKER_DATA_DIR` ve `SPEAKER_MODEL_DIR` ile değiştirebilir.
 Profil süre ve enrollment eşikleri kullanım amacına göre açık override olarak tutulur.
+
+`api.allowed_data_roots`, veri kaynağı olarak kaydedilebilecek güvenilir dosya sistemi
+köklerini sınırlar; varsayılan yalnız `data/` dizinidir. `api.allow_local_file_dialog` varsayılan
+olarak kapalıdır ve yalnız aynı masaüstü oturumunda çalışan kiosk kullanımında açılmalıdır.
 
 Ana profil CAM++ ve `embedding.device=auto` kullanır. `auto`, aynı Python ortamındaki PyTorch
 CUDA'yı gerçekten kullanabiliyorsa `cuda`, aksi halde `cpu` seçer. Ayarlardan embedding modeli

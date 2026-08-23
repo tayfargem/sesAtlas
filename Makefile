@@ -15,7 +15,7 @@ install:
 install-models:
 	$(PYTHON) scripts/install_project.py --skip-dependencies --skip-hooks --models $(MODELS)
 test:
-	$(PYTHON) -m pytest tests/unit
+	$(PYTHON) -m pytest tests/unit tests/integration/test_api.py tests/integration/test_pipeline.py tests/integration/test_benchmark.py tests/integration/test_faiss_parity.py
 test-integration:
 	$(PYTHON) -m pytest tests/integration
 lint:

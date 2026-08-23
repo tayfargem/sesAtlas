@@ -17,9 +17,9 @@ class SherpaOnnxDiarizer(SpeakerDiarizer):
         )
         self.embedding_model = models_dir / "diarization" / "3dspeaker-eres2net-base.onnx"
 
-    def _process(self, audio: AudioStream, num_clusters: int) -> list[DiarizedSegment]:
+    def warm_up(self) -> None:
         try:
-            import sherpa_onnx
+            import sherpa_onnx  # noqa: F401
         except ImportError as exc:
             raise ModelUnavailableError(
                 "sherpa-onnx diarization is selected but unavailable. "
@@ -30,6 +30,10 @@ class SherpaOnnxDiarizer(SpeakerDiarizer):
                 "Diarization models are missing. Run: python scripts/download_models.py diarization"
             )
         verify_model_cache(self.models_dir, "diarization")
+
+    def _process(self, audio: AudioStream, num_clusters: int) -> list[DiarizedSegment]:
+        self.warm_up()
+        import sherpa_onnx
         config = sherpa_onnx.OfflineSpeakerDiarizationConfig(
             segmentation=sherpa_onnx.OfflineSpeakerSegmentationModelConfig(
                 pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(

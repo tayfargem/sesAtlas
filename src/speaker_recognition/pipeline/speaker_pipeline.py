@@ -159,16 +159,9 @@ class SpeakerPipeline:
                 groups[item.speaker_label].append(item)
             for label, items in sorted(groups.items()):
                 embedding = self._embed_group(stream, items, timing)
-                try:
-                    result, search_ms, decision_ms = self.identifier.identify_timed(
-                        embedding, label, list(items), metric
-                    )
-                except TypeError as exc:
-                    if "positional argument" not in str(exc):
-                        raise
-                    result, search_ms, decision_ms = self.identifier.identify_timed(
-                        embedding.centroid, label, list(items)
-                    )
+                result, search_ms, decision_ms = self.identifier.identify_timed(
+                    embedding, label, list(items), metric
+                )
                 timing.search_ms += search_ms
                 timing.decision_ms += decision_ms
                 results.append(result)

@@ -1,6 +1,7 @@
 arsiv/
 arsiv/*
 __pycache__/
+.pytest-tmp/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/

@@ -30,7 +30,8 @@ and documentation from disk. Preserve unrelated user changes.
 
 ## Versioning and commits
 
-The project version is synchronized in `pyproject.toml` and `src/__init__.py`.
+The project version is synchronized in `pyproject.toml` and
+`src/speaker_recognition/__init__.py`.
 The build maps the physical `src/` directory to the installed `speaker_recognition` package.
 Use Semantic Versioning:
 

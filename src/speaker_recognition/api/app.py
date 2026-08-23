@@ -203,6 +203,13 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         "request_lease", default=None
     )
 
+    def ensure_allowed_data_path(path: str | Path) -> Path:
+        resolved = Path(path).expanduser().resolve()
+        roots = [item.expanduser().resolve() for item in state.config.api.allowed_data_roots]
+        if not any(resolved == root or resolved.is_relative_to(root) for root in roots):
+            raise ValueError("Data source path is outside api.allowed_data_roots")
+        return resolved
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
@@ -254,6 +261,19 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 status_code=422,
                 detail=exc.errors(include_url=False, include_context=False),
             ) from exc
+
+    def validated_runtime_config(payload: dict[str, Any]) -> ApplicationConfig:
+        candidate = validated_config(payload)
+        current = state.config.api
+        if (
+            candidate.api.allow_local_file_dialog != current.allow_local_file_dialog
+            or candidate.api.allowed_data_roots != current.allowed_data_roots
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="API file-system security settings require a process restart",
+            )
+        return candidate
 
     async def save_upload(upload: UploadFile) -> Path:
         max_upload_bytes = state.config.api.max_upload_bytes
@@ -517,6 +537,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             source_id = dataset_path.partition(":")[2]
             try:
                 source = data_sources.get(source_id)
+                ensure_allowed_data_path(source["path"])
                 if source["sourceType"] != "folder":
                     raise ValueError("Benchmark source must be a folder")
                 with tempfile.NamedTemporaryFile(
@@ -540,7 +561,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             except (KeyError, OSError, ValueError) as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
         else:
-            manifest = Path(dataset_path).expanduser().resolve()
+            try:
+                manifest = ensure_allowed_data_path(dataset_path)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
         try:
             if not manifest.is_file() or manifest.suffix.lower() != ".csv":
                 raise HTTPException(
@@ -561,7 +585,17 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.get("/v1/data-sources")
     def list_data_sources():
-        sources = data_sources.list()
+        sources = [
+            item
+            for item in data_sources.list()
+            if any(
+                Path(item["path"]).resolve() == root
+                or Path(item["path"]).resolve().is_relative_to(root)
+                for root in (
+                    path.expanduser().resolve() for path in state.config.api.allowed_data_roots
+                )
+            )
+        ]
         database = state.config.paths.database
         already_registered = any(
             Path(item["path"]) == database.resolve() for item in sources
@@ -590,6 +624,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             }
         try:
             source = data_sources.get(source_id)
+            ensure_allowed_data_path(source["path"])
             return {
                 "sourceId": source_id,
                 "sourceType": source["sourceType"],
@@ -619,6 +654,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def enroll_from_data_source(source_id: str, payload: Annotated[dict[str, Any], Body()]):
         try:
             source = data_sources.get(source_id)
+            ensure_allowed_data_path(source["path"])
             inventory = data_sources.inventory(source_id)
             available = [str(item["speakerId"]) for item in inventory]
             selected = set(selected_speaker_ids(payload, available))
@@ -682,6 +718,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         source_id: str, payload: Annotated[dict[str, Any], Body()]
     ):
         try:
+            source = data_sources.get(source_id)
+            ensure_allowed_data_path(source["path"])
             path = data_sources.resolve_audio(source_id, str(payload.get("relativePath", "")))
             operation = str(payload.get("operation", "identify"))
             runtime = services()
@@ -721,9 +759,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         if not raw_path:
             raise HTTPException(status_code=422, detail="path is required")
         try:
+            allowed_path = ensure_allowed_data_path(raw_path)
             source = data_sources.add(
                 str(payload.get("name", "")),
-                Path(raw_path),
+                allowed_path,
                 str(payload.get("sourceType", "")),
             )
         except (OSError, ValueError, sqlite3.DatabaseError) as exc:
@@ -732,11 +771,15 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.post("/v1/data-sources/select-path")
     def select_data_source_path(payload: Annotated[dict[str, Any], Body()]):
+        if not state.config.api.allow_local_file_dialog:
+            raise HTTPException(status_code=403, detail="Local file dialog is disabled")
         try:
             selected_path = select_local_path(
                 str(payload.get("sourceType", "folder")),
                 str(payload.get("currentPath", "")),
             )
+            if selected_path is not None:
+                selected_path = ensure_allowed_data_path(selected_path)
         except (OSError, RuntimeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {
@@ -750,13 +793,16 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raw_path = payload.get("path")
             if raw_path is not None and not str(raw_path).strip():
                 raise ValueError("path cannot be empty")
+            allowed_path = (
+                ensure_allowed_data_path(str(raw_path).strip())
+                if raw_path is not None
+                else None
+            )
             source = data_sources.update(
                 source_id,
                 name=payload.get("name"),
                 path=(
-                    Path(str(raw_path).strip())
-                    if raw_path is not None
-                    else None
+                    allowed_path
                 ),
                 source_type=payload.get("sourceType"),
                 enabled=payload.get("enabled"),
@@ -793,7 +839,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.post("/v1/config/apply")
     def apply_configuration(payload: Annotated[dict[str, Any], Body()]):
-        config_value = validated_config(payload)
+        config_value = validated_runtime_config(payload)
         previous_model = state.services.embedder.model_key if state.services is not None else None
         runtime = state.apply(config_value)
         profile_count = len(runtime.repository.list_profiles(runtime.embedder.model_key))
@@ -815,7 +861,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.post("/v1/config/save")
     def save_configuration(payload: Annotated[dict[str, Any], Body()]):
-        config_value = validated_config(payload)
+        config_value = validated_runtime_config(payload)
         previous_model = state.services.embedder.model_key if state.services is not None else None
         destination = Path("config/application-gui.yaml")
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -913,24 +959,12 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             runtime = services()
             runtime.repository.db.connection.execute("SELECT 1").fetchone()
             current = state.config
-            if current.vad.enabled and hasattr(runtime.pipeline.vad, "_load"):
-                runtime.pipeline.vad._load()
+            if current.vad.enabled:
+                runtime.pipeline.vad.warm_up()
             if current.diarization.enabled:
-                diarizer = runtime.pipeline.diarizer
-                missing = [
-                    str(path)
-                    for path in (
-                        getattr(diarizer, "segmentation_model", None),
-                        getattr(diarizer, "embedding_model", None),
-                    )
-                    if path is not None and not path.is_file()
-                ]
-                if missing:
-                    raise ModelUnavailableError(
-                        "Diarization model files are missing: " + ", ".join(missing)
-                    )
-            if runtime.emotion is not None and hasattr(runtime.emotion.analyzer, "_load"):
-                runtime.emotion.analyzer._load()
+                runtime.pipeline.diarizer.warm_up()
+            if runtime.emotion is not None:
+                runtime.emotion.analyzer.warm_up()
             return {
                 "status": "ready",
                 "components": {

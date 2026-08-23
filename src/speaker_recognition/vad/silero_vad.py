@@ -22,6 +22,9 @@ class SileroVoiceActivityDetector(VoiceActivityDetector):
         self._model = load_silero_vad(onnx=True)
         return self._model
 
+    def warm_up(self) -> None:
+        self._load()
+
     def detect(self, audio: AudioStream) -> list[SpeechSegment]:
         try:
             import torch
