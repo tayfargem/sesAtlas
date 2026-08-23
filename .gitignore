@@ -1,3 +1,5 @@
+arsiv/
+arsiv/*
 __pycache__/
 *.py[cod]
 .pytest_cache/
