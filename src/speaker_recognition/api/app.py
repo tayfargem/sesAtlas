@@ -33,6 +33,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from speaker_recognition import __version__
 from speaker_recognition.audio import TelephonyLiveStreamHandler, parse_stream_command
 from speaker_recognition.benchmark import list_benchmark_runs
 from speaker_recognition.benchmark.runner import run_benchmark
@@ -65,6 +66,7 @@ from speaker_recognition.exceptions import (
 )
 from speaker_recognition.pipeline import ApplicationServices, create_services
 from speaker_recognition.utils.request_context import request_id_context
+from speaker_recognition.versions import ALGORITHM_VERSIONS
 
 from .architecture_ui import ARCHITECTURE_UI_HTML
 from .config_ui import CONFIG_UI_HTML
@@ -206,7 +208,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         yield
         state.close()
 
-    application = FastAPI(title="Speaker Recognition PoC", version="0.1.0", lifespan=lifespan)
+    application = FastAPI(title="SesAtlas", version=__version__, lifespan=lifespan)
     application.state.service_state = state
 
     @application.middleware("http")
@@ -881,6 +883,29 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         if data_sources.warning:
             payload["warnings"] = [{"component": "dataSources", "detail": data_sources.warning}]
         return payload
+
+    @application.get("/v1/version")
+    def version_information():
+        runtime = services()
+        current = state.config
+        return {
+            "application": __version__,
+            "algorithms": ALGORITHM_VERSIONS,
+            "runtime": {
+                "embedding": runtime.embedder.model_key,
+                "search": f"{current.search.backend}:{current.search.metric}",
+                "vad": current.vad.provider if current.vad.enabled else "disabled",
+                "diarization": (
+                    current.diarization.provider if current.diarization.enabled else "disabled"
+                ),
+                "emotion": (
+                    runtime.emotion.model_key if runtime.emotion is not None else "disabled"
+                ),
+                "transcription": (
+                    current.stt.model if runtime.transcription is not None else "disabled"
+                ),
+            },
+        }
 
     @application.get("/ready")
     def ready():

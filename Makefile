@@ -1,6 +1,9 @@
 PYTHON ?= python
 CONFIG ?= config/application.yaml
 BUMP ?= patch
+TYPE ?= fix
+DESCRIPTION ?= automated version bump
+DETAILS ?= Keep project and package version metadata synchronized.
 MODELS ?= default
 INSTALL_MODELS ?= false
 
@@ -21,7 +24,7 @@ type-check:
 	$(PYTHON) -m mypy src
 quality: test lint type-check
 version-bump:
-	$(PYTHON) scripts/bump_version.py bump $(BUMP)
+	$(PYTHON) scripts/bump_version.py bump $(BUMP) --type $(TYPE) --description "$(DESCRIPTION)" --details "$(DETAILS)"
 run:
 	SPEAKER_CONFIG=$(CONFIG) $(PYTHON) -m uvicorn speaker_recognition.api.app:app --host 0.0.0.0 --port 8000 --workers 1
 benchmark:

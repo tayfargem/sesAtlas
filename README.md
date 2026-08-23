@@ -339,15 +339,19 @@ marked `integration` and skip when the model cache or optional runtime is absent
 ## Versioning
 
 SesAtlas uses `MAJOR.MINOR.PATCH` semantic versions. Use the automated command instead of editing
-`pyproject.toml` manually; it calculates the next version and creates the release commit:
+the synchronized project/package version files manually. It validates the commit type and creates
+a subject plus explanatory body:
 
 ```bash
-make version-bump BUMP=patch
+make version-bump BUMP=patch TYPE=fix \
+  DESCRIPTION="correct threshold selection" \
+  DETAILS="Use the metric-specific calibrated threshold in verification."
 ```
 
 Use `major` for incompatible changes, `minor` for backward-compatible features, and `patch` for
-backward-compatible fixes. Pull requests targeting `main` must contain a version greater than the
-version currently on `main`.
+backward-compatible fixes. Types are `release` for major, `feat` for minor, and
+`fix`/`docs`/`test`/`maint` for patch. Pull requests targeting `main` must contain a version greater
+than the version currently on `main`.
 
 ## Docker
 

@@ -1,3 +1,1 @@
 do all the listed task in given order; after each task done, remove it from the todo.list and do commit; then go to next task;
-
-for the automated version bumps use VALID_TYPES = ("fix", "feat", "release", "docs", "test", "maint") properly, put the GUI version into footer, and backend algorithm sub module versions to the proper visible place in gui so that user can see the which version used now

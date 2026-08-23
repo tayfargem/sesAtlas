@@ -91,6 +91,8 @@ def test_configuration_ui_and_validation(demo_config):
         assert "@media(max-width:600px)" in theme_css
         assert "prefers-color-scheme" in client.get("/ui/theme.js").text
         assert "app-footer" in client.get("/ui/theme.js").text
+        assert "Backend sürümleri" in client.get("/ui/theme.js").text
+        assert "/v1/version" in client.get("/ui/theme.js").text
         assert 'src="/ui/logo"' in client.get("/ui/theme.js").text
         logo = client.get("/ui/logo")
         assert logo.status_code == 200
@@ -101,6 +103,13 @@ def test_configuration_ui_and_validation(demo_config):
             "/v1/transcribe",
             files={"audio_file": ("a.wav", b"audio", "audio/wav")},
         ).status_code == 503
+
+        version = client.get("/v1/version")
+        assert version.status_code == 200
+        assert version.json()["application"] == "0.5.0"
+        assert version.json()["algorithms"]["matching"] == "2.0.0"
+        assert version.json()["runtime"]["embedding"] == "fake_deterministic"
+        assert version.json()["runtime"]["transcription"] == "disabled"
 
         response = client.get("/ui/architecture")
         assert response.status_code == 200

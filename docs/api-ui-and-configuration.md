@@ -16,6 +16,9 @@ içeren altlığı kullanır. Dar ekranlarda gezinme ve altlık dikey düzene ge
 Renk, yüzey, sınır, durum ve odak değerleri `api/theme.py` içindeki ortak semantik tasarım
 token'larından gelir. Sayfaya özel stiller yerleşimi yönetir; tema rengi tanımlamaz. Böylece kart,
 form, mimari düğüm, metrik ve kod yüzeyleri açık/koyu modda aynı kontrast kurallarını izler.
+Altlık proje sürümünü doğrudan gösterir. “Backend sürümleri” ayrıntısı algoritma sözleşmesi
+sürümleriyle çalışan embedding, arama, VAD, diarization, duygu ve STT backend kimliklerini
+`GET /v1/version` üzerinden gösterir.
 
 Kullanıcı ekranı identify, tekli enrollment, klasör/CSV ile toplu enrollment, verify ve
 multi-speaker process işlemlerini tek formda sunur. Benzerlik `92.7 puan` gibi 0–100 sunum
@@ -35,6 +38,7 @@ kalıcı tutulur.
 |---|---|
 | `GET /health` | Süreç canlı mı? Modeli yüklemek zorunda değildir. |
 | `GET /ready` | Seçili model, DB, VAD/diarization dosyaları kullanılabilir mi? |
+| `GET /v1/version` | Uygulama, algoritma sözleşmesi ve etkin backend sürüm/envanteri. |
 | `GET /v1/speakers` | Aktif konuşmacıları listeleme. |
 | `POST /v1/enrollment` | Çoklu referansla profil oluşturma/değiştirme. |
 | `POST /v1/enrollment/batch` | Klasör yapısı veya CSV eşlemesiyle çoklu profil oluşturma/değiştirme. |

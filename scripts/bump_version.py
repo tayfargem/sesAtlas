@@ -8,10 +8,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT_FILE = ROOT / "pyproject.toml"
+PACKAGE_VERSION_FILE = ROOT / "src" / "speaker_recognition" / "__init__.py"
+VALID_TYPES = ("fix", "feat", "release", "docs", "test", "maint")
+LEVEL_TYPES = {
+    "major": ("release",),
+    "minor": ("feat",),
+    "patch": ("fix", "docs", "test", "maint"),
+}
 SEMVER_PATTERN = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 PROJECT_SECTION_PATTERN = re.compile(r"(?ms)^\[project\]\s*$.*?(?=^\[|\Z)")
 VERSION_LINE_PATTERN = re.compile(
     r'(?m)^(?P<prefix>version\s*=\s*")(?P<version>[^"\r\n]+)(?P<suffix>"\s*)$'
+)
+PACKAGE_VERSION_PATTERN = re.compile(
+    r'(?m)^(?P<prefix>__version__\s*=\s*")(?P<version>[^"\r\n]+)(?P<suffix>"\s*)$'
 )
 
 
@@ -77,6 +87,22 @@ def replace_project_version(text: str, version: Version) -> str:
     return text[: project_match.start()] + updated_section + text[project_match.end() :]
 
 
+def package_version(text: str) -> Version:
+    matches = list(PACKAGE_VERSION_PATTERN.finditer(text))
+    if len(matches) != 1:
+        raise VersioningError("package __init__.py must contain exactly one __version__ field")
+    return Version.parse(matches[0].group("version"))
+
+
+def replace_package_version(text: str, version: Version) -> str:
+    matches = list(PACKAGE_VERSION_PATTERN.finditer(text))
+    if len(matches) != 1:
+        raise VersioningError("package __init__.py must contain exactly one __version__ field")
+    match = matches[0]
+    replacement = f'{match.group("prefix")}{version}{match.group("suffix")}'
+    return text[: match.start()] + replacement + text[match.end() :]
+
+
 def _git(*arguments: str, capture_output: bool = False) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", *arguments],
@@ -87,23 +113,57 @@ def _git(*arguments: str, capture_output: bool = False) -> subprocess.CompletedP
     )
 
 
-def _ensure_project_file_is_clean() -> None:
-    result = _git("status", "--porcelain", "--", str(PROJECT_FILE), capture_output=True)
+def _ensure_version_files_are_clean() -> None:
+    result = _git(
+        "status",
+        "--porcelain",
+        "--",
+        str(PROJECT_FILE),
+        str(PACKAGE_VERSION_FILE),
+        capture_output=True,
+    )
     if result.stdout.strip():
         raise VersioningError(
-            "pyproject.toml has staged or unstaged changes; commit or restore them before bumping"
+            "Version files have staged or unstaged changes; commit or restore them before bumping"
         )
 
 
-def bump_and_commit(level: str) -> Version:
-    _ensure_project_file_is_clean()
-    original = PROJECT_FILE.read_text(encoding="utf-8")
-    current = project_version(original)
+def validate_commit_type(level: str, commit_type: str) -> None:
+    if level not in LEVEL_TYPES:
+        raise VersioningError(f"Unsupported version bump level: {level}")
+    if commit_type not in VALID_TYPES:
+        raise VersioningError(
+            f"Unsupported commit type {commit_type!r}; choose from {', '.join(VALID_TYPES)}"
+        )
+    if commit_type not in LEVEL_TYPES[level]:
+        allowed = ", ".join(LEVEL_TYPES[level])
+        raise VersioningError(f"A {level} bump requires one of these types: {allowed}")
+
+
+def bump_and_commit(level: str, commit_type: str, description: str, details: str) -> Version:
+    validate_commit_type(level, commit_type)
+    if not description.strip() or not details.strip():
+        raise VersioningError("Commit description and details must not be empty")
+    _ensure_version_files_are_clean()
+    project_text = PROJECT_FILE.read_text(encoding="utf-8")
+    package_text = PACKAGE_VERSION_FILE.read_text(encoding="utf-8")
+    current = project_version(project_text)
+    if package_version(package_text) != current:
+        raise VersioningError("pyproject.toml and package __version__ are not synchronized")
     updated = current.bump(level)
-    PROJECT_FILE.write_text(replace_project_version(original, updated), encoding="utf-8")
+    PROJECT_FILE.write_text(replace_project_version(project_text, updated), encoding="utf-8")
+    PACKAGE_VERSION_FILE.write_text(
+        replace_package_version(package_text, updated), encoding="utf-8"
+    )
     try:
-        _git("add", "--", str(PROJECT_FILE))
-        _git("commit", "-m", f"chore(release): bump version to {updated}")
+        _git("add", "--", str(PROJECT_FILE), str(PACKAGE_VERSION_FILE))
+        _git(
+            "commit",
+            "-m",
+            f"{commit_type}(sesatlas {updated}): {description.strip()}",
+            "-m",
+            details.strip(),
+        )
     except subprocess.CalledProcessError as exc:
         raise VersioningError(
             f"Version was updated to {updated}, but the automatic commit failed"
@@ -113,6 +173,11 @@ def bump_and_commit(level: str) -> Version:
 
 def check_version(greater_than: str | None = None) -> Version:
     current = project_version(PROJECT_FILE.read_text(encoding="utf-8"))
+    packaged = package_version(PACKAGE_VERSION_FILE.read_text(encoding="utf-8"))
+    if packaged != current:
+        raise VersioningError(
+            f"Package version {packaged} does not match project version {current}"
+        )
     if greater_than is not None:
         result = _git("show", f"{greater_than}:pyproject.toml", capture_output=True)
         previous = project_version(result.stdout)
@@ -128,6 +193,9 @@ def build_parser() -> argparse.ArgumentParser:
     subcommands = parser.add_subparsers(dest="command", required=True)
     bump = subcommands.add_parser("bump", help="Update pyproject.toml and create a git commit")
     bump.add_argument("level", choices=("major", "minor", "patch"))
+    bump.add_argument("--type", required=True, choices=VALID_TYPES, dest="commit_type")
+    bump.add_argument("--description", required=True, help="Short commit subject summary")
+    bump.add_argument("--details", required=True, help="Brief explanatory commit body")
     check = subcommands.add_parser("check", help="Validate the current semantic version")
     check.add_argument("--greater-than", metavar="GIT_REF")
     return parser
@@ -138,7 +206,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "bump":
-            version = bump_and_commit(args.level)
+            version = bump_and_commit(
+                args.level, args.commit_type, args.description, args.details
+            )
             print(f"Version bumped and committed: {version}")
         else:
             version = check_version(args.greater_than)
