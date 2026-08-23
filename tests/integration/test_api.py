@@ -73,6 +73,11 @@ def test_configuration_ui_and_validation(demo_config):
         assert client.get("/ui/theme.css").headers["content-type"].startswith("text/css")
         assert "prefers-color-scheme" in client.get("/ui/theme.js").text
         assert "app-footer" in client.get("/ui/theme.js").text
+        assert 'src="/ui/logo"' in client.get("/ui/theme.js").text
+        logo = client.get("/ui/logo")
+        assert logo.status_code == 200
+        assert logo.headers["content-type"] == "image/jpeg"
+        assert logo.content.startswith(b"\xff\xd8\xff")
 
         response = client.get("/ui/architecture")
         assert response.status_code == 200
