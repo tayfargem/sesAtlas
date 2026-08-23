@@ -34,12 +34,21 @@ jobs:
         if: matrix.python-version == '3.11'
         run: >-
           python -m pytest tests/unit
+          tests/integration/test_api.py
+          tests/integration/test_pipeline.py
+          tests/integration/test_benchmark.py
+          tests/integration/test_faiss_parity.py
           --cov=speaker_recognition
           --cov-report=term-missing
           --cov-report=xml
       - name: Run unit tests
         if: matrix.python-version != '3.11'
-        run: python -m pytest tests/unit
+        run: >-
+          python -m pytest tests/unit
+          tests/integration/test_api.py
+          tests/integration/test_pipeline.py
+          tests/integration/test_benchmark.py
+          tests/integration/test_faiss_parity.py
       - name: Upload coverage report
         if: matrix.python-version == '3.11'
         uses: actions/upload-artifact@v6

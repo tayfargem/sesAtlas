@@ -39,5 +39,9 @@ enrollment:
   diversity_selection_weight: 0.25
   store_reference_audio: false
 benchmark: {enabled: false, warmup_runs: 5, test_runs: 100, models: [redimnet2_b2, campplus, ecapa], history_directory: reports/benchmark-history}
-api: {max_upload_bytes: 52428800, expose_embeddings: false}
+api:
+  max_upload_bytes: 52428800
+  expose_embeddings: false
+  allow_local_file_dialog: false
+  allowed_data_roots: [data]
 logging: {save_intermediate_results: false, save_embeddings: false}

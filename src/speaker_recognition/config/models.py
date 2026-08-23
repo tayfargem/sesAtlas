@@ -287,6 +287,8 @@ class BenchmarkConfig(StrictModel):
 class ApiConfig(StrictModel):
     max_upload_bytes: int = Field(50 * 1024 * 1024, gt=0)
     expose_embeddings: bool = False
+    allow_local_file_dialog: bool = False
+    allowed_data_roots: list[Path] = Field(default_factory=lambda: [Path("data")])
 
 
 class LoggingConfig(StrictModel):

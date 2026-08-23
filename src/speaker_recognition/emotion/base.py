@@ -16,6 +16,10 @@ EMOTION_LABELS = (
 
 
 class EmotionAnalyzer(ABC):
+    def warm_up(self) -> None:
+        """Prepare optional runtime resources before the first request."""
+        return None
+
     @property
     @abstractmethod
     def model_key(self) -> str:

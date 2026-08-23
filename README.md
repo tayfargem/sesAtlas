@@ -377,11 +377,14 @@ the model bind mount when running that image.
 ## Privacy, security and limitations
 
 Speaker embeddings are biometric-like sensitive data. Raw embeddings and audio are neither
-logged nor returned by default, and enrollment audio is not stored. This PoC has no authentication
-or encryption at rest and must not be exposed directly to an untrusted network.
+logged nor returned by default, and enrollment audio is not stored. This PoC has no built-in
+authentication or encryption at rest and must not be exposed directly to an untrusted network.
+Local path selection is disabled by default, and registered data sources are restricted to
+`api.allowed_data_roots` (the default is `data/`). Configure additional trusted roots explicitly;
+use a reverse proxy or private network boundary for authentication and rate limiting.
 
 It is a single-process CPU-oriented PoC: no distributed mutation lock, incremental chunk-level inference,
-cross-process FAISS coordination, transcription, overlap confidence model, approximate index or
+cross-process FAISS coordination, always-on transcription, overlap confidence model, approximate index or
 production threshold claim is included. Accuracy and latency must be measured on representative
 telephone audio before deployment.
 

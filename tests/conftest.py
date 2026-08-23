@@ -6,15 +6,19 @@ import soundfile as sf
 
 from speaker_recognition.config import load_config
 
+ROOT = Path(__file__).resolve().parents[1]
+
 
 @pytest.fixture
 def demo_config(tmp_path: Path):
-    config = load_config("config/application-demo.yaml").model_copy(deep=True)
+    config = load_config(ROOT / "config" / "application-demo.yaml").model_copy(deep=True)
     config.paths.database = tmp_path / "speakers.db"
     config.paths.index = tmp_path / "speakers.faiss"
     config.paths.models = tmp_path / "models"
     config.paths.enrollment = tmp_path / "enrollment"
     config.benchmark.history_directory = tmp_path / "benchmark-history"
+    config.api.allow_local_file_dialog = True
+    config.api.allowed_data_roots = [tmp_path]
     return config
 
 

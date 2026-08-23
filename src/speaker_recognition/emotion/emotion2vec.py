@@ -94,6 +94,9 @@ class Emotion2VecEmotionAnalyzer(EmotionAnalyzer):
                 raise ModelUnavailableError(f"Could not load Emotion2Vec: {exc}") from exc
         return self._model
 
+    def warm_up(self) -> None:
+        self._load()
+
     def predict(self, audio: np.ndarray, sample_rate: int) -> dict[str, float]:
         samples = np.asarray(audio, dtype=np.float32).reshape(-1)
         if sample_rate != 16_000:

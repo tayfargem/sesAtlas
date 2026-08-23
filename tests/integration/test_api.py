@@ -404,6 +404,38 @@ def test_data_source_picker_and_moved_path_update(
         assert updated.json()["source"]["path"] == str(moved)
 
 
+def test_data_source_paths_are_guarded_by_configuration(tmp_path, demo_config):
+    demo_config.api.allow_local_file_dialog = False
+    demo_config.api.allowed_data_roots = [tmp_path / "allowed"]
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        picker = client.post(
+            "/v1/data-sources/select-path", json={"sourceType": "folder"}
+        )
+        assert picker.status_code == 403
+        rejected = client.post(
+            "/v1/data-sources",
+            json={"name": "Outside", "path": str(tmp_path), "sourceType": "folder"},
+        )
+        assert rejected.status_code == 422
+        assert "allowed_data_roots" in rejected.json()["detail"]
+        configuration = client.get("/v1/config").json()["config"]
+        configuration["api"]["allowed_data_roots"] = [str(tmp_path)]
+        changed_security = client.post("/v1/config/apply", json=configuration)
+        assert changed_security.status_code == 422
+        assert "require a process restart" in changed_security.json()["detail"]
+
+        manifest = tmp_path / "outside.csv"
+        manifest.write_text("path,speaker_id,is_known\n", encoding="utf-8")
+        benchmark = client.post(
+            "/v1/benchmarks/run",
+            json={"datasetPath": str(manifest), "configuration": {}},
+        )
+        assert benchmark.status_code == 422
+        assert "allowed_data_roots" in benchmark.json()["detail"]
+
+
 def test_registered_database_profiles_can_be_imported_into_active_catalog(
     monkeypatch, tmp_path, demo_config, tone_factory
 ):

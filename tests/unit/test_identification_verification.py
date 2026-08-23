@@ -15,7 +15,7 @@ class _Search:
         self.candidates = candidates
         self.calls = 0
 
-    def search(self, query, top_k):
+    def search(self, query, top_k, metric=None):
         self.calls += 1
         return self.candidates[:top_k]
 
