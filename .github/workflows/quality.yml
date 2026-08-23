@@ -74,7 +74,7 @@ jobs:
       - name: Install type-check dependencies
         run: python -m pip install -e ".[dev]"
       - name: Run mypy
-        run: python -m mypy src
+        run: python -m mypy
 
   version_policy:
     name: version-policy

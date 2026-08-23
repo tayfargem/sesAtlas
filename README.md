@@ -330,7 +330,7 @@ python scripts/make_telephone_variant.py clean.wav phone.wav --codec mulaw
 python -m pytest tests/unit
 python -m pytest tests/integration
 python -m ruff check .
-python -m mypy src
+python -m mypy
 ```
 
 Unit/default tests use fake providers and never download neural models. Real provider tests are

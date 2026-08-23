@@ -1,12 +1,15 @@
 import importlib.util
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
 
+ROOT = Path(__file__).parents[2]
+
 
 def load_install_script():
-    script_path = Path(__file__).parents[2] / "scripts" / "install_project.py"
+    script_path = ROOT / "scripts" / "install_project.py"
     spec = importlib.util.spec_from_file_location("install_project", script_path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -62,3 +65,23 @@ def test_invalid_model_selection_is_rejected():
 
     with pytest.raises(SystemExit):
         script.main(["--skip-hooks", "--skip-dependencies", "--models", "moving-latest"])
+
+
+def test_optional_stt_type_imports_do_not_require_model_extras():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    wheel = project["tool"]["hatch"]["build"]["targets"]["wheel"]
+    ignored_modules = {
+        module
+        for override in project["tool"]["mypy"]["overrides"]
+        if override.get("ignore_missing_imports")
+        for module in override["module"]
+    }
+
+    assert wheel["force-include"] == {
+        "src": "speaker_recognition",
+        "data/logo/sesAtlas.jpeg": "speaker_recognition/_assets/sesAtlas.jpeg",
+    }
+    assert "faster_whisper.*" in ignored_modules
+    assert "torch.*" in ignored_modules
+    assert "torchaudio.*" in ignored_modules
+    assert "transformers.*" in ignored_modules

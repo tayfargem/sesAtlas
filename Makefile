@@ -21,7 +21,7 @@ test-integration:
 lint:
 	$(PYTHON) -m ruff check .
 type-check:
-	$(PYTHON) -m mypy src
+	$(PYTHON) -m mypy
 quality: test lint type-check
 version-bump:
 	$(PYTHON) scripts/bump_version.py bump $(BUMP) --type $(TYPE) --description "$(DESCRIPTION)" --details "$(DETAILS)"

@@ -8,8 +8,8 @@ and documentation from disk. Preserve unrelated user changes.
 
 ## Repository map
 
-- `src/speaker_recognition/`: application code; adapters are grouped by capability.
-- `src/speaker_recognition/api/`: FastAPI and NiceGUI presentation layer.
+- `src/`: application package root; adapters are grouped by capability.
+- `src/api/`: FastAPI and NiceGUI presentation layer.
 - `config/`: layered YAML configuration profiles.
 - `tests/unit/`: deterministic tests that do not download models.
 - `tests/integration/`: tests that may require optional runtimes or model weights.
@@ -30,8 +30,9 @@ and documentation from disk. Preserve unrelated user changes.
 
 ## Versioning and commits
 
-The project version is synchronized in `pyproject.toml` and
-`src/speaker_recognition/__init__.py`. Use Semantic Versioning:
+The project version is synchronized in `pyproject.toml` and `src/__init__.py`.
+The build maps the physical `src/` directory to the installed `speaker_recognition` package.
+Use Semantic Versioning:
 
 - patch: fixes, refactors, docs, tests, or maintenance;
 - minor: backward-compatible features;
@@ -49,7 +50,7 @@ Run checks from the repository root with the project virtual environment when av
 
 - Unit tests: `.venv\\Scripts\\python -m pytest tests/unit`
 - Lint: `.venv\\Scripts\\python -m ruff check .`
-- Types: `.venv\\Scripts\\python -m mypy src`
+- Types: `.venv\\Scripts\\python -m mypy`
 - Full local quality gate: `make quality` (or run the three commands above on Windows)
 - Integration tests: `.venv\\Scripts\\python -m pytest tests/integration` only when their
   optional dependencies and model assets are installed.
