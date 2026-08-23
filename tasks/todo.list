@@ -1,5 +1,3 @@
 do all the listed task in given order; after each task done, remove it from the todo.list and do commit; then go to next task;
 
-inside the GUI there are some missed section style so that light/dark theme will not change the background color and text color, as a UI UX expert review all the styling on GUI and identify issues, refine the GUI styling according to SOLID and clean code, improve and fix the frontend design.
-
 for the automated version bumps use VALID_TYPES = ("fix", "feat", "release", "docs", "test", "maint") properly, put the GUI version into footer, and backend algorithm sub module versions to the proper visible place in gui so that user can see the which version used now
