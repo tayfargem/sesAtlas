@@ -29,7 +29,7 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -74,6 +74,8 @@ from .theme import THEME_CSS, THEME_JS
 from .user_ui import USER_UI_HTML
 
 logger = logging.getLogger("speaker_recognition.api")
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+PROJECT_LOGO = PROJECT_ROOT / "data" / "logo" / "sesAtlas.jpeg"
 
 
 def _camel(value: str) -> str:
@@ -301,6 +303,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     @application.get("/ui/theme.js", include_in_schema=False)
     def theme_js():
         return Response(THEME_JS, media_type="application/javascript")
+
+    @application.get("/ui/logo", include_in_schema=False)
+    def project_logo():
+        return FileResponse(PROJECT_LOGO, media_type="image/jpeg")
 
     @application.get("/ui/settings", response_class=HTMLResponse, include_in_schema=False)
     def configuration_ui():
