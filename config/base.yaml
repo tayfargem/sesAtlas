@@ -42,6 +42,6 @@ benchmark: {enabled: false, warmup_runs: 5, test_runs: 100, models: [redimnet2_b
 api:
   max_upload_bytes: 52428800
   expose_embeddings: false
-  allow_local_file_dialog: false
+  allow_local_file_dialog: true
   allowed_data_roots: [data]
 logging: {save_intermediate_results: false, save_embeddings: false}

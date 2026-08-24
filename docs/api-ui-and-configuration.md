@@ -5,10 +5,11 @@
 - `/ui`: Kullanıcı odaklı dosya yükleme ekranı.
 - `/ui/dashboard`: Veri seti seçimi, yeni deney çalıştırma ve kalıcı benchmark geçmişi.
 - `/ui/data`: Klasör/SQLite veri kaynakları ile dosya, konuşmacı, boyut ve süre istatistikleri;
-  yol elle girilebilir veya masaüstü dosya yöneticisinden seçilebilir. Taşınan/yeniden adlandırılan
-  kaynakların adı, türü ve yolu düzenlenebilir.
+  yol elle girilebilir veya masaüstü dosya yöneticisinden (sistem penceresi) seçilebilir.
+  Taşınan/yeniden adlandırılan kaynakların adı, türü ve yolu düzenlenebilir.
 - `/ui/architecture`: Dinamik veri akışı, blok ayrıntıları ve opsiyonel aşama anahtarları.
-- `/ui/settings`: Model, VAD, diarization, arama ve threshold ayarları.
+- `/ui/settings`: Model, VAD, diarization, arama, threshold, enrollment, benchmark, API güvenliği
+  (`allow_local_file_dialog`, `allowed_data_roots`) ve günlükleme ayarları.
 - `/docs`: FastAPI/OpenAPI teknik ekranı.
 
 Tüm ekranlar aynı sabit ürün başlığı, ana gezinme, tema anahtarı ve yardımcı bağlantıları
@@ -56,12 +57,18 @@ kalıcı tutulur.
 | `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır. |
 | `GET /v1/benchmark-datasets` | Kullanılabilir manifestleri ve yerleşik hızlı doğrulamayı listeler. |
 | `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler. |
-| `POST /v1/data-sources/select-path` | Yalnız `api.allow_local_file_dialog=true` iken yerel klasör/SQLite yolu seçer. |
+| `POST /v1/data-sources/select-path` | Sistem dosya penceresiyle yerel klasör/SQLite yolu seçer; `api.allow_local_file_dialog=true` (varsayılan) gerekir. |
+| `GET /v1/data-sources/browse` | `api.allowed_data_roots` içinde klasör/SQLite listesi; uzak veya headless istemciler için ek ucu. |
 | `PATCH/DELETE /v1/data-sources/{id}` | Kaynağı yeniler, etkinleştirir veya envanterden kaldırır. |
 | `GET /v1/data-sources/{id}/inventory` | Kaynaktaki kişi, profil ve ses dosyalarını listeler. |
 | `POST /v1/data-sources/{id}/enroll` | Kaynaktan tüm/ilk N/seçili kişileri aktif kataloğa kaydeder. |
 | `POST /v1/data-sources/{id}/process` | Klasör kaynağındaki güvenli göreli yolla tekil ses işlemi yapar. |
 | `POST /v1/index/rebuild` | Aktif, seçili-model profillerinden indeks kurma. |
+
+Klasör kaynaklarında konuşmacı kimliği, köke göre **birinci seviye klasör adıdır**;
+dosyalar ara alt klasörlerde (örn. VoxForge'daki `<kişi>/wav/*.wav`) serbestçe durabilir.
+İstatistik kartındaki konuşmacı sayısı da aynı kuralı izler; kökte tek başına duran ses
+dosyaları kişi sayılmaz ve envanterde `unassigned` grubuna düşer.
 
 ## Canlı telefon akışı
 
@@ -85,8 +92,13 @@ veri ve model köklerini sırasıyla `SPEAKER_DATA_DIR` ve `SPEAKER_MODEL_DIR` i
 Profil süre ve enrollment eşikleri kullanım amacına göre açık override olarak tutulur.
 
 `api.allowed_data_roots`, veri kaynağı olarak kaydedilebilecek güvenilir dosya sistemi
-köklerini sınırlar; varsayılan yalnız `data/` dizinidir. `api.allow_local_file_dialog` varsayılan
-olarak kapalıdır ve yalnız aynı masaüstü oturumunda çalışan kiosk kullanımında açılmalıdır.
+köklerini sınırlar; varsayılan yalnız `data/` dizinidir. Kaynak ekleme, envanter, enrollment
+ve benchmark veri seti yolları bu köklerin dışına çıkamaz. `api.allow_local_file_dialog`
+varsayılan açıktır; Veri Kaynakları ekranındaki "Dosya yöneticisi" düğmesi sistem penceresinden
+yol seçtirir. Uygulamayı güvenilmeyen bir ağa açacaksanız bu anahtarı kapatın.
+Her iki ayar da Ayarlar ekranından düzenlenip "Uygula"/"Kaydet" ile anında geçerli olur;
+beyaz liste bir işlem sınırıdır ve yönetimi diğer yapılandırma alanları kadar güvenilir
+istemsaydına (reverse proxy/özel ağ) bağlıdır.
 
 Ana profil CAM++ ve `embedding.device=auto` kullanır. `auto`, aynı Python ortamındaki PyTorch
 CUDA'yı gerçekten kullanabiliyorsa `cuda`, aksi halde `cpu` seçer. Ayarlardan embedding modeli

@@ -55,8 +55,9 @@ def _audio_stats(root: Path) -> dict[str, Any]:
             readable += 1
         except (RuntimeError, OSError):
             pass
-        if path.parent != root:
-            speakers.add(path.parent.name)
+        relative = path.relative_to(root)
+        if len(relative.parts) > 1:
+            speakers.add(relative.parts[0])
     return {
         "fileCount": len(files),
         "readableAudioFiles": readable,

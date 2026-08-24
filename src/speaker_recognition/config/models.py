@@ -32,6 +32,7 @@ class PathsConfig(StrictModel):
     models: Path = Path("models")
     enrollment: Path = Path("data/enrollment")
     calibration: Path = Path("data/calibration/matching.json")
+    data_sources: Path = Path("data/data-sources.json")
 
 
 class AudioConfig(StrictModel):
@@ -287,7 +288,7 @@ class BenchmarkConfig(StrictModel):
 class ApiConfig(StrictModel):
     max_upload_bytes: int = Field(50 * 1024 * 1024, gt=0)
     expose_embeddings: bool = False
-    allow_local_file_dialog: bool = False
+    allow_local_file_dialog: bool = True
     allowed_data_roots: list[Path] = Field(default_factory=lambda: [Path("data")])
 
 

@@ -198,7 +198,7 @@ class ServiceState:
 def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     selected = config or load_config()
     state = ServiceState(selected)
-    data_sources = DataSourceRegistry(Path("data/data-sources.json"))
+    data_sources = DataSourceRegistry(selected.paths.data_sources)
     request_lease: ContextVar[dict[str, Any] | None] = ContextVar(
         "request_lease", default=None
     )
@@ -207,7 +207,11 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         resolved = Path(path).expanduser().resolve()
         roots = [item.expanduser().resolve() for item in state.config.api.allowed_data_roots]
         if not any(resolved == root or resolved.is_relative_to(root) for root in roots):
-            raise ValueError("Data source path is outside api.allowed_data_roots")
+            raise ValueError(
+                f"Data source path '{resolved}' is outside api.allowed_data_roots "
+                f"({[str(root) for root in roots]}). Add the folder to "
+                "'İzinli veri kökleri' in the Ayarlar screen and apply."
+            )
         return resolved
 
     @asynccontextmanager
@@ -263,17 +267,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             ) from exc
 
     def validated_runtime_config(payload: dict[str, Any]) -> ApplicationConfig:
-        candidate = validated_config(payload)
-        current = state.config.api
-        if (
-            candidate.api.allow_local_file_dialog != current.allow_local_file_dialog
-            or candidate.api.allowed_data_roots != current.allowed_data_roots
-        ):
-            raise HTTPException(
-                status_code=422,
-                detail="API file-system security settings require a process restart",
-            )
-        return candidate
+        return validated_config(payload)
 
     async def save_upload(upload: UploadFile) -> Path:
         max_upload_bytes = state.config.api.max_upload_bytes
@@ -785,6 +779,67 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         return {
             "status": "SELECTED" if selected_path is not None else "CANCELLED",
             "path": str(selected_path) if selected_path is not None else None,
+        }
+
+    @application.get("/v1/data-sources/browse")
+    def browse_data_source_paths(
+        sourceType: Annotated[str, Query()] = "folder",
+        path: Annotated[str, Query()] = "",
+    ) -> dict[str, Any]:
+        if sourceType not in {"folder", "database"}:
+            raise HTTPException(status_code=422, detail="sourceType must be 'folder' or 'database'")
+        roots = [item.expanduser().resolve() for item in state.config.api.allowed_data_roots]
+
+        def entry(item: Path) -> dict[str, str]:
+            return {"name": item.name or str(item), "path": str(item)}
+
+        if not path.strip():
+            return {
+                "sourceType": sourceType,
+                "path": None,
+                "parent": None,
+                "directories": [entry(root) for root in roots],
+                "files": [],
+            }
+        target = Path(path).expanduser().resolve()
+        if not any(target == root or target.is_relative_to(root) for root in roots):
+            raise HTTPException(
+                status_code=422,
+                detail="Data source path is outside api.allowed_data_roots",
+            )
+        if not target.is_dir():
+            raise HTTPException(status_code=422, detail=f"Directory does not exist: {target}")
+        try:
+            children = sorted(target.iterdir(), key=lambda item: item.name.lower())
+        except OSError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        directories = [
+            entry(child)
+            for child in children
+            if child.is_dir() and not child.is_symlink() and not child.name.startswith(".")
+        ]
+        files = (
+            [
+                entry(child)
+                for child in children
+                if child.is_file()
+                and not child.is_symlink()
+                and child.suffix.lower() in {".db", ".sqlite", ".sqlite3"}
+            ]
+            if sourceType == "database"
+            else []
+        )
+        parent = None
+        if all(target != root for root in roots):
+            above = target.parent
+            if any(above == root or above.is_relative_to(root) for root in roots):
+                parent = str(above)
+        return {
+            "sourceType": sourceType,
+            "path": str(target),
+            "parent": parent,
+            "directories": directories,
+            "files": files,
         }
 
     @application.patch("/v1/data-sources/{source_id}")

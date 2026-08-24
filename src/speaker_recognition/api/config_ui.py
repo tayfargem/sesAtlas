@@ -86,7 +86,9 @@ const groups = [
     ['paths.database','SQLite veritabanı','text','Konuşmacı ve profil centroidlerinin saklandığı dosya.'],
     ['paths.index','FAISS indeks dosyası','text','FAISS seçildiğinde indeksin kaydedileceği yol.'],
     ['paths.models','Model klasörü','text','İnternetsiz çalışma için model cache kökü.'],
-    ['paths.enrollment','Enrollment klasörü','text','Referans ses saklama açıksa kullanılacak klasör.']
+    ['paths.enrollment','Enrollment klasörü','text','Referans ses saklama açıksa kullanılacak klasör.'],
+    ['paths.calibration','Eşleme kalibrasyonu','text','Skorlama kalibrasyon artefaktının yolu; kalibrasyon zorunluysa güncel olmaması aramayı durdurur.'],
+    ['paths.data_sources','Veri kaynakları kaydı','text','Klasör/SQLite kaynak envanterinin tutulduğu JSON dosyası.']
   ]},
   {title:'Ses işleme', fields:[
     ['audio.target_sample_rate','Hedef örnekleme','number','Modeller için 16000 Hz önerilir.', null, 1, null, 1],
@@ -153,6 +155,7 @@ const groups = [
     ['search.centroid_evidence_weight','Centroid ağırlığı','number','Nihai skorda kişi centroid kanıtının ağırlığı.', null, 0, 1, 0.01],
     ['search.hybrid.cosine_weight','Hibrit cosine ağırlığı','number','Hibrit skordaki normalize cosine payı.', null, 0, 1, 0.01],
     ['search.hybrid.hamming_weight','Hibrit Hamming ağırlığı','number','Hibrit skordaki SimHash Hamming payı.', null, 0, 1, 0.01],
+    ['search.require_calibration','Kalibrasyonu zorunlu kıl','boolean','Etkin model için güncel eşleme kalibrasyonu bulunamazsa arama hata verir.'],
     ['search.on_mismatch','İndeks uyuşmazlığı','select','Fail durur; rebuild SQLite profillerinden indeksi yeniden kurar.', ['fail','rebuild']],
     ['search.faiss.index_type','FAISS indeks tipi','select','PoC için kesin inner-product araması.', ['flat_ip']],
     ['search.faiss.use_gpu','FAISS GPU','boolean','GPU destekli FAISS kurulumu gerektirir.']
@@ -179,6 +182,8 @@ const groups = [
     ['enrollment.max_total_speech_seconds','Maksimum toplam konuşma (sn)','number','Tek enrollment çağrısında kabul edilen toplam gerçek konuşma üst sınırı.', null, 0.1, null, 0.1],
     ['enrollment.min_reference_speech_seconds','Minimum reference konuşması','number','Tek kanal kaydında gerekli minimum konuşma.', null, 0.1, null, 0.1],
     ['enrollment.max_clipping_ratio','Maksimum clipping oranı','number','Bu oranın üzerindeki referanslar reddedilir.', null, 0, 1, 0.01],
+    ['enrollment.duration_saturation_seconds','Süre doygunluğu (sn)','number','Kalite puanındaki süre katkısı bu değerde doyuma ulaşır; daha uzun kayıt otomatik öne çıkmaz.', null, 0.1, null, 0.1],
+    ['enrollment.activity_saturation_ratio','Aktivite doygunluğu','number','Konuşma yoğunluğunun kalite puanına katkısı bu oranda doyar (0–1).', null, 0.01, 1, 0.01],
     ['enrollment.max_active_references','Aktif reference kotası','number','Kişi başına indekslenecek en kaliteli ve çeşitli kayıt sayısı.', null, 1, null, 1],
     ['enrollment.quality_selection_weight','Kalite seçim ağırlığı','number','Aktif reference seçiminde kalite payı.', null, 0, 1, 0.01],
     ['enrollment.diversity_selection_weight','Çeşitlilik seçim ağırlığı','number','Aktif reference seçiminde embedding çeşitliliği payı.', null, 0, 1, 0.01],
@@ -191,11 +196,13 @@ const groups = [
     ['benchmark.models','Karşılaştırılacak modeller','list','Virgülle ayırın: redimnet2_b2, campplus, ecapa.'],
     ['benchmark.history_directory','Geçmiş klasörü','text','Dashboard üzerinde gösterilen kalıcı benchmark JSON kayıtlarının klasörü.']
   ]},
-  {title:'API ve günlükleme', fields:[
+  {title:'API, güvenlik ve günlükleme', fields:[
     ['api.max_upload_bytes','Maksimum yükleme (byte)','number','API’nin kabul edeceği en büyük ses dosyası.', null, 1, null, 1],
     ['api.expose_embeddings','Embedding döndür','boolean','Ham vektörlerin API’den alınmasına izin verir; gizlilik riski taşır.'],
+    ['api.allow_local_file_dialog','Dosya yöneticisi (Gözat)','boolean','Veri Kaynakları ekranındaki “Dosya yöneticisi” düğmesiyle sistem penceresinden klasör/SQLite seçimini açar. Kapalıyken Gözat 403 döndürür. Uygulamayı güvenilmeyen ağa açacaksanız kapatın.', null, null, null, null, true],
+    ['api.allowed_data_roots','İzinli veri kökleri','list','Veri kaynağı olarak eklenebilecek dosya sistemi kökleri; virgülle ayırın (örn. data, D:\\sesarsiv). Dosya yöneticisinden seçilen yollar da bu köklerin içinde olmalıdır. Değişiklik “Uygula” ile anında geçerli olur.'],
     ['logging.save_intermediate_results','Ara sonuçları kaydet','boolean','Teşhis çıktılarının saklanmasına izin verir.'],
-    ['logging.save_embeddings','Embeddingleri kaydet','boolean','Gizlilik nedeniyle varsayılan olarak kapalıdır.']
+    ['logging.save_embeddings','Embeddingleri kaydet','boolean','Gizlilik nedeniyle varsayılan olarak kapalıdır.', null, null, null, null, true]
   ]}
 ];
 let config = null;
@@ -206,9 +213,10 @@ const categories={
   'Modeller':['Embedding modeli','Akustik duygu analizi','Konuşmayı metne çevirme'],
   'Eşleştirme':['Arama','Kimlik kararı'],
   'Kayıt':['Enrollment'],
-  'Operasyon':['Benchmark','API ve günlükleme']
+  'Operasyon':['Benchmark','API, güvenlik ve günlükleme']
 };
 const byPath = (obj,path) => path.split('.').reduce((v,k)=>v?.[k],obj);
+const dangerousPaths = new Set(['api.allow_local_file_dialog','api.expose_embeddings','logging.save_embeddings']);
 function putPath(obj,path,value){ const p=path.split('.'); let x=obj; p.slice(0,-1).forEach(k=>x=x[k]); x[p.at(-1)]=value; }
 function render(){
   const root=document.getElementById('groups'); root.innerHTML='';
@@ -219,7 +227,8 @@ function render(){
     group.fields.forEach(spec=>{
       const [path,label,type,help,options,min,max,step]=spec;
       const row=document.createElement('div'); row.className='field';
-      row.innerHTML=`<label for="${path}">${label}<span class="help">${help}</span></label>`;
+      const danger=dangerousPaths.has(path)?' class="danger-note"':'';
+      row.innerHTML=`<label for="${path}"${danger}>${label}<span class="help">${help}</span></label>`;
       let input;
       if(type==='select') { input=document.createElement('select'); options.forEach(v=>input.add(new Option(v,v))); }
       else { input=document.createElement('input'); input.type=type==='boolean'?'checkbox':(type==='number'||type==='nullable-number'?'number':'text'); if(min!=null) input.min=min; if(max!=null) input.max=max; if(step!=null) input.step=step; }
@@ -258,7 +267,7 @@ function readForm(){
   }); return config;
 }
 function updateSummary(){
-  const values=[`Model: ${byPath(config,'embedding.provider')}`,`Cihaz: ${byPath(config,'embedding.device')}`,`Arama: ${byPath(config,'search.backend')}`,`VAD: ${byPath(config,'vad.enabled')?'açık':'kapalı'}`,`Diarization: ${byPath(config,'diarization.enabled')?'açık':'kapalı'}`,`STT: ${byPath(config,'stt.enabled')?byPath(config,'stt.provider'):'kapalı'}`,`Eşik: ${byPath(config,'identification.similarity_threshold')}`];
+  const values=[`Model: ${byPath(config,'embedding.provider')}`,`Cihaz: ${byPath(config,'embedding.device')}`,`Arama: ${byPath(config,'search.backend')}`,`VAD: ${byPath(config,'vad.enabled')?'açık':'kapalı'}`,`Diarization: ${byPath(config,'diarization.enabled')?'açık':'kapalı'}`,`STT: ${byPath(config,'stt.enabled')?byPath(config,'stt.provider'):'kapalı'}`,`Eşik: ${byPath(config,'identification.similarity_threshold')}`,`Gözat: ${byPath(config,'api.allow_local_file_dialog')?'açık':'kapalı'}`];
   document.getElementById('summary').innerHTML=values.map(v=>`<span class="chip">${v}</span>`).join('');
 }
 function setStatus(text,kind=''){ const e=document.getElementById('status'); e.textContent=text; e.className=kind; }
@@ -274,7 +283,7 @@ async function load(){ try { const data=await request('/v1/config'); config=data
 document.getElementById('reload').onclick=load;
 document.getElementById('validate').onclick=async()=>{ try { const d=await request('/v1/config/validate','POST'); config=d.config; render(); setStatus('Yapılandırma geçerli.','good'); details(d); } catch(e){ setStatus('Doğrulama başarısız.','bad'); details(e); } };
 document.getElementById('apply').onclick=async()=>{ try { const d=await request('/v1/config/apply','POST'); config=d.config; render(); const message=d.requiresEnrollment?'Yeni model aktif. Bu model için kayıtlı profil bulunmadığından konuşmacıları yeniden kaydedin.':`Yeni ayarlar çalışan servise uygulandı (${d.components.embedding}, ${d.components.device}).`; setStatus(message,d.requiresEnrollment?'warn':'good'); details(d); } catch(e){ const reason=e.detail||e.error||'Bilinmeyen hata'; setStatus(`Ayarlar uygulanamadı: ${reason}. Önceki servis çalışmaya devam ediyor.`,'bad'); details(e); } };
-document.getElementById('save').onclick=async()=>{ try { const d=await request('/v1/config/save','POST'); config=d.config; render(); setStatus(`Ayarlar uygulandı ve sonraki açılış için kaydedildi: ${d.path}`,'good'); details(d); } catch(e){ setStatus('Ayarlar kaydedilip uygulanamadı; önceki servis çalışmaya devam ediyor.','bad'); details(e); } };
+document.getElementById('save').onclick=async()=>{ try { const d=await request('/v1/config/save','POST'); config=d.config; render(); setStatus(`Ayarlar uygulandı ve sonraki açılış için kaydedildi: ${d.path}`,'good'); details(d); } catch(e){ const reason=e.detail?(typeof e.detail==='string'?e.detail:e.detail.message||JSON.stringify(e.detail)):'Bilinmeyen hata'; setStatus(`Ayarlar kaydedilip uygulanamadı: ${reason}. Önceki servis çalışmaya devam ediyor.`,'bad'); details(e); } };
 load();
 </script>
 </body>

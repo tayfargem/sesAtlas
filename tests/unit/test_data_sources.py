@@ -18,6 +18,26 @@ def test_folder_data_source_statistics_are_persisted(tmp_path, tone_factory):
     assert registry.list()[0]["name"] == "Baseline"
 
 
+def test_folder_statistics_count_first_level_folders_as_speakers(tmp_path, tone_factory):
+    root = tmp_path / "voxforge"
+    for speaker in ("speaker-a", "speaker-b"):
+        nested = root / speaker / "wav"
+        nested.mkdir(parents=True)
+        tone_factory(f"{speaker}.wav", 300).replace(nested / "sample.wav")
+    flat = tmp_path / "flat"
+    flat.mkdir()
+    tone_factory("flat.wav", 300).replace(flat / "loose.wav")
+    registry = DataSourceRegistry(tmp_path / "sources.json")
+
+    nested_source = registry.add("Nested", root, "folder")
+    flat_source = registry.add("Flat", flat, "folder")
+
+    assert nested_source["stats"]["fileCount"] == 2
+    assert nested_source["stats"]["speakerCount"] == 2
+    assert flat_source["stats"]["fileCount"] == 1
+    assert flat_source["stats"]["speakerCount"] == 0
+
+
 def test_folder_inventory_and_audio_resolution_are_source_scoped(tmp_path, tone_factory):
     root = tmp_path / "dataset"
     speaker = root / "speaker-a"
