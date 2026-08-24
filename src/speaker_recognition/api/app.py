@@ -36,7 +36,7 @@ from starlette.concurrency import run_in_threadpool
 
 from speaker_recognition import __version__
 from speaker_recognition.audio import TelephonyLiveStreamHandler, parse_stream_command
-from speaker_recognition.benchmark import list_benchmark_runs
+from speaker_recognition.benchmark import list_benchmark_runs, load_benchmark_run
 from speaker_recognition.benchmark.runner import run_benchmark
 from speaker_recognition.config import ApplicationConfig, load_config
 from speaker_recognition.config.models import MatchingMetric
@@ -70,6 +70,7 @@ from speaker_recognition.utils.request_context import request_id_context
 from speaker_recognition.versions import ALGORITHM_VERSIONS
 
 from .architecture_ui import ARCHITECTURE_UI_HTML
+from .benchmark_details_ui import BENCHMARK_DETAILS_UI_HTML
 from .config_ui import CONFIG_UI_HTML
 from .dashboard_ui import DASHBOARD_UI_HTML
 from .data_ui import DATA_UI_HTML
@@ -345,12 +346,25 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def data_ui():
         return DATA_UI_HTML
 
+    @application.get(
+        "/ui/benchmark-details", response_class=HTMLResponse, include_in_schema=False
+    )
+    def benchmark_details_ui():
+        return BENCHMARK_DETAILS_UI_HTML
+
     @application.get("/v1/benchmarks")
     def benchmark_history(limit: Annotated[int, Query(ge=1, le=500)] = 100):
         return {
             "runs": list_benchmark_runs(state.config.benchmark.history_directory, limit),
             "historyDirectory": str(state.config.benchmark.history_directory),
         }
+
+    @application.get("/v1/benchmarks/{run_id}")
+    def benchmark_run_detail(run_id: str):
+        record = load_benchmark_run(state.config.benchmark.history_directory, run_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Benchmark run was not found")
+        return record
 
     @application.get("/v1/benchmark-datasets")
     def benchmark_datasets():
