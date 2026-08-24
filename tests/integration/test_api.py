@@ -422,9 +422,26 @@ def test_data_source_paths_are_guarded_by_configuration(tmp_path, demo_config):
         assert "allowed_data_roots" in rejected.json()["detail"]
         configuration = client.get("/v1/config").json()["config"]
         configuration["api"]["allowed_data_roots"] = [str(tmp_path)]
-        changed_security = client.post("/v1/config/apply", json=configuration)
-        assert changed_security.status_code == 422
-        assert "require a process restart" in changed_security.json()["detail"]
+        widened = client.post("/v1/config/apply", json=configuration)
+        assert widened.status_code == 200, widened.text
+        newly_allowed = tmp_path / "newdir"
+        newly_allowed.mkdir()
+        added_after_widening = client.post(
+            "/v1/data-sources",
+            json={"name": "NewRoot", "path": str(newly_allowed), "sourceType": "folder"},
+        )
+        assert added_after_widening.status_code == 200, added_after_widening.text
+
+        tightened = client.get("/v1/config").json()["config"]
+        tightened["api"]["allowed_data_roots"] = [str(tmp_path / "allowed" / "inner")]
+        applied_tightened = client.post("/v1/config/apply", json=tightened)
+        assert applied_tightened.status_code == 200, applied_tightened.text
+        narrowed_away = client.post(
+            "/v1/data-sources",
+            json={"name": "Sibling", "path": str(tmp_path / "other"), "sourceType": "folder"},
+        )
+        assert narrowed_away.status_code == 422
+        assert "allowed_data_roots" in narrowed_away.json()["detail"]
 
         manifest = tmp_path / "outside.csv"
         manifest.write_text("path,speaker_id,is_known\n", encoding="utf-8")
@@ -434,6 +451,61 @@ def test_data_source_paths_are_guarded_by_configuration(tmp_path, demo_config):
         )
         assert benchmark.status_code == 422
         assert "allowed_data_roots" in benchmark.json()["detail"]
+
+
+def test_data_source_browser_lists_directories_within_allowed_roots(tmp_path, demo_config):
+    demo_config.api.allowed_data_roots = [tmp_path / "kayitlar"]
+    root = tmp_path / "kayitlar"
+    (root / "muzik" / "derin").mkdir(parents=True)
+    (root / ".gizli").mkdir()
+    (root / "notlar.txt").write_text("x", encoding="utf-8")
+    (root / "katalog.db").write_text("", encoding="utf-8")
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        roots_view = client.get("/v1/data-sources/browse").json()
+        assert roots_view["path"] is None
+        assert [item["name"] for item in roots_view["directories"]] == ["kayitlar"]
+
+        listing = client.get(
+            "/v1/data-sources/browse",
+            params={"sourceType": "folder", "path": str(root)},
+        ).json()
+        assert [item["name"] for item in listing["directories"]] == ["muzik"]
+        assert listing["files"] == []
+        assert listing["parent"] is None
+
+        nested = client.get(
+            "/v1/data-sources/browse",
+            params={"sourceType": "folder", "path": str(root / "muzik")},
+        ).json()
+        assert [item["name"] for item in nested["directories"]] == ["derin"]
+        assert nested["parent"] == str(root)
+
+        database = client.get(
+            "/v1/data-sources/browse",
+            params={"sourceType": "database", "path": str(root)},
+        ).json()
+        assert [item["name"] for item in database["files"]] == ["katalog.db"]
+
+        outside = client.get(
+            "/v1/data-sources/browse",
+            params={"sourceType": "folder", "path": str(tmp_path)},
+        )
+        assert outside.status_code == 422
+        assert "allowed_data_roots" in outside.json()["detail"]
+
+        missing = client.get(
+            "/v1/data-sources/browse",
+            params={"sourceType": "folder", "path": str(root / "yok")},
+        )
+        assert missing.status_code == 422
+
+        invalid = client.get(
+            "/v1/data-sources/browse",
+            params={"sourceType": "printer"},
+        )
+        assert invalid.status_code == 422
 
 
 def test_registered_database_profiles_can_be_imported_into_active_catalog(

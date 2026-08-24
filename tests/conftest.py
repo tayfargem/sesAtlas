@@ -16,6 +16,7 @@ def demo_config(tmp_path: Path):
     config.paths.index = tmp_path / "speakers.faiss"
     config.paths.models = tmp_path / "models"
     config.paths.enrollment = tmp_path / "enrollment"
+    config.paths.data_sources = tmp_path / "data-sources.json"
     config.benchmark.history_directory = tmp_path / "benchmark-history"
     config.api.allow_local_file_dialog = True
     config.api.allowed_data_roots = [tmp_path]
