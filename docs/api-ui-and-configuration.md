@@ -3,7 +3,11 @@
 ## Web ekranları
 
 - `/ui`: Kullanıcı odaklı dosya yükleme ekranı.
-- `/ui/dashboard`: Veri seti seçimi, yeni deney çalıştırma ve kalıcı benchmark geçmişi.
+- `/ui/dashboard`: Veri seti seçimi, yeni deney çalıştırma, kalıcı benchmark geçmişi ve seçili
+  koşumun başarısızlık noktası özeti (katalog kapsamı, eşik-engelli sorgular, karışıklıklar).
+- `/ui/benchmark-details?id=<koşu>`: Tek koşumun ayrıntılı görünümü — kişi başına isabet tablosu,
+  karar gerekçe dağılımı, eksik konuşmacılar, karışıklık çiftleri, işlenemeyen dosyalar ve
+  koşumlar arası top1/kapsam trend grafiği.
 - `/ui/data`: Klasör/SQLite veri kaynakları ile dosya, konuşmacı, boyut ve süre istatistikleri;
   yol elle girilebilir veya masaüstü dosya yöneticisinden (sistem penceresi) seçilebilir.
   Taşınan/yeniden adlandırılan kaynakların adı, türü ve yolu düzenlenebilir.
@@ -54,6 +58,7 @@ kalıcı tutulur.
 | `WS /v1/stream` | 8 kHz PCM16LE stereo telefon akışını kanal başına konuşmacı olarak işler. |
 | `WS /v1/stream?emotion=true` | Mevcut akışa 10/5 saniyelik periyodik duygu olaylarını opt-in ekler. |
 | `GET /v1/benchmarks` | Son benchmark koşularını dashboard için listeler. |
+| `GET /v1/benchmarks/{id}` | Tek koşumun tam kaydını döndürür; detay sayfası bunu kullanır. |
 | `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır. |
 | `GET /v1/benchmark-datasets` | Kullanılabilir manifestleri ve yerleşik hızlı doğrulamayı listeler. |
 | `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler. |
@@ -69,6 +74,15 @@ Klasör kaynaklarında konuşmacı kimliği, köke göre **birinci seviye klasö
 dosyalar ara alt klasörlerde (örn. VoxForge'daki `<kişi>/wav/*.wav`) serbestçe durabilir.
 İstatistik kartındaki konuşmacı sayısı da aynı kuralı izler; kökte tek başına duran ses
 dosyaları kişi sayılmaz ve envanterde `unassigned` grubuna düşer.
+
+Benchmark raporları koşum anındaki katalog anlık görüntüsünü (`report.catalog`: model,
+kayıtlı kişiler, `coverage.expectedCount/enrolledOverlap/missingFromCatalog`) ve teşhis
+alanlarını içerir: `decisionReasons` (bilinen satırların karar gerekçeleri), `perSpeaker`
+(kişi başına sorgu/isabet/UNKNOWN/ortalama skor), `thresholdBlocked` (doğru kişi en iyi
+adayken UNKNOWN dönen sorgular — eşik çok yüksekse burada görünür), `topConfusions`
+(beklenen→dönen karışıklık çiftleri), `similarityStats` ve `failedFiles`. Kaynak
+klasöründen üretilen manifestler tüm satırları `is_known=true` ile yazar; bu akışta
+`unknownRejectionRate` ölçüm değildir ve arayüzde N/A görünür.
 
 ## Canlı telefon akışı
 

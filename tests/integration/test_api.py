@@ -206,6 +206,17 @@ def test_builtin_benchmark_baseline_is_ready_and_feasible(demo_config):
         assert response.json()["report"]["top1Accuracy"] > 0.4
         assert len(client.get("/v1/benchmarks").json()["runs"]) == 1
 
+        record = client.get("/v1/benchmarks").json()["runs"][0]
+        report = record["report"]
+        assert report["knownRows"] == 2
+        assert report["unknownRows"] == 2
+        assert "decisionReasons" in report
+        assert report["catalog"]["modelKey"]
+        detail = client.get(f"/v1/benchmarks/{record['id']}")
+        assert detail.status_code == 200, detail.text
+        assert detail.json()["id"] == record["id"]
+        assert client.get("/v1/benchmarks/does-not-exist").status_code == 404
+
 
 def test_live_stream_accepts_8khz_pcm16_stereo_and_processes_channels(demo_config):
     app = create_app(demo_config)

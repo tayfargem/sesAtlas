@@ -6,15 +6,47 @@ from speaker_recognition.benchmark.runner import _run_rows
 from speaker_recognition.exceptions import ModelUnavailableError, NoSpeechDetectedError
 
 
+def _candidate(speaker_id, score):
+    return SimpleNamespace(speaker_id=speaker_id, score=score)
+
+
+def _speaker_result(
+    *,
+    identity,
+    decision,
+    reason=None,
+    similarity=None,
+    candidates=(),
+    duration=0.5,
+):
+    return SimpleNamespace(
+        identity=identity,
+        decision=decision,
+        reason=reason,
+        similarity=similarity,
+        candidates=list(candidates),
+        speech_duration_seconds=duration,
+    )
+
+
+def _runtime(pipeline, enrolled=()):
+    return SimpleNamespace(
+        pipeline=pipeline,
+        embedder=SimpleNamespace(model_key="test_model"),
+        repository=SimpleNamespace(
+            list_profiles=lambda model_key: [
+                SimpleNamespace(speaker_id=speaker) for speaker in enrolled
+            ]
+        ),
+    )
+
+
 def test_expected_processing_errors_are_counted_without_stopping_benchmark():
     class FailingPipeline:
         def process(self, path):
             raise NoSpeechDetectedError(f"No usable speech in {path}")
 
-    runtime = SimpleNamespace(
-        pipeline=FailingPipeline(),
-        embedder=SimpleNamespace(model_key="test_model"),
-    )
+    runtime = _runtime(FailingPipeline())
     rows = [
         {"speaker_id": "known", "path": "known.wav", "is_known": "true"},
         {"speaker_id": "unknown", "path": "unknown.wav", "is_known": "false"},
@@ -27,6 +59,8 @@ def test_expected_processing_errors_are_counted_without_stopping_benchmark():
     assert report["processingErrorRate"] == 1.0
     assert report["top1Accuracy"] == 0.0
     assert report["unknownRejectionRate"] == 0.0
+    assert report["failedFiles"][0]["path"] == "known.wav"
+    assert report["catalog"]["coverage"]["expectedCount"] == 1
 
 
 def test_systemic_model_errors_are_not_hidden_as_file_errors():
@@ -34,13 +68,122 @@ def test_systemic_model_errors_are_not_hidden_as_file_errors():
         def process(self, path):
             raise ModelUnavailableError(f"Model unavailable while processing {path}")
 
-    runtime = SimpleNamespace(
-        pipeline=UnavailablePipeline(),
-        embedder=SimpleNamespace(model_key="test_model"),
-    )
+    runtime = _runtime(UnavailablePipeline())
 
     with pytest.raises(ModelUnavailableError):
         _run_rows(
             runtime,
             [{"speaker_id": "known", "path": "known.wav", "is_known": "true"}],
         )
+
+
+def test_known_row_without_detected_speaker_is_counted_and_not_crashing():
+    class EmptyPipeline:
+        def process(self, path):
+            return SimpleNamespace(speakers=[])
+
+    runtime = _runtime(EmptyPipeline(), enrolled=["A"])
+    rows = [{"speaker_id": "A", "path": "a1.wav", "is_known": "true"}]
+
+    report = _run_rows(runtime, rows)
+
+    assert report["knownRows"] == 1
+    assert report["top1Accuracy"] == 0.0
+    assert report["decisionReasons"] == {"NO_SPEAKER": 1}
+    assert report["similarityStats"]["mean"] is None
+    assert {item["speakerId"]: item for item in report["perSpeaker"]}["A"]["attempts"] == 1
+
+
+def test_run_rows_reports_diagnostics_and_catalog_coverage():
+    class Pipeline:
+        def __init__(self):
+            self.calls = 0
+
+        def process(self, path):
+            self.calls += 1
+            if path == "a1.wav":
+                return SimpleNamespace(
+                    speakers=[
+                        _speaker_result(
+                            identity="A",
+                            decision="MATCH",
+                            similarity=0.91,
+                            candidates=[_candidate("A", 0.91)],
+                        )
+                    ]
+                )
+            if path == "a2.wav":
+                return SimpleNamespace(
+                    speakers=[
+                        _speaker_result(
+                            identity=None,
+                            decision="UNKNOWN",
+                            reason="BELOW_THRESHOLD",
+                            similarity=0.42,
+                            candidates=[_candidate("A", 0.42)],
+                        )
+                    ]
+                )
+            if path == "b1.wav":
+                return SimpleNamespace(
+                    speakers=[
+                        _speaker_result(
+                            identity="A",
+                            decision="MATCH",
+                            similarity=0.80,
+                            candidates=[_candidate("A", 0.80), _candidate("B", 0.61)],
+                        )
+                    ]
+                )
+            return SimpleNamespace(
+                speakers=[
+                    _speaker_result(
+                        identity=None,
+                        decision="UNKNOWN",
+                        reason="NO_CANDIDATES",
+                    )
+                ]
+            )
+
+    runtime = _runtime(Pipeline(), enrolled=["A"])
+    rows = [
+        {"speaker_id": "A", "path": "a1.wav", "is_known": "true"},
+        {"speaker_id": "A", "path": "a2.wav", "is_known": "true"},
+        {"speaker_id": "B", "path": "b1.wav", "is_known": "true"},
+        {"speaker_id": "ghost", "path": "u.wav", "is_known": "false"},
+    ]
+
+    report = _run_rows(runtime, rows)
+
+    assert report["knownRows"] == 3
+    assert report["unknownRows"] == 1
+    assert report["top1Accuracy"] == pytest.approx(1 / 3)
+    assert report["unknownRejectionRate"] == 1.0
+    assert report["decisionReasons"] == {
+        "BELOW_THRESHOLD": 1,
+        "MATCH": 2,
+    }
+    assert report["similarityStats"]["mean"] == pytest.approx((0.91 + 0.42 + 0.80) / 3)
+
+    by_speaker = {item["speakerId"]: item for item in report["perSpeaker"]}
+    assert by_speaker["A"]["attempts"] == 2
+    assert by_speaker["A"]["correct"] == 1
+    assert by_speaker["A"]["unknownReturned"] == 1
+    assert by_speaker["B"]["attempts"] == 1
+    assert by_speaker["B"]["correct"] == 0
+
+    assert report["thresholdBlocked"]["count"] == 1
+    assert report["thresholdBlocked"]["avgBestScore"] == pytest.approx(0.42)
+
+    assert len(report["topConfusions"]) == 1
+    confusion = report["topConfusions"][0]
+    assert confusion["expected"] == "B"
+    assert confusion["returned"] == "A"
+    assert confusion["count"] == 1
+
+    coverage = report["catalog"]["coverage"]
+    assert coverage["expectedCount"] == 2
+    assert coverage["enrolledOverlap"] == 1
+    assert coverage["missingFromCatalog"] == ["B"]
+    assert report["catalog"]["enrolledSpeakers"] == ["A"]
+    assert report["failedFiles"] == []
