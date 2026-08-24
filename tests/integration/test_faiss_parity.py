@@ -177,3 +177,93 @@ def test_fail_mismatch_error_is_actionable(tmp_path):
             create_search_backend(config, repository, "m", 2)
     finally:
         repository.close()
+
+
+def test_hybrid_multi_window_numpy_faiss_parity_with_quality_references(tmp_path):
+    """Multi-window query + mixed-quality references must agree across backends."""
+    rng = np.random.default_rng(20260824)
+    dimension = 8
+
+    def unit(vector):
+        return np.asarray(vector, dtype=np.float32) / np.linalg.norm(vector)
+
+    base_a = rng.standard_normal(dimension).astype(np.float32)
+    base_b = rng.standard_normal(dimension).astype(np.float32)
+    base_a /= np.linalg.norm(base_a)
+    base_b /= np.linalg.norm(base_b)
+
+    def reference(speaker_base, noise):
+        return unit(speaker_base + noise * rng.standard_normal(dimension).astype(np.float32))
+
+    profiles = [
+        SpeakerProfile(1, "A", "A", unit(base_a), "m", dimension, 4, True),
+        SpeakerProfile(2, "B", "B", unit(base_b), "m", dimension, 2, True),
+    ]
+    references = []
+    specs = [
+        (11, 1, "A", base_a, 0.02, 9.0, 0.95, 0.0),
+        (12, 1, "A", base_a, 0.06, 7.5, 0.90, 0.0),
+        (13, 1, "A", base_a, 0.10, 5.0, 0.85, 0.01),
+        (14, 1, "A", base_a, 0.14, 3.0, 0.80, 0.02),
+        (21, 2, "B", base_b, 0.03, 8.0, 0.92, 0.0),
+        (22, 2, "B", base_b, 0.07, 6.0, 0.88, 0.01),
+    ]
+    for identifier, internal, speaker_id, base, noise, duration, quality, clipping in specs:
+        references.append(
+            SpeakerReference(
+                identifier,
+                internal,
+                speaker_id,
+                speaker_id,
+                reference(base, noise),
+                "m",
+                dimension,
+                f"sha-{identifier}",
+                f"ref-{identifier}.wav",
+                None,
+                0,
+                duration,
+                max(quality - 0.5, 0.0),
+                clipping,
+                quality,
+                True,
+            )
+        )
+
+    windows = np.stack(
+        [unit(base_a + 0.04 * rng.standard_normal(dimension)) for _ in range(6)]
+    ).astype(np.float32)
+    weights = np.array([0.5, 1.0, 1.5, 2.0, 1.2, 0.8], dtype=np.float32)
+    centroid_vector = windows.mean(axis=0)
+    centroid = (centroid_vector / np.linalg.norm(centroid_vector)).astype(np.float32)
+    from speaker_recognition.domain.models import QueryEmbeddingSet as QES
+
+    query = QES(
+        centroid,
+        np.ascontiguousarray(windows, dtype=np.float32),
+        weights,
+    )
+
+    config = SearchConfig(
+        metric="hybrid",
+        top_k=2,
+        reference_top_k=4,
+        centroid_top_k=2,
+        max_candidate_speakers=3,
+        rerank_top_m=3,
+    )
+    numpy_backend = NumPySearchBackend("m", dimension, config)
+    faiss_backend = FaissSearchBackend(tmp_path / "parity.faiss", "m", dimension, config)
+    numpy_backend.rebuild(profiles, 7, references)
+    faiss_backend.rebuild(profiles, 7, references)
+
+    expected = numpy_backend.search(query, 2, "hybrid")
+    actual = faiss_backend.search(query, 2, "hybrid")
+
+    assert [item.speaker_id for item in actual] == [item.speaker_id for item in expected]
+    assert actual[0].speaker_id == "A"
+    np.testing.assert_allclose(
+        [item.score for item in actual],
+        [item.score for item in expected],
+        atol=0.02,
+    )

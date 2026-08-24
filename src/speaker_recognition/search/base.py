@@ -50,8 +50,10 @@ class CandidateSearchBackend(SpeakerSearchBackend):
         self.dimension = dimension
         self.config = config or SearchConfig(metric="cosine")
         self._profiles_by_speaker: dict[str, SpeakerProfile] = {}
+        self._profiles_by_internal: dict[int, str] = {}
         self._references_by_speaker: dict[str, list[SpeakerReference]] = {}
         self._references_by_id: dict[int, SpeakerReference] = {}
+        self._references_by_internal: dict[int, str] = {}
 
     @staticmethod
     def _synthetic_references(
@@ -91,11 +93,16 @@ class CandidateSearchBackend(SpeakerSearchBackend):
             else self._synthetic_references(selected_profiles)
         )
         self._profiles_by_speaker = {item.speaker_id: item for item in selected_profiles}
+        self._profiles_by_internal = {
+            item.internal_id: item.speaker_id for item in selected_profiles
+        }
         self._references_by_speaker = {}
         self._references_by_id = {}
+        self._references_by_internal = {}
         for reference in selected_references:
             self._references_by_speaker.setdefault(reference.speaker_id, []).append(reference)
             self._references_by_id[reference.internal_id] = reference
+            self._references_by_internal[reference.internal_id] = reference.speaker_id
         return selected_references
 
     @abstractmethod

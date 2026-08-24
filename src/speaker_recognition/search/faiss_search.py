@@ -13,7 +13,11 @@ from speaker_recognition.exceptions import (
     ModelUnavailableError,
     SearchIndexMismatchError,
 )
-from speaker_recognition.matching import simhash_codes
+from speaker_recognition.matching import (
+    hybrid_retrieval_score,
+    merge_candidate_terms,
+    simhash_codes,
+)
 from speaker_recognition.utils.normalization import normalize_l2_batch
 
 from .base import CandidateSearchBackend
@@ -56,9 +60,14 @@ class FaissSearchBackend(CandidateSearchBackend):
         )
 
     @staticmethod
-    def _float_similarity(score: float, metric: str) -> float:
+    def _float_similarity(score: float, metric: str, l2_transform: str = "linear") -> float:
         if metric == "l2":
-            return 1.0 - float(np.sqrt(max(0.0, 2.0 - 2.0 * score))) / 2.0
+            d = float(np.sqrt(max(0.0, 2.0 - 2.0 * score)))
+            if l2_transform == "exponential":
+                return np.exp(-d)
+            if l2_transform == "squared":
+                return 1.0 - (d / 2.0) ** 2
+            return 1.0 - d / 2.0
         if metric == "hybrid":
             return (score + 1.0) / 2.0
         return score
@@ -69,9 +78,8 @@ class FaissSearchBackend(CandidateSearchBackend):
         queries: np.ndarray,
         count: int,
         metric: str,
-        id_to_speaker: dict[int, str],
-        score_sums: dict[str, float],
-        weight_sums: dict[str, float],
+        sums: dict[int, float],
+        weight_sums: dict[int, float],
         query_weights: np.ndarray,
     ) -> None:
         if index.ntotal == 0:
@@ -81,20 +89,20 @@ class FaissSearchBackend(CandidateSearchBackend):
         for row_idx, (row_scores, row_ids) in enumerate(zip(scores, identifiers, strict=True)):
             w = float(query_weights[row_idx])
             for score, identifier in zip(row_scores, row_ids, strict=True):
-                speaker_id = id_to_speaker.get(int(identifier))
-                if speaker_id is not None:
-                    value = self._float_similarity(float(score), metric)
-                    score_sums[speaker_id] = score_sums.get(speaker_id, 0.0) + value * w
-                    weight_sums[speaker_id] = weight_sums.get(speaker_id, 0.0) + w
+                if int(identifier) < 0:
+                    continue
+                key = int(identifier)
+                value = self._float_similarity(float(score), metric, self.config.l2_transform)
+                sums[key] = sums.get(key, 0.0) + value * w
+                weight_sums[key] = weight_sums.get(key, 0.0) + w
 
     def _collect_binary_hits(
         self,
         index,
         queries: np.ndarray,
         count: int,
-        id_to_speaker: dict[int, str],
-        score_sums: dict[str, float],
-        weight_sums: dict[str, float],
+        sums: dict[int, float],
+        weight_sums: dict[int, float],
         query_weights: np.ndarray,
     ) -> None:
         if index.ntotal == 0:
@@ -106,127 +114,158 @@ class FaissSearchBackend(CandidateSearchBackend):
         ):
             w = float(query_weights[row_idx])
             for distance, identifier in zip(row_distances, row_ids, strict=True):
-                speaker_id = id_to_speaker.get(int(identifier))
-                if speaker_id is not None:
-                    value = 1.0 - float(distance) / self.config.simhash_bits
-                    score_sums[speaker_id] = score_sums.get(speaker_id, 0.0) + value * w
-                    weight_sums[speaker_id] = weight_sums.get(speaker_id, 0.0) + w
+                if int(identifier) < 0:
+                    continue
+                key = int(identifier)
+                value = 1.0 - float(distance) / self.config.simhash_bits
+                sums[key] = sums.get(key, 0.0) + value * w
+                weight_sums[key] = weight_sums.get(key, 0.0) + w
+
+    def _collect_centroid_float_hits(
+        self,
+        index,
+        query: np.ndarray,
+        metric: str,
+        sums: dict[str, float],
+        weight_sums: dict[str, float],
+    ) -> None:
+        if index.ntotal == 0:
+            return
+        values = normalize_l2_batch(query.reshape(1, -1))
+        scores, identifiers = index.search(values, min(index.ntotal, self.config.centroid_top_k))
+        for score, identifier in zip(scores[0], identifiers[0], strict=True):
+            speaker_id = self._profiles_by_internal.get(int(identifier))
+            if speaker_id is None or int(identifier) < 0:
+                continue
+            value = self._float_similarity(float(score), metric)
+            sums[speaker_id] = sums.get(speaker_id, 0.0) + value
+            weight_sums[speaker_id] = weight_sums.get(speaker_id, 0.0) + 1.0
+
+    def _collect_centroid_binary_hits(
+        self,
+        index,
+        query: np.ndarray,
+        sums: dict[str, float],
+        weight_sums: dict[str, float],
+    ) -> None:
+        if index.ntotal == 0:
+            return
+        codes = simhash_codes(
+            query.reshape(1, -1), self.config.simhash_bits, self.config.simhash_seed
+        )
+        distances, identifiers = index.search(codes, min(index.ntotal, self.config.centroid_top_k))
+        for distance, identifier in zip(distances[0], identifiers[0], strict=True):
+            speaker_id = self._profiles_by_internal.get(int(identifier))
+            if speaker_id is None or int(identifier) < 0:
+                continue
+            value = 1.0 - float(distance) / self.config.simhash_bits
+            sums[speaker_id] = sums.get(speaker_id, 0.0) + value
+            weight_sums[speaker_id] = weight_sums.get(speaker_id, 0.0) + 1.0
 
     def _candidate_speakers(self, query: QueryEmbeddingSet, metric: str) -> list[str]:
         with self._lock:
-            reference_speakers = {
-                identifier: item.speaker_id for identifier, item in self._references_by_id.items()
-            }
-            profile_speakers = {
-                item.internal_id: item.speaker_id for item in self._profiles_by_speaker.values()
-            }
-            centroid_weights = np.ones(1, dtype=np.float32)
-            if metric == "hybrid":
-                cos_score_sums: dict[str, float] = {}
-                cos_weight_sums: dict[str, float] = {}
-                ham_score_sums: dict[str, float] = {}
-                ham_weight_sums: dict[str, float] = {}
-                self._collect_float_hits(
-                    self._index,
-                    query.windows,
-                    self.config.reference_top_k,
-                    "cosine",
-                    reference_speakers,
-                    cos_score_sums,
-                    cos_weight_sums,
-                    query.weights,
-                )
-                self._collect_float_hits(
-                    self._centroid_index,
-                    query.centroid.reshape(1, -1),
-                    self.config.centroid_top_k,
-                    "cosine",
-                    profile_speakers,
-                    cos_score_sums,
-                    cos_weight_sums,
-                    centroid_weights,
-                )
-                self._collect_binary_hits(
-                    self._binary_index,
-                    query.windows,
-                    self.config.reference_top_k,
-                    reference_speakers,
-                    ham_score_sums,
-                    ham_weight_sums,
-                    query.weights,
-                )
-                self._collect_binary_hits(
-                    self._centroid_binary_index,
-                    query.centroid.reshape(1, -1),
-                    self.config.centroid_top_k,
-                    profile_speakers,
-                    ham_score_sums,
-                    ham_weight_sums,
-                    centroid_weights,
-                )
-                all_speakers = set(cos_score_sums) | set(ham_score_sums)
-                best: dict[str, float] = {}
-                for speaker_id in all_speakers:
-                    cos_mean = cos_score_sums.get(speaker_id, 0.0) / max(
-                        cos_weight_sums.get(speaker_id, 1.0), 1e-10
-                    )
-                    ham_mean = ham_score_sums.get(speaker_id, 0.0) / max(
-                        ham_weight_sums.get(speaker_id, 1.0), 1e-10
-                    )
-                    best[speaker_id] = (
-                        self.config.hybrid.cosine_weight * ((cos_mean + 1.0) / 2.0)
-                        + self.config.hybrid.hamming_weight * ham_mean
-                    )
-            else:
-                score_sums: dict[str, float] = {}
-                weight_sums: dict[str, float] = {}
-                if metric in {"cosine", "l2"}:
+            metrics = ("cosine", "hamming") if metric == "hybrid" else (metric,)
+            reference_sums: dict[str, dict[int, float]] = {m: {} for m in metrics}
+            reference_weight_sums: dict[str, dict[int, float]] = {m: {} for m in metrics}
+            profile_sums: dict[str, dict[str, float]] = {m: {} for m in metrics}
+            profile_weight_sums: dict[str, dict[str, float]] = {m: {} for m in metrics}
+
+            for retrieval_metric in metrics:
+                if retrieval_metric in {"cosine", "l2"} or (
+                    metric == "hybrid" and retrieval_metric == "cosine"
+                ):
+                    mapped = "cosine" if metric == "hybrid" else retrieval_metric
                     self._collect_float_hits(
                         self._index,
                         query.windows,
                         self.config.reference_top_k,
-                        metric,
-                        reference_speakers,
-                        score_sums,
-                        weight_sums,
+                        mapped,
+                        reference_sums[retrieval_metric],
+                        reference_weight_sums[retrieval_metric],
                         query.weights,
                     )
-                    self._collect_float_hits(
+                    self._collect_centroid_float_hits(
                         self._centroid_index,
-                        query.centroid.reshape(1, -1),
-                        self.config.centroid_top_k,
-                        metric,
-                        profile_speakers,
-                        score_sums,
-                        weight_sums,
-                        centroid_weights,
+                        query.centroid,
+                        mapped,
+                        profile_sums[retrieval_metric],
+                        profile_weight_sums[retrieval_metric],
                     )
-                elif metric == "hamming":
+                else:
                     self._collect_binary_hits(
                         self._binary_index,
                         query.windows,
                         self.config.reference_top_k,
-                        reference_speakers,
-                        score_sums,
-                        weight_sums,
+                        reference_sums[retrieval_metric],
+                        reference_weight_sums[retrieval_metric],
                         query.weights,
                     )
-                    self._collect_binary_hits(
+                    self._collect_centroid_binary_hits(
                         self._centroid_binary_index,
-                        query.centroid.reshape(1, -1),
-                        self.config.centroid_top_k,
-                        profile_speakers,
-                        score_sums,
-                        weight_sums,
-                        centroid_weights,
+                        query.centroid,
+                        profile_sums[retrieval_metric],
+                        profile_weight_sums[retrieval_metric],
                     )
-                best = {
-                    sid: score_sums[sid] / max(weight_sums.get(sid, 1.0), 1e-10)
-                    for sid in score_sums
-                }
+
+            def reference_term(speaker_id: str) -> float | None:
+                values: list[float] = []
+                for reference in self._references_by_speaker.get(speaker_id, []):
+                    means = {
+                        name: (
+                            table.get(reference.internal_id)
+                            / max(weight_table.get(reference.internal_id, 1.0), 1e-10)
+                            if reference.internal_id in table
+                            else None
+                        )
+                        for name, table, weight_table in zip(
+                            metrics,
+                            [reference_sums[m] for m in metrics],
+                            [reference_weight_sums[m] for m in metrics],
+                            strict=True,
+                        )
+                    }
+                    if metric == "hybrid":
+                        value = hybrid_retrieval_score(
+                            means.get("cosine"),
+                            means.get("hamming"),
+                            self.config.hybrid.cosine_weight,
+                            self.config.hybrid.hamming_weight,
+                        )
+                    else:
+                        value = means.get(metric)
+                    if value is not None:
+                        values.append(value)
+                return max(values) if values else None
+
+            def centroid_term(speaker_id: str) -> float | None:
+                means = {}
+                for name in metrics:
+                    total = profile_sums[name].get(speaker_id)
+                    weight = profile_weight_sums[name].get(speaker_id)
+                    means[name] = total / max(weight, 1e-10) if total is not None else None
+                if metric == "hybrid":
+                    return hybrid_retrieval_score(
+                        means.get("cosine"),
+                        means.get("hamming"),
+                        self.config.hybrid.cosine_weight,
+                        self.config.hybrid.hamming_weight,
+                    )
+                return means.get(metric)
+
+            speakers = set(self._profiles_by_speaker) | set(self._references_by_speaker)
+            scored: dict[str, float] = {}
+            for speaker_id in speakers:
+                merged = merge_candidate_terms(
+                    reference_term(speaker_id),
+                    centroid_term(speaker_id),
+                    self.config.reference_evidence_weight,
+                    self.config.centroid_evidence_weight,
+                )
+                if merged is not None:
+                    scored[speaker_id] = merged
             return [
                 speaker_id
-                for speaker_id, _ in sorted(best.items(), key=lambda item: (-item[1], item[0]))[
+                for speaker_id, _ in sorted(scored.items(), key=lambda item: (-item[1], item[0]))[
                     : self.config.max_candidate_speakers
                 ]
             ]

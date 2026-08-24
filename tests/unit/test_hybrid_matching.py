@@ -222,3 +222,45 @@ def test_score_calibration_applies_sigmoid():
     calibrated = calibrate_score(raw, config_enabled)
     assert 0.0 < calibrated < 1.0
     assert calibrated == pytest.approx(1.0 / (1.0 + np.exp(-(6.0 * 0.7 - 3.0))))
+
+
+@pytest.mark.parametrize("transform", ["linear", "exponential", "squared"])
+def test_l2_transform_variants(transform):
+    config = SearchConfig(metric="l2", l2_transform=transform)
+    query = np.array([[1.0, 0.0]], dtype=np.float32)
+    refs = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32)
+    scores, components = metric_scores(query, refs, "l2", config)
+    assert scores[0, 0] == pytest.approx(1.0)
+    assert scores[0, 1] > 0.0
+    assert scores[0, 1] < 1.0
+    assert "l2_distance" in components
+    assert "l2" in components
+
+
+def test_l2_exponential_provides_stronger_separation():
+    config_linear = SearchConfig(metric="l2", l2_transform="linear")
+    config_exp = SearchConfig(metric="l2", l2_transform="exponential")
+    query = np.array([[1.0, 0.0]], dtype=np.float32)
+    refs = np.array([[0.0, 1.0]], dtype=np.float32)
+    score_linear, _ = metric_scores(query, refs, "l2", config_linear)
+    score_exp, _ = metric_scores(query, refs, "l2", config_exp)
+    assert float(score_exp[0, 0]) < float(score_linear[0, 0])
+
+
+def test_simhash_cache_returns_identical_results():
+    from speaker_recognition.matching import simhash_codes
+
+    vectors = np.random.default_rng(42).standard_normal((5, 128)).astype(np.float32)
+    first = simhash_codes(vectors, 256, 1701)
+    second = simhash_codes(vectors, 256, 1701)
+    np.testing.assert_array_equal(first, second)
+
+
+def test_hamming_metric_does_not_compute_cosine():
+    config = SearchConfig(metric="hamming")
+    query = np.array([[1.0, 0.0]], dtype=np.float32)
+    refs = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32)
+    scores, components = metric_scores(query, refs, "hamming", config)
+    assert "cosine" not in components
+    assert "hamming" in components
+    assert scores[0, 0] == pytest.approx(1.0)

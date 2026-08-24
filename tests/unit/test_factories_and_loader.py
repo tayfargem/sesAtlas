@@ -72,3 +72,17 @@ def test_invalid_enrollment_duration_range_is_rejected():
 
     with pytest.raises(ValidationError, match=expected):
         ApplicationConfig(enrollment=EnrollmentConfig(**values))
+
+
+def test_search_duration_saturation_follows_enrollment_setting(demo_config):
+    from speaker_recognition.pipeline.factory import create_services
+
+    demo_config.enrollment.duration_saturation_seconds = 6.5
+    services = create_services(demo_config)
+    try:
+        assert services.config.search.duration_saturation_seconds == pytest.approx(6.5)
+        assert (
+            services.search.config.duration_saturation_seconds == pytest.approx(6.5)
+        )
+    finally:
+        services.close()

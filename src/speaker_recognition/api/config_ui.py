@@ -156,6 +156,9 @@ const groups = [
     ['search.hybrid.cosine_weight','Hibrit cosine ağırlığı','number','Hibrit skordaki normalize cosine payı.', null, 0, 1, 0.01],
     ['search.hybrid.hamming_weight','Hibrit Hamming ağırlığı','number','Hibrit skordaki SimHash Hamming payı.', null, 0, 1, 0.01],
     ['search.require_calibration','Kalibrasyonu zorunlu kıl','boolean','Etkin model için güncel eşleme kalibrasyonu bulunamazsa arama hata verir.'],
+    ['search.score_calibration.enabled','Skor kalibrasyonu (Platt)','boolean','Ham eşleşme skorunu olasılık aralığına haritalar. Açtıktan sonra benzerlik eşiği ve margin değerlerini yeniden değerlendirin — eski eşikler ham skorlara göre ayarlıdır.', null, null, null, null, true],
+    ['search.score_calibration.sigmoid_a','Kalibrasyon eğimi (a)','number','Platt scaling doğrusunun eğimi; validation verisiyle öğrenilmelidir.', null, -20, 20, 0.1],
+    ['search.score_calibration.sigmoid_b','Kalibrasyon kayması (b)','number','Platt scaling doğrusunun kesişmesi; tipik olarak karar sınırına göre seçilir.', null, -10, 10, 0.05],
     ['search.on_mismatch','İndeks uyuşmazlığı','select','Fail durur; rebuild SQLite profillerinden indeksi yeniden kurar.', ['fail','rebuild']],
     ['search.faiss.index_type','FAISS indeks tipi','select','PoC için kesin inner-product araması.', ['flat_ip']],
     ['search.faiss.use_gpu','FAISS GPU','boolean','GPU destekli FAISS kurulumu gerektirir.']
