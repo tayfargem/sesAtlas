@@ -1,5 +1,4 @@
 import csv
-import itertools
 from collections.abc import Callable
 from pathlib import Path
 from time import perf_counter
@@ -193,6 +192,7 @@ def run_benchmark(
     record: bool = True,
     progress_cb: ProgressCallback | None = None,
 ) -> dict:
+    """Run every manifest row exactly once (``file_count`` subsets for scaling runs)."""
     with manifest.open("r", encoding="utf-8", newline="") as handle:
         source_rows = list(csv.DictReader(handle))
     if not source_rows:
@@ -200,12 +200,11 @@ def run_benchmark(
     for _ in range(runtime.config.benchmark.warmup_runs):
         runtime.pipeline.process(source_rows[0]["path"])
     if file_count is None:
-        count = max(len(source_rows), runtime.config.benchmark.test_runs)
-        rows = list(itertools.islice(itertools.cycle(source_rows), count))
+        rows = source_rows
     else:
         if file_count <= 0:
             raise ValueError("Benchmark file_count must be positive")
-        rows = list(itertools.islice(itertools.cycle(source_rows), file_count))
+        rows = source_rows[:file_count]
     report = _run_rows(runtime, rows, progress_cb)
     if record:
         save_benchmark_run(report, runtime.config, manifest)

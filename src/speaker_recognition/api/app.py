@@ -36,7 +36,12 @@ from starlette.concurrency import run_in_threadpool
 
 from speaker_recognition import __version__
 from speaker_recognition.audio import TelephonyLiveStreamHandler, parse_stream_command
-from speaker_recognition.benchmark import list_benchmark_runs, load_benchmark_run
+from speaker_recognition.benchmark import (
+    delete_benchmark_run,
+    list_benchmark_runs,
+    load_benchmark_run,
+    restore_benchmark_run,
+)
 from speaker_recognition.benchmark.runner import run_benchmark
 from speaker_recognition.config import ApplicationConfig, load_config
 from speaker_recognition.config.models import MatchingMetric
@@ -393,6 +398,20 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Benchmark run was not found")
         return record
 
+    @application.delete("/v1/benchmarks/{run_id}", status_code=204)
+    def delete_run_history(run_id: str):
+        deleted = delete_benchmark_run(state.config.benchmark.history_directory, run_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Benchmark run was not found")
+        return None
+
+    @application.post("/v1/benchmarks/{run_id}/undelete", status_code=204)
+    def undelete_run_history(run_id: str):
+        restored = restore_benchmark_run(state.config.benchmark.history_directory, run_id)
+        if not restored:
+            raise HTTPException(status_code=404, detail="Deleted benchmark run was not found")
+        return None
+
     @application.get("/v1/benchmark-datasets")
     def benchmark_datasets():
         roots = [Path("data/manifests")]
@@ -425,7 +444,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 continue
             for path in sorted(root.rglob("*.csv")):
                 resolved = path.resolve()
-                if resolved in seen:
+                if resolved in seen or path.name.endswith(".example.csv"):
                     continue
                 seen.add(resolved)
                 try:
@@ -451,18 +470,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     )
                 except (OSError, UnicodeError, csv.Error):
                     continue
-        datasets.insert(
-            0,
-            {
-                "name": "Yerleşik hızlı doğrulama (sentetik)",
-                "path": "__builtin_smoke__",
-                "rows": 4,
-                "columns": ["path", "speaker_id", "is_known"],
-                "existingAudioFiles": 4,
-                "ready": True,
-                "baseline": True,
-            },
-        )
         return {"datasets": datasets}
 
     def run_builtin_smoke_benchmark(options: dict[str, Any]) -> dict[str, Any]:
@@ -568,13 +575,14 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     profile = candidate.identification.profile_for(candidate.search.metric)
                     profile.min_top1_top2_margin = float(options["margin"])
                     if candidate.search.metric == "cosine":
-                        candidate.identification.min_top1_top2_margin = profile.min_top1_top2_margin
+                        candidate.identification.min_top1_top2_margin = (
+                            profile.min_top1_top2_margin
+                        )
                     else:
                         candidate.identification.metric_profiles[candidate.search.metric] = profile
-                if "testRuns" in options:
-                    candidate.benchmark.test_runs = int(options["testRuns"])
-                if "warmupRuns" in options:
-                    candidate.benchmark.warmup_runs = int(options["warmupRuns"])
+                # Every manifest row runs exactly once; test_runs/warmup_runs are legacy
+                # knobs that no longer influence dashboard-driven runs.
+                candidate.benchmark.warmup_runs = 0
                 candidate = ApplicationConfig.model_validate(candidate.model_dump())
             except (TypeError, ValueError, ValidationError) as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc

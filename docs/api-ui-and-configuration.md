@@ -73,7 +73,9 @@ iş çalışır; meşgulken başlatılan istek `409 JOB_BUSY` döner. Arayüzler
 otomatik yapar ve 4 saniyeden uzun süre ilerlemeyen işleri "son ilerleme X sn önce"
 notuyla işaretler.
 | `GET /v1/benchmarks/{id}` | Tek koşumun tam kaydını döndürür; detay sayfası bunu kullanır. |
-| `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır. |
+| `DELETE /v1/benchmarks/{id}` | Koşum kaydını geçmiş klasörü altındaki `trash/` dizinine taşır (listelerden düşer). |
+| `POST /v1/benchmarks/{id}/undelete` | Çöp kutusundaki koşum kaydını geri yükler. |
+| `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır; her manifest satırı tam bir kez koşulur (`testRuns`/`warmupRuns` artık yok sayılır). |
 | `GET /v1/jobs/active` | Çalışan ağır işin (benchmark/batch enrollment) canlı ilerleme anlık görüntüsü; boşta `{"active":false}`. |
 | `GET /v1/benchmark-datasets` | Kullanılabilir manifestleri ve yerleşik hızlı doğrulamayı listeler. |
 | `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler (`speakerIdPattern` opsiyonel). |
@@ -118,6 +120,12 @@ adayken UNKNOWN dönen sorgular — eşik çok yüksekse burada görünür), `to
 (beklenen→dönen karışıklık çiftleri), `similarityStats` ve `failedFiles`. Kaynak
 klasöründen üretilen manifestler tüm satırları `is_known=true` ile yazar; bu akışta
 `unknownRejectionRate` ölçüm değildir ve arayüzde N/A görünür.
+
+Veri seti listesi `data/manifests` ve etkin klasör kaynaklarından gelir; `*.example.csv`
+dosyaları ile sentetik hızlı doğrulama girişi listede görünmez (`__builtin_smoke__` ucu
+test/CLI kullanımı için çalışmaya devam eder). Dashboard'da eşik ve Top1–Top2 margin
+girdileri seçilen metriğin kayıtlı profilinden otomatik dolar; değiştirilirse yalnız o
+metriğin profili güncellenir.
 
 ## Canlı telefon akışı
 

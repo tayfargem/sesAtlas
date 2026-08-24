@@ -292,13 +292,11 @@ def test_benchmark_reports_job_during_slow_model_load(demo_config, monkeypatch):
     assert any(item["currentFile"] for item in seen)
 
 
-def test_builtin_benchmark_baseline_is_ready_and_feasible(demo_config):
+def test_builtin_smoke_endpoint_works_but_is_not_listed(demo_config):
     app = create_app(demo_config)
     with TestClient(app) as client:
-        assert client.get("/v1/jobs/active").json() == {"active": False}
         datasets = client.get("/v1/benchmark-datasets").json()["datasets"]
-        assert datasets[0]["path"] == "__builtin_smoke__"
-        assert datasets[0]["ready"] is True
+        assert all(item["path"] != "__builtin_smoke__" for item in datasets)
 
         response = client.post(
             "/v1/benchmarks/run",
@@ -316,9 +314,10 @@ def test_builtin_benchmark_baseline_is_ready_and_feasible(demo_config):
 
         assert response.status_code == 200, response.text
         assert response.json()["report"]["top1Accuracy"] > 0.4
-        assert len(client.get("/v1/benchmarks").json()["runs"]) == 1
+        runs = client.get("/v1/benchmarks").json()["runs"]
+        assert len(runs) == 1
 
-        record = client.get("/v1/benchmarks").json()["runs"][0]
+        record = runs[0]
         report = record["report"]
         assert report["knownRows"] == 2
         assert report["unknownRows"] == 2
@@ -342,6 +341,84 @@ def test_builtin_benchmark_baseline_is_ready_and_feasible(demo_config):
         }
         assert devices["embedding"] in {"cpu", "cuda"}
         assert devices["transcription"] in {"cpu", "cuda", "disabled"}
+
+
+def test_benchmark_dataset_list_hides_examples_and_builtin(tmp_path, demo_config, tone_factory):
+    monkeypatched_root = tmp_path / "workspace"
+    manifests = monkeypatched_root / "data" / "manifests"
+    manifests.mkdir(parents=True)
+    audio = tone_factory("gercek.wav", 300)
+    (manifests / "gercek.csv").write_text(
+        f"path,speaker_id,is_known\n{audio},K1,true\n", encoding="utf-8"
+    )
+    (manifests / "test.example.csv").write_text(
+        f"path,speaker_id,is_known\n{audio},K2,true\n", encoding="utf-8"
+    )
+    import os
+
+    original_cwd = os.getcwd()
+    os.chdir(tmp_path / "workspace")
+    try:
+        app = create_app(demo_config)
+        with TestClient(app) as client:
+            datasets = client.get("/v1/benchmark-datasets").json()["datasets"]
+        names = [item["name"] for item in datasets]
+        assert "gercek" in names
+        assert all(not name.endswith(".example") for name in names)
+        assert all(item["path"] != "__builtin_smoke__" for item in datasets)
+    finally:
+        os.chdir(original_cwd)
+
+
+def test_benchmark_run_history_delete_moves_record_to_trash(demo_config):
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        client.post(
+            "/v1/benchmarks/run",
+            json={
+                "datasetPath": "__builtin_smoke__",
+                "configuration": {"testRuns": 4, "warmupRuns": 0},
+            },
+        )
+        run_id = client.get("/v1/benchmarks").json()["runs"][0]["id"]
+
+        deleted = client.delete(f"/v1/benchmarks/{run_id}")
+        assert deleted.status_code == 204, deleted.text
+        assert client.get("/v1/benchmarks").json()["runs"] == []
+        trash_file = demo_config.benchmark.history_directory / "trash" / f"{run_id}.json"
+        assert trash_file.is_file()
+        assert client.delete(f"/v1/benchmarks/{run_id}").status_code == 404
+        assert client.delete("/v1/benchmarks/not-a-valid-id").status_code == 404
+
+        restored = client.post(f"/v1/benchmarks/{run_id}/undelete")
+        assert restored.status_code == 204, restored.text
+        assert not trash_file.exists()
+        assert client.get("/v1/benchmarks").json()["runs"][0]["id"] == run_id
+        assert client.post(f"/v1/benchmarks/{run_id}/undelete").status_code == 404
+        assert client.post("/v1/benchmarks/nope/undelete").status_code == 404
+        assert client.delete("/v1/benchmarks/not-a-valid-id").status_code == 404
+
+
+def test_benchmark_runs_each_manifest_row_exactly_once(tmp_path, demo_config, tone_factory):
+    rows = []
+    for index, frequency in enumerate((300, 420, 520, 610, 700), start=1):
+        wav = tone_factory(f"once-{index}.wav", frequency)
+        rows.append(f"{wav},SPEAKER_{index},true")
+    manifest = tmp_path / "bes-satir.csv"
+    manifest.write_text("path,speaker_id,is_known\n" + "\n".join(rows) + "\n", encoding="utf-8")
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/benchmarks/run",
+            json={"datasetPath": str(manifest), "configuration": {"metric": "cosine"}},
+        )
+
+        assert response.status_code == 200, response.text
+        report = response.json()["report"]
+        assert report["files"] == 5
+        assert report["knownRows"] == 5
+        assert report["unknownRows"] == 0
 
 
 def test_live_stream_accepts_8khz_pcm16_stereo_and_processes_channels(demo_config):
