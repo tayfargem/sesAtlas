@@ -464,6 +464,58 @@ def test_data_source_paths_are_guarded_by_configuration(tmp_path, demo_config):
         assert "allowed_data_roots" in benchmark.json()["detail"]
 
 
+def test_data_source_speaker_pattern_merges_sessions_end_to_end(
+    tmp_path, demo_config, tone_factory
+):
+    pattern = r"^([^-]+)-\d{8}-[^-]+$"
+    root = tmp_path / "voxforge"
+    for name in ("aliperk-20150308-yyz", "aliperk-20150309-aab", "TR-x-20170211-ccr"):
+        session = root / name / "wav"
+        session.mkdir(parents=True)
+        tone_factory(f"{name}.wav", 300).replace(session / "tr-0001.wav")
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        preview = client.get(
+            "/v1/data-sources/preview-speakers",
+            params={"path": str(root), "pattern": pattern},
+        ).json()
+        assert [item["speakerId"] for item in preview["speakers"]] == ["aliperk"]
+        assert preview["speakers"][0]["fileCount"] == 2
+        assert preview["ignoredFolders"] == ["TR-x-20170211-ccr"]
+
+        added = client.post(
+            "/v1/data-sources",
+            json={
+                "name": "VoxForge",
+                "path": str(root),
+                "sourceType": "folder",
+                "speakerIdPattern": pattern,
+            },
+        ).json()["source"]
+        assert added["stats"]["speakerCount"] == 1
+        assert added["stats"]["fileCount"] == 2
+
+        inventory = client.get(f"/v1/data-sources/{added['id']}/inventory").json()
+        assert [item["speakerId"] for item in inventory["items"]] == ["aliperk"]
+
+        enrolled = client.post(
+            f"/v1/data-sources/{added['id']}/enroll",
+            json={"selection": "all"},
+        )
+        assert enrolled.status_code == 200, enrolled.text
+        assert enrolled.json()["enrolledCount"] == 1
+        assert enrolled.json()["items"][0]["speakerId"] == "aliperk"
+
+        renamed = client.patch(
+            f"/v1/data-sources/{added['id']}",
+            json={"speakerIdPattern": ""},
+        )
+        assert renamed.status_code == 200, renamed.text
+        assert renamed.json()["source"]["speakerIdPattern"] is None
+        assert renamed.json()["source"]["stats"]["speakerCount"] == 3
+
+
 def test_data_source_browser_lists_directories_within_allowed_roots(tmp_path, demo_config):
     demo_config.api.allowed_data_roots = [tmp_path / "kayitlar"]
     root = tmp_path / "kayitlar"

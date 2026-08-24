@@ -38,6 +38,53 @@ def test_folder_statistics_count_first_level_folders_as_speakers(tmp_path, tone_
     assert flat_source["stats"]["speakerCount"] == 0
 
 
+def test_speaker_pattern_merges_session_folders_into_unique_speakers(tmp_path, tone_factory):
+    import pytest
+
+
+    root = tmp_path / "voxforge"
+    for name in ("aliperk-20150308-yyz", "aliperk-20150309-aab", "TR-x-20170211-ccr"):
+        session = root / name
+        (session / "wav").mkdir(parents=True)
+        tone_factory(f"{name}.wav", 300).replace(session / "wav" / "tr-0001.wav")
+    registry = DataSourceRegistry(tmp_path / "sources.json")
+    pattern = r"^([^-]+)-\d{8}-[^-]+$"
+
+    source = registry.add("VoxForge", root, "folder", speaker_id_pattern=pattern)
+
+    assert source["speakerIdPattern"] == pattern
+    assert source["stats"]["speakerCount"] == 1
+    assert source["stats"]["fileCount"] == 2
+    inventory = registry.inventory(source["id"])
+    assert [item["speakerId"] for item in inventory] == ["aliperk"]
+
+    updated = registry.update(
+        source["id"], speaker_id_pattern=None, pattern_changed=True
+    )
+    assert updated["speakerIdPattern"] is None
+    assert updated["stats"]["speakerCount"] == 3
+    assert updated["stats"]["fileCount"] == 3
+
+    with pytest.raises(ValueError, match="capture group"):
+        registry.add("Broken", root, "folder", speaker_id_pattern=r"^[^-]+-")
+    with pytest.raises(ValueError, match="Invalid speakerIdPattern"):
+        registry.add("Broken", root, "folder", speaker_id_pattern="([unclosed")
+
+
+def test_folder_inventory_without_pattern_keeps_whole_folder_names(tmp_path, tone_factory):
+    from speaker_recognition.data_sources import folder_inventory
+
+    root = tmp_path / "plain"
+    (root / "one").mkdir(parents=True)
+    tone_factory("one.wav", 300).replace(root / "one" / "a.wav")
+    (root / ".hidden").mkdir()
+    tone_factory("h.wav", 300).replace(root / ".hidden" / "b.wav")
+
+    inventory = folder_inventory(root)
+
+    assert [item["speakerId"] for item in inventory] == [".hidden", "one"]
+
+
 def test_folder_inventory_and_audio_resolution_are_source_scoped(tmp_path, tone_factory):
     root = tmp_path / "dataset"
     speaker = root / "speaker-a"

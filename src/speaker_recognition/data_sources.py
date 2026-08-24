@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
 from builtins import list as list_type
 from datetime import UTC, datetime
@@ -30,6 +31,7 @@ class DataSourceRecord(BaseModel):
     enabled: bool = True
     updatedAt: str
     stats: dict[str, Any]
+    speakerIdPattern: str | None = None
 
 
 class DataSourceCatalog(BaseModel):
@@ -43,8 +45,71 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def _audio_stats(root: Path) -> dict[str, Any]:
-    files = [p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in AUDIO_SUFFIXES]
+def compile_speaker_pattern(pattern: str | None) -> re.Pattern[str] | None:
+    """Compile an optional speaker-id extraction pattern (must contain a capture group)."""
+    if pattern is None or not pattern.strip():
+        return None
+    try:
+        compiled = re.compile(pattern)
+    except re.error as exc:
+        raise ValueError(f"Invalid speakerIdPattern: {exc}") from exc
+    if compiled.groups < 1:
+        raise ValueError("speakerIdPattern must contain a capture group for the speaker id")
+    return compiled
+
+
+def resolve_speaker_id(folder_name: str, pattern: re.Pattern[str] | None) -> str | None:
+    """Extract the speaker id from a first-level folder name; None when it should be skipped."""
+    if pattern is None:
+        return folder_name
+    match = pattern.match(folder_name)
+    if match is None:
+        return None
+    speaker_id = (match.group(1) or "").strip()
+    return speaker_id or None
+
+
+def collect_speakers(
+    root: Path,
+    pattern: re.Pattern[str] | None,
+    audio_suffixes: set[str] | None = None,
+) -> tuple[dict[str, list[Path]], list[str]]:
+    """Group audio files under ``root`` by extracted speaker id.
+
+    Returns ``(groups, ignored_folders)`` where groups map speaker id to sorted audio
+    paths and ignored folders are first-level directories that did not match.
+    """
+    suffixes = audio_suffixes or AUDIO_SUFFIXES
+    resolved = root.expanduser().resolve()
+    if not resolved.is_dir():
+        raise ValueError(f"Folder does not exist: {resolved}")
+    groups: dict[str, list[Path]] = {}
+    ignored: list[str] = []
+    for directory in sorted(item for item in resolved.iterdir() if item.is_dir()):
+        speaker_id = resolve_speaker_id(directory.name, pattern)
+        if speaker_id is None:
+            ignored.append(directory.name)
+            continue
+        files = sorted(
+            path.resolve()
+            for path in directory.rglob("*")
+            if path.is_file() and path.suffix.lower() in suffixes
+        )
+        if files:
+            groups.setdefault(speaker_id, []).extend(files)
+    return groups, ignored
+
+
+def _audio_stats(root: Path, speaker_pattern: re.Pattern[str] | None = None) -> dict[str, Any]:
+    candidates = [p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in AUDIO_SUFFIXES]
+    files: list[Path] = []
+    for path in candidates:
+        relative = path.relative_to(root)
+        if len(relative.parts) > 1 and resolve_speaker_id(
+            relative.parts[0], speaker_pattern
+        ) is None:
+            continue
+        files.append(path)
     duration = 0.0
     readable = 0
     speakers: set[str] = set()
@@ -57,11 +122,11 @@ def _audio_stats(root: Path) -> dict[str, Any]:
             pass
         relative = path.relative_to(root)
         if len(relative.parts) > 1:
-            speakers.add(relative.parts[0])
+            speakers.add(resolve_speaker_id(relative.parts[0], speaker_pattern) or "")
     return {
         "fileCount": len(files),
         "readableAudioFiles": readable,
-        "speakerCount": len(speakers),
+        "speakerCount": len(speakers - {""}),
         "totalBytes": sum(p.stat().st_size for p in files),
         "totalDurationSeconds": duration,
     }
@@ -95,12 +160,16 @@ def _database_stats(path: Path) -> dict[str, Any]:
     return result
 
 
-def inspect_source(path: Path, source_type: str) -> dict[str, Any]:
+def inspect_source(
+    path: Path,
+    source_type: str,
+    speaker_pattern: re.Pattern[str] | None = None,
+) -> dict[str, Any]:
     resolved = path.expanduser().resolve()
     if source_type == "folder":
         if not resolved.is_dir():
             raise ValueError(f"Folder does not exist: {resolved}")
-        stats = _audio_stats(resolved)
+        stats = _audio_stats(resolved, speaker_pattern)
     elif source_type == "database":
         if not resolved.is_file():
             raise ValueError(f"Database does not exist: {resolved}")
@@ -110,8 +179,15 @@ def inspect_source(path: Path, source_type: str) -> dict[str, Any]:
     return {"path": str(resolved), "sourceType": source_type, "stats": stats}
 
 
-def folder_inventory(root: Path) -> list[dict[str, Any]]:
-    """Return deterministic speaker/audio inventory using first-level folders as identities."""
+def folder_inventory(
+    root: Path,
+    speaker_pattern: re.Pattern[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Return deterministic speaker/audio inventory using first-level folders as identities.
+
+    When ``speaker_pattern`` is given, the identity is the pattern's first capture group
+    and folders that do not match are excluded entirely.
+    """
     resolved = root.resolve()
     if not resolved.is_dir():
         raise ValueError(f"Folder does not exist: {resolved}")
@@ -120,7 +196,13 @@ def folder_inventory(root: Path) -> list[dict[str, Any]]:
         if not path.is_file() or path.suffix.lower() not in AUDIO_SUFFIXES:
             continue
         relative = path.relative_to(resolved)
-        speaker_id = relative.parts[0] if len(relative.parts) > 1 else "unassigned"
+        if len(relative.parts) <= 1:
+            speaker_id = "unassigned"
+        else:
+            extracted = resolve_speaker_id(relative.parts[0], speaker_pattern)
+            if extracted is None:
+                continue
+            speaker_id = extracted
         grouped.setdefault(speaker_id, []).append(path)
     return [
         {
@@ -221,8 +303,11 @@ class DataSourceRegistry:
         source = self.get(source_id)
         path = Path(source["path"])
         if source["sourceType"] == "folder":
-            return folder_inventory(path)
+            return folder_inventory(path, compile_speaker_pattern(source.get("speakerIdPattern")))
         return database_inventory(path)
+
+    def speaker_pattern(self, source_id: str) -> re.Pattern[str] | None:
+        return compile_speaker_pattern(self.get(source_id).get("speakerIdPattern"))
 
     def resolve_audio(self, source_id: str, relative_path: str) -> Path:
         source = self.get(source_id)
@@ -236,8 +321,15 @@ class DataSourceRegistry:
             raise ValueError("Selected file is not a supported audio file")
         return candidate
 
-    def add(self, name: str, path: Path, source_type: str) -> dict[str, Any]:
-        inspected = inspect_source(path, source_type)
+    def add(
+        self,
+        name: str,
+        path: Path,
+        source_type: str,
+        speaker_id_pattern: str | None = None,
+    ) -> dict[str, Any]:
+        compiled = compile_speaker_pattern(speaker_id_pattern)
+        inspected = inspect_source(path, source_type, compiled)
         with self._lock:
             sources = self.list()
             duplicate = next(
@@ -255,6 +347,7 @@ class DataSourceRegistry:
                 "name": name.strip() or Path(inspected["path"]).name,
                 "enabled": True,
                 "updatedAt": _now(),
+                "speakerIdPattern": speaker_id_pattern if compiled is not None else None,
                 **inspected,
             }
             sources.append(source)
@@ -270,6 +363,8 @@ class DataSourceRegistry:
         source_type: str | None = None,
         enabled: bool | None = None,
         refresh: bool = False,
+        speaker_id_pattern: str | None = None,
+        pattern_changed: bool = False,
     ):
         with self._lock:
             sources = self.list()
@@ -278,8 +373,18 @@ class DataSourceRegistry:
                 raise KeyError(source_id)
             target_type = source_type or source["sourceType"]
             target_path = path if path is not None else Path(source["path"])
-            if path is not None or source_type is not None or refresh:
-                inspected = inspect_source(target_path, target_type)
+            if pattern_changed and not refresh:
+                refresh = True
+            if refresh or path is not None or source_type is not None:
+                if pattern_changed:
+                    compiled = compile_speaker_pattern(speaker_id_pattern)
+                else:
+                    compiled = compile_speaker_pattern(
+                        speaker_id_pattern
+                        if speaker_id_pattern is not None
+                        else source.get("speakerIdPattern")
+                    )
+                inspected = inspect_source(target_path, target_type, compiled)
                 duplicate = next(
                     (
                         item
@@ -301,6 +406,8 @@ class DataSourceRegistry:
                 source["name"] = cleaned_name
             if enabled is not None:
                 source["enabled"] = enabled
+            if pattern_changed:
+                source["speakerIdPattern"] = (speaker_id_pattern or "").strip() or None
             source["updatedAt"] = _now()
             self._write(sources)
             return source

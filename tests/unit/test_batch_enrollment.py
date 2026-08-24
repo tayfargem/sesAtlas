@@ -31,6 +31,22 @@ def test_directory_input_uses_immediate_folder_name_as_speaker_id(tmp_path):
     assert entries[1].files == []
 
 
+def test_directory_input_merges_sessions_through_speaker_pattern(tmp_path):
+    import re
+
+    for name in ("aliperk-20150308-yyz", "aliperk-20150309-aab", "TR-x-20170211-ccr"):
+        session = tmp_path / name
+        (session / "wav").mkdir(parents=True)
+        (session / "wav" / f"{name}.wav").write_bytes(b"audio")
+
+    pattern = re.compile(r"^([^-]+)-\d{8}-[^-]+$")
+    entries = entries_from_directory(tmp_path, speaker_pattern=pattern)
+
+    assert [entry.speaker_id for entry in entries] == ["aliperk"]
+    assert len(entries[0].files) == 2
+    assert entries[0].display_name == "aliperk"
+
+
 def test_csv_input_groups_relative_paths_and_optional_display_name(tmp_path):
     audio = tmp_path / "audio"
     audio.mkdir()
