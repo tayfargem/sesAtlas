@@ -61,7 +61,8 @@ kalıcı tutulur.
 | `GET /v1/benchmarks/{id}` | Tek koşumun tam kaydını döndürür; detay sayfası bunu kullanır. |
 | `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır. |
 | `GET /v1/benchmark-datasets` | Kullanılabilir manifestleri ve yerleşik hızlı doğrulamayı listeler. |
-| `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler. |
+| `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler (`speakerIdPattern` opsiyonel). |
+| `GET /v1/data-sources/preview-speakers` | Yol+desen için benzersiz konuşmacı ve atlanan klasör önizlemesi (kök korumalı). |
 | `POST /v1/data-sources/select-path` | Sistem dosya penceresiyle yerel klasör/SQLite yolu seçer; `api.allow_local_file_dialog=true` (varsayılan) gerekir. |
 | `GET /v1/data-sources/browse` | `api.allowed_data_roots` içinde klasör/SQLite listesi; uzak veya headless istemciler için ek ucu. |
 | `PATCH/DELETE /v1/data-sources/{id}` | Kaynağı yeniler, etkinleştirir veya envanterden kaldırır. |
@@ -74,6 +75,17 @@ Klasör kaynaklarında konuşmacı kimliği, köke göre **birinci seviye klasö
 dosyalar ara alt klasörlerde (örn. VoxForge'daki `<kişi>/wav/*.wav`) serbestçe durabilir.
 İstatistik kartındaki konuşmacı sayısı da aynı kuralı izler; kökte tek başına duran ses
 dosyaları kişi sayılmaz ve envanterde `unassigned` grubuna düşer.
+
+`<konuşmacı>-<tarih>-<kod>` gibi oturum klasörleri için kaynak kaydında opsiyonel
+**konuşmacı deseni** (`speakerIdPattern`, regex) kullanılabilir: desen birinci seviye klasör
+adına uygulanır, ilk yakalama grubu kişi kimliği olur ve eşleşmeyen klasörler envanterden,
+istatistikten, enrollmenttan ve benchmark manifest üretiminden tamamen atlanır
+(örn. VoxForge için `^([^-]+)-\d{8}-[^-]+$`: 173 oturum klasörü → 60 kişi).
+Desen, Veri Kaynakları ekranındaki "Konuşmacı deseni" alanından canlı önizlemeyle
+("Önizle" düğmesi) girilebilir; aynı işi komut satırında yapan
+`scripts/generate_speaker_manifest.py` betiği, benchmark/toplu-kayıt uyumlu CSV
+manifestleri ile yalnız yönetim amaçlı transkript CSV'si (`-recordings.csv`,
+sesAtlas tarafından kullanılmaz) üretir.
 
 Benchmark raporları koşum anındaki katalog anlık görüntüsünü (`report.catalog`: model,
 kayıtlı kişiler, `coverage.expectedCount/enrolledOverlap/missingFromCatalog`) ve teşhis

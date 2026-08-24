@@ -42,6 +42,8 @@ from speaker_recognition.config import ApplicationConfig, load_config
 from speaker_recognition.config.models import MatchingMetric
 from speaker_recognition.data_sources import (
     DataSourceRegistry,
+    collect_speakers,
+    compile_speaker_pattern,
     database_inventory,
     folder_inventory,
     inspect_source,
@@ -553,7 +555,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 ) as handle:
                     writer = csv.writer(handle)
                     writer.writerow(["path", "speaker_id", "is_known"])
-                    for speaker in folder_inventory(Path(source["path"])):
+                    speaker_pattern = data_sources.speaker_pattern(source_id)
+                    for speaker in folder_inventory(Path(source["path"]), speaker_pattern):
                         if speaker["speakerId"] == "unassigned":
                             continue
                         for relative_path in speaker["files"]:
@@ -670,7 +673,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 entries = [
                     item
                     for item in entries_from_directory(
-                        Path(source["path"]), payload.get("fixedChannelIndex")
+                        Path(source["path"]),
+                        payload.get("fixedChannelIndex"),
+                        data_sources.speaker_pattern(source_id),
                     )
                     if item.speaker_id in selected
                 ]
@@ -766,16 +771,39 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         raw_path = str(payload.get("path", "")).strip()
         if not raw_path:
             raise HTTPException(status_code=422, detail="path is required")
+        speaker_pattern = str(payload.get("speakerIdPattern") or "").strip()
         try:
             allowed_path = ensure_allowed_data_path(raw_path)
             source = data_sources.add(
                 str(payload.get("name", "")),
                 allowed_path,
                 str(payload.get("sourceType", "")),
+                speaker_id_pattern=speaker_pattern or None,
             )
         except (OSError, ValueError, sqlite3.DatabaseError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {"status": "ADDED", "source": source}
+
+    @application.get("/v1/data-sources/preview-speakers")
+    def preview_data_source_speakers(
+        path: Annotated[str, Query()],
+        pattern: Annotated[str, Query()] = "",
+    ) -> dict[str, Any]:
+        try:
+            allowed_path = ensure_allowed_data_path(path)
+            compiled = compile_speaker_pattern(pattern or None)
+            groups, ignored = collect_speakers(allowed_path, compiled)
+        except (OSError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "path": str(allowed_path),
+            "speakerIdPattern": pattern,
+            "speakers": [
+                {"speakerId": speaker_id, "fileCount": len(files)}
+                for speaker_id, files in sorted(groups.items())
+            ],
+            "ignoredFolders": ignored,
+        }
 
     @application.post("/v1/data-sources/select-path")
     def select_data_source_path(payload: Annotated[dict[str, Any], Body()]):
@@ -867,6 +895,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 if raw_path is not None
                 else None
             )
+            raw_pattern = payload.get("speakerIdPattern")
+            pattern_changed = "speakerIdPattern" in payload
             source = data_sources.update(
                 source_id,
                 name=payload.get("name"),
@@ -876,6 +906,12 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 source_type=payload.get("sourceType"),
                 enabled=payload.get("enabled"),
                 refresh=bool(payload.get("refresh", False)),
+                speaker_id_pattern=(
+                    str(raw_pattern).strip() or None
+                    if raw_pattern is not None
+                    else None
+                ),
+                pattern_changed=pattern_changed,
             )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Data source was not found") from exc
