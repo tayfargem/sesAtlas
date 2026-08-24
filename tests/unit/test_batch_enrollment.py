@@ -111,8 +111,14 @@ def test_batch_continues_after_expected_speaker_failure(tmp_path):
         BatchEnrollmentEntry("CUSTOMER_001", [tmp_path / "a.wav"], "Ayşe"),
         BatchEnrollmentEntry("CUSTOMER_002", [tmp_path / "b.wav"], "Mehmet"),
     ]
+    ticks: list[tuple[int, int, str]] = []
 
-    result = enroll_batch(EnrollmentStub(), entries, tmp_path)
+    result = enroll_batch(
+        EnrollmentStub(),
+        entries,
+        tmp_path,
+        progress_cb=lambda done, total, current: ticks.append((done, total, current)),
+    )
 
     assert result.status == "PARTIAL"
     assert result.total_speakers == 2
@@ -120,6 +126,18 @@ def test_batch_continues_after_expected_speaker_failure(tmp_path):
     assert result.failed_count == 1
     assert [item.status for item in result.items] == ["ENROLLED", "FAILED"]
     assert result.items[1].error == "not enough total speech"
+    assert [(done, total) for done, total, _ in ticks] == [
+        (0, 2),
+        (1, 2),
+        (1, 2),
+        (2, 2),
+    ]
+    assert [current for _, _, current in ticks] == [
+        "CUSTOMER_001",
+        "CUSTOMER_001",
+        "CUSTOMER_002",
+        "CUSTOMER_002",
+    ]
 
 
 def test_batch_cli_writes_json_report(tmp_path, monkeypatch):

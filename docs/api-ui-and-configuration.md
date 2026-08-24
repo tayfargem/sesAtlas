@@ -65,8 +65,16 @@ kalıcı tutulur.
 | `WS /v1/stream` | 8 kHz PCM16LE stereo telefon akışını kanal başına konuşmacı olarak işler. |
 | `WS /v1/stream?emotion=true` | Mevcut akışa 10/5 saniyelik periyodik duygu olaylarını opt-in ekler. |
 | `GET /v1/benchmarks` | Son benchmark koşularını dashboard için listeler. |
+
+Benchmark koşumu, kaynaktan toplu kayıt ve `/v1/enrollment/batch` yüklemesi senkrondur;
+yürütme sırasında istemci `GET /v1/jobs/active` uçunu yoklayarak yüzde çubuğu, işlenen
+dosya/kişi sayısı, geçen süre ve son ilerleme yaşı bilgisini alabilir. Aynı anda tek ağır
+iş çalışır; meşgulken başlatılan istek `409 JOB_BUSY` döner. Arayüzler bu yoklamayı
+otomatik yapar ve 4 saniyeden uzun süre ilerlemeyen işleri "son ilerleme X sn önce"
+notuyla işaretler.
 | `GET /v1/benchmarks/{id}` | Tek koşumun tam kaydını döndürür; detay sayfası bunu kullanır. |
 | `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır. |
+| `GET /v1/jobs/active` | Çalışan ağır işin (benchmark/batch enrollment) canlı ilerleme anlık görüntüsü; boşta `{"active":false}`. |
 | `GET /v1/benchmark-datasets` | Kullanılabilir manifestleri ve yerleşik hızlı doğrulamayı listeler. |
 | `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler (`speakerIdPattern` opsiyonel). |
 | `GET /v1/data-sources/preview-speakers` | Yol+desen için benzersiz konuşmacı ve atlanan klasör önizlemesi (kök korumalı). |

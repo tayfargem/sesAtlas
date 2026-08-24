@@ -1,6 +1,7 @@
 import csv
 import re
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -191,9 +192,13 @@ def enroll_batch(
     service: EnrollmentService,
     entries: list[BatchEnrollmentEntry],
     source: str | Path,
+    progress_cb: "Callable[[int, int, str], None] | None" = None,
 ) -> BatchEnrollmentResult:
     items: list[BatchEnrollmentItemResult] = []
-    for entry in entries:
+    total = len(entries)
+    for index, entry in enumerate(entries, start=1):
+        if progress_cb is not None:
+            progress_cb(index - 1, total, entry.speaker_id)
         try:
             try:
                 result = service.enroll(
@@ -227,6 +232,9 @@ def enroll_batch(
                     error=str(exc),
                 )
             )
+        finally:
+            if progress_cb is not None:
+                progress_cb(index, total, entry.speaker_id)
     enrolled_count = sum(item.status == "ENROLLED" for item in items)
     failed_count = len(items) - enrolled_count
     status = "COMPLETED" if not failed_count else "FAILED" if not enrolled_count else "PARTIAL"

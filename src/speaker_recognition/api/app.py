@@ -76,6 +76,7 @@ from .benchmark_details_ui import BENCHMARK_DETAILS_UI_HTML
 from .config_ui import CONFIG_UI_HTML
 from .dashboard_ui import DASHBOARD_UI_HTML
 from .data_ui import DATA_UI_HTML
+from .jobs import JobBusyError, JobManager
 from .local_path_picker import select_local_path
 from .speakers_ui import SPEAKERS_UI_HTML
 from .theme import THEME_CSS, THEME_JS
@@ -220,6 +221,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     selected = config or load_config()
     state = ServiceState(selected)
     data_sources = DataSourceRegistry(selected.paths.data_sources)
+    job_manager = JobManager()
     request_lease: ContextVar[dict[str, Any] | None] = ContextVar(
         "request_lease", default=None
     )
@@ -554,7 +556,20 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         runtime = create_services(candidate)
         try:
-            return run_benchmark(runtime, manifest)
+            handle = job_manager.begin("benchmark", int(candidate.benchmark.test_runs))
+            try:
+                return run_benchmark(
+                    runtime,
+                    manifest,
+                    progress_cb=lambda done, total, current: handle.advance(
+                        current=Path(current).name
+                    ),
+                )
+            except Exception as exc:
+                handle.fail(str(exc))
+                raise
+            finally:
+                job_manager.finish()
         finally:
             runtime.close()
 
@@ -701,7 +716,25 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     )
                     if item.speaker_id in selected
                 ]
-                return serialize(enroll_batch(services().enrollment, entries, source["path"]))
+                if not entries:
+                    raise ValueError("No selected speaker has audio files in this source")
+                handle = job_manager.begin("enroll", len(entries))
+                try:
+                    return serialize(
+                        enroll_batch(
+                            services().enrollment,
+                            entries,
+                            source["path"],
+                            progress_cb=lambda done, total, current: handle.advance(
+                                current=current
+                            ),
+                        )
+                    )
+                except Exception as exc:
+                    handle.fail(str(exc))
+                    raise
+                finally:
+                    job_manager.finish()
 
             runtime = services()
             connection = sqlite3.connect(
@@ -1027,6 +1060,13 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             "config": config_value.model_dump(mode="json"),
         }
 
+    @application.exception_handler(JobBusyError)
+    async def job_busy_handler(_: Request, exc: JobBusyError):
+        return JSONResponse(
+            status_code=409,
+            content={"error": "JOB_BUSY", "detail": str(exc)},
+        )
+
     @application.exception_handler(SpeakerRecognitionError)
     async def domain_error_handler(_: Request, exc: SpeakerRecognitionError):
         if isinstance(exc, SpeakerNotFoundError):
@@ -1253,7 +1293,26 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     )
                 source = manifest_file.filename or "manifest-upload"
 
-            return serialize(enroll_batch(services().enrollment, entries, source))
+            handle = job_manager.begin("enroll", len(entries))
+            try:
+                return serialize(
+                    enroll_batch(
+                        services().enrollment,
+                        entries,
+                        source,
+                        progress_cb=lambda done, total, current: handle.advance(current=current),
+                    )
+                )
+            except Exception as exc:
+                handle.fail(str(exc))
+                raise
+            finally:
+                job_manager.finish()
+
+    @application.get("/v1/jobs/active")
+    def active_job():
+        snapshot = job_manager.snapshot()
+        return snapshot if snapshot is not None else {"active": False}
 
     @application.delete("/v1/speakers/{speaker_id}", status_code=204)
     def delete_speaker(speaker_id: str):
