@@ -68,6 +68,7 @@ from speaker_recognition.exceptions import (
     TranscriptionError,
 )
 from speaker_recognition.pipeline import ApplicationServices, create_services
+from speaker_recognition.utils.device import resolve_device
 from speaker_recognition.utils.request_context import request_id_context
 from speaker_recognition.versions import ALGORITHM_VERSIONS
 
@@ -1121,6 +1122,22 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def version_information():
         runtime = services()
         current = state.config
+
+        def resolved(preference: str) -> str:
+            try:
+                return str(resolve_device(preference))  # type: ignore[arg-type]
+            except Exception:
+                return "unavailable"
+
+        def component_device(component: Any, preference: str) -> str:
+            device = getattr(component, "device", None)
+            return str(device) if device else resolved(preference)
+
+        def optional_device(enabled: bool, component: Any, preference: str) -> str:
+            if not enabled or component is None:
+                return "disabled"
+            return component_device(component, preference)
+
         return {
             "application": __version__,
             "algorithms": ALGORITHM_VERSIONS,
@@ -1136,6 +1153,30 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 ),
                 "transcription": (
                     current.stt.model if runtime.transcription is not None else "disabled"
+                ),
+            },
+            "devices": {
+                "app": resolved(current.app.device),
+                "embedding": component_device(
+                    runtime.embedder, current.embedding.device
+                ),
+                "vad": (
+                    f"{current.vad.provider} (cpu)"
+                    if current.vad.enabled
+                    else "disabled"
+                ),
+                "diarization": (
+                    current.diarization.provider
+                    if current.diarization.enabled
+                    else "disabled"
+                ),
+                "emotion": optional_device(
+                    current.emotion.enabled, runtime.emotion, current.emotion.device
+                ),
+                "transcription": optional_device(
+                    current.stt.enabled,
+                    getattr(runtime.transcription, "engine", None),
+                    current.stt.device,
                 ),
             },
         }

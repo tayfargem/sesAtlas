@@ -18,6 +18,7 @@ class FasterWhisperTurkishEngine(TurkishSTTEngine):
                 "python -m pip install -e '.[stt]'"
             ) from exc
         device = resolve_device(device_preference)  # type: ignore[arg-type]
+        self.device = device
         try:
             self._model = WhisperModel(model_id, device=device, compute_type=compute_type)
         except Exception as exc:
