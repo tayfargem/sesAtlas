@@ -28,46 +28,88 @@ class NumPySearchBackend(CandidateSearchBackend):
         self._lock = RLock()
         self.revision = 0
 
+    @staticmethod
+    def _weighted_mean(scores: np.ndarray, weights: np.ndarray) -> np.ndarray:
+        w = weights[:, None] if weights.ndim == 1 else weights
+        w_sum = float(w.sum())
+        if w_sum <= 0:
+            w = np.ones((scores.shape[0], 1), dtype=np.float32)
+            w_sum = float(w.sum())
+        return (scores * w).sum(axis=0) / w_sum
+
     def _candidate_speakers(self, query: QueryEmbeddingSet, metric: str) -> list[str]:
         with self._lock:
             if not self._profiles_by_speaker:
                 return []
             best: dict[str, float] = {}
-            if self._reference_matrix.size:
-                retrieval_metrics = ("cosine", "hamming") if metric == "hybrid" else (metric,)
-                for retrieval_metric in retrieval_metrics:
-                    reference_scores, _ = metric_scores(
-                        query.windows,
-                        self._reference_matrix,
-                        retrieval_metric,
+            if metric == "hybrid":
+                if self._reference_matrix.size:
+                    cosine_mat, _ = metric_scores(
+                        query.windows, self._reference_matrix, "cosine", self.config
+                    )
+                    hamming_mat, _ = metric_scores(
+                        query.windows, self._reference_matrix, "hamming", self.config
+                    )
+                    cosine_mean = self._weighted_mean(cosine_mat, query.weights)
+                    hamming_mean = self._weighted_mean(hamming_mat, query.weights)
+                    hybrid_mean = (
+                        self.config.hybrid.cosine_weight * ((cosine_mean + 1.0) / 2.0)
+                        + self.config.hybrid.hamming_weight * hamming_mean
+                    )
+                    for index in _top_indices(hybrid_mean, self.config.reference_top_k):
+                        reference = self._references_by_id[int(self._reference_ids[index])]
+                        best[reference.speaker_id] = max(
+                            best.get(reference.speaker_id, -float("inf")),
+                            float(hybrid_mean[index]),
+                        )
+                if self._profile_matrix.size:
+                    cosine_mat, _ = metric_scores(
+                        query.centroid.reshape(1, -1),
+                        self._profile_matrix,
+                        "cosine",
                         self.config,
                     )
-                    max_scores = reference_scores.max(axis=0)
-                    for index in _top_indices(max_scores, self.config.reference_top_k):
-                        reference = self._references_by_id[int(self._reference_ids[index])]
-                        value = float(max_scores[index])
-                        if metric == "hybrid" and retrieval_metric == "cosine":
-                            value = (value + 1.0) / 2.0
-                        best[reference.speaker_id] = max(
-                            best.get(reference.speaker_id, -float("inf")), value
+                    hamming_mat, _ = metric_scores(
+                        query.centroid.reshape(1, -1),
+                        self._profile_matrix,
+                        "hamming",
+                        self.config,
+                    )
+                    hybrid_val = (
+                        self.config.hybrid.cosine_weight * ((cosine_mat[0] + 1.0) / 2.0)
+                        + self.config.hybrid.hamming_weight * hamming_mat[0]
+                    )
+                    for index in _top_indices(hybrid_val, self.config.centroid_top_k):
+                        speaker_id = self._profile_speakers[int(index)]
+                        best[speaker_id] = max(
+                            best.get(speaker_id, -float("inf")),
+                            float(hybrid_val[index]),
                         )
-            if self._profile_matrix.size:
-                retrieval_metrics = ("cosine", "hamming") if metric == "hybrid" else (metric,)
-                for retrieval_metric in retrieval_metrics:
+            else:
+                if self._reference_matrix.size:
+                    reference_scores, _ = metric_scores(
+                        query.windows, self._reference_matrix, metric, self.config
+                    )
+                    mean_scores = self._weighted_mean(reference_scores, query.weights)
+                    for index in _top_indices(mean_scores, self.config.reference_top_k):
+                        reference = self._references_by_id[int(self._reference_ids[index])]
+                        best[reference.speaker_id] = max(
+                            best.get(reference.speaker_id, -float("inf")),
+                            float(mean_scores[index]),
+                        )
+                if self._profile_matrix.size:
                     centroid_scores, _ = metric_scores(
                         query.centroid.reshape(1, -1),
                         self._profile_matrix,
-                        retrieval_metric,
+                        metric,
                         self.config,
                     )
                     values = centroid_scores[0]
                     for index in _top_indices(values, self.config.centroid_top_k):
                         speaker_id = self._profile_speakers[int(index)]
-                        value = float(values[index])
-                        if metric == "hybrid" and retrieval_metric == "cosine":
-                            value = (value + 1.0) / 2.0
                         best[speaker_id] = max(
-                            best.get(speaker_id, -float("inf")), value
+                            best.get(speaker_id, -float("inf")),
+                            float(values[index]),
                         )
             return [
                 speaker_id
