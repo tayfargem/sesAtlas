@@ -127,3 +127,53 @@ def test_multi_reference_numpy_faiss_parity_for_all_metrics(tmp_path, metric):
     np.testing.assert_allclose(
         [item.score for item in actual], [item.score for item in expected], atol=1e-6
     )
+
+
+def test_stale_index_over_empty_catalog_rebuilds_automatically(tmp_path):
+    index_path = tmp_path / "speakers.faiss"
+    config = ApplicationConfig.model_validate(
+        {
+            "paths": {"index": index_path},
+            "search": {"backend": "faiss", "on_mismatch": "fail"},
+        }
+    )
+    populated = SpeakerRepository(tmp_path / "populated.db")
+    try:
+        populated.upsert_profile("A", None, "m", np.array([1.0, 0.0]), 1, [])
+        create_search_backend(config, populated, "m", 2)
+        metadata = json.loads(index_path.with_suffix(".faiss.json").read_text("utf-8"))
+        assert metadata["vector_count"] == 1
+    finally:
+        populated.close()
+
+    empty = SpeakerRepository(tmp_path / "empty.db")
+    try:
+        replacement = create_search_backend(config, empty, "m", 2)
+        assert replacement.search(np.ones(2, dtype=np.float32), 1) == []
+        metadata = json.loads(index_path.with_suffix(".faiss.json").read_text("utf-8"))
+        assert metadata["vector_count"] == 0
+    finally:
+        empty.close()
+
+
+def test_fail_mismatch_error_is_actionable(tmp_path):
+    index_path = tmp_path / "speakers.faiss"
+    repository = SpeakerRepository(tmp_path / "speakers.db")
+    try:
+        repository.upsert_profile("A", None, "m", np.array([1.0, 0.0]), 1, [])
+        config = ApplicationConfig.model_validate(
+            {
+                "paths": {"index": index_path},
+                "search": {"backend": "faiss", "on_mismatch": "fail"},
+            }
+        )
+        create_search_backend(config, repository, "m", 2)
+        with repository.db.connection as connection:
+            connection.execute(
+                "UPDATE metadata SET value='999' WHERE key='catalog_revision'"
+            )
+
+        with pytest.raises(ValueError, match="search.on_mismatch=rebuild"):
+            create_search_backend(config, repository, "m", 2)
+    finally:
+        repository.close()
