@@ -61,7 +61,7 @@ CONFIG_UI_HTML = r"""<!doctype html>
 <body>
   <header>
     <div><h1>Ayarlar</h1><div class="subtitle">Model ve ses işleme yapılandırmasını yönetin.</div></div>
-    <div class="header-links"><a class="link-button" href="/ui">Ses İşlemleri</a><a class="link-button" href="/ui/dashboard">Dashboard</a><a class="link-button" href="/ui/data">Veri Kaynakları</a><a class="link-button" href="/ui/architecture">Sistem</a><a class="link-button" href="/ui/settings" style="border-color:var(--accent)">Ayarlar</a><a class="link-button" href="/docs">API</a></div>
+    <div class="header-links"><a class="link-button" href="/ui">Ses İşlemleri</a><a class="link-button" href="/ui/dashboard">Dashboard</a><a class="link-button" href="/ui/data">Veri Kaynakları</a><a class="link-button" href="/ui/speakers">Konuşmacılar</a><a class="link-button" href="/ui/architecture">Sistem</a><a class="link-button" href="/ui/settings" style="border-color:var(--accent)">Ayarlar</a><a class="link-button" href="/docs">API</a></div>
   </header>
   <main class="shell">
     <div class="notice"><strong>Çalışma şekli:</strong> “Kaydet ve uygula” ayarları hemen etkinleştirir ve sonraki açılış için <code>config/application-gui.yaml</code> dosyasına kalıcı yazar. Model veya arama motoru değişiminde yeni model yüklenir; mevcut konuşmacı profilleri başka modele otomatik dönüştürülmez.</div>

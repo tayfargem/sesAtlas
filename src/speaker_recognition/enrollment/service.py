@@ -73,6 +73,30 @@ class EnrollmentService:
         references = self.repository.list_references(self.embedder.model_key)
         self.search.rebuild(profiles, self.repository.catalog_revision, references or None)
 
+    def remove_reference(self, speaker_id: str, reference_internal_id: int) -> dict:
+        """Delete one reference, re-select the active set and refresh the centroid profile."""
+        model_key = self.embedder.model_key
+        remaining = self.repository.list_references(model_key, speaker_id, active_only=False)
+        deletable = [item for item in remaining if item.internal_id != int(reference_internal_id)]
+        if not deletable:
+            raise EnrollmentValidationError(
+                "Cannot delete the last remaining reference of a speaker"
+            )
+        self.repository.delete_reference(speaker_id, model_key, int(reference_internal_id))
+        profile = self.repository.select_active_references(
+            speaker_id,
+            model_key,
+            limit=self.config.max_active_references,
+            quality_weight=self.config.quality_selection_weight,
+            diversity_weight=self.config.diversity_selection_weight,
+        )
+        self.rebuild_search_index()
+        return {
+            "speakerId": speaker_id,
+            "modelKey": model_key,
+            "referenceCount": profile.reference_count,
+        }
+
     def enroll(
         self,
         speaker_id: str,

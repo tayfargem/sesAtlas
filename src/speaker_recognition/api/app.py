@@ -77,6 +77,7 @@ from .config_ui import CONFIG_UI_HTML
 from .dashboard_ui import DASHBOARD_UI_HTML
 from .data_ui import DATA_UI_HTML
 from .local_path_picker import select_local_path
+from .speakers_ui import SPEAKERS_UI_HTML
 from .theme import THEME_CSS, THEME_JS
 from .user_ui import USER_UI_HTML
 
@@ -97,6 +98,23 @@ def serialize(value: Any) -> Any:
     if isinstance(value, list):
         return [serialize(item) for item in value]
     return value
+
+
+def serialize_reference(reference: Any) -> dict[str, Any]:
+    return {
+        "id": reference.internal_id,
+        "speakerId": reference.speaker_id,
+        "displayName": reference.display_name,
+        "modelKey": reference.model_key,
+        "sourceName": reference.source_name,
+        "recordingId": reference.recording_id,
+        "channelIndex": reference.channel_index,
+        "speechDurationSeconds": reference.speech_duration_seconds,
+        "qualityScore": reference.quality_score,
+        "vadActivityRatio": reference.vad_activity_ratio,
+        "clippingRatio": reference.clipping_ratio,
+        "active": reference.active,
+    }
 
 
 def processing_payload(result, emotion=None) -> dict[str, Any]:
@@ -353,6 +371,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     )
     def benchmark_details_ui():
         return BENCHMARK_DETAILS_UI_HTML
+
+    @application.get("/ui/speakers", response_class=HTMLResponse, include_in_schema=False)
+    def speakers_ui():
+        return SPEAKERS_UI_HTML
 
     @application.get("/v1/benchmarks")
     def benchmark_history(limit: Annotated[int, Query(ge=1, le=500)] = 100):
@@ -1090,8 +1112,62 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             )
 
     @application.get("/v1/speakers")
-    def list_speakers():
-        return {"speakers": serialize(services().repository.list_speakers())}
+    def list_speakers(
+        includeInactive: Annotated[bool, Query()] = False,
+    ):
+        return {
+            "speakers": serialize(
+                services().repository.list_speakers(include_inactive=includeInactive)
+            )
+        }
+
+    @application.patch("/v1/speakers/{speaker_id}")
+    def rename_speaker(speaker_id: str, payload: Annotated[dict[str, Any], Body()]):
+        if "displayName" not in payload:
+            raise HTTPException(status_code=422, detail="displayName is required")
+        display_name = payload.get("displayName")
+        if display_name is not None and not str(display_name).strip():
+            raise HTTPException(status_code=422, detail="displayName cannot be empty")
+        try:
+            speaker = services().repository.update_display_name(
+                speaker_id,
+                str(display_name).strip() if display_name is not None else None,
+            )
+        except SpeakerNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"status": "UPDATED", "speaker": serialize(speaker)}
+
+    @application.post("/v1/speakers/{speaker_id}/restore", status_code=204)
+    def restore_speaker(speaker_id: str):
+        runtime = services()
+        try:
+            runtime.repository.restore_speaker(speaker_id)
+        except SpeakerNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        runtime.search.rebuild(
+            runtime.repository.list_profiles(runtime.embedder.model_key),
+            runtime.repository.catalog_revision,
+            runtime.repository.list_references(runtime.embedder.model_key) or None,
+        )
+        return None
+
+    @application.get("/v1/speakers/{speaker_id}/references")
+    def list_speaker_references(speaker_id: str):
+        runtime = services()
+        references = runtime.repository.list_references(
+            runtime.embedder.model_key, speaker_id, active_only=False
+        )
+        return {"references": [serialize_reference(item) for item in references]}
+
+    @application.delete("/v1/speakers/{speaker_id}/references/{reference_id}")
+    def delete_speaker_reference(speaker_id: str, reference_id: int):
+        try:
+            summary = services().enrollment.remove_reference(speaker_id, reference_id)
+        except EnrollmentValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except SpeakerNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"status": "DELETED", **summary}
 
     @application.post("/v1/enrollment")
     async def enroll(
