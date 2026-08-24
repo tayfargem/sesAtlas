@@ -213,8 +213,7 @@ def run_benchmark(
 
 def run_scaling_benchmark(runtime: ApplicationServices, manifest: Path, scales: list[int]) -> dict:
     original_warmups = runtime.config.benchmark.warmup_runs
-    # Warm up exactly once before the first measured scale.
-    runtime.config.benchmark.warmup_runs = original_warmups
+    # Warm up exactly once before the first measured scale (via the initial run).
     first = run_benchmark(runtime, manifest, file_count=scales[0], record=False)
     runtime.config.benchmark.warmup_runs = 0
     try:

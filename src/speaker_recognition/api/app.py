@@ -592,7 +592,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 handle.update(current="Koşum başlatılıyor…")
 
                 def report_progress(done: int, total: int, current: str) -> None:
-                    handle.advance(current=Path(current).name)
+                    handle.update(done=done, total=total, current=Path(current).name)
 
                 return run_benchmark(
                     runtime,
