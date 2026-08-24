@@ -145,12 +145,14 @@ class ScoreCalibrationConfig(StrictModel):
 
 
 MatchingMetric = Literal["cosine", "l2", "hamming", "hybrid"]
+L2Transform = Literal["linear", "exponential", "squared"]
 
 
 class SearchConfig(StrictModel):
     enabled: bool = True
     backend: Literal["numpy", "faiss"] = "faiss"
     metric: MatchingMetric = "hybrid"
+    l2_transform: L2Transform = "linear"
     top_k: int = Field(5, ge=1)
     reference_top_k: int = Field(200, ge=1)
     centroid_top_k: int = Field(50, ge=1)
@@ -162,7 +164,14 @@ class SearchConfig(StrictModel):
     simhash_seed: int = 1701
     require_calibration: bool = False
     hybrid: HybridMetricConfig = Field(default_factory=HybridMetricConfig)
-    score_calibration: ScoreCalibrationConfig = Field(default_factory=ScoreCalibrationConfig)
+    score_calibration: ScoreCalibrationConfig = Field(
+        default_factory=ScoreCalibrationConfig
+    )
+    duration_saturation_seconds: float = Field(
+        10.0,
+        gt=0,
+        description="Reference quality weighting cap; kept in sync with enrollment setting",
+    )
     on_mismatch: Literal["fail", "rebuild"] = "fail"
     faiss: FaissConfig = Field(default_factory=FaissConfig)
 

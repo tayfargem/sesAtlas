@@ -16,6 +16,7 @@ build/
 .env
 .idea/
 config/application-gui.yaml
+data/voxforge_a48
 data/raw/
 data/local/
 data/manifests/*.csv
