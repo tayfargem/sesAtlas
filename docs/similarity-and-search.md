@@ -58,6 +58,44 @@ Başlangıçta SQLite revision ve profil sayısı uyuşmazsa `search.on_mismatch
 FAISS dokümanında `IndexFlatIP` normalize vektörlerde exact cosine araması olarak belirtilir:
 [FAISS index türleri](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes).
 
+## Aday seçimi ve hybrid skorlama
+
+Her iki backend de aday konuşmacıları belirlerken **ağırlıklı ortalama** kullanır (max yerine).
+Bu, tek bir aykırı pencerenin sıralamayı bozma riskini azaltır.
+
+Hybrid metric kullanıldığında cosine ve hamming bireysel skorları ayrı ayrı toplanır, sonra
+kombine hybrid skor hesaplanır:
+
+```text
+hybrid_score = w_cos × ((cosine + 1) / 2) + w_ham × hamming
+```
+
+Bu, aday listesinin nihai skorlama metriğiyle uyumlu olmasını sağlar.
+
+## Referans kalite ağırlıkları
+
+`score_speaker` fonksiyonu referans kalite ağırlıklarını hesaplar:
+
+```text
+ref_weight = quality_score × min(speech_duration / 10.0, 1.0) × (1 − clipping_ratio)
+```
+
+Uzun süresi olan, temiz ve yüksek kaliteli referanslar ortalama hesaplamada daha fazla ağırlık
+taşıır. Ağırlıklar ortalaması 1 olacak şekilde normalize edilir, böylece mutlak skorlar aynı
+ölçekte kalır.
+
+## Skor kalibrasyonu
+
+`search.score_calibration` yapılandırması Platt_scaling ile ham skorları [0, 1] aralığına
+haritalandırır:
+
+```text
+calibrated = 1 / (1 + exp(−(a × score + b)))
+```
+
+Varsayılan olarak devre dışıdır. Etkinleştirildiğinde `sigmoid_a` ve `sigmoid_b` parametreleri
+ayrICA bir validation setinde belirlenmelidir.
+
 ## Ne zaman hangi backend?
 
 | Durum | Öneri |

@@ -1,9 +1,10 @@
 from dataclasses import dataclass, field
 from functools import lru_cache
+from math import exp
 
 import numpy as np
 
-from speaker_recognition.config.models import SearchConfig
+from speaker_recognition.config.models import ScoreCalibrationConfig, SearchConfig
 from speaker_recognition.domain.models import QueryEmbeddingSet, SpeakerReference
 from speaker_recognition.utils.normalization import normalize_l2, normalize_l2_batch
 
@@ -69,10 +70,25 @@ class SpeakerScore:
     components: dict[str, float] = field(default_factory=dict)
 
 
-def _aggregate_matrix(matrix: np.ndarray, query_weights: np.ndarray, top_m: int) -> float:
+def _aggregate_matrix(
+    matrix: np.ndarray,
+    query_weights: np.ndarray,
+    top_m: int,
+    reference_weights: np.ndarray | None = None,
+) -> float:
     count = min(top_m, matrix.shape[1])
-    top = np.partition(matrix, matrix.shape[1] - count, axis=1)[:, -count:]
-    per_query = top.mean(axis=1)
+    n_refs = matrix.shape[1]
+    top_indices = np.argpartition(matrix, n_refs - count, axis=1)[:, -count:]
+    top_scores = np.take_along_axis(matrix, top_indices, axis=1)
+    if reference_weights is not None and reference_weights.size == n_refs:
+        top_ref_weights = np.take_along_axis(
+            reference_weights[None, :], top_indices, axis=1
+        )
+        weight_sums = top_ref_weights.sum(axis=1, keepdims=True)
+        weight_sums = np.maximum(weight_sums, 1e-10)
+        per_query = (top_scores * top_ref_weights).sum(axis=1) / weight_sums.ravel()
+    else:
+        per_query = top_scores.mean(axis=1)
     weights = np.asarray(query_weights, dtype=np.float32)
     if weights.size != per_query.size or float(weights.sum()) <= 0:
         weights = np.ones(per_query.size, dtype=np.float32)
@@ -93,23 +109,44 @@ def score_speaker(
     _, centroid_matrices = metric_scores(
         query.centroid.reshape(1, -1), profile_centroid.reshape(1, -1), metric, config
     )
+    ref_quality = np.array(
+        [
+            ref.quality_score
+            * min(ref.speech_duration_seconds / 10.0, 1.0)
+            * (1.0 - ref.clipping_ratio)
+            for ref in references
+        ],
+        dtype=np.float32,
+    )
+    ref_quality_sum = float(ref_quality.sum())
+    if ref_quality_sum > 0:
+        ref_quality = ref_quality / ref_quality_sum * len(ref_quality)
     reference_evidence = _aggregate_matrix(
-        matrices[metric], query.weights, config.rerank_top_m
+        matrices[metric], query.weights, config.rerank_top_m, ref_quality
     )
     centroid_evidence = float(centroid_matrices[metric][0, 0])
     final = (
         config.reference_evidence_weight * reference_evidence
         + config.centroid_evidence_weight * centroid_evidence
     )
+    final = calibrate_score(final, config.score_calibration)
     component_values: dict[str, float] = {}
     for name, matrix in matrices.items():
-        reference_value = _aggregate_matrix(matrix, query.weights, config.rerank_top_m)
+        reference_value = _aggregate_matrix(
+            matrix, query.weights, config.rerank_top_m, ref_quality
+        )
         centroid_value = float(centroid_matrices[name][0, 0])
         component_values[name] = (
             config.reference_evidence_weight * reference_value
             + config.centroid_evidence_weight * centroid_value
         )
     return SpeakerScore(final, reference_evidence, centroid_evidence, component_values)
+
+
+def calibrate_score(score: float, config: ScoreCalibrationConfig) -> float:
+    if not config.enabled:
+        return score
+    return 1.0 / (1.0 + exp(-(config.sigmoid_a * score + config.sigmoid_b)))
 
 
 def query_from_vector(vector: np.ndarray) -> QueryEmbeddingSet:

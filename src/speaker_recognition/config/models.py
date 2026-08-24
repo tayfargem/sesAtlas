@@ -138,6 +138,12 @@ class HybridMetricConfig(StrictModel):
         return self
 
 
+class ScoreCalibrationConfig(StrictModel):
+    enabled: bool = False
+    sigmoid_a: float = Field(1.0, description="Platt scaling slope")
+    sigmoid_b: float = Field(0.0, description="Platt scaling intercept")
+
+
 MatchingMetric = Literal["cosine", "l2", "hamming", "hybrid"]
 
 
@@ -156,6 +162,7 @@ class SearchConfig(StrictModel):
     simhash_seed: int = 1701
     require_calibration: bool = False
     hybrid: HybridMetricConfig = Field(default_factory=HybridMetricConfig)
+    score_calibration: ScoreCalibrationConfig = Field(default_factory=ScoreCalibrationConfig)
     on_mismatch: Literal["fail", "rebuild"] = "fail"
     faiss: FaissConfig = Field(default_factory=FaissConfig)
 
