@@ -1,5 +1,6 @@
 import csv
 import itertools
+from collections.abc import Callable
 from pathlib import Path
 from time import perf_counter
 
@@ -10,6 +11,8 @@ from .metrics import latency_percentiles
 from .store import save_benchmark_run
 
 FAILED_FILES_LIMIT = 50
+
+ProgressCallback = Callable[[int, int, str], None]
 
 
 def _catalog_snapshot(runtime: ApplicationServices, rows: list[dict]) -> dict:
@@ -37,7 +40,11 @@ def _catalog_snapshot(runtime: ApplicationServices, rows: list[dict]) -> dict:
     }
 
 
-def _run_rows(runtime: ApplicationServices, rows: list[dict]) -> dict:
+def _run_rows(
+    runtime: ApplicationServices,
+    rows: list[dict],
+    progress_cb: ProgressCallback | None = None,
+) -> dict:
     latencies: list[float] = []
     correct = known = unknown = rejected_unknown = false_identifications = processing_errors = 0
     audio_seconds = 0.0
@@ -48,7 +55,8 @@ def _run_rows(runtime: ApplicationServices, rows: list[dict]) -> dict:
     confusions: dict[tuple[str, str], list[float]] = {}
     failed_files: list[dict[str, str]] = []
     wall_start = perf_counter()
-    for row in rows:
+    total_rows = len(rows)
+    for index, row in enumerate(rows, start=1):
         is_known = row.get("is_known", "true").lower() == "true"
         if is_known:
             known += 1
@@ -62,6 +70,8 @@ def _run_rows(runtime: ApplicationServices, rows: list[dict]) -> dict:
             latencies.append((perf_counter() - start) * 1000)
             if len(failed_files) < FAILED_FILES_LIMIT:
                 failed_files.append({"path": row["path"], "error": str(exc)})
+            if progress_cb is not None:
+                progress_cb(index, total_rows, row["path"])
             continue
         latencies.append((perf_counter() - start) * 1000)
         speaker = result.speakers[0] if result.speakers else None
@@ -102,6 +112,8 @@ def _run_rows(runtime: ApplicationServices, rows: list[dict]) -> dict:
             elif speaker:
                 false_identifications += 1
         audio_seconds += sum(item.speech_duration_seconds for item in result.speakers)
+        if progress_cb is not None:
+            progress_cb(index, total_rows, row["path"])
     wall = perf_counter() - wall_start
     per_speaker_rows = [
         {
@@ -177,6 +189,7 @@ def run_benchmark(
     file_count: int | None = None,
     *,
     record: bool = True,
+    progress_cb: ProgressCallback | None = None,
 ) -> dict:
     with manifest.open("r", encoding="utf-8", newline="") as handle:
         source_rows = list(csv.DictReader(handle))
@@ -191,7 +204,7 @@ def run_benchmark(
         if file_count <= 0:
             raise ValueError("Benchmark file_count must be positive")
         rows = list(itertools.islice(itertools.cycle(source_rows), file_count))
-    report = _run_rows(runtime, rows)
+    report = _run_rows(runtime, rows, progress_cb)
     if record:
         save_benchmark_run(report, runtime.config, manifest)
     return report

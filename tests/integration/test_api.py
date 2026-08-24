@@ -243,6 +243,7 @@ def test_save_configuration_applies_to_session_and_persists(monkeypatch, tmp_pat
 def test_builtin_benchmark_baseline_is_ready_and_feasible(demo_config):
     app = create_app(demo_config)
     with TestClient(app) as client:
+        assert client.get("/v1/jobs/active").json() == {"active": False}
         datasets = client.get("/v1/benchmark-datasets").json()["datasets"]
         assert datasets[0]["path"] == "__builtin_smoke__"
         assert datasets[0]["ready"] is True
@@ -275,6 +276,7 @@ def test_builtin_benchmark_baseline_is_ready_and_feasible(demo_config):
         assert detail.status_code == 200, detail.text
         assert detail.json()["id"] == record["id"]
         assert client.get("/v1/benchmarks/does-not-exist").status_code == 404
+        assert client.get("/v1/jobs/active").json() == {"active": False}
 
 
 def test_live_stream_accepts_8khz_pcm16_stereo_and_processes_channels(demo_config):

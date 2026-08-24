@@ -51,8 +51,12 @@ def test_expected_processing_errors_are_counted_without_stopping_benchmark():
         {"speaker_id": "known", "path": "known.wav", "is_known": "true"},
         {"speaker_id": "unknown", "path": "unknown.wav", "is_known": "false"},
     ]
+    ticks: list[tuple[int, int, str]] = []
 
-    report = _run_rows(runtime, rows)
+    def tick(done: int, total: int, current: str) -> None:
+        ticks.append((done, total, current))
+
+    report = _run_rows(runtime, rows, tick)
 
     assert report["files"] == 2
     assert report["processingErrors"] == 2
@@ -61,6 +65,9 @@ def test_expected_processing_errors_are_counted_without_stopping_benchmark():
     assert report["unknownRejectionRate"] == 0.0
     assert report["failedFiles"][0]["path"] == "known.wav"
     assert report["catalog"]["coverage"]["expectedCount"] == 1
+    assert [done for done, _, _ in ticks] == [1, 2]
+    assert {total for _, total, _ in ticks} == {2}
+    assert {current for _, _, current in ticks} == {"known.wav", "unknown.wav"}
 
 
 def test_systemic_model_errors_are_not_hidden_as_file_errors():
