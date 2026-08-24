@@ -192,16 +192,16 @@ def hybrid_retrieval_score(
     When only one of the two means is available (an ANN index missed the reference),
     the available metric is mapped to a comparable scale as a fallback.
     """
-    if cosine_mean is None and hamming_mean is None:
-        return None
-    if cosine_mean is None:
-        return float(hamming_mean)
-    if hamming_mean is None:
+    if cosine_mean is not None and hamming_mean is not None:
+        return (
+            cosine_weight * ((float(cosine_mean) + 1.0) / 2.0)
+            + hamming_weight * float(hamming_mean)
+        )
+    if cosine_mean is not None:
         return (float(cosine_mean) + 1.0) / 2.0
-    return (
-        cosine_weight * ((float(cosine_mean) + 1.0) / 2.0)
-        + hamming_weight * float(hamming_mean)
-    )
+    if hamming_mean is not None:
+        return float(hamming_mean)
+    return None
 
 
 def merge_candidate_terms(
