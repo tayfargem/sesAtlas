@@ -11,6 +11,9 @@
 - `/ui/data`: Klasör/SQLite veri kaynakları ile dosya, konuşmacı, boyut ve süre istatistikleri;
   yol elle girilebilir veya masaüstü dosya yöneticisinden (sistem penceresi) seçilebilir.
   Taşınan/yeniden adlandırılan kaynakların adı, türü ve yolu düzenlenebilir.
+- `/ui/speakers`: Konuşmacı kataloğu yönetimi — arama, satır içi yeniden adlandırma,
+  silme (geri alınabilir) ve "Silinenleri göster" filtresiyle geri açma; kişi başına
+  referans listesi ve tekil referans silme (aktif set + centroid otomatik yeniden hesaplanır).
 - `/ui/architecture`: Dinamik veri akışı, blok ayrıntıları ve opsiyonel aşama anahtarları.
 - `/ui/settings`: Model, VAD, diarization, arama, threshold, enrollment, benchmark, API güvenliği
   (`allow_local_file_dialog`, `allowed_data_roots`) ve günlükleme ayarları.
@@ -44,7 +47,11 @@ kalıcı tutulur.
 | `GET /health` | Süreç canlı mı? Modeli yüklemek zorunda değildir. |
 | `GET /ready` | Seçili model, DB, VAD/diarization dosyaları kullanılabilir mi? |
 | `GET /v1/version` | Uygulama, algoritma sözleşmesi ve etkin backend sürüm/envanteri. |
-| `GET /v1/speakers` | Aktif konuşmacıları listeleme. |
+| `GET /v1/speakers` | Aktif konuşmacıları listeleme; `includeInactive=true` silinmişleri de döndürür. |
+| `PATCH /v1/speakers/{id}` | Görünen adı günceller (`displayName`); metadata değişikliğidir, indeks rebuild gerektirmez. |
+| `POST /v1/speakers/{id}/restore` | Soft-delete edilmiş kişiyi geri açar ve indeksi yeniler. |
+| `GET /v1/speakers/{id}/references` | Kişinin aktif modeldeki tüm referanslarını (aktif/pasif) listeler. |
+| `DELETE /v1/speakers/{id}/references/{ref}` | Tekil referansı siler; aktif set ve centroid yeniden hesaplanır, indeks yenilenir. Son referans silinemez. |
 | `POST /v1/enrollment` | Çoklu referansla profil oluşturma/değiştirme. |
 | `POST /v1/enrollment/batch` | Klasör yapısı veya CSV eşlemesiyle çoklu profil oluşturma/değiştirme. |
 | `DELETE /v1/speakers/{id}` | Soft-delete ve indeks rebuild. |

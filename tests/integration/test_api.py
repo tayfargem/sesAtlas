@@ -64,6 +64,65 @@ def test_health_ready_and_routes(demo_config, tone_factory):
         assert response.json()["emotion"]["emotionModel"] == "fake_emotion_deterministic"
 
 
+def test_speaker_catalog_rename_delete_restore_and_references(
+    demo_config, tone_factory
+):
+    demo_config.enrollment.aggregation = "multi_reference"
+    first = tone_factory("cat-a1.wav", 300)
+    second = tone_factory("cat-a2.wav", 420)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        for wav in (first, second):
+            enrolled = client.post(
+                "/v1/enrollment",
+                data={"speaker_id": "CAT_A", "display_name": "Katalog Kişisi"},
+                files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+            )
+            assert enrolled.status_code == 200, enrolled.text
+
+        references = client.get("/v1/speakers/CAT_A/references").json()["references"]
+        assert len(references) == 2
+
+        renamed = client.patch(
+            "/v1/speakers/CAT_A", json={"displayName": "Yeni Ad"}
+        )
+        assert renamed.status_code == 200, renamed.text
+        assert renamed.json()["speaker"]["displayName"] == "Yeni Ad"
+        assert client.get("/v1/speakers").json()["speakers"][0]["displayName"] == "Yeni Ad"
+        assert (
+            client.patch("/v1/speakers/CAT_A", json={}).status_code == 422
+        )
+        assert client.patch("/v1/speakers/NOPE", json={"displayName": "x"}).status_code == 404
+
+        reference_id = references[0]["id"]
+        removed = client.delete(f"/v1/speakers/CAT_A/references/{reference_id}")
+        assert removed.status_code == 200, removed.text
+        remaining = client.get("/v1/speakers/CAT_A/references").json()["references"]
+        assert all(item["id"] != reference_id for item in remaining)
+        assert any(item["active"] for item in remaining)
+        identified = client.post(
+            "/v1/identify",
+            data={"metric": "cosine"},
+            files={"audio_file": ("x.wav", second.read_bytes(), "audio/wav")},
+        )
+        assert identified.status_code == 200
+        assert identified.json()["identity"] == "CAT_A"
+
+        deleted = client.delete("/v1/speakers/CAT_A")
+        assert deleted.status_code == 204
+        assert client.get("/v1/speakers").json()["speakers"] == []
+        hidden = client.get("/v1/speakers?includeInactive=true").json()["speakers"]
+        assert [item["externalId"] for item in hidden] == ["CAT_A"]
+        assert hidden[0]["active"] == 0
+        assert client.delete("/v1/speakers/CAT_A").status_code == 404
+
+        restored = client.post("/v1/speakers/CAT_A/restore")
+        assert restored.status_code == 204, restored.text
+        assert client.get("/v1/speakers").json()["speakers"][0]["externalId"] == "CAT_A"
+        assert client.post("/v1/speakers/CAT_A/restore").status_code == 404
+
+
 def test_configuration_ui_and_validation(demo_config):
     app = create_app(demo_config)
     with TestClient(app) as client:

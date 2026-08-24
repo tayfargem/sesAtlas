@@ -358,6 +358,58 @@ class SpeakerRepository:
                 raise SpeakerNotFoundError(f"Speaker '{external_id}' was not found")
             self._bump_revision(connection)
 
+    def restore_speaker(self, external_id: str) -> None:
+        """Reactivate a soft-deleted speaker together with its profiles and references."""
+        with self._lock, self.db.connection as connection:
+            cursor = connection.execute(
+                "UPDATE speakers SET active=1, updated_at=? WHERE external_id=? AND active=0",
+                (_now(), external_id),
+            )
+            if cursor.rowcount == 0:
+                raise SpeakerNotFoundError(
+                    f"Speaker '{external_id}' was not found or already active"
+                )
+            self._bump_revision(connection)
+
+    def update_display_name(self, external_id: str, display_name: str | None) -> dict:
+        """Update only the display name. Metadata change: catalog revision is untouched."""
+        cleaned = display_name.strip() or None if display_name is not None else None
+        with self._lock, self.db.connection as connection:
+            cursor = connection.execute(
+                "UPDATE speakers SET display_name=?, updated_at=? WHERE external_id=? AND active=1",
+                (cleaned, _now(), external_id),
+            )
+            if cursor.rowcount == 0:
+                raise SpeakerNotFoundError(f"Speaker '{external_id}' was not found")
+            row = connection.execute(
+                """SELECT s.external_id, s.display_name, s.active, s.created_at, s.updated_at,
+                          COUNT(p.id) AS profile_count
+                   FROM speakers s LEFT JOIN speaker_profiles p ON p.speaker_id=s.id
+                   WHERE s.external_id=? GROUP BY s.id""",
+                (external_id,),
+            ).fetchone()
+            return dict(row)
+
+    def delete_reference(
+        self, external_id: str, model_key: str, reference_internal_id: int
+    ) -> None:
+        """Hard-delete one reference row; the caller must re-select actives and rebuild."""
+        with self._lock, self.db.connection as connection:
+            speaker = connection.execute(
+                "SELECT id FROM speakers WHERE external_id=?", (external_id,)
+            ).fetchone()
+            if speaker is None:
+                raise SpeakerNotFoundError(f"Speaker '{external_id}' was not found")
+            cursor = connection.execute(
+                "DELETE FROM speaker_references WHERE id=? AND speaker_id=? AND model_key=?",
+                (int(reference_internal_id), int(speaker[0]), model_key),
+            )
+            if cursor.rowcount == 0:
+                raise SpeakerNotFoundError(
+                    f"Reference '{reference_internal_id}' was not found for speaker '{external_id}'"
+                )
+            self._bump_revision(connection)
+
     def delete_references(self, external_id: str, model_key: str) -> None:
         """Remove reference-level evidence when switching a profile to centroid-only mode."""
         with self._lock, self.db.connection as connection:
