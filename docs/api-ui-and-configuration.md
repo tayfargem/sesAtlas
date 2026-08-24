@@ -79,13 +79,21 @@ dosyaları kişi sayılmaz ve envanterde `unassigned` grubuna düşer.
 `<konuşmacı>-<tarih>-<kod>` gibi oturum klasörleri için kaynak kaydında opsiyonel
 **konuşmacı deseni** (`speakerIdPattern`, regex) kullanılabilir: desen birinci seviye klasör
 adına uygulanır, ilk yakalama grubu kişi kimliği olur ve eşleşmeyen klasörler envanterden,
-istatistikten, enrollmenttan ve benchmark manifest üretiminden tamamen atlanır
-(örn. VoxForge için `^([^-]+)-\d{8}-[^-]+$`: 173 oturum klasörü → 60 kişi).
+istatistikten, enrollmenttan ve benchmark manifest üretiminden tamamen atlanır.
 Desen, Veri Kaynakları ekranındaki "Konuşmacı deseni" alanından canlı önizlemeyle
-("Önizle" düğmesi) girilebilir; aynı işi komut satırında yapan
-`scripts/generate_speaker_manifest.py` betiği, benchmark/toplu-kayıt uyumlu CSV
-manifestleri ile yalnız yönetim amaçlı transkript CSV'si (`-recordings.csv`,
-sesAtlas tarafından kullanılmaz) üretir.
+("Önizle" düğmesi) girilebilir; form altındaki hazır örnekler tek tıkla uygulanabilir:
+
+| Klasör düzeni | Desen | Davranış |
+|---|---|---|
+| `kisi-20240115-ab12` | `^([^-]+)-\d{8}-[^-]+$` | VoxForge: 173 oturum → 60 kişi |
+| `TR-kisi-20240115-ab12` | `^(?:[A-Za-z]{2}-)?([^-]+)-\d{8}-[^-]+$` | Dil önekini atlar |
+| `kisi_oturum01` | `^([^_]+)_.*$` | Alt çizgi öncesi kimlik |
+| `001-kisi` | `^\d+-(.+)$` | Sayısal öneki atar |
+| Her klasör tek kişi | *(boş)* | Varsayılan davranış |
+
+Aynı işi komut satırında yapan `scripts/generate_speaker_manifest.py` betiği,
+benchmark/toplu-kayıt uyumlu CSV manifestleri ile yalnız yönetim amaçlı transkript
+CSV'si (`-recordings.csv`, sesAtlas tarafından kullanılmaz) üretir.
 
 Benchmark raporları koşum anındaki katalog anlık görüntüsünü (`report.catalog`: model,
 kayıtlı kişiler, `coverage.expectedCount/enrolledOverlap/missingFromCatalog`) ve teşhis
