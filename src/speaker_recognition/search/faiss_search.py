@@ -210,20 +210,19 @@ class FaissSearchBackend(CandidateSearchBackend):
             def reference_term(speaker_id: str) -> float | None:
                 values: list[float] = []
                 for reference in self._references_by_speaker.get(speaker_id, []):
-                    means = {
-                        name: (
-                            table.get(reference.internal_id)
-                            / max(weight_table.get(reference.internal_id, 1.0), 1e-10)
-                            if reference.internal_id in table
+                    means: dict[str, float | None] = {}
+                    for name, table, weight_table in zip(
+                        metrics,
+                        [reference_sums[m] for m in metrics],
+                        [reference_weight_sums[m] for m in metrics],
+                        strict=True,
+                    ):
+                        total = table.get(reference.internal_id)
+                        means[name] = (
+                            total / max(weight_table.get(reference.internal_id, 1.0), 1e-10)
+                            if total is not None
                             else None
                         )
-                        for name, table, weight_table in zip(
-                            metrics,
-                            [reference_sums[m] for m in metrics],
-                            [reference_weight_sums[m] for m in metrics],
-                            strict=True,
-                        )
-                    }
                     if metric == "hybrid":
                         value = hybrid_retrieval_score(
                             means.get("cosine"),
@@ -238,10 +237,10 @@ class FaissSearchBackend(CandidateSearchBackend):
                 return max(values) if values else None
 
             def centroid_term(speaker_id: str) -> float | None:
-                means = {}
+                means: dict[str, float | None] = {}
                 for name in metrics:
                     total = profile_sums[name].get(speaker_id)
-                    weight = profile_weight_sums[name].get(speaker_id)
+                    weight = profile_weight_sums[name].get(speaker_id, 0.0)
                     means[name] = total / max(weight, 1e-10) if total is not None else None
                 if metric == "hybrid":
                     return hybrid_retrieval_score(
