@@ -295,8 +295,14 @@ class EnrollmentConfig(StrictModel):
 
 class BenchmarkConfig(StrictModel):
     enabled: bool = False
-    warmup_runs: int = Field(5, ge=0)
-    test_runs: int = Field(100, ge=1)
+    warmup_runs: int = Field(
+        5, ge=0, description="Legacy CLI warmup; dashboard-driven runs force 0"
+    )
+    test_runs: int = Field(
+        100,
+        ge=1,
+        description="Deprecated: kept for config compatibility; every manifest row runs once",
+    )
     models: list[str] = Field(default_factory=lambda: ["redimnet2_b2", "campplus", "ecapa"])
     history_directory: Path = Path("reports/benchmark-history")
 

@@ -100,3 +100,30 @@ def load_benchmark_run(directory: Path, run_id: str) -> dict[str, Any] | None:
     except (OSError, json.JSONDecodeError):
         return None
     return value if isinstance(value, dict) and "report" in value else None
+
+
+def delete_benchmark_run(directory: Path, run_id: str) -> bool:
+    """Move one run record into ``<directory>/trash`` so it disappears from listings.
+
+    Returns True when the record existed and was moved, False otherwise.
+    """
+    if not _RUN_ID_PATTERN.fullmatch(run_id):
+        return False
+    path = directory / f"{run_id}.json"
+    if not path.is_file():
+        return False
+    trash = directory / "trash"
+    trash.mkdir(parents=True, exist_ok=True)
+    path.replace(trash / path.name)
+    return True
+
+
+def restore_benchmark_run(directory: Path, run_id: str) -> bool:
+    """Move a previously deleted record back from ``trash`` into active history."""
+    if not _RUN_ID_PATTERN.fullmatch(run_id):
+        return False
+    source = directory / "trash" / f"{run_id}.json"
+    if not source.is_file():
+        return False
+    source.replace(directory / f"{run_id}.json")
+    return True
