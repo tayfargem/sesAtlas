@@ -240,6 +240,58 @@ def test_save_configuration_applies_to_session_and_persists(monkeypatch, tmp_pat
         assert (tmp_path / "config" / "application-gui.yaml").is_file()
 
 
+def test_benchmark_reports_job_during_slow_model_load(demo_config, monkeypatch):
+    import sys
+    import threading
+    import time
+
+    from speaker_recognition.api import app as fastapi_instance  # noqa: F401
+
+    api_app_module = sys.modules["speaker_recognition.api.app"]
+
+    real_create_services = api_app_module.create_services
+
+    def slow_create_services(*args, **kwargs):
+        time.sleep(0.5)
+        return real_create_services(*args, **kwargs)
+
+    monkeypatch.setattr(api_app_module, "create_services", slow_create_services)
+    app = create_app(demo_config)
+    seen: list[dict] = []
+    stop = threading.Event()
+
+    def poller():
+        client = TestClient(app)
+        while not stop.is_set():
+            try:
+                snapshot = client.get("/v1/jobs/active").json()
+            except Exception:
+                continue
+            if snapshot.get("active"):
+                seen.append(snapshot)
+            time.sleep(0.05)
+
+    watcher = threading.Thread(target=poller, daemon=True)
+    watcher.start()
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/benchmarks/run",
+            json={
+                "datasetPath": "__builtin_smoke__",
+                "configuration": {"testRuns": 4, "warmupRuns": 0},
+            },
+        )
+        assert response.status_code == 200, response.text
+        time.sleep(0.2)
+        stop.set()
+        watcher.join(timeout=2)
+        assert client.get("/v1/jobs/active").json() == {"active": False}
+
+    assert seen, "job was not visible while services were loading"
+    assert all(item["kind"] == "benchmark" for item in seen)
+    assert any(item["currentFile"] for item in seen)
+
+
 def test_builtin_benchmark_baseline_is_ready_and_feasible(demo_config):
     app = create_app(demo_config)
     with TestClient(app) as client:

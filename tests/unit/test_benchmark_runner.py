@@ -65,9 +65,9 @@ def test_expected_processing_errors_are_counted_without_stopping_benchmark():
     assert report["unknownRejectionRate"] == 0.0
     assert report["failedFiles"][0]["path"] == "known.wav"
     assert report["catalog"]["coverage"]["expectedCount"] == 1
-    assert [done for done, _, _ in ticks] == [1, 2]
-    assert {total for _, total, _ in ticks} == {2}
-    assert {current for _, _, current in ticks} == {"known.wav", "unknown.wav"}
+    assert [(done, total) for done, total, _ in ticks] == [(0, 2), (1, 2), (2, 2)]
+    assert ticks[0][2] == ""
+    assert {current for _, _, current in ticks[1:]} == {"known.wav", "unknown.wav"}
 
 
 def test_systemic_model_errors_are_not_hidden_as_file_errors():
