@@ -837,3 +837,160 @@ def test_centroid_enrollment_does_not_persist_reference_evidence(demo_config, to
         runtime = app.state.service_state.get()
         assert runtime.repository.list_profiles(runtime.embedder.model_key)
         assert runtime.repository.list_references(runtime.embedder.model_key) == []
+
+
+def test_speaker_list_includes_model_provenance_aggregates(demo_config, tone_factory):
+    demo_config.enrollment.aggregation = "multi_reference"
+    path = tone_factory("prov.wav", 300)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "PROV", "display_name": "Provenance"},
+            files=[("audio_files", ("prov.wav", path.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+        speaker = client.get("/v1/speakers").json()["speakers"][0]
+        assert speaker["externalId"] == "PROV"
+        assert speaker["models"] == [
+            {
+                "modelKey": "fake_deterministic",
+                "dimension": speaker["models"][0]["dimension"],
+                "profileCount": 1,
+                "referenceCount": 1,
+            }
+        ]
+        models = client.get("/v1/embedding-models").json()["models"]
+        fake = next(item for item in models if item["key"] == "fake_deterministic")
+        assert "label" in fake and "approach" in fake
+
+
+def test_enrollment_new_person_mode_generates_unique_ids(demo_config, tone_factory):
+    first = tone_factory("np1.wav", 300)
+    second = tone_factory("np2.wav", 420)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        payloads = [
+            {"speaker_id": "Ali Kaya", "display_name": "Ali Kaya", "mode": "newPerson"},
+        ]
+        generated = []
+        for wav in (first, second):
+            data = dict(payloads[0])
+            files = [("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))]
+            response = client.post("/v1/enrollment", data=data, files=files)
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert body["generatedId"] is True
+            generated.append(body["speakerId"])
+        assert len(set(generated)) == 2
+        assert all(item.startswith("ali-kaya-") for item in generated)
+        speakers = client.get("/v1/speakers?includeInactive=true").json()["speakers"]
+        names = sorted(item["displayName"] for item in speakers)
+        ids = {item["externalId"] for item in speakers}
+        assert names == ["Ali Kaya", "Ali Kaya"]
+        assert ids == set(generated)
+
+
+def test_bulk_delete_and_restore_speakers(demo_config, tone_factory):
+    paths = [tone_factory(f"bulk{index}.wav", 200 + 40 * index) for index in range(3)]
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        for index, wav in enumerate(paths):
+            enrolled = client.post(
+                "/v1/enrollment",
+                data={"speaker_id": f"BULK_{index}"},
+                files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+            )
+            assert enrolled.status_code == 200, enrolled.text
+
+        invalid = client.post(
+            "/v1/speakers/bulk",
+            json={"action": "explode", "speakerIds": ["BULK_0"]},
+        )
+        assert invalid.status_code == 422
+
+        missing = client.post(
+            "/v1/speakers/bulk",
+            json={"action": "delete", "speakerIds": ["BULK_0", "GHOST"]},
+        )
+        assert missing.status_code == 404
+
+        deleted = client.post(
+            "/v1/speakers/bulk",
+            json={"action": "delete", "speakerIds": ["BULK_0", "BULK_1"]},
+        )
+        assert deleted.status_code == 200, deleted.text
+        assert sorted(deleted.json()["changed"]) == ["BULK_0", "BULK_1"]
+        active = client.get("/v1/speakers").json()["speakers"]
+        assert [item["externalId"] for item in active] == ["BULK_2"]
+        hidden = client.get("/v1/speakers?includeInactive=true").json()["speakers"]
+        assert sum(1 for item in hidden if not item["active"]) == 2
+
+        restored = client.post(
+            "/v1/speakers/bulk",
+            json={"action": "restore", "speakerIds": ["BULK_0", "BULK_2"]},
+        )
+        assert restored.status_code == 200, restored.text
+        assert restored.json()["changed"] == ["BULK_0"]
+        assert restored.json()["unchanged"] == ["BULK_2"]
+        active = client.get("/v1/speakers").json()["speakers"]
+        assert sorted(item["externalId"] for item in active) == ["BULK_0", "BULK_2"]
+
+
+def test_merge_speakers_moves_references_and_recomputes_centroid(
+    demo_config, tone_factory
+):
+    demo_config.enrollment.aggregation = "multi_reference"
+    source_tones = [tone_factory("mrg-s1.wav", 300), tone_factory("mrg-s2.wav", 330)]
+    target_tone = tone_factory("mrg-t1.wav", 620)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        for wav in source_tones:
+            enrolled = client.post(
+                "/v1/enrollment",
+                data={"speaker_id": "MRG_SRC"},
+                files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+            )
+            assert enrolled.status_code == 200, enrolled.text
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "MRG_TGT", "display_name": None},
+            files=[("audio_files", ("mrg-t1.wav", target_tone.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+        self_merge = client.post(
+            "/v1/speakers/merge",
+            json={"sourceId": "MRG_TGT", "targetId": "MRG_TGT"},
+        )
+        assert self_merge.status_code == 422
+
+        unknown = client.post(
+            "/v1/speakers/merge",
+            json={"sourceId": "GHOST", "targetId": "MRG_TGT"},
+        )
+        assert unknown.status_code == 404
+
+        merged = client.post(
+            "/v1/speakers/merge",
+            json={"sourceId": "MRG_SRC", "targetId": "MRG_TGT"},
+        )
+        assert merged.status_code == 200, merged.text
+        summary = merged.json()["summary"]
+        assert summary["movedReferenceCount"] == 2
+        assert summary["droppedDuplicateCount"] == 0
+        assert summary["modelKeys"] == ["fake_deterministic"]
+        assert merged.json()["activeReferenceCount"] >= 3
+
+        remaining = client.get("/v1/speakers").json()["speakers"]
+        assert [item["externalId"] for item in remaining] == ["MRG_TGT"]
+        references = client.get("/v1/speakers/MRG_TGT/references").json()["references"]
+        assert len(references) == 3
+
+        identified = client.post(
+            "/v1/identify",
+            data={"metric": "cosine"},
+            files={"audio_file": ("q.wav", source_tones[0].read_bytes(), "audio/wav")},
+        )
+        assert identified.status_code == 200
+        assert identified.json()["identity"] == "MRG_TGT"

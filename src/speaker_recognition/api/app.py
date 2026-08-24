@@ -53,6 +53,7 @@ from speaker_recognition.data_sources import (
     folder_inventory,
     inspect_source,
 )
+from speaker_recognition.embedding.registry import known_embedding_models
 from speaker_recognition.enrollment import (
     enroll_batch,
     entries_from_directory,
@@ -75,6 +76,7 @@ from speaker_recognition.exceptions import (
 from speaker_recognition.pipeline import ApplicationServices, create_services
 from speaker_recognition.utils.device import resolve_device
 from speaker_recognition.utils.request_context import request_id_context
+from speaker_recognition.utils.speaker_ids import generate_unique_speaker_id
 from speaker_recognition.versions import ALGORITHM_VERSIONS
 
 from .architecture_ui import ARCHITECTURE_UI_HTML
@@ -1224,10 +1226,98 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def list_speakers(
         includeInactive: Annotated[bool, Query()] = False,
     ):
-        return {
-            "speakers": serialize(
-                services().repository.list_speakers(include_inactive=includeInactive)
+        rows = services().repository.list_speakers(include_inactive=includeInactive)
+        stats = services().repository.list_speaker_model_stats()
+        speakers = []
+        for row in rows:
+            item = serialize(row)
+            item["models"] = [
+                {
+                    "modelKey": entry["model_key"],
+                    "dimension": entry["dimension"],
+                    "profileCount": entry["profile_count"],
+                    "referenceCount": entry["reference_count"],
+                }
+                for entry in stats.get(row["external_id"], [])
+            ]
+            speakers.append(item)
+        return {"speakers": speakers}
+
+    @application.get("/v1/embedding-models")
+    def embedding_models():
+        return {"models": known_embedding_models()}
+
+    @application.post("/v1/speakers/bulk")
+    def bulk_speakers(payload: Annotated[dict[str, Any], Body()]):
+        action = str(payload.get("action", ""))
+        if action not in ("delete", "restore"):
+            raise HTTPException(status_code=422, detail="action must be delete or restore")
+        speaker_ids = payload.get("speakerIds")
+        if not isinstance(speaker_ids, list) or not speaker_ids:
+            raise HTTPException(status_code=422, detail="speakerIds must be a non-empty list")
+        speaker_ids = [str(item) for item in speaker_ids]
+        runtime = services()
+        repository = runtime.repository
+        known = {row["external_id"] for row in repository.list_speakers(include_inactive=True)}
+        missing = [item for item in speaker_ids if item not in known]
+        if missing:
+            raise HTTPException(
+                status_code=404, detail=f"Unknown speaker ids: {', '.join(missing)}"
             )
+        changed = repository.set_speakers_active(speaker_ids, active=action == "restore")
+        runtime.search.rebuild(
+            repository.list_profiles(runtime.embedder.model_key),
+            repository.catalog_revision,
+            repository.list_references(runtime.embedder.model_key) or None,
+        )
+        return {
+            "status": "DELETED" if action == "delete" else "RESTORED",
+            "changed": serialize(changed),
+            "unchanged": [item for item in speaker_ids if item not in changed],
+        }
+
+    @application.post("/v1/speakers/merge")
+    def merge_speakers(payload: Annotated[dict[str, Any], Body()]):
+        source_id = str(payload.get("sourceId", "")).strip()
+        target_id = str(payload.get("targetId", "")).strip()
+        if not source_id or not target_id:
+            raise HTTPException(status_code=422, detail="sourceId and targetId are required")
+        runtime = services()
+        repository = runtime.repository
+        try:
+            summary = repository.merge_speakers(source_id, target_id)
+        except SpeakerNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        try:
+            for model_key in summary["model_keys"]:
+                repository.select_active_references(
+                    target_id,
+                    model_key,
+                    limit=runtime.enrollment.config.max_active_references,
+                    quality_weight=(
+                        runtime.enrollment.config.quality_selection_weight
+                    ),
+                    diversity_weight=(
+                        runtime.enrollment.config.diversity_selection_weight
+                    ),
+                )
+        except SpeakerNotFoundError:
+            pass
+        runtime.search.rebuild(
+            repository.list_profiles(runtime.embedder.model_key),
+            repository.catalog_revision,
+            repository.list_references(runtime.embedder.model_key) or None,
+        )
+        profile = None
+        with suppress(SpeakerNotFoundError):
+            profile = repository.get_profile(target_id, runtime.embedder.model_key)
+        return {
+            "status": "MERGED",
+            "targetId": target_id,
+            "summary": serialize(summary),
+            "activeReferenceCount": profile.reference_count if profile else 0,
         }
 
     @application.patch("/v1/speakers/{speaker_id}")
@@ -1283,10 +1373,23 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         speaker_id: Annotated[str, Form()],
         audio_files: Annotated[list[UploadFile], File()],
         display_name: Annotated[str | None, Form()] = None,
+        mode: Annotated[Literal["existing", "newPerson"], Form()] = "existing",
     ):
         paths = [await save_upload(upload) for upload in audio_files]
         try:
-            result = services().enrollment.enroll(speaker_id, paths, display_name)
+            effective_display = display_name
+            if mode == "newPerson":
+                label = (display_name or speaker_id).strip()
+                if not label:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="A display name or speaker id is required in newPerson mode",
+                    )
+                repository = services().repository
+                external_id = generate_unique_speaker_id(label, repository.has_speaker)
+                result = services().enrollment.enroll(external_id, paths, label)
+                return serialize({**asdict(result), "generatedId": True})
+            result = services().enrollment.enroll(speaker_id, paths, effective_display)
             return serialize(result)
         finally:
             for path in paths:
