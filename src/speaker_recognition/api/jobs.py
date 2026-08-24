@@ -19,11 +19,11 @@ class JobBusyError(RuntimeError):
 class JobHandle:
     """Mutable progress record for the currently running operation."""
 
-    def __init__(self, kind: str, total: int):
+    def __init__(self, kind: str, total: int, current: str = ""):
         self.kind = kind
         self.total = max(int(total), 0)
         self.done = 0
-        self.current = ""
+        self.current = current
         self.errors = 0
         self.error: str | None = None
         self.started_at = time.monotonic()
@@ -80,13 +80,13 @@ class JobManager:
         self._lock = threading.Lock()
         self._handle: JobHandle | None = None
 
-    def begin(self, kind: str, total: int) -> JobHandle:
+    def begin(self, kind: str, total: int, current: str = "") -> JobHandle:
         with self._lock:
             if self._handle is not None:
                 raise JobBusyError(
                     f"'{self._handle.kind}' is already running; wait for it to finish"
                 )
-            handle = JobHandle(kind, total)
+            handle = JobHandle(kind, total, current)
             self._handle = handle
             return handle
 

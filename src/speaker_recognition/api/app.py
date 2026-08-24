@@ -466,8 +466,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     def run_builtin_smoke_benchmark(options: dict[str, Any]) -> dict[str, Any]:
         """Run a deterministic, isolated end-to-end baseline without user data."""
-        with tempfile.TemporaryDirectory(prefix="speaker-smoke-") as directory:
-            root = Path(directory)
+        handle = job_manager.begin("benchmark", 4, "Hazır doğrulama hazırlanıyor…")
+        try:
             candidate = state.config.model_copy(deep=True)
             candidate.embedding.provider = "fake"
             candidate.embedding.model = "deterministic"
@@ -495,6 +495,18 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             candidate.enrollment.max_total_speech_seconds = 10.0
             candidate.benchmark.warmup_runs = int(options.get("warmupRuns", 0))
             candidate.benchmark.test_runs = int(options.get("testRuns", 4))
+            return _builtin_smoke_body(candidate, options, handle)
+        except Exception as exc:
+            handle.fail(str(exc))
+            raise
+        finally:
+            job_manager.finish()
+
+    def _builtin_smoke_body(
+        candidate: ApplicationConfig, options: dict[str, Any], handle: Any
+    ) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory(prefix="speaker-smoke-") as directory:
+            root = Path(directory)
             candidate.paths.database = root / "baseline.db"
             candidate.paths.index = root / "baseline.index"
             candidate.paths.enrollment = root / "enrollment"
@@ -520,44 +532,11 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 sf.write(unknown, 0.35 * np.sin(2 * np.pi * 1200 * timeline), sample_rate)
                 manifest_rows.extend([(unknown, "unknown", False), (unknown, "unknown", False)])
                 manifest = root / "builtin-smoke.csv"
-                with manifest.open("w", encoding="utf-8", newline="") as handle:
-                    writer = csv.writer(handle)
+                with manifest.open("w", encoding="utf-8", newline="") as manifest_handle:
+                    writer = csv.writer(manifest_handle)
                     writer.writerow(["path", "speaker_id", "is_known"])
                     writer.writerows(manifest_rows)
-                return run_benchmark(runtime, manifest)
-            finally:
-                runtime.close()
-
-    def execute_benchmark(manifest: Path, options: dict[str, Any]) -> dict[str, Any]:
-        candidate = state.config.model_copy(deep=True)
-        try:
-            if "metric" in options:
-                candidate.search.metric = options["metric"]
-            if "similarityThreshold" in options:
-                profile = candidate.identification.profile_for(candidate.search.metric)
-                profile.similarity_threshold = float(options["similarityThreshold"])
-                if candidate.search.metric == "cosine":
-                    candidate.identification.similarity_threshold = profile.similarity_threshold
-                else:
-                    candidate.identification.metric_profiles[candidate.search.metric] = profile
-            if "margin" in options:
-                profile = candidate.identification.profile_for(candidate.search.metric)
-                profile.min_top1_top2_margin = float(options["margin"])
-                if candidate.search.metric == "cosine":
-                    candidate.identification.min_top1_top2_margin = profile.min_top1_top2_margin
-                else:
-                    candidate.identification.metric_profiles[candidate.search.metric] = profile
-            if "testRuns" in options:
-                candidate.benchmark.test_runs = int(options["testRuns"])
-            if "warmupRuns" in options:
-                candidate.benchmark.warmup_runs = int(options["warmupRuns"])
-            candidate = ApplicationConfig.model_validate(candidate.model_dump())
-        except (TypeError, ValueError, ValidationError) as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        runtime = create_services(candidate)
-        try:
-            handle = job_manager.begin("benchmark", int(candidate.benchmark.test_runs))
-            try:
+                handle.update(total=candidate.benchmark.test_runs)
                 return run_benchmark(
                     runtime,
                     manifest,
@@ -565,13 +544,59 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                         current=Path(current).name
                     ),
                 )
+            finally:
+                runtime.close()
+
+    def execute_benchmark(manifest: Path, options: dict[str, Any]) -> dict[str, Any]:
+        handle = job_manager.begin("benchmark", 0, "Yapılandırma hazırlanıyor…")
+        try:
+            candidate = state.config.model_copy(deep=True)
+            try:
+                if "metric" in options:
+                    candidate.search.metric = options["metric"]
+                if "similarityThreshold" in options:
+                    profile = candidate.identification.profile_for(candidate.search.metric)
+                    profile.similarity_threshold = float(options["similarityThreshold"])
+                    if candidate.search.metric == "cosine":
+                        candidate.identification.similarity_threshold = (
+                            profile.similarity_threshold
+                        )
+                    else:
+                        candidate.identification.metric_profiles[candidate.search.metric] = profile
+                if "margin" in options:
+                    profile = candidate.identification.profile_for(candidate.search.metric)
+                    profile.min_top1_top2_margin = float(options["margin"])
+                    if candidate.search.metric == "cosine":
+                        candidate.identification.min_top1_top2_margin = profile.min_top1_top2_margin
+                    else:
+                        candidate.identification.metric_profiles[candidate.search.metric] = profile
+                if "testRuns" in options:
+                    candidate.benchmark.test_runs = int(options["testRuns"])
+                if "warmupRuns" in options:
+                    candidate.benchmark.warmup_runs = int(options["warmupRuns"])
+                candidate = ApplicationConfig.model_validate(candidate.model_dump())
+            except (TypeError, ValueError, ValidationError) as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            handle.update(current="Servisler/model yükleniyor…")
+            runtime = create_services(candidate)
+            try:
+                handle.update(current="Koşum başlatılıyor…")
+
+                def report_progress(done: int, total: int, current: str) -> None:
+                    handle.advance(current=Path(current).name)
+
+                return run_benchmark(
+                    runtime,
+                    manifest,
+                    progress_cb=report_progress,
+                )
             except Exception as exc:
                 handle.fail(str(exc))
                 raise
             finally:
-                job_manager.finish()
+                runtime.close()
         finally:
-            runtime.close()
+            job_manager.finish()
 
     @application.post("/v1/benchmarks/run")
     def run_dashboard_benchmark(payload: Annotated[dict[str, Any], Body()]):
@@ -700,6 +725,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.post("/v1/data-sources/{source_id}/enroll")
     def enroll_from_data_source(source_id: str, payload: Annotated[dict[str, Any], Body()]):
+        handle = job_manager.begin("enroll", 0, "Envanter taranıyor…")
         try:
             source = data_sources.get(source_id)
             ensure_allowed_data_path(source["path"])
@@ -718,23 +744,15 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 ]
                 if not entries:
                     raise ValueError("No selected speaker has audio files in this source")
-                handle = job_manager.begin("enroll", len(entries))
-                try:
-                    return serialize(
-                        enroll_batch(
-                            services().enrollment,
-                            entries,
-                            source["path"],
-                            progress_cb=lambda done, total, current: handle.advance(
-                                current=current
-                            ),
-                        )
+                handle.update(total=len(entries), current="Kayıt başlatılıyor…")
+                return serialize(
+                    enroll_batch(
+                        services().enrollment,
+                        entries,
+                        source["path"],
+                        progress_cb=lambda done, total, current: handle.advance(current=current),
                     )
-                except Exception as exc:
-                    handle.fail(str(exc))
-                    raise
-                finally:
-                    job_manager.finish()
+                )
 
             runtime = services()
             connection = sqlite3.connect(
@@ -780,6 +798,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             }
         except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        finally:
+            job_manager.finish()
 
     @application.post("/v1/data-sources/{source_id}/process")
     def process_data_source_audio(
@@ -1238,6 +1258,32 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raise EnrollmentValidationError(
                 "audio_files and relative_paths must contain the same number of items"
             )
+        handle = job_manager.begin("enroll", len(audio_files), "Yüklemeler hazırlanıyor…")
+        try:
+            return await _run_batch_enrollment(
+                source_type,
+                audio_files,
+                relative_paths,
+                manifest_file,
+                mapping_file,
+                fixed_channel_index,
+                handle,
+            )
+        except Exception as exc:
+            handle.fail(str(exc))
+            raise
+        finally:
+            job_manager.finish()
+
+    async def _run_batch_enrollment(
+        source_type: str,
+        audio_files: list[UploadFile],
+        relative_paths: list[str],
+        manifest_file: UploadFile | None,
+        mapping_file: UploadFile | None,
+        fixed_channel_index: int | None,
+        handle: Any,
+    ):
         with tempfile.TemporaryDirectory(prefix="speaker-batch-upload-") as temporary:
             root = Path(temporary)
             seen_paths: set[Path] = set()
@@ -1293,21 +1339,15 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     )
                 source = manifest_file.filename or "manifest-upload"
 
-            handle = job_manager.begin("enroll", len(entries))
-            try:
-                return serialize(
-                    enroll_batch(
-                        services().enrollment,
-                        entries,
-                        source,
-                        progress_cb=lambda done, total, current: handle.advance(current=current),
-                    )
+            handle.update(total=len(entries), current="Kayıt başlatılıyor…")
+            return serialize(
+                enroll_batch(
+                    services().enrollment,
+                    entries,
+                    source,
+                    progress_cb=lambda done, total, current: handle.advance(current=current),
                 )
-            except Exception as exc:
-                handle.fail(str(exc))
-                raise
-            finally:
-                job_manager.finish()
+            )
 
     @application.get("/v1/jobs/active")
     def active_job():

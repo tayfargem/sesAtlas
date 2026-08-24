@@ -56,6 +56,8 @@ def _run_rows(
     failed_files: list[dict[str, str]] = []
     wall_start = perf_counter()
     total_rows = len(rows)
+    if progress_cb is not None:
+        progress_cb(0, total_rows, "")
     for index, row in enumerate(rows, start=1):
         is_known = row.get("is_known", "true").lower() == "true"
         if is_known:
