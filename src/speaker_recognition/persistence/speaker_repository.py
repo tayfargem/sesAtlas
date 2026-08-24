@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
@@ -347,6 +348,120 @@ class SpeakerRepository:
                  GROUP BY s.id ORDER BY s.external_id"""  # noqa: S608
         ).fetchall()
         return [dict(row) for row in rows]
+
+    def has_speaker(self, external_id: str) -> bool:
+        """Return True when a speaker row exists for the id regardless of active state."""
+        row = self.db.connection.execute(
+            "SELECT 1 FROM speakers WHERE external_id=?", (external_id,)
+        ).fetchone()
+        return row is not None
+
+    def list_speaker_model_stats(self) -> dict[str, list[dict]]:
+        """Aggregate per-model profile/reference evidence for every speaker."""
+        rows = self.db.connection.execute(
+            """
+            SELECT s.external_id, p.model_key, p.dimension,
+                   COUNT(p.id) AS profile_count,
+                   (SELECT COUNT(*) FROM speaker_references r
+                     WHERE r.speaker_id=p.speaker_id AND r.model_key=p.model_key
+                   ) AS reference_count
+            FROM speaker_profiles p JOIN speakers s ON s.id=p.speaker_id
+            GROUP BY p.speaker_id, p.model_key ORDER BY s.external_id, p.model_key
+            """
+        ).fetchall()
+        stats: dict[str, list[dict]] = {}
+        for row in rows:
+            stats.setdefault(str(row["external_id"]), []).append(
+                {
+                    "model_key": str(row["model_key"]),
+                    "dimension": int(row["dimension"]),
+                    "profile_count": int(row["profile_count"]),
+                    "reference_count": int(row["reference_count"]),
+                }
+            )
+        return stats
+
+    def set_speakers_active(self, external_ids: Sequence[str], active: bool) -> list[str]:
+        """Soft-delete or restore many speakers in one transaction.
+
+        Returns the ids that actually changed state; unknown or already-in-state
+        ids are omitted. The catalog revision bumps at most once.
+        """
+        updated: list[str] = []
+        with self._lock, self.db.connection as connection:
+            for external_id in external_ids:
+                cursor = connection.execute(
+                    """UPDATE speakers SET active=?, updated_at=?
+                       WHERE external_id=? AND active<>?""",
+                    (int(active), _now(), external_id, int(active)),
+                )
+                if cursor.rowcount:
+                    updated.append(external_id)
+            if updated:
+                self._bump_revision(connection)
+        return updated
+
+    def merge_speakers(self, source_external_id: str, target_external_id: str) -> dict:
+        """Absorb ``source`` into ``target`` by moving all reference evidence.
+
+        References are re-pointed to the target speaker row (conflicting
+        duplicates of identical audio are dropped), source profiles are removed
+        so centroids can be recomputed, and the source row is hard-deleted.
+        Returns a summary of what moved; callers must rebuild centroids/index.
+        """
+        if source_external_id == target_external_id:
+            raise ValueError("Cannot merge a speaker into itself")
+        with self._lock, self.db.connection as connection:
+            source = connection.execute(
+                "SELECT id, display_name FROM speakers WHERE external_id=?",
+                (source_external_id,),
+            ).fetchone()
+            target = connection.execute(
+                "SELECT id, display_name FROM speakers WHERE external_id=?",
+                (target_external_id,),
+            ).fetchone()
+            if source is None or target is None:
+                raise SpeakerNotFoundError(
+                    f"Speaker '{source_external_id if source is None else target_external_id}'"
+                    " was not found"
+                )
+            source_id, target_id = int(source["id"]), int(target["id"])
+            dropped_duplicates = connection.execute(
+                """DELETE FROM speaker_references WHERE speaker_id=? AND EXISTS (
+                     SELECT 1 FROM speaker_references t
+                     WHERE t.speaker_id=? AND t.model_key=speaker_references.model_key
+                       AND t.audio_sha256=speaker_references.audio_sha256
+                       AND t.channel_index=speaker_references.channel_index
+                   )""",
+                (source_id, target_id),
+            ).rowcount
+            moved_models = [
+                str(row["model_key"])
+                for row in connection.execute(
+                    "SELECT DISTINCT model_key FROM speaker_references WHERE speaker_id=?",
+                    (source_id,),
+                ).fetchall()
+            ]
+            moved = connection.execute(
+                "UPDATE speaker_references SET speaker_id=? WHERE speaker_id=?",
+                (target_id, source_id),
+            ).rowcount
+            deleted_profiles = connection.execute(
+                "DELETE FROM speaker_profiles WHERE speaker_id=?", (source_id,)
+            ).rowcount
+            connection.execute(
+                """UPDATE speakers SET display_name=COALESCE(display_name, ?), updated_at=?
+                   WHERE id=?""",
+                (source["display_name"], _now(), target_id),
+            )
+            connection.execute("DELETE FROM speakers WHERE id=?", (source_id,))
+            self._bump_revision(connection)
+        return {
+            "moved_reference_count": int(moved),
+            "dropped_duplicate_count": int(dropped_duplicates),
+            "deleted_profile_count": int(deleted_profiles),
+            "model_keys": sorted(moved_models),
+        }
 
     def delete_speaker(self, external_id: str) -> None:
         with self._lock, self.db.connection as connection:

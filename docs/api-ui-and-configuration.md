@@ -11,9 +11,12 @@
 - `/ui/data`: Klasör/SQLite veri kaynakları ile dosya, konuşmacı, boyut ve süre istatistikleri;
   yol elle girilebilir veya masaüstü dosya yöneticisinden (sistem penceresi) seçilebilir.
   Taşınan/yeniden adlandırılan kaynakların adı, türü ve yolu düzenlenebilir.
-- `/ui/speakers`: Konuşmacı kataloğu yönetimi — arama, satır içi yeniden adlandırma,
-  silme (geri alınabilir) ve "Silinenleri göster" filtresiyle geri açma; kişi başına
-  referans listesi ve tekil referans silme (aktif set + centroid otomatik yeniden hesaplanır).
+- `/ui/speakers`: Konuşmacı kataloğu yönetimi — arama, durum filtresi (Aktif/Silinenler/Tümü),
+  sıralanabilir kolonlar, sayfalama (200'er), CSV dışa aktarma, satır içi yeniden adlandırma
+  (ad yanındaki kalem simgesi), çoklu seçim ile toplu silme/geri açma, kişi birleştirme;
+  kişi başına model rozetleri (hangi embedding modeliyle imza çıkarıldığı, referans sayısı ve
+  boyut ipucuyla) ve referans listesi/tekil referans silme (aktif set + centroid otomatik
+  yeniden hesaplanır). Kimlik benzersizdir; görünen adlar serbestçe tekrarlanabilir.
 - `/ui/architecture`: Dinamik veri akışı, blok ayrıntıları ve opsiyonel aşama anahtarları.
 - `/ui/settings`: Model, VAD, diarization, arama, threshold, enrollment, benchmark, API güvenliği
   (`allow_local_file_dialog`, `allowed_data_roots`) ve günlükleme ayarları.
@@ -47,14 +50,17 @@ kalıcı tutulur.
 | `GET /health` | Süreç canlı mı? Modeli yüklemek zorunda değildir. |
 | `GET /ready` | Seçili model, DB, VAD/diarization dosyaları kullanılabilir mi? |
 | `GET /v1/version` | Uygulama, algoritma sözleşmesi ve etkin backend sürüm/envanteri; `devices` alanında bileşen bazında çözümlenmiş cihaz (cpu/cuda) bilgisi. |
-| `GET /v1/speakers` | Aktif konuşmacıları listeleme; `includeInactive=true` silinmişleri de döndürür. |
+| `GET /v1/speakers` | Aktif konuşmacıları listeleme; `includeInactive=true` silinmişleri de döndürür. Her satır `models` alanında kişi başına `{modelKey, dimension, profileCount, referenceCount}` dökümünü içerir. |
+| `GET /v1/embedding-models` | Bilinen embedding modellerinin etiket/yaklaşım metadata'sı (imza çıkarım yöntemi açıklaması). |
 | `PATCH /v1/speakers/{id}` | Görünen adı günceller (`displayName`); metadata değişikliğidir, indeks rebuild gerektirmez. |
 | `POST /v1/speakers/{id}/restore` | Soft-delete edilmiş kişiyi geri açar ve indeksi yeniler. |
 | `GET /v1/speakers/{id}/references` | Kişinin aktif modeldeki tüm referanslarını (aktif/pasif) listeler. |
 | `DELETE /v1/speakers/{id}/references/{ref}` | Tekil referansı siler; aktif set ve centroid yeniden hesaplanır, indeks yenilenir. Son referans silinemez. |
-| `POST /v1/enrollment` | Çoklu referansla profil oluşturma/değiştirme. |
+| `POST /v1/enrollment` | Çoklu referansla profil oluşturma/değiştirme. `mode=newPerson` verilirse girilen ad görünen ad olur ve benzersiz kimlik (`slug-xxxx`) otomatik üretilir; varsayılan `existing` mevcut kimliğe ekler. |
 | `POST /v1/enrollment/batch` | Klasör yapısı veya CSV eşlemesiyle çoklu profil oluşturma/değiştirme. |
 | `DELETE /v1/speakers/{id}` | Soft-delete ve indeks rebuild. |
+| `POST /v1/speakers/bulk` | `{action: "delete"\|"restore", speakerIds: [...]}` — tek işlemde toplu soft-delete/geri açma, tek indeks rebuild; eksik kimliklerde 404. |
+| `POST /v1/speakers/merge` | `{sourceId, targetId}` — kaynak kişinin tüm referanslarını hedefe taşır (birebir yinelenen ses kanıtlarını atar), hedefin etkilenen model centroid'lerini yeniden hesaplar, kaynak kimliğini katalogdan kaldırır. |
 | `POST /v1/embed` | Tek ses embedding metadata'sı; ham vektör varsayılan kapalı. |
 | `POST /v1/identify` | Tek speaker stream araması; `all_metrics=true` dört metriği birlikte döndürür. |
 | `POST /v1/verify` | İddia edilen tek profile karşı ACCEPT/REJECT. |
