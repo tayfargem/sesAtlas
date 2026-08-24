@@ -330,6 +330,19 @@ def test_builtin_benchmark_baseline_is_ready_and_feasible(demo_config):
         assert client.get("/v1/benchmarks/does-not-exist").status_code == 404
         assert client.get("/v1/jobs/active").json() == {"active": False}
 
+        version = client.get("/v1/version").json()
+        devices = version["devices"]
+        assert set(devices) == {
+            "app",
+            "embedding",
+            "vad",
+            "diarization",
+            "emotion",
+            "transcription",
+        }
+        assert devices["embedding"] in {"cpu", "cuda"}
+        assert devices["transcription"] in {"cpu", "cuda", "disabled"}
+
 
 def test_live_stream_accepts_8khz_pcm16_stereo_and_processes_channels(demo_config):
     app = create_app(demo_config)
