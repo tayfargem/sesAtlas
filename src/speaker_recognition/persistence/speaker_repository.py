@@ -28,6 +28,20 @@ def _decode(value: bytes, dimension: int) -> np.ndarray:
     return result
 
 
+def _encode_config(config: dict | None) -> str | None:
+    """Encode extraction config dict to JSON string."""
+    if config is None:
+        return None
+    return __import__("json").dumps(config, sort_keys=True, ensure_ascii=False)
+
+
+def _decode_config(value: str | None) -> dict | None:
+    """Decode JSON string to extraction config dict."""
+    if value is None:
+        return None
+    return __import__("json").loads(value)
+
+
 class SpeakerRepository:
     def __init__(self, database_path: Path):
         self.db = Database(database_path)
@@ -79,6 +93,8 @@ class SpeakerRepository:
         vad_activity_ratio: float,
         clipping_ratio: float,
         quality_score: float,
+        extraction_config: dict | None = None,
+        config_fingerprint: str | None = None,
     ) -> tuple[SpeakerReference, bool]:
         value = normalize_l2(embedding)
         blob = _encode(value)
@@ -98,8 +114,9 @@ class SpeakerRepository:
                       speaker_id, model_key, dimension, embedding, embedding_sha256,
                       audio_sha256, source_name, recording_id, channel_index,
                       speech_duration_seconds, vad_activity_ratio, clipping_ratio,
-                      quality_score, active, normalized, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)
+                      quality_score, active, normalized, created_at, updated_at,
+                      extraction_config, config_fingerprint
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?)
                     """,
                     (
                         speaker_id,
@@ -117,6 +134,8 @@ class SpeakerRepository:
                         quality_score,
                         timestamp,
                         timestamp,
+                        _encode_config(extraction_config),
+                        config_fingerprint,
                     ),
                 )
             row = connection.execute(
@@ -189,13 +208,16 @@ class SpeakerRepository:
                 """
                 INSERT INTO speaker_profiles(
                   speaker_id, model_key, dimension, embedding, embedding_sha256,
-                  reference_count, normalized, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+                  reference_count, normalized, created_at, updated_at,
+                  extraction_config, config_fingerprint
+                ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
                 ON CONFLICT(speaker_id, model_key) DO UPDATE SET
                   dimension=excluded.dimension, embedding=excluded.embedding,
                   embedding_sha256=excluded.embedding_sha256,
                   reference_count=excluded.reference_count, normalized=1,
-                  updated_at=excluded.updated_at
+                  updated_at=excluded.updated_at,
+                  extraction_config=excluded.extraction_config,
+                  config_fingerprint=excluded.config_fingerprint
                 """,
                 (
                     speaker_internal_id,
@@ -206,6 +228,8 @@ class SpeakerRepository:
                     len(selected),
                     timestamp,
                     timestamp,
+                    _encode_config(references[0].extraction_config),
+                    references[0].config_fingerprint,
                 ),
             )
             self._bump_revision(connection)
@@ -249,6 +273,8 @@ class SpeakerRepository:
         embedding: np.ndarray,
         reference_count: int,
         samples: list[tuple[str, str | None, float]],
+        extraction_config: dict | None = None,
+        config_fingerprint: str | None = None,
     ) -> SpeakerProfile:
         value = np.asarray(embedding, dtype=np.float32).reshape(-1)
         blob = _encode(value)
@@ -278,13 +304,16 @@ class SpeakerRepository:
                 """
                 INSERT INTO speaker_profiles(
                   speaker_id, model_key, dimension, embedding, embedding_sha256,
-                  reference_count, normalized, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+                  reference_count, normalized, created_at, updated_at,
+                  extraction_config, config_fingerprint
+                ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
                 ON CONFLICT(speaker_id, model_key) DO UPDATE SET
                   dimension=excluded.dimension, embedding=excluded.embedding,
                   embedding_sha256=excluded.embedding_sha256,
                   reference_count=excluded.reference_count, normalized=1,
-                  updated_at=excluded.updated_at
+                  updated_at=excluded.updated_at,
+                  extraction_config=excluded.extraction_config,
+                  config_fingerprint=excluded.config_fingerprint
                 """,
                 (
                     speaker_id,
@@ -295,6 +324,8 @@ class SpeakerRepository:
                     reference_count,
                     timestamp,
                     timestamp,
+                    _encode_config(extraction_config),
+                    config_fingerprint,
                 ),
             )
             profile = connection.execute(
@@ -315,7 +346,8 @@ class SpeakerRepository:
         row = self.db.connection.execute(
             """
             SELECT s.id AS internal_id, s.external_id, s.display_name,
-                   p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized
+                   p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized,
+                   p.extraction_config, p.config_fingerprint
             FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
             WHERE s.external_id=? AND p.model_key=? AND s.active=1
             """,
@@ -331,7 +363,8 @@ class SpeakerRepository:
         rows = self.db.connection.execute(
             """
             SELECT s.id AS internal_id, s.external_id, s.display_name,
-                   p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized
+                   p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized,
+                   p.extraction_config, p.config_fingerprint
             FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
             WHERE p.model_key=? AND s.active=1 ORDER BY s.id
             """,
@@ -551,6 +584,8 @@ class SpeakerRepository:
             dimension=int(row["dimension"]),
             reference_count=int(row["reference_count"]),
             normalized=bool(row["normalized"]),
+            extraction_config=_decode_config(row["extraction_config"]),
+            config_fingerprint=row["config_fingerprint"],
         )
 
     @staticmethod
@@ -573,6 +608,8 @@ class SpeakerRepository:
             quality_score=float(row["quality_score"]),
             active=bool(row["active"]),
             normalized=bool(row["normalized"]),
+            extraction_config=_decode_config(row["extraction_config"]),
+            config_fingerprint=row["config_fingerprint"],
         )
 
     def close(self) -> None:

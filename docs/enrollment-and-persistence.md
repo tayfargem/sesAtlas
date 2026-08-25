@@ -65,8 +65,19 @@ reference-level kanıtları siler ve indeks centroid kanıtıyla çalışır.
 | `metadata` | `schema_version` ve `catalog_revision` |
 
 Embedding little-endian `float32` BLOB olarak saklanır ve BLOB SHA-256 ile korunur. Şema sürümü
-`2`dir. SQLite dosyası
+`3`dür. SQLite dosyası
 Git'e eklenmez; biyometrik profil içerir.
+
+## Embedding provenance (çıkarım yapılandırması)
+
+Enrollment sırasında embeddingi doğrudan etkileyen kritik parametreler (pencereleme
+`window_seconds`/`window_hop_seconds`/`max_query_windows`/`min_segment_seconds`, ön işleme
+`target_sample_rate`/`channel_mode`, VAD `threshold`/`min_speech_duration_ms`/
+`min_silence_duration_ms`) JSON olarak `extraction_config` kolonuna yazılır; kısa bir parmak izi de
+`config_fingerprint` kolonuna saklanır. Konuşmacı kataloğu bu parmak izini güncel yapılandırmayla
+karşılaştırır ve uyuşmazlıkta `/ui/speakers` sayfasında satır bazında ⚠ rozeti ve sayfa üstünde
+uyarı bandı gösterir. Eski kayıtlarda kolonlar boştur ve uyumlu sayılır; uyarıyı temizlemek için
+kişiyi güncel ayarlarla yeniden kaydetmek gerekir.
 
 ## Yeniden enrollment ve model güvenliği
 

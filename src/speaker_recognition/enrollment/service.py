@@ -6,7 +6,8 @@ from pathlib import Path
 import numpy as np
 
 from speaker_recognition.audio import AudioPreprocessor, load_audio
-from speaker_recognition.config.models import EmbeddingConfig, EnrollmentConfig
+from speaker_recognition.config.fingerprint import compute_fingerprint, extract_extraction_config
+from speaker_recognition.config.models import ApplicationConfig, EmbeddingConfig, EnrollmentConfig
 from speaker_recognition.domain.models import AudioStream, EnrollmentResult
 from speaker_recognition.embedding.base import SpeakerEmbedder
 from speaker_recognition.embedding.windowing import embedding_windows
@@ -29,6 +30,7 @@ class EnrollmentService:
         search: SpeakerSearchBackend,
         audio_store: Path,
         embedding_config: EmbeddingConfig | None = None,
+        app_config: ApplicationConfig | None = None,
     ):
         self.config = config
         self.embedding_config = embedding_config or EmbeddingConfig(provider="fake")
@@ -38,6 +40,8 @@ class EnrollmentService:
         self.repository = repository
         self.search = search
         self.audio_store = audio_store
+        self.extraction_config = extract_extraction_config(app_config) if app_config else {}
+        self.config_fingerprint = compute_fingerprint(self.extraction_config)
 
     def _stream(self, audio, channel_index: int | None) -> AudioStream:
         if channel_index is not None:
@@ -212,6 +216,8 @@ class EnrollmentService:
                     vad_activity_ratio=item["activity_ratio"],
                     clipping_ratio=item["clipping_ratio"],
                     quality_score=item["quality"],
+                    extraction_config=self.extraction_config,
+                    config_fingerprint=self.config_fingerprint,
                 )
                 added += int(inserted)
                 duplicates += int(not inserted)
@@ -242,6 +248,8 @@ class EnrollmentService:
                 centroid,
                 len(files),
                 samples,
+                extraction_config=self.extraction_config,
+                config_fingerprint=self.config_fingerprint,
             )
             if isinstance(self.repository, SpeakerRepository):
                 self.repository.delete_references(speaker_id, self.embedder.model_key)

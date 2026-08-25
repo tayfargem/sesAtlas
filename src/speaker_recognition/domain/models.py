@@ -196,6 +196,8 @@ class SpeakerProfile:
     reference_count: int
     normalized: bool
     metadata: dict[str, Any] = field(default_factory=dict)
+    extraction_config: dict[str, Any] | None = None
+    config_fingerprint: str | None = None
 
 
 @dataclass(slots=True)
@@ -217,6 +219,8 @@ class SpeakerReference:
     quality_score: float
     active: bool
     normalized: bool = True
+    extraction_config: dict[str, Any] | None = None
+    config_fingerprint: str | None = None
 
 
 @dataclass(slots=True)

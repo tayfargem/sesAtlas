@@ -50,7 +50,8 @@ kalıcı tutulur.
 | `GET /health` | Süreç canlı mı? Modeli yüklemek zorunda değildir. |
 | `GET /ready` | Seçili model, DB, VAD/diarization dosyaları kullanılabilir mi? |
 | `GET /v1/version` | Uygulama, algoritma sözleşmesi ve etkin backend sürüm/envanteri; `devices` alanında bileşen bazında çözümlenmiş cihaz (cpu/cuda) bilgisi. |
-| `GET /v1/speakers` | Aktif konuşmacıları listeleme; `includeInactive=true` silinmişleri de döndürür. Her satır `models` alanında kişi başına `{modelKey, dimension, profileCount, referenceCount}` dökümünü içerir. |
+| `GET /v1/speakers` | Aktif konuşmacıları listeleme; `includeInactive=true` silinmişleri de döndürür. Her satır `models` alanında kişi başına `{modelKey, dimension, profileCount, referenceCount}` dökümünü içerir. Aktif referansların embedding çıkarma yapılandırması mevcut ayarlardan sapıyorsa satır `configMismatch=true` döner. |
+| `GET /v1/speakers/config-status` | Güncel kritik embedding parametrelerini (`currentConfig`), parmak izini ve aktif ayarlardan sapan konuşmacı sayısı/listesini döndürür. |
 | `GET /v1/embedding-models` | Bilinen embedding modellerinin etiket/yaklaşım metadata'sı (imza çıkarım yöntemi açıklaması). |
 | `PATCH /v1/speakers/{id}` | Görünen adı günceller (`displayName`); metadata değişikliğidir, indeks rebuild gerektirmez. |
 | `POST /v1/speakers/{id}/restore` | Soft-delete edilmiş kişiyi geri açar ve indeksi yeniler. |

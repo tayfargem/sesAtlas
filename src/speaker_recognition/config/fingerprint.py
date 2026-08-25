@@ -1,0 +1,44 @@
+"""Configuration fingerprinting for embedding provenance tracking."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from speaker_recognition.config.models import ApplicationConfig
+
+
+def extract_extraction_config(config: ApplicationConfig) -> dict[str, Any]:
+    """Extract critical parameters that directly affect embedding output."""
+    return {
+        "window_seconds": config.embedding.window_seconds,
+        "window_hop_seconds": config.embedding.window_hop_seconds,
+        "max_query_windows": config.embedding.max_query_windows,
+        "min_segment_seconds": config.embedding.min_segment_seconds,
+        "target_sample_rate": config.audio.target_sample_rate,
+        "channel_mode": config.audio.channel_mode,
+        "vad_threshold": config.vad.threshold,
+        "vad_min_speech_duration_ms": config.vad.min_speech_duration_ms,
+        "vad_min_silence_duration_ms": config.vad.min_silence_duration_ms,
+    }
+
+
+def compute_fingerprint(config_dict: dict[str, Any]) -> str:
+    """Compute a simple fingerprint from config dict using built-in hash."""
+    serialized = json.dumps(config_dict, sort_keys=True, ensure_ascii=False)
+    return format(abs(hash(serialized)), "x")[:16]
+
+
+def compare_configs(
+    stored: dict[str, Any] | None,
+    current: dict[str, Any],
+) -> tuple[bool, list[str]]:
+    """Compare stored config with current. Returns (match, list of mismatched param names)."""
+    if stored is None:
+        return True, []
+    mismatched = []
+    for key, current_value in current.items():
+        stored_value = stored.get(key)
+        if stored_value != current_value:
+            mismatched.append(key)
+    return len(mismatched) == 0, mismatched
