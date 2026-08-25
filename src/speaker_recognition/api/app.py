@@ -44,6 +44,7 @@ from speaker_recognition.benchmark import (
 )
 from speaker_recognition.benchmark.runner import run_benchmark
 from speaker_recognition.config import ApplicationConfig, load_config
+from speaker_recognition.config.fingerprint import compute_fingerprint, extract_extraction_config
 from speaker_recognition.config.models import MatchingMetric
 from speaker_recognition.data_sources import (
     DataSourceRegistry,
@@ -1226,8 +1227,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def list_speakers(
         includeInactive: Annotated[bool, Query()] = False,
     ):
-        rows = services().repository.list_speakers(include_inactive=includeInactive)
-        stats = services().repository.list_speaker_model_stats()
+        runtime = services()
+        rows = runtime.repository.list_speakers(include_inactive=includeInactive)
+        stats = runtime.repository.list_speaker_model_stats()
+        current_fingerprint = compute_fingerprint(extract_extraction_config(runtime.config))
         speakers = []
         for row in rows:
             item = serialize(row)
@@ -1240,8 +1243,38 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 }
                 for entry in stats.get(row["external_id"], [])
             ]
+            speaker_fingerprints = set()
+            for ref in runtime.repository.list_references(
+                runtime.embedder.model_key, row["external_id"], active_only=True
+            ):
+                if ref.config_fingerprint:
+                    speaker_fingerprints.add(ref.config_fingerprint)
+            has_mismatch = bool(
+                speaker_fingerprints and speaker_fingerprints - {current_fingerprint}
+            )
+            item["configMismatch"] = has_mismatch
             speakers.append(item)
         return {"speakers": speakers}
+
+    @application.get("/v1/speakers/config-status")
+    def config_status():
+        """Return current extraction config and mismatch summary."""
+        runtime = services()
+        current_config = extract_extraction_config(runtime.config)
+        current_fingerprint = compute_fingerprint(current_config)
+        all_refs = runtime.repository.list_references(
+            runtime.embedder.model_key, active_only=True
+        )
+        mismatched_speakers = set()
+        for ref in all_refs:
+            if ref.config_fingerprint and ref.config_fingerprint != current_fingerprint:
+                mismatched_speakers.add(ref.speaker_id)
+        return {
+            "currentConfig": current_config,
+            "currentFingerprint": current_fingerprint,
+            "mismatchedSpeakerCount": len(mismatched_speakers),
+            "mismatchedSpeakerIds": list(mismatched_speakers),
+        }
 
     @application.get("/v1/embedding-models")
     def embedding_models():

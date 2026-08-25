@@ -77,6 +77,7 @@ def create_services(
             search,
             config.paths.enrollment,
             config.embedding,
+            config,
         )
         emotion = create_emotion_service(config) if config.emotion.enabled else None
         transcription = create_transcription_service(config.stt) if config.stt.enabled else None
