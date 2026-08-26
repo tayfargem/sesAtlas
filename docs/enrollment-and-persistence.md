@@ -31,6 +31,45 @@ değerleri manifest doğrulamasında reddedilir. Enrollment hataları kullanıc�
 bir kullanıcının hatası kalan kullanıcıların işlenmesini durdurmaz. JSON raporu toplam, başarılı
 ve başarısız kullanıcı sayılarını ve her kullanıcıya ait sonucu içerir.
 
+## GSM stereo klasör enrollment
+
+GSM çağrı arşivleri telefon numarası adlı alt klasörler (örn. `05559112233`) ve bunların içindeki
+stereo kayıtlardan oluşur: kanal 0 (sol) genellikle müşteri, kanal 1 (sağ) çağrı merkezi
+personelidir. Bu senaryo iki aşamalı çalışır: analiz ve kayıt.
+
+**Analiz** (`analyze_gsm_folder`): her stereo kayıt için kanal enerjileri, kanallar arası Pearson
+korelasyonu ve kanal başına VAD konuşma süresi hesaplanır. `|korelasyon| >=`
+`enrollment.gsm_max_correlation` olan kayıtlar `CROSSTALK` olarak işaretlenir; iki veya daha az
+kanallı dosyalar `MONO`, okunamayan dosyalar `ERROR` durumundadır. Geçerli her kayıt, konuşma
+süresi fazla olan tarafa "müşteri" oyu verir; klasör genelinde çoğunluk oylaması sol/sağ
+rollerini belirler (eşitlikte sol varsayılanı korunur).
+
+**Kayıt** (`entries_from_gsm_directory`): geçerli kayıtların sol kanalları `{telefon}_left_{rol}`,
+sağ kanalları `{telefon}_right_{rol}` konuşmacılarına toplanır (`rol`: `customer` veya `cc`,
+`enrollment.gsm_customer_label` / `gsm_cc_label` ile yapılandırılır). CROSSTALK, MONO ve ERROR
+kayıtları enroll edilmez. Her dosya `channel_index=0/1` ile mevcut çoklu referans hattına
+gönderilir; `recording_id` olarak `{telefon}/{dosya}` yazılır.
+
+CSV raporu sütunları: `phone_number,file,left_energy,right_energy,left_speech_seconds,
+right_speech_seconds,correlation,status,vote,left_role,right_role,note`.
+
+CLI:
+
+```bash
+speaker-recognition --config config/application-gui.yaml analyze-gsm --directory data/gsm \
+    --output reports/gsm-analysis.csv
+speaker-recognition --config config/application-gui.yaml enroll-gsm --directory data/gsm \
+    --output reports/gsm-enrollment.json
+```
+
+API: `POST /v1/enrollment/gsm-analyze` (`directory`, isteğe bağlı `csvOutput`) ve
+`POST /v1/enrollment/gsm-enroll` (`directory`, isteğe bağlı `phoneNumbers` seçimi). Her iki uç da
+`api.allowed_data_roots` kısıtına tabidir.
+
+Uzun çağrı kayıtları için `audio.over_duration_policy: truncate` önerilir; aksi halde sınırı aşan
+dosyalar `ERROR` sayılır. Çok sayıda kaydı olan numaralarda `enrollment.max_total_speech_seconds`
+artırılmalıdır.
+
 ## İki seviyeli centroid
 
 Bir referans dosyasındaki segment embeddingleri konuşma süresiyle ağırlıklı ortalanır:

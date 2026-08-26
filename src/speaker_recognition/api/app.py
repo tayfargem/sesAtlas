@@ -56,10 +56,15 @@ from speaker_recognition.data_sources import (
 )
 from speaker_recognition.embedding.registry import known_embedding_models
 from speaker_recognition.enrollment import (
+    analyze_gsm_folder,
     enroll_batch,
     entries_from_directory,
     entries_from_external_mapping,
+    entries_from_gsm_directory,
     entries_from_manifest,
+    filter_entries_by_phones,
+    serialize_gsm_report,
+    write_gsm_csv_report,
 )
 from speaker_recognition.exceptions import (
     DiarizationError,
@@ -1533,6 +1538,74 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     progress_cb=lambda done, total, current: handle.advance(current=current),
                 )
             )
+
+    @application.post("/v1/enrollment/gsm-analyze")
+    def gsm_analyze_endpoint(payload: Annotated[dict[str, Any], Body()]):
+        """Categorize left/right channels of stereo recordings in a GSM folder."""
+        try:
+            directory = ensure_allowed_data_path(str(payload.get("directory", "")))
+            enrollment_config = state.config.enrollment
+            report = analyze_gsm_folder(
+                directory,
+                preprocessor=services().enrollment.preprocessor,
+                vad=services().enrollment.vad,
+                max_correlation=enrollment_config.gsm_max_correlation,
+                min_energy=enrollment_config.gsm_min_channel_energy,
+            )
+            csv_output: Path | None = None
+            raw_output = str(payload.get("csvOutput", "") or "").strip()
+            if raw_output:
+                csv_output = write_gsm_csv_report(report, ensure_allowed_data_path(raw_output))
+            else:
+                default_csv = Path("reports/gsm-analysis.csv")
+                default_csv.parent.mkdir(parents=True, exist_ok=True)
+                csv_output = write_gsm_csv_report(report, default_csv)
+            return serialize(
+                {
+                    "csv_output": str(csv_output),
+                    **serialize_gsm_report(report),
+                }
+            )
+        except (OSError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/v1/enrollment/gsm-enroll")
+    def gsm_enroll_endpoint(payload: Annotated[dict[str, Any], Body()]):
+        """Enroll customer and call-center speakers from a GSM phone-number folder."""
+        handle = job_manager.begin("enroll", 0, "GSM klasörü taranıyor…")
+        try:
+            directory = ensure_allowed_data_path(str(payload.get("directory", "")))
+            enrollment_config = state.config.enrollment
+            runtime = services()
+            entries = entries_from_gsm_directory(
+                directory,
+                preprocessor=runtime.enrollment.preprocessor,
+                vad=runtime.enrollment.vad,
+                max_correlation=enrollment_config.gsm_max_correlation,
+                min_energy=enrollment_config.gsm_min_channel_energy,
+                customer_label=enrollment_config.gsm_customer_label,
+                cc_label=enrollment_config.gsm_cc_label,
+            )
+            selected_phones = {
+                str(item) for item in payload.get("phoneNumbers", []) if str(item)
+            }
+            entries = filter_entries_by_phones(entries, selected_phones)
+            if not entries:
+                raise ValueError("No phone number selection matches enrollable speakers")
+            handle.update(total=len(entries), current="Kayıt başlatılıyor…")
+            return serialize(
+                enroll_batch(
+                    runtime.enrollment,
+                    entries,
+                    directory,
+                    progress_cb=lambda done, total, current: handle.advance(current=current),
+                )
+            )
+        except (EnrollmentValidationError, OSError, ValueError) as exc:
+            handle.fail(str(exc))
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        finally:
+            job_manager.finish()
 
     @application.get("/v1/jobs/active")
     def active_job():

@@ -10,10 +10,14 @@ from speaker_recognition.benchmark.emotion import run_emotion_benchmark
 from speaker_recognition.benchmark.runner import run_benchmark, run_scaling_benchmark
 from speaker_recognition.config import load_config
 from speaker_recognition.enrollment import (
+    analyze_gsm_folder,
     enroll_batch,
     entries_from_directory,
     entries_from_external_mapping,
+    entries_from_gsm_directory,
     entries_from_manifest,
+    serialize_gsm_report,
+    write_gsm_csv_report,
 )
 from speaker_recognition.pipeline import create_services
 
@@ -52,6 +56,34 @@ def build_parser() -> argparse.ArgumentParser:
     enroll_batch_parser.add_argument(
         "--output",
         default="reports/enrollment-batch.json",
+        help="JSON result report path",
+    )
+    analyze_gsm = sub.add_parser(
+        "analyze-gsm",
+        help="Categorize left/right channels of stereo recordings in a GSM phone-number folder",
+    )
+    analyze_gsm.add_argument(
+        "--directory",
+        required=True,
+        help="Root directory containing one subdirectory per phone number",
+    )
+    analyze_gsm.add_argument(
+        "--output",
+        default="reports/gsm-analysis.csv",
+        help="CSV categorization report path",
+    )
+    enroll_gsm = sub.add_parser(
+        "enroll-gsm",
+        help="Enroll customer and call-center speakers from a GSM phone-number folder",
+    )
+    enroll_gsm.add_argument(
+        "--directory",
+        required=True,
+        help="Root directory containing one subdirectory per phone number",
+    )
+    enroll_gsm.add_argument(
+        "--output",
+        default="reports/gsm-enrollment.json",
         help="JSON result report path",
     )
     for command in ("identify", "diarize", "process", "emotion"):
@@ -104,6 +136,37 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "enroll-batch":
             assert batch_entries is not None and batch_source is not None
             batch_report = enroll_batch(runtime.enrollment, batch_entries, batch_source)
+            output = Path(args.output)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(
+                json.dumps(serialize(batch_report), indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            _print(batch_report)
+            return 2 if batch_report.failed_count else 0
+        elif args.command == "analyze-gsm":
+            enrollment_config = config.enrollment
+            gsm_report = analyze_gsm_folder(
+                args.directory,
+                preprocessor=runtime.enrollment.preprocessor,
+                vad=runtime.enrollment.vad,
+                max_correlation=enrollment_config.gsm_max_correlation,
+                min_energy=enrollment_config.gsm_min_channel_energy,
+            )
+            csv_output = write_gsm_csv_report(gsm_report, args.output)
+            _print({**serialize_gsm_report(gsm_report), "csvOutput": str(csv_output)})
+        elif args.command == "enroll-gsm":
+            enrollment_config = config.enrollment
+            gsm_entries = entries_from_gsm_directory(
+                args.directory,
+                preprocessor=runtime.enrollment.preprocessor,
+                vad=runtime.enrollment.vad,
+                max_correlation=enrollment_config.gsm_max_correlation,
+                min_energy=enrollment_config.gsm_min_channel_energy,
+                customer_label=enrollment_config.gsm_customer_label,
+                cc_label=enrollment_config.gsm_cc_label,
+            )
+            batch_report = enroll_batch(runtime.enrollment, gsm_entries, args.directory)
             output = Path(args.output)
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(

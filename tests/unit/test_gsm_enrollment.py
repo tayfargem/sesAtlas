@@ -1,0 +1,342 @@
+import csv
+import importlib
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import soundfile as sf
+
+from speaker_recognition.audio.preprocessor import AudioPreprocessor
+from speaker_recognition.config.models import AudioConfig, EnrollmentConfig
+from speaker_recognition.domain.models import AudioStream, EnrollmentResult, SpeechSegment
+from speaker_recognition.enrollment.gsm import (
+    CSV_COLUMNS,
+    analyze_gsm_folder,
+    entries_from_gsm_directory,
+    filter_entries_by_phones,
+    serialize_gsm_report,
+    write_gsm_csv_report,
+)
+from speaker_recognition.exceptions import EnrollmentValidationError
+from speaker_recognition.vad.base import VoiceActivityDetector
+from speaker_recognition.vad.factory import PassThroughVad
+
+SAMPLE_RATE = 16000
+
+
+class AmplitudeVad(VoiceActivityDetector):
+    """Detects speech wherever |sample| reaches the threshold; per-channel via labels."""
+
+    def __init__(self, threshold: float = 0.3) -> None:
+        self.threshold = threshold
+
+    def detect(self, stream: AudioStream) -> list[SpeechSegment]:
+        mask = np.abs(stream.samples) >= self.threshold
+        if not mask.any():
+            return []
+        indexes = np.flatnonzero(mask)
+        return [
+            SpeechSegment(
+                float(indexes[0] / stream.sample_rate),
+                float((indexes[-1] + 1) / stream.sample_rate),
+            )
+        ]
+
+
+def write_call(
+    path: Path,
+    left_amplitude: float = 0.8,
+    right_amplitude: float = 0.8,
+    left_frequency: float = 190.0,
+    right_frequency: float = 730.0,
+    duration: float = 0.5,
+) -> Path:
+    time = np.arange(int(SAMPLE_RATE * duration), dtype=np.float32) / SAMPLE_RATE
+    left = left_amplitude * np.sin(2 * np.pi * left_frequency * time)
+    right = right_amplitude * np.sin(2 * np.pi * right_frequency * time)
+    sf.write(path, np.column_stack((left, right)).astype(np.float32), SAMPLE_RATE)
+    return path
+
+
+def make_phone_folder(root: Path, phone: str, count: int = 1) -> Path:
+    directory = root / phone
+    directory.mkdir(parents=True, exist_ok=True)
+    for index in range(count):
+        write_call(directory / f"call_{index:02d}.wav")
+    return directory
+
+
+@pytest.fixture
+def preprocessor() -> AudioPreprocessor:
+    return AudioPreprocessor(AudioConfig(target_sample_rate=SAMPLE_RATE))
+
+
+def test_distinct_channels_are_valid_and_default_to_left_customer(tmp_path, preprocessor):
+    make_phone_folder(tmp_path, "05559112233")
+
+    report = analyze_gsm_folder(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
+
+    assert len(report.phones) == 1
+    recording = report.phones[0].recordings[0]
+    assert recording.status == "VALID"
+    assert recording.correlation is not None and abs(recording.correlation) < 0.9
+    assert recording.vote == "left"
+    assert report.valid_recordings == 1
+
+
+def test_identical_channels_flagged_as_crosstalk_and_excluded(tmp_path, preprocessor):
+    directory = tmp_path / "05559112233"
+    directory.mkdir()
+    time = np.arange(SAMPLE_RATE // 2, dtype=np.float32) / SAMPLE_RATE
+    tone = (0.4 * np.sin(2 * np.pi * 300.0 * time)).astype(np.float32)
+    sf.write(directory / "call.wav", np.column_stack((tone, tone)), SAMPLE_RATE)
+
+    report = analyze_gsm_folder(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
+
+    recording = report.phones[0].recordings[0]
+    assert recording.status == "CROSSTALK"
+    assert recording.is_crosstalk
+    assert "correlation" in (recording.note or "")
+    with pytest.raises(EnrollmentValidationError, match="no enrollable"):
+        entries_from_gsm_directory(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
+
+
+def test_majority_vote_assigns_customer_role_per_folder(tmp_path, preprocessor):
+    directory = tmp_path / "05559112233"
+    directory.mkdir()
+    write_call(directory / "a.wav", left_amplitude=0.8, right_amplitude=0.02)
+    write_call(directory / "b.wav", left_amplitude=0.8, right_amplitude=0.02)
+    write_call(directory / "c.wav", left_amplitude=0.02, right_amplitude=0.8)
+
+    report = analyze_gsm_folder(
+        tmp_path, preprocessor=preprocessor, vad=AmplitudeVad(threshold=0.3)
+    )
+
+    phone = report.phones[0]
+    assert phone.left_customer_votes == 2
+    assert phone.right_customer_votes == 1
+    assert phone.assigned_left_role == "customer"
+    assert phone.assigned_right_role == "cc"
+
+
+def test_reversed_majority_flips_roles_in_speaker_ids(tmp_path, preprocessor):
+    directory = tmp_path / "05559112233"
+    directory.mkdir()
+    write_call(directory / "a.wav", left_amplitude=0.8, right_amplitude=0.02)
+    write_call(directory / "b.wav", left_amplitude=0.02, right_amplitude=0.8)
+    write_call(directory / "c.wav", left_amplitude=0.02, right_amplitude=0.8)
+
+    entries = entries_from_gsm_directory(
+        tmp_path, preprocessor=preprocessor, vad=AmplitudeVad(threshold=0.3)
+    )
+
+    by_id = {entry.speaker_id: entry for entry in entries}
+    assert set(by_id) == {"05559112233_left_cc", "05559112233_right_customer"}
+    assert len(by_id["05559112233_left_cc"].files) == 3
+    assert by_id["05559112233_left_cc"].channel_indexes == [0, 0, 0]
+    assert by_id["05559112233_right_customer"].channel_indexes == [1, 1, 1]
+
+
+def test_entries_group_files_with_channel_indexes_and_recording_ids(tmp_path, preprocessor):
+    make_phone_folder(tmp_path, "05550001122", count=2)
+
+    entries = entries_from_gsm_directory(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
+
+    assert [entry.speaker_id for entry in entries] == [
+        "05550001122_left_customer",
+        "05550001122_right_cc",
+    ]
+    left_entry = entries[0]
+    assert left_entry.display_name == left_entry.speaker_id
+    assert len(left_entry.files) == 2
+    assert all(path.name.startswith("call_") for path in left_entry.files)
+    assert left_entry.recording_ids == [
+        f"05550001122/{path.name}" for path in left_entry.files
+    ]
+    assert len(left_entry.recording_ids) == len(left_entry.channel_indexes)
+
+
+def test_mono_and_error_files_reported_but_not_enrolled(tmp_path, preprocessor):
+    directory = tmp_path / "05550001122"
+    directory.mkdir()
+    write_call(directory / "stereo.wav")
+    time = np.arange(SAMPLE_RATE // 2, dtype=np.float32) / SAMPLE_RATE
+    mono = (0.4 * np.sin(2 * np.pi * 250.0 * time)).astype(np.float32)
+    sf.write(directory / "mono.wav", mono, SAMPLE_RATE)
+    (directory / "broken.wav").write_bytes(b"not audio at all")
+
+    report = analyze_gsm_folder(tmp_path, preprocessor=preprocessor, vad=AmplitudeVad())
+    entries = entries_from_gsm_directory(
+        tmp_path, preprocessor=preprocessor, vad=AmplitudeVad()
+    )
+
+    statuses = {item.file_path.name: item.status for item in report.phones[0].recordings}
+    assert statuses == {"stereo.wav": "VALID", "mono.wav": "MONO", "broken.wav": "ERROR"}
+    broken = next(
+        item for item in report.phones[0].recordings if item.file_path.name == "broken.wav"
+    )
+    assert broken.note is not None
+    assert all(len(entry.files) == 1 for entry in entries)
+
+
+def test_empty_and_missing_roots_raise_validation_error(tmp_path, preprocessor):
+    with pytest.raises(EnrollmentValidationError, match="does not exist"):
+        analyze_gsm_folder(tmp_path / "missing", preprocessor=preprocessor, vad=PassThroughVad())
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(EnrollmentValidationError, match="no subdirectories"):
+        analyze_gsm_folder(empty, preprocessor=preprocessor, vad=PassThroughVad())
+
+
+def test_csv_report_columns_rows_and_roles(tmp_path, preprocessor):
+    directory = tmp_path / "05550001122"
+    directory.mkdir()
+    write_call(directory / "good.wav")
+    write_call(
+        directory / "echo.wav",
+        left_frequency=300.0,
+        right_frequency=300.0,
+    )
+    output = tmp_path / "reports" / "gsm.csv"
+
+    report = analyze_gsm_folder(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
+    written = write_gsm_csv_report(report, output)
+
+    assert written == output.resolve()
+    with output.open("r", encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert list(rows[0]) == list(CSV_COLUMNS)
+    assert {row["status"] for row in rows} == {"VALID", "CROSSTALK"}
+    assert rows[0]["left_role"] == "customer" and rows[0]["right_role"] == "cc"
+
+
+def test_serialize_report_is_json_safe_with_totals(tmp_path, preprocessor):
+    make_phone_folder(tmp_path, "05550001122")
+    report = analyze_gsm_folder(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
+
+    payload = serialize_gsm_report(report)
+
+    assert payload["totals"] == {"phones": 1, "recordings": 1, "valid": 1, "crosstalk": 0}
+    phone = payload["phones"][0]
+    assert phone["assigned_left_role"] == "customer"
+    assert phone["recordings"][0]["file_path"].endswith("call_00.wav")
+    json.dumps(payload)
+
+
+def test_analysis_output_sidecar_written_during_entry_building(tmp_path, preprocessor):
+    make_phone_folder(tmp_path, "05550001122")
+    sidecar = tmp_path / "analysis" / "gsm.csv"
+
+    entries_from_gsm_directory(
+        tmp_path,
+        preprocessor=preprocessor,
+        vad=PassThroughVad(),
+        analysis_output=sidecar,
+    )
+
+    assert sidecar.is_file()
+
+
+def test_filter_entries_by_phones_keeps_selected_prefixes(tmp_path, preprocessor):
+    make_phone_folder(tmp_path, "05550001122")
+    make_phone_folder(tmp_path, "05550003344")
+
+    entries = entries_from_gsm_directory(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
+
+    selected = filter_entries_by_phones(entries, {"05550003344"})
+    assert {entry.speaker_id.split("_", 1)[0] for entry in selected} == {"05550003344"}
+    assert filter_entries_by_phones(entries, set()) == entries
+
+
+class _GsmEnrollmentStub:
+    def __init__(self) -> None:
+        self.preprocessor = AudioPreprocessor(AudioConfig(target_sample_rate=SAMPLE_RATE))
+        self.vad = PassThroughVad()
+
+    def enroll(
+        self,
+        speaker_id: str,
+        files: list[Path],
+        display_name: str | None,
+        *,
+        channel_indexes=None,
+        recording_ids=None,
+        rebuild_index: bool = True,
+    ) -> EnrollmentResult:
+        return EnrollmentResult(
+            speaker_id=speaker_id,
+            reference_count=len(files),
+            speech_duration_seconds=0.5 * len(files),
+            embedding_model="test_model",
+            dimension=8,
+        )
+
+
+def test_cli_analyze_gsm_writes_csv_report(tmp_path, monkeypatch):
+    cli_module = importlib.import_module("speaker_recognition.cli.main")
+    gsm_root = tmp_path / "gsm"
+    make_phone_folder(gsm_root, "05550001122")
+    csv_output = tmp_path / "reports" / "gsm.csv"
+    monkeypatch.setattr(
+        cli_module, "load_config", lambda _: SimpleNamespace(enrollment=EnrollmentConfig())
+    )
+    monkeypatch.setattr(
+        cli_module,
+        "create_services",
+        lambda _: SimpleNamespace(enrollment=_GsmEnrollmentStub(), close=lambda: None),
+    )
+
+    exit_code = cli_module.main(
+        [
+            "--config",
+            "unused.yaml",
+            "analyze-gsm",
+            "--directory",
+            str(gsm_root),
+            "--output",
+            str(csv_output),
+        ]
+    )
+
+    assert exit_code == 0
+    assert csv_output.is_file()
+    rows = list(csv.DictReader(csv_output.open("r", encoding="utf-8", newline="")))
+    assert rows and rows[0]["status"] == "VALID"
+
+
+def test_cli_enroll_gsm_writes_json_report(tmp_path, monkeypatch):
+    cli_module = importlib.import_module("speaker_recognition.cli.main")
+    gsm_root = tmp_path / "gsm"
+    make_phone_folder(gsm_root, "05550001122", count=2)
+    json_output = tmp_path / "reports" / "gsm-enrollment.json"
+    monkeypatch.setattr(
+        cli_module, "load_config", lambda _: SimpleNamespace(enrollment=EnrollmentConfig())
+    )
+    monkeypatch.setattr(
+        cli_module,
+        "create_services",
+        lambda _: SimpleNamespace(enrollment=_GsmEnrollmentStub(), close=lambda: None),
+    )
+
+    exit_code = cli_module.main(
+        [
+            "--config",
+            "unused.yaml",
+            "enroll-gsm",
+            "--directory",
+            str(gsm_root),
+            "--output",
+            str(json_output),
+        ]
+    )
+
+    payload = json.loads(json_output.read_text(encoding="utf-8"))
+    assert exit_code == 0
+    assert payload["status"] == "COMPLETED"
+    assert payload["enrolledCount"] == 2
+    assert {item["speakerId"] for item in payload["items"]} == {
+        "05550001122_left_customer",
+        "05550001122_right_cc",
+    }
