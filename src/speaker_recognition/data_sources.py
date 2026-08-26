@@ -13,11 +13,14 @@ from threading import RLock
 from typing import Any
 from uuid import uuid4
 
+import numpy as np
 import soundfile as sf
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 AUDIO_SUFFIXES = {".wav", ".flac", ".ogg", ".mp3", ".m4a"}
 REGISTRY_SCHEMA_VERSION = 1
+FOLDER_LAYOUTS = ("flat", "gsm")
+GSM_CORRELATION_LIMIT = 0.95
 logger = logging.getLogger("speaker_recognition.data_sources")
 
 
@@ -32,6 +35,7 @@ class DataSourceRecord(BaseModel):
     updatedAt: str
     stats: dict[str, Any]
     speakerIdPattern: str | None = None
+    folderLayout: str | None = None
 
 
 class DataSourceCatalog(BaseModel):
@@ -69,6 +73,104 @@ def resolve_speaker_id(folder_name: str, pattern: re.Pattern[str] | None) -> str
     return speaker_id or None
 
 
+def normalize_folder_layout(value: str | None) -> str | None:
+    """Validate a requested folder layout; returns 'flat', 'gsm', 'auto' or None."""
+    if value is None or not str(value).strip():
+        return None
+    cleaned = str(value).strip().lower()
+    if cleaned == "auto":
+        return "auto"
+    if cleaned not in FOLDER_LAYOUTS:
+        raise ValueError("folderLayout must be one of: flat, gsm, auto")
+    return cleaned
+
+
+def _channels_distinct(path: Path, info: sf.SoundFileInfo, seconds: float = 2.0) -> bool:
+    frames = min(int(info.frames), int(info.samplerate * seconds))
+    data, _ = sf.read(path, start=0, stop=frames, dtype="float32", always_2d=True)
+    if data.shape[0] < 2:
+        return False
+    left = data[:, 0]
+    right = data[:, 1]
+    if min(float(np.mean(left * left)), float(np.mean(right * right))) < 1e-8:
+        return False
+    with np.errstate(invalid="ignore", divide="ignore"):
+        correlation = float(np.corrcoef(left, right)[0, 1])
+    return bool(np.isfinite(correlation) and abs(correlation) < GSM_CORRELATION_LIMIT)
+
+
+def detect_folder_layout(root: Path, sample_limit: int = 8) -> dict[str, Any]:
+    """Recommend a folder layout ('flat' or 'gsm') from first-level subfolder content.
+
+    Scans up to ``sample_limit`` subfolders, inspects the header of their first
+    audio file and, for stereo files, the inter-channel correlation of a short
+    leading chunk. A folder counts as GSM-like when its recordings are stereo
+    with distinct channels. The GSM layout is recommended when at least 80% of
+    the checkable subfolders are GSM-like.
+    """
+    resolved = root.expanduser().resolve()
+    if not resolved.is_dir():
+        raise ValueError(f"Folder does not exist: {resolved}")
+    directories = sorted(item for item in resolved.iterdir() if item.is_dir())
+    checked = gsm_like = numeric_named = 0
+    examples: list[str] = []
+    flat_examples: list[str] = []
+    for directory in directories[:sample_limit]:
+        audio = sorted(
+            path
+            for path in directory.iterdir()
+            if path.is_file() and path.suffix.lower() in AUDIO_SUFFIXES
+        )
+        if not audio:
+            continue
+        try:
+            info = sf.info(audio[0])
+        except (RuntimeError, OSError):
+            continue
+        checked += 1
+        if info.channels >= 2 and _channels_distinct(audio[0], info):
+            gsm_like += 1
+            if directory.name.isdigit():
+                numeric_named += 1
+            if len(examples) < 3:
+                examples.append(directory.name)
+        elif len(flat_examples) < 3:
+            flat_examples.append(directory.name)
+    if checked == 0:
+        return {
+            "layout": "flat",
+            "checkedSubfolders": 0,
+            "gsmLikeSubfolders": 0,
+            "numericNamed": 0,
+            "examples": [],
+            "reason": (
+                "Alt klasörlerde incelenebilir ses dosyası bulunamadı; düz yerleşim varsayıldı"
+            ),
+        }
+    ratio = gsm_like / checked
+    layout = "gsm" if ratio >= 0.8 else "flat"
+    numeric_note = f" {numeric_named} tanesi numara adlı" if numeric_named else ""
+    if layout == "gsm":
+        reason = (
+            f"{checked} alt klasörün {gsm_like} tanesi farklı konuşmacılı stereo "
+            f"kayıt içeriyor ({ratio:.0%});{numeric_note}"
+        )
+    else:
+        reason = (
+            f"{checked} alt klasörden yalnız {gsm_like} tanesi stereo/farklı kanallı; "
+            f"düz konuşmacı klasörleri gibi görünüyor"
+        )
+    preview_examples = examples if layout == "gsm" else flat_examples
+    return {
+        "layout": layout,
+        "checkedSubfolders": checked,
+        "gsmLikeSubfolders": gsm_like,
+        "numericNamed": numeric_named,
+        "examples": preview_examples,
+        "reason": reason,
+    }
+
+
 def collect_speakers(
     root: Path,
     pattern: re.Pattern[str] | None,
@@ -100,7 +202,11 @@ def collect_speakers(
     return groups, ignored
 
 
-def _audio_stats(root: Path, speaker_pattern: re.Pattern[str] | None = None) -> dict[str, Any]:
+def _audio_stats(
+    root: Path,
+    speaker_pattern: re.Pattern[str] | None = None,
+    folder_layout: str | None = None,
+) -> dict[str, Any]:
     candidates = [p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in AUDIO_SUFFIXES]
     files: list[Path] = []
     for path in candidates:
@@ -113,6 +219,7 @@ def _audio_stats(root: Path, speaker_pattern: re.Pattern[str] | None = None) -> 
     duration = 0.0
     readable = 0
     speakers: set[str] = set()
+    phones: set[str] = set()
     for path in files:
         try:
             info = sf.info(path)
@@ -122,14 +229,23 @@ def _audio_stats(root: Path, speaker_pattern: re.Pattern[str] | None = None) -> 
             pass
         relative = path.relative_to(root)
         if len(relative.parts) > 1:
-            speakers.add(resolve_speaker_id(relative.parts[0], speaker_pattern) or "")
-    return {
+            group = resolve_speaker_id(relative.parts[0], speaker_pattern) or ""
+            speakers.add(group)
+            phones.add(group if group else relative.parts[0])
+    stats: dict[str, Any] = {
         "fileCount": len(files),
         "readableAudioFiles": readable,
         "speakerCount": len(speakers - {""}),
         "totalBytes": sum(p.stat().st_size for p in files),
         "totalDurationSeconds": duration,
     }
+    if folder_layout == "gsm":
+        # Light registration-time estimate: each phone-number folder holds two sides.
+        # Precise valid/crosstalk counts require the VAD-based GSM inventory.
+        phone_count = len(phones - {""})
+        stats["phoneCount"] = phone_count
+        stats["speakerCount"] = phone_count * 2
+    return stats
 
 
 def _database_stats(path: Path) -> dict[str, Any]:
@@ -164,12 +280,13 @@ def inspect_source(
     path: Path,
     source_type: str,
     speaker_pattern: re.Pattern[str] | None = None,
+    folder_layout: str | None = None,
 ) -> dict[str, Any]:
     resolved = path.expanduser().resolve()
     if source_type == "folder":
         if not resolved.is_dir():
             raise ValueError(f"Folder does not exist: {resolved}")
-        stats = _audio_stats(resolved, speaker_pattern)
+        stats = _audio_stats(resolved, speaker_pattern, folder_layout)
     elif source_type == "database":
         if not resolved.is_file():
             raise ValueError(f"Database does not exist: {resolved}")
@@ -327,9 +444,20 @@ class DataSourceRegistry:
         path: Path,
         source_type: str,
         speaker_id_pattern: str | None = None,
+        folder_layout: str | None = None,
     ) -> dict[str, Any]:
         compiled = compile_speaker_pattern(speaker_id_pattern)
-        inspected = inspect_source(path, source_type, compiled)
+        layout = normalize_folder_layout(folder_layout)
+        if source_type == "folder":
+            if layout == "auto":
+                layout = detect_folder_layout(path)["layout"]
+            elif layout is None:
+                layout = "flat"
+        else:
+            layout = None
+        inspected = inspect_source(
+            path, source_type, compiled, layout if layout == "gsm" else None
+        )
         with self._lock:
             sources = self.list()
             duplicate = next(
@@ -348,6 +476,7 @@ class DataSourceRegistry:
                 "enabled": True,
                 "updatedAt": _now(),
                 "speakerIdPattern": speaker_id_pattern if compiled is not None else None,
+                "folderLayout": layout,
                 **inspected,
             }
             sources.append(source)
@@ -365,6 +494,7 @@ class DataSourceRegistry:
         refresh: bool = False,
         speaker_id_pattern: str | None = None,
         pattern_changed: bool = False,
+        folder_layout: str | None = None,
     ):
         with self._lock:
             sources = self.list()
@@ -375,7 +505,23 @@ class DataSourceRegistry:
             target_path = path if path is not None else Path(source["path"])
             if pattern_changed and not refresh:
                 refresh = True
+            requested_layout = normalize_folder_layout(folder_layout)
+            if (
+                folder_layout is not None
+                and target_type == "folder"
+                and requested_layout != normalize_folder_layout(source.get("folderLayout"))
+                and not refresh
+            ):
+                refresh = True
             if refresh or path is not None or source_type is not None:
+                resolved_layout = requested_layout
+                if resolved_layout is None:
+                    resolved_layout = normalize_folder_layout(source.get("folderLayout"))
+                if target_type == "folder":
+                    if resolved_layout is None or resolved_layout == "auto":
+                        resolved_layout = str(detect_folder_layout(target_path)["layout"])
+                else:
+                    resolved_layout = None
                 if pattern_changed:
                     compiled = compile_speaker_pattern(speaker_id_pattern)
                 else:
@@ -384,7 +530,12 @@ class DataSourceRegistry:
                         if speaker_id_pattern is not None
                         else source.get("speakerIdPattern")
                     )
-                inspected = inspect_source(target_path, target_type, compiled)
+                inspected = inspect_source(
+                    target_path,
+                    target_type,
+                    compiled,
+                    resolved_layout if resolved_layout == "gsm" else None,
+                )
                 duplicate = next(
                     (
                         item
@@ -399,6 +550,7 @@ class DataSourceRegistry:
                         f"Data source path is already registered: {inspected['path']}"
                     )
                 source.update(inspected)
+                source["folderLayout"] = resolved_layout
             if name is not None:
                 cleaned_name = name.strip()
                 if not cleaned_name:

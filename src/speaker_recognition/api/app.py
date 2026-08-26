@@ -51,6 +51,7 @@ from speaker_recognition.data_sources import (
     collect_speakers,
     compile_speaker_pattern,
     database_inventory,
+    detect_folder_layout,
     folder_inventory,
     inspect_source,
 )
@@ -63,6 +64,7 @@ from speaker_recognition.enrollment import (
     entries_from_gsm_directory,
     entries_from_manifest,
     filter_entries_by_phones,
+    gsm_inventory,
     serialize_gsm_report,
     write_gsm_csv_report,
 )
@@ -715,12 +717,50 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         try:
             source = data_sources.get(source_id)
             ensure_allowed_data_path(source["path"])
+            if source["sourceType"] == "folder" and source.get("folderLayout") == "gsm":
+                runtime = services()
+                enrollment_config = state.config.enrollment
+                phones, warnings = gsm_inventory(
+                    Path(source["path"]),
+                    preprocessor=runtime.enrollment.preprocessor,
+                    vad=runtime.enrollment.vad,
+                    max_correlation=enrollment_config.gsm_max_correlation,
+                    min_energy=enrollment_config.gsm_min_channel_energy,
+                )
+                return {
+                    "sourceId": source_id,
+                    "sourceType": source["sourceType"],
+                    "folderLayout": "gsm",
+                    "phones": phones,
+                    "warnings": warnings,
+                    "items": [
+                        {
+                            "speakerId": f"{item['phone']}_left_{item['leftRole']}",
+                            "fileCount": item["validCount"],
+                        }
+                        for item in phones
+                    ]
+                    + [
+                        {
+                            "speakerId": f"{item['phone']}_right_{item['rightRole']}",
+                            "fileCount": item["validCount"],
+                        }
+                        for item in phones
+                    ],
+                }
             return {
                 "sourceId": source_id,
                 "sourceType": source["sourceType"],
+                "folderLayout": source.get("folderLayout") or "flat",
                 "items": data_sources.inventory(source_id),
             }
-        except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
+        except (
+            KeyError,
+            OSError,
+            SpeakerRecognitionError,
+            ValueError,
+            sqlite3.DatabaseError,
+        ) as exc:
             raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
 
     def selected_speaker_ids(payload: dict[str, Any], available: list[str]) -> list[str]:
@@ -746,6 +786,41 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         try:
             source = data_sources.get(source_id)
             ensure_allowed_data_path(source["path"])
+            runtime = services()
+            if source["sourceType"] == "folder" and source.get("folderLayout") == "gsm":
+                enrollment_config = state.config.enrollment
+                phones, _warnings = gsm_inventory(
+                    Path(source["path"]),
+                    preprocessor=runtime.enrollment.preprocessor,
+                    vad=runtime.enrollment.vad,
+                    max_correlation=enrollment_config.gsm_max_correlation,
+                    min_energy=enrollment_config.gsm_min_channel_energy,
+                )
+                available_phones = [str(item["phone"]) for item in phones]
+                selected = set(selected_speaker_ids(payload, available_phones))
+                entries = filter_entries_by_phones(
+                    entries_from_gsm_directory(
+                        Path(source["path"]),
+                        preprocessor=runtime.enrollment.preprocessor,
+                        vad=runtime.enrollment.vad,
+                        max_correlation=enrollment_config.gsm_max_correlation,
+                        min_energy=enrollment_config.gsm_min_channel_energy,
+                        customer_label=enrollment_config.gsm_customer_label,
+                        cc_label=enrollment_config.gsm_cc_label,
+                    ),
+                    selected,
+                )
+                if not entries:
+                    raise ValueError("No selected phone number has enrollable recordings")
+                handle.update(total=len(entries), current="Kayıt başlatılıyor…")
+                return serialize(
+                    enroll_batch(
+                        runtime.enrollment,
+                        entries,
+                        source["path"],
+                        progress_cb=lambda done, total, current: handle.advance(current=current),
+                    )
+                )
             inventory = data_sources.inventory(source_id)
             available = [str(item["speakerId"]) for item in inventory]
             selected = set(selected_speaker_ids(payload, available))
@@ -813,7 +888,13 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 "failedCount": len(imported) - enrolled,
                 "items": imported,
             }
-        except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
+        except (
+            KeyError,
+            OSError,
+            SpeakerRecognitionError,
+            ValueError,
+            sqlite3.DatabaseError,
+        ) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         finally:
             job_manager.finish()
@@ -871,6 +952,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 allowed_path,
                 str(payload.get("sourceType", "")),
                 speaker_id_pattern=speaker_pattern or None,
+                folder_layout=payload.get("folderLayout"),
             )
         except (OSError, ValueError, sqlite3.DatabaseError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -880,16 +962,59 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def preview_data_source_speakers(
         path: Annotated[str, Query()],
         pattern: Annotated[str, Query()] = "",
+        layout: Annotated[str, Query()] = "auto",
     ) -> dict[str, Any]:
         try:
             allowed_path = ensure_allowed_data_path(path)
+            requested_layout = str(layout or "auto").strip().lower()
+            if requested_layout not in {"flat", "gsm", "auto"}:
+                raise ValueError("layout must be one of: flat, gsm, auto")
+            detection: dict[str, Any] | None = None
+            if requested_layout == "auto":
+                detection = detect_folder_layout(allowed_path)
+                requested_layout = str(detection["layout"])
+            if requested_layout == "gsm":
+                runtime = services()
+                enrollment_config = state.config.enrollment
+                phones, warnings = gsm_inventory(
+                    allowed_path,
+                    preprocessor=runtime.enrollment.preprocessor,
+                    vad=runtime.enrollment.vad,
+                    max_correlation=enrollment_config.gsm_max_correlation,
+                    min_energy=enrollment_config.gsm_min_channel_energy,
+                )
+                return {
+                    "path": str(allowed_path),
+                    "speakerIdPattern": pattern,
+                    "layout": "gsm",
+                    "detection": detection,
+                    "phones": phones,
+                    "warnings": warnings,
+                    "speakers": [
+                        {
+                            "speakerId": f"{item['phone']}_left_{item['leftRole']}",
+                            "fileCount": item["validCount"],
+                        }
+                        for item in phones
+                    ]
+                    + [
+                        {
+                            "speakerId": f"{item['phone']}_right_{item['rightRole']}",
+                            "fileCount": item["validCount"],
+                        }
+                        for item in phones
+                    ],
+                    "ignoredFolders": [],
+                }
             compiled = compile_speaker_pattern(pattern or None)
             groups, ignored = collect_speakers(allowed_path, compiled)
-        except (OSError, ValueError) as exc:
+        except (OSError, SpeakerRecognitionError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {
             "path": str(allowed_path),
             "speakerIdPattern": pattern,
+            "layout": "flat",
+            "detection": detection,
             "speakers": [
                 {"speakerId": speaker_id, "fileCount": len(files)}
                 for speaker_id, files in sorted(groups.items())
@@ -1004,6 +1129,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     else None
                 ),
                 pattern_changed=pattern_changed,
+                folder_layout=payload.get("folderLayout"),
             )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Data source was not found") from exc

@@ -336,3 +336,54 @@ def filter_entries_by_phones(
     if not selected:
         return list(entries)
     return [entry for entry in entries if entry.speaker_id.split("_", 1)[0] in selected]
+
+
+def gsm_inventory(
+    root: str | Path,
+    *,
+    preprocessor: AudioPreprocessor,
+    vad: VoiceActivityDetector,
+    max_correlation: float = 0.95,
+    min_energy: float = 1e-8,
+) -> tuple[list[dict], list[str]]:
+    """Summarize a GSM root as per-phone entries plus warnings for skipped folders.
+
+    Returns ``(phones, warnings)`` where each phone dict carries recording counts
+    and the majority-voted channel roles, and ``warnings`` lists subfolders that
+    produced no enrollable recordings or lost recordings to crosstalk/mono/error.
+    """
+    report = analyze_gsm_folder(
+        root,
+        preprocessor=preprocessor,
+        vad=vad,
+        max_correlation=max_correlation,
+        min_energy=min_energy,
+    )
+    phones: list[dict] = []
+    warnings: list[str] = []
+    for phone in report.phones:
+        skipped: list[str] = []
+        if phone.crosstalk_count:
+            skipped.append(f"{phone.crosstalk_count} crosstalk")
+        if phone.mono_count:
+            skipped.append(f"{phone.mono_count} mono")
+        if phone.error_count:
+            skipped.append(f"{phone.error_count} hatalı")
+        detail = ", ".join(skipped)
+        if not phone.valid_count:
+            warnings.append(f"{phone.phone_number}: kayıt yapılamaz ({detail})")
+        elif skipped:
+            warnings.append(f"{phone.phone_number}: {detail} dosya atlandı")
+        phones.append(
+            {
+                "phone": phone.phone_number,
+                "fileCount": len(phone.recordings),
+                "validCount": phone.valid_count,
+                "crosstalkCount": phone.crosstalk_count,
+                "monoCount": phone.mono_count,
+                "errorCount": phone.error_count,
+                "leftRole": phone.assigned_left_role,
+                "rightRole": phone.assigned_right_role,
+            }
+        )
+    return phones, warnings

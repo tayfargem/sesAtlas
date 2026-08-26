@@ -139,3 +139,115 @@ def test_registered_source_path_and_name_can_be_updated_after_move(tmp_path, ton
     assert updated["name"] == "Moved"
     assert updated["path"] == str(moved.resolve())
     assert updated["stats"]["fileCount"] == 1
+
+
+def write_call(path, left_amplitude=0.8, right_amplitude=0.8, left_hz=190.0, right_hz=730.0):
+    import numpy as np
+    import soundfile as sf
+
+    time = np.arange(8000, dtype=np.float32) / 16000
+    left = left_amplitude * np.sin(2 * np.pi * left_hz * time)
+    right = right_amplitude * np.sin(2 * np.pi * right_hz * time)
+    sf.write(path, np.column_stack((left, right)).astype(np.float32), 16000)
+    return path
+
+
+def make_gsm_root(root, phones=("05550001122", "05550003344")):
+    for index, phone in enumerate(phones):
+        directory = root / phone
+        directory.mkdir(parents=True)
+        write_call(directory / f"call_{index}.wav")
+    return root
+
+
+def test_normalize_folder_layout_validates_requested_value():
+    from speaker_recognition.data_sources import normalize_folder_layout
+
+    assert normalize_folder_layout(None) is None
+    assert normalize_folder_layout("auto") == "auto"
+    assert normalize_folder_layout(" GSM ") == "gsm"
+    assert normalize_folder_layout("flat") == "flat"
+    with pytest.raises(ValueError, match="folderLayout"):
+        normalize_folder_layout("nested")
+
+
+def test_detect_folder_layout_recommends_gsm_for_stereo_phone_folders(tmp_path):
+    from speaker_recognition.data_sources import detect_folder_layout
+
+    root = make_gsm_root(tmp_path / "gsm")
+
+    result = detect_folder_layout(root)
+
+    assert result["layout"] == "gsm"
+    assert result["checkedSubfolders"] == 2
+    assert result["gsmLikeSubfolders"] == 2
+    assert result["numericNamed"] == 2
+    assert result["examples"]
+
+
+def test_detect_folder_layout_recommends_flat_for_mono_speaker_folders(
+    tmp_path, tone_factory
+):
+    from speaker_recognition.data_sources import detect_folder_layout
+
+    root = tmp_path / "speakers"
+    for speaker in ("ali", "veli"):
+        directory = root / speaker
+        directory.mkdir(parents=True)
+        tone_factory(f"{speaker}.wav", 300).replace(directory / "sample.wav")
+
+    result = detect_folder_layout(root)
+
+    assert result["layout"] == "flat"
+    assert result["gsmLikeSubfolders"] == 0
+
+
+def test_detect_folder_layout_defaults_to_flat_without_checkable_audio(tmp_path):
+    from speaker_recognition.data_sources import detect_folder_layout
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+
+    result = detect_folder_layout(empty)
+
+    assert result["layout"] == "flat"
+    assert result["checkedSubfolders"] == 0
+    with pytest.raises(ValueError, match="does not exist"):
+        detect_folder_layout(tmp_path / "missing")
+
+
+def test_registry_add_resolves_auto_layout_and_persists_gsm_stats(tmp_path):
+    from speaker_recognition.data_sources import DataSourceRegistry
+
+    gsm_root = make_gsm_root(tmp_path / "gsm")
+    speaker_root = tmp_path / "speakers"
+    speaker_root.mkdir()
+    tone = speaker_root / "sample.wav"
+    tone.write_bytes(b"a")
+
+    registry = DataSourceRegistry(tmp_path / "sources.json")
+    gsm_source = registry.add("GSM", gsm_root, "folder", folder_layout="auto")
+    flat_source = registry.add("Flat", speaker_root, "folder")
+
+    assert gsm_source["folderLayout"] == "gsm"
+    assert gsm_source["stats"]["phoneCount"] == 2
+    assert gsm_source["stats"]["speakerCount"] == 4
+    assert flat_source["folderLayout"] == "flat"
+
+
+def test_registry_update_changes_folder_layout_and_refreshes_stats(
+    tmp_path, tone_factory
+):
+    from speaker_recognition.data_sources import DataSourceRegistry
+
+    root = make_gsm_root(tmp_path / "mixed")
+    registry = DataSourceRegistry(tmp_path / "sources.json")
+    source = registry.add("Calls", root, "folder", folder_layout="flat")
+    assert source["stats"].get("phoneCount") is None
+
+    updated = registry.update(source["id"], folder_layout="gsm")
+
+    assert updated["folderLayout"] == "gsm"
+    assert updated["stats"]["phoneCount"] == 2
+    with pytest.raises(ValueError, match="folderLayout"):
+        registry.update(source["id"], folder_layout="bogus")
