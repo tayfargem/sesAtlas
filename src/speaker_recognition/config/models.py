@@ -281,6 +281,10 @@ class EnrollmentConfig(StrictModel):
     quality_selection_weight: float = Field(0.75, ge=0, le=1)
     diversity_selection_weight: float = Field(0.25, ge=0, le=1)
     store_reference_audio: bool = False
+    gsm_max_correlation: float = Field(0.95, ge=0, le=1)
+    gsm_min_channel_energy: float = Field(1e-08, gt=0)
+    gsm_customer_label: str = "customer"
+    gsm_cc_label: str = "cc"
 
     @model_validator(mode="after")
     def validate_speech_duration_range(self) -> "EnrollmentConfig":

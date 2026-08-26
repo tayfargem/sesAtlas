@@ -174,6 +174,81 @@ class BatchEnrollmentResult:
 
 
 @dataclass(slots=True)
+class GsmRecordingReport:
+    """Analysis outcome for one stereo recording inside a GSM phone-number folder."""
+
+    phone_number: str
+    file_path: Path
+    left_energy: float
+    right_energy: float
+    left_speech_seconds: float
+    right_speech_seconds: float
+    correlation: float | None
+    status: str  # VALID, CROSSTALK, MONO, ERROR
+    vote: str = ""  # side whose speech activity dominates; empty when not votable
+    note: str | None = None
+
+    @property
+    def is_crosstalk(self) -> bool:
+        return self.status == "CROSSTALK"
+
+
+@dataclass(slots=True)
+class GsmPhoneReport:
+    """Per-phone-number aggregation with majority-voted channel roles."""
+
+    phone_number: str
+    recordings: list[GsmRecordingReport] = field(default_factory=list)
+    left_customer_votes: int = 0
+    right_customer_votes: int = 0
+
+    @property
+    def valid_count(self) -> int:
+        return sum(item.status == "VALID" for item in self.recordings)
+
+    @property
+    def crosstalk_count(self) -> int:
+        return sum(item.is_crosstalk for item in self.recordings)
+
+    @property
+    def mono_count(self) -> int:
+        return sum(item.status == "MONO" for item in self.recordings)
+
+    @property
+    def error_count(self) -> int:
+        return sum(item.status == "ERROR" for item in self.recordings)
+
+    @property
+    def assigned_left_role(self) -> str:
+        """Majority role of the left channel; ties keep the left-is-customer default."""
+        return "customer" if self.left_customer_votes >= self.right_customer_votes else "cc"
+
+    @property
+    def assigned_right_role(self) -> str:
+        return "cc" if self.assigned_left_role == "customer" else "customer"
+
+
+@dataclass(slots=True)
+class GsmFolderReport:
+    """Full analysis of a GSM root folder containing phone-number subdirectories."""
+
+    root: Path
+    phones: list[GsmPhoneReport] = field(default_factory=list)
+
+    @property
+    def total_recordings(self) -> int:
+        return sum(len(phone.recordings) for phone in self.phones)
+
+    @property
+    def valid_recordings(self) -> int:
+        return sum(phone.valid_count for phone in self.phones)
+
+    @property
+    def crosstalk_recordings(self) -> int:
+        return sum(phone.crosstalk_count for phone in self.phones)
+
+
+@dataclass(slots=True)
 class VerificationResult:
     speaker_id: str
     decision: str
