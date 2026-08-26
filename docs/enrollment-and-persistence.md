@@ -66,6 +66,28 @@ API: `POST /v1/enrollment/gsm-analyze` (`directory`, isteğe bağlı `csvOutput`
 `POST /v1/enrollment/gsm-enroll` (`directory`, isteğe bağlı `phoneNumbers` seçimi). Her iki uç da
 `api.allowed_data_roots` kısıtına tabidir.
 
+### Veri kaynakları entegrasyonu (folderLayout)
+
+GSM klasörleri Veri Kaynakları ekranından da doğrudan yönetilebilir. Klasör kaynağı kaydında
+yeni `folderLayout` alanı yapuyu belirler:
+
+- `flat`: mevcut davranış; her alt klasör tek konuşmacı.
+- `gsm`: alt klasörler telefon numarası, her stereo dosyanın sol/sağ kanalı ayrı konuşmacı.
+- `auto` ("Otomatik algıla"): önizleme sırasında ilk alt klasörlerin ses başlıkları ile kısa
+  bir kanal-korelasyon örneği incelenir; incelenebilir alt klasörlerin %80'i farklı
+  konuşmacılı stereo ise `gsm`, aksi halde `flat` önerilir. Seçilen somut değer kayda yazılır.
+
+Kayıt istatistiklerinde GSM kaynakları için `phoneCount` raporlanır ve `speakerCount`
+`telefon × 2` üst sınırı olarak verilir; kesin geçerli/crosstalk sayıları Önizle veya envanter
+ucunda çalışan VAD tabanlı GSM analiziyle üretilir. Tek kaynakta yalnızca seçilen yerleşim
+işlenir: GSM kaynağındaki mono/karışık alt klasörler enrollment dışı bırakılıp uyarı listesinde
+gösterilir.
+
+İlgili uçlar: `GET /v1/data-sources/preview-speakers?layout=auto|flat|gsm`,
+`GET /v1/data-sources/{id}/inventory` (GSM'de `phones` + `warnings` döner),
+`POST /v1/data-sources/{id}/enroll` (seçim telefona göredir) ve
+`POST /v1/data-sources` / `PATCH /v1/data-sources/{id}` gövdesindeki `folderLayout` alanı.
+
 Uzun çağrı kayıtları için `audio.over_duration_policy: truncate` önerilir; aksi halde sınırı aşan
 dosyalar `ERROR` sayılır. Çok sayıda kaydı olan numaralarda `enrollment.max_total_speech_seconds`
 artırılmalıdır.

@@ -16,6 +16,7 @@ from speaker_recognition.enrollment.gsm import (
     analyze_gsm_folder,
     entries_from_gsm_directory,
     filter_entries_by_phones,
+    gsm_inventory,
     serialize_gsm_report,
     write_gsm_csv_report,
 )
@@ -248,6 +249,29 @@ def test_filter_entries_by_phones_keeps_selected_prefixes(tmp_path, preprocessor
     selected = filter_entries_by_phones(entries, {"05550003344"})
     assert {entry.speaker_id.split("_", 1)[0] for entry in selected} == {"05550003344"}
     assert filter_entries_by_phones(entries, set()) == entries
+
+
+def test_gsm_inventory_summarizes_phones_and_warns_on_skipped_folders(
+    tmp_path, preprocessor
+):
+    good = tmp_path / "05550001122"
+    good.mkdir()
+    write_call(good / "a.wav", left_amplitude=0.8, right_amplitude=0.02)
+    bad = tmp_path / "05559998877"
+    bad.mkdir()
+    time = np.arange(SAMPLE_RATE // 2, dtype=np.float32) / SAMPLE_RATE
+    tone = (0.4 * np.sin(2 * np.pi * 300.0 * time)).astype(np.float32)
+    sf.write(bad / "call.wav", np.column_stack((tone, tone)), SAMPLE_RATE)
+
+    phones, warnings = gsm_inventory(
+        tmp_path, preprocessor=preprocessor, vad=AmplitudeVad()
+    )
+
+    by_phone = {item["phone"]: item for item in phones}
+    assert by_phone["05550001122"]["validCount"] == 1
+    assert by_phone["05550001122"]["leftRole"] == "customer"
+    assert by_phone["05559998877"]["validCount"] == 0
+    assert any("05559998877" in warning and "crosstalk" in warning for warning in warnings)
 
 
 class _GsmEnrollmentStub:

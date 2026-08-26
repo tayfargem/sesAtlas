@@ -1,0 +1,161 @@
+"""Data-source API wiring for folder layouts and GSM enrollment (offline demo stack)."""
+
+import numpy as np
+import soundfile as sf
+from fastapi.testclient import TestClient
+
+from speaker_recognition.api.app import create_app
+
+
+def write_call(path, left_amplitude=0.8, right_amplitude=0.8, left_hz=190.0, right_hz=730.0):
+    time = np.arange(8000, dtype=np.float32) / 16000
+    left = left_amplitude * np.sin(2 * np.pi * left_hz * time)
+    right = right_amplitude * np.sin(2 * np.pi * right_hz * time)
+    sf.write(path, np.column_stack((left, right)).astype(np.float32), 16000)
+    return path
+
+
+def make_gsm_root(root, include_bad=True):
+    phones = ("05550001122", "05559998877") if include_bad else ("05550001122",)
+    for index, phone in enumerate(phones):
+        directory = root / phone
+        directory.mkdir(parents=True)
+        if phone.endswith("8877"):
+            # Crosstalk-only folder: identical channels on both sides.
+            time = np.arange(8000, dtype=np.float32) / 16000
+            tone = (0.4 * np.sin(2 * np.pi * 300.0 * time)).astype(np.float32)
+            sf.write(directory / "call.wav", np.column_stack((tone, tone)), 16000)
+        else:
+            write_call(directory / f"call_{index}.wav")
+    return root
+
+
+def make_client(demo_config):
+    return TestClient(create_app(demo_config))
+
+
+def test_preview_auto_detects_gsm_layout_and_reports_phones(demo_config, tmp_path):
+    root = make_gsm_root(tmp_path / "gsm", include_bad=False)
+    client = make_client(demo_config)
+
+    response = client.get(
+        "/v1/data-sources/preview-speakers", params={"path": str(root), "layout": "auto"}
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["layout"] == "gsm"
+    assert payload["detection"]["gsmLikeSubfolders"] == 1
+    good = payload["phones"][0]
+    assert good["validCount"] == 1 and good["leftRole"] == "customer"
+    speaker_ids = {item["speakerId"] for item in payload["speakers"]}
+    assert speaker_ids == {
+        "05550001122_left_customer",
+        "05550001122_right_cc",
+    }
+
+
+def test_preview_gsm_layout_reports_crosstalk_warnings(demo_config, tmp_path):
+    root = make_gsm_root(tmp_path / "gsm")
+    client = make_client(demo_config)
+
+    response = client.get(
+        "/v1/data-sources/preview-speakers",
+        params={"path": str(root), "layout": "gsm"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    bad = next(p for p in payload["phones"] if p["phone"] == "05559998877")
+    assert bad["validCount"] == 0 and bad["crosstalkCount"] == 1
+    assert any("05559998877" in warning for warning in payload["warnings"])
+
+
+def test_preview_flat_layout_keeps_speaker_folders(demo_config, tmp_path):
+    root = tmp_path / "speakers"
+    (root / "ali").mkdir(parents=True)
+    (root / "ali" / "a.wav").write_bytes(b"a")
+    client = make_client(demo_config)
+
+    response = client.get(
+        "/v1/data-sources/preview-speakers",
+        params={"path": str(root), "layout": "flat"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["layout"] == "flat"
+    assert [item["speakerId"] for item in payload["speakers"]] == ["ali"]
+
+
+def test_add_source_persists_folder_layout_and_gsm_inventory_exposes_phones(
+    demo_config, tmp_path
+):
+    root = make_gsm_root(tmp_path / "gsm")
+    client = make_client(demo_config)
+
+    added = client.post(
+        "/v1/data-sources",
+        json={"name": "Calls", "path": str(root), "sourceType": "folder", "folderLayout": "gsm"},
+    )
+    assert added.status_code == 200
+    source = added.json()["source"]
+    assert source["folderLayout"] == "gsm"
+    assert source["stats"]["phoneCount"] == 2
+
+    listed = client.get("/v1/data-sources").json()["sources"]
+    stored = next(item for item in listed if item["id"] == source["id"])
+    assert stored["folderLayout"] == "gsm"
+
+    inventory = client.get(f"/v1/data-sources/{source['id']}/inventory").json()
+    assert inventory["folderLayout"] == "gsm"
+    assert len(inventory["phones"]) == 2
+    assert any("05559998877" in warning for warning in inventory["warnings"])
+    assert {item["speakerId"] for item in inventory["items"]} >= {
+        "05550001122_left_customer",
+        "05550001122_right_cc",
+    }
+    return source
+
+
+def test_enroll_from_gsm_source_enrolls_both_sides_of_selected_phone(
+    demo_config, tmp_path
+):
+    source = test_add_source_persists_folder_layout_and_gsm_inventory_exposes_phones(
+        demo_config, tmp_path
+    )
+    client = make_client(demo_config)
+
+    response = client.post(
+        f"/v1/data-sources/{source['id']}/enroll",
+        json={"selection": "selected", "speakerIds": ["05550001122"]},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "COMPLETED"
+    assert payload["enrolledCount"] == 2
+    assert {item["speakerId"] for item in payload["items"]} == {
+        "05550001122_left_customer",
+        "05550001122_right_cc",
+    }
+
+
+def test_patch_can_switch_flat_source_to_gsm_layout(demo_config, tmp_path):
+    root = make_gsm_root(tmp_path / "calls")
+    client = make_client(demo_config)
+    added = client.post(
+        "/v1/data-sources",
+        json={"name": "Calls", "path": str(root), "sourceType": "folder"},
+    )
+    source_id = added.json()["source"]["id"]
+    assert added.json()["source"]["folderLayout"] == "flat"
+
+    patched = client.patch(
+        f"/v1/data-sources/{source_id}", json={"folderLayout": "gsm"}
+    )
+
+    assert patched.status_code == 200
+    updated = patched.json()["source"]
+    assert updated["folderLayout"] == "gsm"
+    assert updated["stats"]["phoneCount"] == 2

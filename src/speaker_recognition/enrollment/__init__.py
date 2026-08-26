@@ -9,6 +9,7 @@ from .gsm import (
     analyze_gsm_folder,
     entries_from_gsm_directory,
     filter_entries_by_phones,
+    gsm_inventory,
     serialize_gsm_report,
     write_gsm_csv_report,
 )
@@ -24,6 +25,7 @@ __all__ = [
     "entries_from_gsm_directory",
     "entries_from_manifest",
     "filter_entries_by_phones",
+    "gsm_inventory",
     "serialize_gsm_report",
     "write_gsm_csv_report",
 ]
