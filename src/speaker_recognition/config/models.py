@@ -272,7 +272,10 @@ class VerificationConfig(StrictModel):
 class EnrollmentConfig(StrictModel):
     aggregation: Literal["centroid", "multi_reference"] = "multi_reference"
     min_total_speech_seconds: float = Field(20.0, gt=0)
-    max_total_speech_seconds: float = Field(300.0, gt=0)
+    max_total_speech_seconds: float = Field(180.0, gt=0)
+    spread_sampling: bool = True
+    spread_window_seconds: float = Field(30.0, gt=0)
+    spread_per_file_seconds: float = Field(12.0, gt=0)
     min_reference_speech_seconds: float = Field(2.0, gt=0)
     max_clipping_ratio: float = Field(0.05, ge=0, le=1)
     duration_saturation_seconds: float = Field(10.0, gt=0)

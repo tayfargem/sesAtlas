@@ -101,19 +101,30 @@ def test_enrollment_uses_total_speech_duration_instead_of_file_count(demo_config
         runtime.close()
 
 
-@pytest.mark.parametrize(
-    ("minimum", "maximum"),
-    [(0.6, 1.0), (0.1, 0.4)],
-)
-def test_enrollment_rejects_total_speech_outside_range(demo_config, tone_factory, minimum, maximum):
-    demo_config.enrollment.min_total_speech_seconds = minimum
-    demo_config.enrollment.max_total_speech_seconds = maximum
+def test_enrollment_rejects_speech_below_configured_minimum(demo_config, tone_factory):
+    demo_config.enrollment.min_total_speech_seconds = 0.6
+    demo_config.enrollment.max_total_speech_seconds = 1.0
     runtime = create_services(demo_config)
     try:
         with pytest.raises(EnrollmentValidationError, match="total speech"):
             runtime.enrollment.enroll(
                 "A",
-                [tone_factory("outside-range.wav", 300, duration=0.5)],
+                [tone_factory("below-range.wav", 300, duration=0.5)],
             )
+    finally:
+        runtime.close()
+
+
+def test_enrollment_truncates_speech_beyond_configured_maximum(demo_config, tone_factory):
+    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config.enrollment.max_total_speech_seconds = 0.4
+    runtime = create_services(demo_config)
+    try:
+        result = runtime.enrollment.enroll(
+            "A",
+            [tone_factory("beyond-range.wav", 300, duration=0.5)],
+        )
+        assert result.reference_count == 1
+        assert result.speech_duration_seconds == pytest.approx(0.4, abs=1e-6)
     finally:
         runtime.close()
