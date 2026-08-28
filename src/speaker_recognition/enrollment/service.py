@@ -1,14 +1,15 @@
 import shutil
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from hashlib import sha256
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
 from speaker_recognition.audio import AudioPreprocessor, load_audio
 from speaker_recognition.config.fingerprint import compute_fingerprint, extract_extraction_config
 from speaker_recognition.config.models import ApplicationConfig, EmbeddingConfig, EnrollmentConfig
-from speaker_recognition.domain.models import AudioStream, EnrollmentResult
+from speaker_recognition.domain.models import AudioStream, EnrollmentResult, SpeechSegment
 from speaker_recognition.embedding.base import SpeakerEmbedder
 from speaker_recognition.embedding.windowing import embedding_windows
 from speaker_recognition.exceptions import EnrollmentValidationError, NoSpeechDetectedError
@@ -60,6 +61,112 @@ class EnrollmentService:
             return streams[0]
         mono = np.ascontiguousarray(np.mean(audio.samples, axis=0, dtype=np.float32))
         return AudioStream("SPEAKER_00", mono, audio.sample_rate)
+
+    def _iter_enrollment_samples(
+        self,
+        files: Sequence[str | Path],
+        channel_indexes: Sequence[int | None] | None,
+        recording_ids: Sequence[str | None] | None,
+    ) -> Iterator[dict[str, Any]]:
+        """Yield enrollment samples (stream + vad segments) for ``files``.
+
+        A single file (or when spread sampling is disabled) yields one sample per file.
+        For multiple files with ``spread_sampling`` enabled, speech is drawn round-robin
+        from fixed windows of every file (e.g. the first 30s of each call, then the next
+        30s, ...) so a speaker aggregated from many recordings receives a few-shot sample
+        from as many of them as possible instead of only the earliest ones. The caller
+        stops once the total-speech budget is reached and may truncate the final sample.
+        """
+        spread = self.config.spread_sampling and len(files) > 1
+        cache: dict[Path, tuple[AudioStream, list[SpeechSegment]]] = {}
+
+        def load(
+            path: Path, channel_index: int | None
+        ) -> tuple[AudioStream, list[SpeechSegment]]:
+            cached = cache.get(path)
+            if cached is not None:
+                return cached
+            audio = self.preprocessor.preprocess(load_audio(path))
+            stream = self._stream(audio, channel_index)
+            segments = self.vad.detect(stream)
+            cache[path] = (stream, segments)
+            return stream, segments
+
+        if not spread:
+            for index, path_like in enumerate(files):
+                path = Path(path_like)
+                channel_index = channel_indexes[index] if channel_indexes is not None else None
+                recording_id = recording_ids[index] if recording_ids is not None else None
+                stream, segments = load(path, channel_index)
+                yield {
+                    "path": path,
+                    "stream": stream,
+                    "segments": segments,
+                    "speech_seconds": sum(item.duration_seconds for item in segments),
+                    "channel_index": channel_index,
+                    "recording_id": recording_id,
+                }
+            return
+
+        window_seconds = self.config.spread_window_seconds
+        per_file_seconds = self.config.spread_per_file_seconds
+        pairs = [
+            (
+                Path(item),
+                channel_indexes[i] if channel_indexes is not None else None,
+                recording_ids[i] if recording_ids is not None else None,
+            )
+            for i, item in enumerate(files)
+        ]
+        window = 0
+        while True:
+            progress = False
+            for path, channel_index, recording_id in pairs:
+                stream, segments = load(path, channel_index)
+                w0 = window * window_seconds
+                if w0 >= stream.duration_seconds:
+                    continue
+                w1 = min(w0 + window_seconds, stream.duration_seconds)
+                selected: list[SpeechSegment] = []
+                used = 0.0
+                for seg in segments:
+                    start = max(seg.start_seconds, w0)
+                    end = min(seg.end_seconds, w1)
+                    if end <= start:
+                        continue
+                    duration = end - start
+                    if used + duration > per_file_seconds:
+                        end = start + (per_file_seconds - used)
+                        duration = per_file_seconds - used
+                        selected.append(SpeechSegment(start - w0, end - w0))
+                        used = per_file_seconds
+                        break
+                    selected.append(SpeechSegment(start - w0, end - w0))
+                    used += duration
+                    if used >= per_file_seconds - 1e-9:
+                        break
+                if not selected:
+                    continue
+                limit0 = int(w0 * stream.sample_rate)
+                limit1 = int(w1 * stream.sample_rate)
+                window_stream = AudioStream(
+                    stream.label,
+                    stream.samples[limit0:limit1],
+                    stream.sample_rate,
+                    stream.source_channel,
+                )
+                progress = True
+                yield {
+                    "path": path,
+                    "stream": window_stream,
+                    "segments": selected,
+                    "speech_seconds": sum(item.duration_seconds for item in selected),
+                    "channel_index": channel_index,
+                    "recording_id": recording_id,
+                }
+            if not progress:
+                break
+            window += 1
 
     def _quality(
         self, stream: AudioStream, speech_seconds: float
@@ -125,21 +232,38 @@ class EnrollmentService:
             self.config.min_total_speech_seconds / len(files),
         )
         below_minimum: list[tuple[str, float]] = []
-        for index, path_like in enumerate(files):
-            path = Path(path_like)
-            audio = self.preprocessor.preprocess(load_audio(path))
-            channel_index = channel_indexes[index] if channel_indexes is not None else None
-            stream = self._stream(audio, channel_index)
-            segments = self.vad.detect(stream)
-            speech_seconds = sum(item.duration_seconds for item in segments)
+        for sample in self._iter_enrollment_samples(files, channel_indexes, recording_ids):
+            remaining = self.config.max_total_speech_seconds - total_speech_seconds
+            if remaining <= 0:
+                break
+            path = sample["path"]
+            stream = sample["stream"]
+            segments = sample["segments"]
+            speech_seconds = sample["speech_seconds"]
+            channel_index = sample["channel_index"]
+            recording_id = sample["recording_id"]
+            truncated = False
             if total_speech_seconds + speech_seconds > self.config.max_total_speech_seconds:
-                raise EnrollmentValidationError(
-                    f"Enrollment exceeds maximum total speech of "
-                    f"{self.config.max_total_speech_seconds:.3f}s"
+                # Use only the first `remaining` seconds so a speaker with far more
+                # audio than the cap (e.g. a GSM side aggregated across long calls)
+                # still enrolls instead of failing.
+                limit_frames = int(remaining * stream.sample_rate)
+                if limit_frames <= 0:
+                    break
+                stream = AudioStream(
+                    stream.label,
+                    stream.samples[:limit_frames],
+                    stream.sample_rate,
+                    stream.source_channel,
                 )
+                segments = self.vad.detect(stream)
+                speech_seconds = sum(item.duration_seconds for item in segments)
+                truncated = True
             quality, activity_ratio, clipping_ratio = self._quality(stream, speech_seconds)
             if speech_seconds < effective_minimum:
                 below_minimum.append((path.name, speech_seconds))
+                if truncated:
+                    break
                 total_speech_seconds += speech_seconds
                 continue
             if (
@@ -175,10 +299,12 @@ class EnrollmentService:
                     "clipping_ratio": clipping_ratio,
                     "audio_hash": audio_hash,
                     "channel_index": channel_index or 0,
-                    "recording_id": recording_ids[index] if recording_ids is not None else None,
+                    "recording_id": recording_id,
                 }
             )
             total_speech_seconds += speech_seconds
+            if truncated:
+                break
 
         if not (
             self.config.min_total_speech_seconds
@@ -246,7 +372,7 @@ class EnrollmentService:
                 display_name,
                 self.embedder.model_key,
                 centroid,
-                len(files),
+                len(processed),
                 samples,
                 extraction_config=self.extraction_config,
                 config_fingerprint=self.config_fingerprint,
@@ -274,7 +400,7 @@ class EnrollmentService:
 
         return EnrollmentResult(
             speaker_id=speaker_id,
-            reference_count=len(files),
+            reference_count=len(processed),
             speech_duration_seconds=total_speech_seconds,
             embedding_model=self.embedder.model_key,
             dimension=profile.dimension,

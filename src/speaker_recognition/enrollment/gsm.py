@@ -313,9 +313,13 @@ def entries_from_gsm_directory(
         )
     for entry in entries:
         if len(entry.channel_indexes) != len(entry.files):
-            entry.channel_indexes = [None] * len(entry.files)
+            raise EnrollmentValidationError(
+                f"GSM entry '{entry.speaker_id}' has mismatched channel indexes and files"
+            )
         if len(entry.recording_ids) != len(entry.files):
-            entry.recording_ids = [None] * len(entry.files)
+            raise EnrollmentValidationError(
+                f"GSM entry '{entry.speaker_id}' has mismatched recording ids and files"
+            )
     return entries
 
 

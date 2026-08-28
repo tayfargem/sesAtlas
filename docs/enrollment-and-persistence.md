@@ -8,11 +8,13 @@
 2. Her dosyayı ortak audio preprocessor'dan geçirir.
 3. Tek stream şartını kontrol eder.
 4. VAD ile her dosyadaki gerçek konuşma süresini hesaplar.
-5. Toplam konuşmanın `min_total_speech_seconds`–`max_total_speech_seconds` aralığında olmasını ister.
+5. Toplam konuşmanın alt sınırı (`min_total_speech_seconds`) karşılanmalı; üst sınır
+   (`max_total_speech_seconds`) aşılırsa yalnızca ilk `max_total_speech_seconds` kadar konuşma
+   kullanılır (kayıt hatası yerine kısıtlama).
 6. Konuşma segmentlerini ayrı embed eder.
 7. Dosya adı, SHA-256 ve konuşma süresini metadata olarak kaydeder.
 
-Varsayılan toplam konuşma aralığı 20–300 saniyedir. Tek bir dosya yeterli olabilir; birden fazla
+Varsayılan toplam konuşma aralığı 20–180 saniyedir. Tek bir dosya yeterli olabilir; birden fazla
 dosya yüklenirse süreler toplanır. Sessizlik süre koşuluna dahil edilmez.
 
 ## Toplu enrollment
@@ -89,8 +91,17 @@ gösterilir.
 `POST /v1/data-sources` / `PATCH /v1/data-sources/{id}` gövdesindeki `folderLayout` alanı.
 
 Uzun çağrı kayıtları için `audio.over_duration_policy: truncate` önerilir; aksi halde sınırı aşan
-dosyalar `ERROR` sayılır. Çok sayıda kaydı olan numaralarda `enrollment.max_total_speech_seconds`
-artırılmalıdır.
+dosyalar `ERROR` sayılır. Bir GSM numarasının tek bir kanalı çok sayıda uzun çağrı
+içerdiğinde `enrollment.max_total_speech_seconds` (varsayılan 180 sn) üst sınıra ulaşılır.
+
+Çok dosyalı bir konuşmacıda (örn. bir GSM kanalı) `enrollment.spread_sampling` açıksa ses
+yayılmalı olarak toplanır: her dosyanın ilk `enrollment.spread_window_seconds` (varsayılan 30 sn)
+bölümünden en fazla `enrollment.spread_per_file_seconds` (varsayılan 12 sn) gerçek konuşma
+alınır ve bu örnekler dosyalar arasında sırayla (round-robin) döndürülür. Böylece 180 sn'lik
+bütçe, mümkün olduğunca çok dosyadan azar azar örnekleyerek dolar; bütçe ilk turda dolmazsa
+sıradaki pencerelerden (örn. her dosyanın 30–60. saniyeleri) devam edilir. Tek dosyalı
+kayıtlarda ise tüm dosya kullanılır ve yalnızca son dosya 180 sn'e sığdırılacak şekilde
+kısaltılır.
 
 ## İki seviyeli centroid
 

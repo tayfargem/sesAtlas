@@ -17,7 +17,7 @@ import numpy as np
 import soundfile as sf
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-AUDIO_SUFFIXES = {".wav", ".flac", ".ogg", ".mp3", ".m4a"}
+AUDIO_SUFFIXES = {".aif", ".aiff", ".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"}
 REGISTRY_SCHEMA_VERSION = 1
 FOLDER_LAYOUTS = ("flat", "gsm")
 GSM_CORRELATION_LIMIT = 0.95

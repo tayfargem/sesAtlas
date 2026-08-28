@@ -29,7 +29,10 @@ verification: {similarity_threshold: 0.7}
 enrollment:
   aggregation: multi_reference
   min_total_speech_seconds: 20.0
-  max_total_speech_seconds: 300.0
+  max_total_speech_seconds: 180.0
+  spread_sampling: true
+  spread_window_seconds: 30.0
+  spread_per_file_seconds: 12.0
   min_reference_speech_seconds: 2.0
   max_clipping_ratio: 0.05
   duration_saturation_seconds: 10.0

@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     SPEAKER_CONFIG=/app/config/application-docker.yaml
 
-RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 git \
+RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 ffmpeg git \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 appuser
 

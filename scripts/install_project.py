@@ -12,6 +12,8 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 MODEL_DOWNLOADER = PROJECT_ROOT / "scripts" / "download_models.py"
 
+SYSTEM_PACKAGES: tuple[str, ...] = ("libsndfile1", "ffmpeg")
+
 MODEL_GROUPS: dict[str, tuple[str, ...]] = {
     # Default local speaker-recognition and SER models.
     "default": ("campplus", "emotion2vec_plus_base"),
@@ -44,6 +46,47 @@ def resolve_models(value: str) -> tuple[str, ...]:
         invalid_text = ", ".join(invalid) if invalid else value
         raise ValueError(f"Unknown model selection '{invalid_text}'. Valid values: {choices}")
     return tuple(dict.fromkeys(selected))
+
+
+def _dpkg_installed(package: str) -> bool:
+    """Return True if *package* is installed on a Debian-based system."""
+    try:
+        result = subprocess.run(
+            ("dpkg-query", "--show", package),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return result.returncode == 0
+    except FileNotFoundError:
+        return False
+
+
+def check_system_deps() -> None:
+    """Verify required Linux system packages and print actionable hints."""
+    missing: list[str] = []
+    for pkg in SYSTEM_PACKAGES:
+        if not _dpkg_installed(pkg):
+            missing.append(pkg)
+
+    if shutil.which("git") is None:
+        missing.append("git")
+
+    if not missing:
+        return
+
+    packages = " ".join(missing)
+    print(
+        "WARNING: missing system packages: " + ", ".join(missing),
+        file=sys.stderr,
+    )
+    print(
+        "  On Debian/Ubuntu run:  sudo apt-get install -y " + packages,
+        file=sys.stderr,
+    )
+    print(
+        "  Or install all at once: sudo xargs -a system-requirements.txt apt-get install -y",
+        file=sys.stderr,
+    )
 
 
 def run(command: Sequence[str]) -> None:
@@ -82,6 +125,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Do not configure the repository's Git hooks",
     )
+    parser.add_argument(
+        "--skip-system-check",
+        action="store_true",
+        help="Skip verification of required system packages",
+    )
     return parser
 
 
@@ -92,6 +140,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         models = resolve_models(args.models)
     except ValueError as exc:
         parser.error(str(exc))
+
+    if not args.skip_system_check:
+        check_system_deps()
 
     if not args.skip_hooks and (PROJECT_ROOT / ".git").exists():
         if shutil.which("git") is None:
