@@ -14,9 +14,11 @@ from speaker_recognition.domain.models import AudioStream, EnrollmentResult, Spe
 from speaker_recognition.enrollment.gsm import (
     CSV_COLUMNS,
     analyze_gsm_folder,
+    analyze_named_gsm_folder,
     entries_from_gsm_directory,
     filter_entries_by_phones,
     gsm_inventory,
+    named_direction_channels,
     serialize_gsm_report,
     write_gsm_csv_report,
 )
@@ -101,7 +103,9 @@ def test_identical_channels_flagged_as_crosstalk_and_excluded(tmp_path, preproce
     assert recording.is_crosstalk
     assert "correlation" in (recording.note or "")
     with pytest.raises(EnrollmentValidationError, match="no enrollable"):
-        entries_from_gsm_directory(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
+        entries_from_gsm_directory(
+            tmp_path, preprocessor=preprocessor, vad=PassThroughVad(), use_channel_sides=True
+        )
 
 
 def test_majority_vote_assigns_customer_role_per_folder(tmp_path, preprocessor):
@@ -130,7 +134,10 @@ def test_reversed_majority_flips_roles_in_speaker_ids(tmp_path, preprocessor):
     write_call(directory / "c.wav", left_amplitude=0.02, right_amplitude=0.8)
 
     entries = entries_from_gsm_directory(
-        tmp_path, preprocessor=preprocessor, vad=AmplitudeVad(threshold=0.3)
+        tmp_path,
+        preprocessor=preprocessor,
+        vad=AmplitudeVad(threshold=0.3),
+        use_channel_sides=True,
     )
 
     by_id = {entry.speaker_id: entry for entry in entries}
@@ -143,7 +150,9 @@ def test_reversed_majority_flips_roles_in_speaker_ids(tmp_path, preprocessor):
 def test_entries_group_files_with_channel_indexes_and_recording_ids(tmp_path, preprocessor):
     make_phone_folder(tmp_path, "05550001122", count=2)
 
-    entries = entries_from_gsm_directory(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
+    entries = entries_from_gsm_directory(
+        tmp_path, preprocessor=preprocessor, vad=PassThroughVad(), use_channel_sides=True
+    )
 
     assert [entry.speaker_id for entry in entries] == [
         "05550001122_left_customer",
@@ -170,7 +179,7 @@ def test_mono_and_error_files_reported_but_not_enrolled(tmp_path, preprocessor):
 
     report = analyze_gsm_folder(tmp_path, preprocessor=preprocessor, vad=AmplitudeVad())
     entries = entries_from_gsm_directory(
-        tmp_path, preprocessor=preprocessor, vad=AmplitudeVad()
+        tmp_path, preprocessor=preprocessor, vad=AmplitudeVad(), use_channel_sides=True
     )
 
     statuses = {item.file_path.name: item.status for item in report.phones[0].recordings}
@@ -235,6 +244,7 @@ def test_analysis_output_sidecar_written_during_entry_building(tmp_path, preproc
         preprocessor=preprocessor,
         vad=PassThroughVad(),
         analysis_output=sidecar,
+        use_channel_sides=True,
     )
 
     assert sidecar.is_file()
@@ -244,7 +254,9 @@ def test_filter_entries_by_phones_keeps_selected_prefixes(tmp_path, preprocessor
     make_phone_folder(tmp_path, "05550001122")
     make_phone_folder(tmp_path, "05550003344")
 
-    entries = entries_from_gsm_directory(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
+    entries = entries_from_gsm_directory(
+        tmp_path, preprocessor=preprocessor, vad=PassThroughVad(), use_channel_sides=True
+    )
 
     selected = filter_entries_by_phones(entries, {"05550003344"})
     assert {entry.speaker_id.split("_", 1)[0] for entry in selected} == {"05550003344"}
@@ -264,7 +276,7 @@ def test_gsm_inventory_summarizes_phones_and_warns_on_skipped_folders(
     sf.write(bad / "call.wav", np.column_stack((tone, tone)), SAMPLE_RATE)
 
     phones, warnings = gsm_inventory(
-        tmp_path, preprocessor=preprocessor, vad=AmplitudeVad()
+        tmp_path, preprocessor=preprocessor, vad=AmplitudeVad(), use_channel_sides=True
     )
 
     by_phone = {item["phone"]: item for item in phones}
@@ -321,6 +333,7 @@ def test_cli_analyze_gsm_writes_csv_report(tmp_path, monkeypatch):
             str(gsm_root),
             "--output",
             str(csv_output),
+            "--use-channel-sides",
         ]
     )
 
@@ -353,6 +366,7 @@ def test_cli_enroll_gsm_writes_json_report(tmp_path, monkeypatch):
             str(gsm_root),
             "--output",
             str(json_output),
+            "--use-channel-sides",
         ]
     )
 
@@ -364,3 +378,119 @@ def test_cli_enroll_gsm_writes_json_report(tmp_path, monkeypatch):
         "05550001122_left_customer",
         "05550001122_right_cc",
     }
+
+
+def _write_named_call(directory: Path, name: str) -> Path:
+    return write_call(directory / name)
+
+
+def test_named_direction_channels_maps_filename_term_to_channels():
+    assert named_direction_channels("2026-01-01_10-00-00_gelen_1_1.wav") == (0, 1)
+    assert named_direction_channels("2026-01-02_11-00-00_giden_2_2.wav") == (1, 0)
+    assert named_direction_channels("2026-01-03_12-00-00_bilinmiyor_3_3.wav") is None
+    assert named_direction_channels("plain_call.wav") is None
+
+
+def test_named_gsm_default_extracts_customer_from_gelen_and_giden(tmp_path, preprocessor):
+    directory = tmp_path / "05550001122"
+    directory.mkdir()
+    _write_named_call(directory, "2026-01-01_10-00-00_gelen_1_1.wav")
+    _write_named_call(directory, "2026-01-02_11-00-00_giden_2_2.wav")
+
+    entries = entries_from_gsm_directory(
+        tmp_path, preprocessor=preprocessor, vad=PassThroughVad()
+    )
+
+    assert [entry.speaker_id for entry in entries] == ["05550001122_customer"]
+    entry = entries[0]
+    assert entry.recording_ids == [
+        "05550001122/2026-01-01_10-00-00_gelen_1_1.wav",
+        "05550001122/2026-01-02_11-00-00_giden_2_2.wav",
+    ]
+    # gelen -> left channel (0), giden -> right channel (1)
+    assert entry.channel_indexes == [0, 1]
+
+
+def test_named_gsm_extract_roles_includes_cc(tmp_path, preprocessor):
+    directory = tmp_path / "05550001122"
+    directory.mkdir()
+    _write_named_call(directory, "a_gelen_x.wav")
+    _write_named_call(directory, "b_giden_y.wav")
+
+    entries = entries_from_gsm_directory(
+        tmp_path,
+        preprocessor=preprocessor,
+        vad=PassThroughVad(),
+        extract_roles=["customer", "cc"],
+    )
+
+    by_id = {entry.speaker_id: entry for entry in entries}
+    assert set(by_id) == {"05550001122_customer", "05550001122_cc"}
+    assert by_id["05550001122_customer"].channel_indexes == [0, 1]
+    assert by_id["05550001122_cc"].channel_indexes == [1, 0]
+
+
+def test_named_gsm_skips_unknown_and_unlabeled_files(tmp_path, preprocessor):
+    directory = tmp_path / "05550001122"
+    directory.mkdir()
+    _write_named_call(directory, "2026-01-01_10-00-00_gelen_1_1.wav")
+    _write_named_call(directory, "2026-01-02_11-00-00_bilinmiyor_2_2.wav")
+    _write_named_call(directory, "plain_call.wav")
+
+    entries = entries_from_gsm_directory(
+        tmp_path, preprocessor=preprocessor, vad=PassThroughVad()
+    )
+
+    assert [entry.speaker_id for entry in entries] == ["05550001122_customer"]
+    assert len(entries[0].files) == 1
+
+
+def test_named_gsm_skips_mono_labeled_file(tmp_path, preprocessor):
+    directory = tmp_path / "05550001122"
+    directory.mkdir()
+    time = np.arange(SAMPLE_RATE // 2, dtype=np.float32) / SAMPLE_RATE
+    tone = (0.4 * np.sin(2 * np.pi * 300.0 * time)).astype(np.float32)
+    sf.write(directory / "2026-01-01_10-00-00_gelen_1_1.wav", tone, SAMPLE_RATE)  # mono
+    _write_named_call(directory, "2026-01-02_11-00-00_gelen_2_2.wav")
+
+    entries = entries_from_gsm_directory(
+        tmp_path, preprocessor=preprocessor, vad=PassThroughVad()
+    )
+
+    assert len(entries) == 1
+    assert len(entries[0].files) == 1
+
+
+def test_named_gsm_inventory_reports_directions_and_roles(tmp_path, preprocessor):
+    directory = tmp_path / "05550001122"
+    directory.mkdir()
+    _write_named_call(directory, "a_gelen_x.wav")
+    _write_named_call(directory, "b_giden_y.wav")
+    _write_named_call(directory, "c_bilinmiyor_z.wav")
+
+    phones, warnings = gsm_inventory(
+        tmp_path, preprocessor=preprocessor, vad=PassThroughVad()
+    )
+
+    phone = phones[0]
+    assert phone["gelenCount"] == 1
+    assert phone["gidenCount"] == 1
+    assert phone["validCount"] == 2
+    assert phone["roles"] == ["customer", "cc"]
+    assert phone["extractedRoles"] == ["customer"]
+    assert any("c_bilinmiyor" in warning or "etiketsiz" in warning for warning in warnings)
+
+
+def test_named_gsm_analysis_report_marks_directions(tmp_path, preprocessor):
+    directory = tmp_path / "05550001122"
+    directory.mkdir()
+    _write_named_call(directory, "a_gelen_x.wav")
+    _write_named_call(directory, "b_giden_y.wav")
+
+    report = analyze_named_gsm_folder(tmp_path)
+
+    by_name = {rec.file_path.name: rec for phone in report.phones for rec in phone.recordings}
+    assert by_name["a_gelen_x.wav"].status == "NAMED"
+    assert by_name["a_gelen_x.wav"].direction == "gelen"
+    assert by_name["b_giden_y.wav"].status == "NAMED"
+    assert by_name["b_giden_y.wav"].direction == "giden"

@@ -184,9 +184,10 @@ class GsmRecordingReport:
     left_speech_seconds: float
     right_speech_seconds: float
     correlation: float | None
-    status: str  # VALID, CROSSTALK, MONO, ERROR
+    status: str  # VALID, CROSSTALK, MONO, ERROR, NAMED, SKIPPED_UNKNOWN, MONO_SKIP
     vote: str = ""  # side whose speech activity dominates; empty when not votable
     note: str | None = None
+    direction: str | None = None  # filename direction term (gelen/giden) in naming mode
 
     @property
     def is_crosstalk(self) -> bool:
@@ -204,7 +205,7 @@ class GsmPhoneReport:
 
     @property
     def valid_count(self) -> int:
-        return sum(item.status == "VALID" for item in self.recordings)
+        return sum(item.status in ("VALID", "NAMED") for item in self.recordings)
 
     @property
     def crosstalk_count(self) -> int:
@@ -241,7 +242,9 @@ class GsmFolderReport:
 
     @property
     def valid_recordings(self) -> int:
-        return sum(phone.valid_count for phone in self.phones)
+        return sum(
+            item.status in ("VALID", "NAMED") for phone in self.phones for item in phone.recordings
+        )
 
     @property
     def crosstalk_recordings(self) -> int:

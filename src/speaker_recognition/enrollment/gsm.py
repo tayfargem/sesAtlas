@@ -12,8 +12,10 @@ enroll each side as its own speaker through the regular batch pipeline.
 import csv
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import numpy as np
+import soundfile as sf
 
 from speaker_recognition.audio import AudioPreprocessor, load_audio
 from speaker_recognition.domain.models import (
@@ -26,6 +28,12 @@ from speaker_recognition.exceptions import EnrollmentValidationError, SpeakerRec
 from speaker_recognition.vad.base import VoiceActivityDetector
 
 from .batch import AUDIO_EXTENSIONS, BatchEnrollmentEntry
+
+# Filename direction terms that select which stereo channel carries the customer.
+GSM_CUSTOMER_TERM = "gelen"  # left (ch 0) = customer, right (ch 1) = call center
+GSM_AGENT_TERM = "giden"  # right (ch 1) = customer, left (ch 0) = call center
+GSM_UNKNOWN_TERM = "bilinmiyor"  # direction unknown -> skipped
+_CHANNEL_STATUSES = ("VALID", "CROSSTALK", "MONO", "ERROR")
 
 
 def _require_gsm_root(root: str | Path) -> Path:
@@ -41,6 +49,20 @@ def _audio_files(directory: Path) -> list[Path]:
         for path in directory.iterdir()
         if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS
     )
+
+
+def named_direction_channels(stem: str) -> tuple[int, int] | None:
+    """Map a recording filename stem to ``(customer_ch, cc_ch)`` for stereo files.
+
+    ``gelen`` puts the customer on the left (0) and the call center on the right
+    (1); ``giden`` swaps them. Files without a direction term are ignored.
+    """
+    lowered = stem.lower()
+    if GSM_CUSTOMER_TERM in lowered:
+        return (0, 1)
+    if GSM_AGENT_TERM in lowered:
+        return (1, 0)
+    return None
 
 
 def _speech_seconds(
@@ -170,6 +192,7 @@ def analyze_gsm_folder(
 CSV_COLUMNS = (
     "phone_number",
     "file",
+    "direction",
     "left_energy",
     "right_energy",
     "left_speech_seconds",
@@ -192,10 +215,12 @@ def write_gsm_csv_report(report: GsmFolderReport, output: str | Path) -> Path:
         writer.writerow(CSV_COLUMNS)
         for phone in report.phones:
             for recording in phone.recordings:
+                is_channel = recording.status in _CHANNEL_STATUSES
                 writer.writerow(
                     [
                         recording.phone_number,
                         recording.file_path.name,
+                        "" if recording.direction is None else recording.direction,
                         f"{recording.left_energy:.6f}",
                         f"{recording.right_energy:.6f}",
                         f"{recording.left_speech_seconds:.3f}",
@@ -203,8 +228,8 @@ def write_gsm_csv_report(report: GsmFolderReport, output: str | Path) -> Path:
                         "" if recording.correlation is None else f"{recording.correlation:.4f}",
                         recording.status,
                         recording.vote,
-                        phone.assigned_left_role,
-                        phone.assigned_right_role,
+                        phone.assigned_left_role if is_channel else "",
+                        phone.assigned_right_role if is_channel else "",
                         recording.note or "",
                     ]
                 )
@@ -244,6 +269,7 @@ def serialize_gsm_report(report: GsmFolderReport) -> dict:
                         ),
                         "status": recording.status,
                         "vote": recording.vote,
+                        "direction": recording.direction,
                         "note": recording.note,
                     }
                     for recording in phone.recordings
@@ -259,42 +285,119 @@ def entries_from_gsm_directory(
     *,
     preprocessor: AudioPreprocessor,
     vad: VoiceActivityDetector,
+    use_channel_sides: bool = False,
+    extract_roles: list[str] | None = None,
     max_correlation: float = 0.95,
     min_energy: float = 1e-8,
     customer_label: str = "customer",
     cc_label: str = "cc",
     analysis_output: str | Path | None = None,
 ) -> list[BatchEnrollmentEntry]:
-    """Build one enrollment entry per surviving speaker side of every phone number.
+    """Build enrollment entries for a GSM phone-number folder.
 
-    Crosstalk and unreadable recordings are excluded; mono files cannot be
-    attributed to either side and are skipped as well. Each valid stereo file
-    contributes its left channel to ``{phone}_left_{role}`` and its right channel
-    to ``{phone}_right_{role}``, where ``role`` comes from the folder-wide
-    majority vote. When ``analysis_output`` is given, the underlying report is
-    also written there as CSV.
+    The default (``use_channel_sides=False``) mode groups each recording by the
+    direction term in its filename: ``gelen`` puts the customer on the left
+    channel (0) and the call center on the right (1), while ``giden`` swaps
+    them. Every labeled stereo file contributes its customer channel to the
+    ``{phone}_customer`` entry and its call-center channel to ``{phone}_cc``;
+    only the roles listed in ``extract_roles`` (default ``["customer"]``) are
+    returned, so the call-center side is enrolled only when explicitly
+    requested. Files without a direction term (or mono) are skipped.
+
+    When ``use_channel_sides=True``, the legacy stereo analysis runs instead:
+    each valid recording's left/right channel becomes ``{phone}_left_{role}`` /
+    ``{phone}_right_{role}`` after a folder-wide majority vote. ``analysis_output``
+    writes the underlying report as CSV in either mode.
     """
-    report = analyze_gsm_folder(
-        root,
-        preprocessor=preprocessor,
-        vad=vad,
-        max_correlation=max_correlation,
-        min_energy=min_energy,
-    )
+    if use_channel_sides:
+        report = analyze_gsm_folder(
+            root,
+            preprocessor=preprocessor,
+            vad=vad,
+            max_correlation=max_correlation,
+            min_energy=min_energy,
+        )
+        if analysis_output is not None:
+            write_gsm_csv_report(report, analysis_output)
+        grouped: dict[str, BatchEnrollmentEntry] = {}
+        for phone in report.phones:
+            roles = {
+                0: customer_label if phone.assigned_left_role == "customer" else cc_label,
+                1: cc_label if phone.assigned_left_role == "customer" else customer_label,
+            }
+            for recording in phone.recordings:
+                if recording.status != "VALID":
+                    continue
+                for channel_index, role in roles.items():
+                    side = "left" if channel_index == 0 else "right"
+                    speaker_id = f"{phone.phone_number}_{side}_{role}"
+                    entry = grouped.get(speaker_id)
+                    if entry is None:
+                        entry = BatchEnrollmentEntry(
+                            speaker_id=speaker_id,
+                            files=[],
+                            display_name=speaker_id,
+                        )
+                        grouped[speaker_id] = entry
+                    entry.files.append(recording.file_path)
+                    entry.channel_indexes.append(channel_index)
+                    entry.recording_ids.append(
+                        f"{phone.phone_number}/{recording.file_path.name}"
+                    )
+        entries = list(grouped.values())
+        if not entries:
+            raise EnrollmentValidationError(
+                f"GSM directory produced no enrollable channel speakers: {report.root}"
+            )
+        for entry in entries:
+            if len(entry.channel_indexes) != len(entry.files):
+                raise EnrollmentValidationError(
+                    f"GSM entry '{entry.speaker_id}' has mismatched channel indexes and files"
+                )
+            if len(entry.recording_ids) != len(entry.files):
+                raise EnrollmentValidationError(
+                    f"GSM entry '{entry.speaker_id}' has mismatched recording ids and files"
+                )
+        return entries
+
     if analysis_output is not None:
-        write_gsm_csv_report(report, analysis_output)
+        write_gsm_csv_report(analyze_named_gsm_folder(root), analysis_output)
+    return _named_entries(
+        root,
+        customer_label=customer_label,
+        cc_label=cc_label,
+        extract_roles=extract_roles,
+    )
+
+
+def _named_entries(
+    root: str | Path,
+    *,
+    customer_label: str,
+    cc_label: str,
+    extract_roles: list[str] | None = None,
+) -> list[BatchEnrollmentEntry]:
+    """Build customer/cc entries from filename direction terms (default GSM mode)."""
+    source = _require_gsm_root(root)
+    extract = set(extract_roles) if extract_roles else {customer_label}
     grouped: dict[str, BatchEnrollmentEntry] = {}
-    for phone in report.phones:
-        roles = {
-            0: customer_label if phone.assigned_left_role == "customer" else cc_label,
-            1: cc_label if phone.assigned_left_role == "customer" else customer_label,
-        }
-        for recording in phone.recordings:
-            if recording.status != "VALID":
+    roles: dict[str, str] = {}
+    for directory in sorted(item for item in source.iterdir() if item.is_dir()):
+        for path in _audio_files(directory):
+            channels = named_direction_channels(path.stem)
+            if channels is None:
                 continue
-            for channel_index, role in roles.items():
-                side = "left" if channel_index == 0 else "right"
-                speaker_id = f"{phone.phone_number}_{side}_{role}"
+            try:
+                info = sf.info(path)
+            except (RuntimeError, OSError):
+                continue
+            if info.channels < 2:
+                continue
+            customer_ch, cc_ch = channels
+            phone = directory.name
+            for label, channel_index in ((customer_label, customer_ch), (cc_label, cc_ch)):
+                speaker_id = f"{phone}_{label}"
+                roles[speaker_id] = label
                 entry = grouped.get(speaker_id)
                 if entry is None:
                     entry = BatchEnrollmentEntry(
@@ -303,13 +406,13 @@ def entries_from_gsm_directory(
                         display_name=speaker_id,
                     )
                     grouped[speaker_id] = entry
-                entry.files.append(recording.file_path)
+                entry.files.append(path)
                 entry.channel_indexes.append(channel_index)
-                entry.recording_ids.append(f"{phone.phone_number}/{recording.file_path.name}")
-    entries = list(grouped.values())
+                entry.recording_ids.append(f"{phone}/{path.name}")
+    entries = [grouped[sid] for sid in grouped if roles[sid] in extract]
     if not entries:
         raise EnrollmentValidationError(
-            f"GSM directory produced no enrollable channel speakers: {report.root}"
+            f"GSM directory produced no enrollable named recordings: {source}"
         )
     for entry in entries:
         if len(entry.channel_indexes) != len(entry.files):
@@ -323,13 +426,104 @@ def entries_from_gsm_directory(
     return entries
 
 
-def gsm_analysis_options(config: object) -> dict[str, float | str]:
+def analyze_named_gsm_folder(root: str | Path) -> GsmFolderReport:
+    """Categorize recordings by filename direction term without loading audio.
+
+    Each file is checked for a ``gelen``/``giden`` term and for stereo content.
+    Results use ``NAMED`` (enrollable), ``SKIPPED_UNKNOWN`` (no direction term),
+    ``MONO_SKIP`` (labeled but mono) or ``ERROR`` (unreadable) statuses.
+    """
+    source = _require_gsm_root(root)
+    phones: list[GsmPhoneReport] = []
+    for directory in sorted(item for item in source.iterdir() if item.is_dir()):
+        files = _audio_files(directory)
+        if not files:
+            continue
+        phone = GsmPhoneReport(phone_number=directory.name)
+        for path in files:
+            channels = named_direction_channels(path.stem)
+            if channels is None:
+                phone.recordings.append(
+                    GsmRecordingReport(
+                        phone.phone_number,
+                        path,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        None,
+                        "SKIPPED_UNKNOWN",
+                        note="filename has no gelen/giden term",
+                    )
+                )
+                continue
+            direction = GSM_CUSTOMER_TERM if channels == (0, 1) else GSM_AGENT_TERM
+            try:
+                info = sf.info(path)
+                stereo = info.channels >= 2
+            except (RuntimeError, OSError) as exc:
+                phone.recordings.append(
+                    GsmRecordingReport(
+                        phone.phone_number,
+                        path,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        None,
+                        "ERROR",
+                        note=str(exc),
+                        direction=direction,
+                    )
+                )
+                continue
+            if not stereo:
+                phone.recordings.append(
+                    GsmRecordingReport(
+                        phone.phone_number,
+                        path,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        None,
+                        "MONO_SKIP",
+                        note="labeled but mono; skipped",
+                        direction=direction,
+                    )
+                )
+                continue
+            phone.recordings.append(
+                GsmRecordingReport(
+                    phone.phone_number,
+                    path,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    None,
+                    "NAMED",
+                    note=f"customer ch {channels[0]}, cc ch {channels[1]}",
+                    direction=direction,
+                )
+            )
+        phones.append(phone)
+    if not phones:
+        raise EnrollmentValidationError(
+            f"GSM directory has no subdirectories containing audio files: {source}"
+        )
+    return GsmFolderReport(root=source, phones=phones)
+
+
+def gsm_analysis_options(config: object) -> dict[str, object]:
     """Extract GSM analysis kwargs from an ``EnrollmentConfig``-like object."""
     return {
         "max_correlation": getattr(config, "gsm_max_correlation", 0.95),
         "min_energy": getattr(config, "gsm_min_channel_energy", 1e-8),
         "customer_label": getattr(config, "gsm_customer_label", "customer"),
         "cc_label": getattr(config, "gsm_cc_label", "cc"),
+        "use_channel_sides": getattr(config, "gsm_use_channel_sides", False),
+        "extract_roles": getattr(config, "gsm_extract_roles", None),
     }
 
 
@@ -347,47 +541,102 @@ def gsm_inventory(
     *,
     preprocessor: AudioPreprocessor,
     vad: VoiceActivityDetector,
+    use_channel_sides: bool = False,
+    extract_roles: list[str] | None = None,
     max_correlation: float = 0.95,
     min_energy: float = 1e-8,
 ) -> tuple[list[dict], list[str]]:
     """Summarize a GSM root as per-phone entries plus warnings for skipped folders.
 
-    Returns ``(phones, warnings)`` where each phone dict carries recording counts
-    and the majority-voted channel roles, and ``warnings`` lists subfolders that
-    produced no enrollable recordings or lost recordings to crosstalk/mono/error.
+    In the default (filename) mode, each phone dict reports ``gelenCount`` /
+    ``gidenCount`` and the ``roles`` / ``extractedRoles`` that will be enrolled.
+    In ``use_channel_sides`` mode it reports the majority-voted ``leftRole`` /
+    ``rightRole``. ``warnings`` lists subfolders that produced no enrollable
+    recordings or lost recordings to crosstalk/mono/error.
     """
-    report = analyze_gsm_folder(
-        root,
-        preprocessor=preprocessor,
-        vad=vad,
-        max_correlation=max_correlation,
-        min_energy=min_energy,
-    )
-    phones: list[dict] = []
+    phones: list[dict[str, Any]] = []
     warnings: list[str] = []
+    if use_channel_sides:
+        report = analyze_gsm_folder(
+            root,
+            preprocessor=preprocessor,
+            vad=vad,
+            max_correlation=max_correlation,
+            min_energy=min_energy,
+        )
+        for phone in report.phones:
+            skipped: list[str] = []
+            if phone.crosstalk_count:
+                skipped.append(f"{phone.crosstalk_count} crosstalk")
+            if phone.mono_count:
+                skipped.append(f"{phone.mono_count} mono")
+            if phone.error_count:
+                skipped.append(f"{phone.error_count} hatalı")
+            detail = ", ".join(skipped)
+            if not phone.valid_count:
+                warnings.append(f"{phone.phone_number}: kayıt yapılamaz ({detail})")
+            elif skipped:
+                warnings.append(f"{phone.phone_number}: {detail} dosya atlandı")
+            phones.append(
+                {
+                    "phone": phone.phone_number,
+                    "fileCount": len(phone.recordings),
+                    "validCount": phone.valid_count,
+                    "crosstalkCount": phone.crosstalk_count,
+                    "monoCount": phone.mono_count,
+                    "errorCount": phone.error_count,
+                    "leftRole": phone.assigned_left_role,
+                    "rightRole": phone.assigned_right_role,
+                }
+            )
+        return phones, warnings
+
+    report = analyze_named_gsm_folder(root)
+    extract = set(extract_roles) if extract_roles else {"customer"}
     for phone in report.phones:
-        skipped: list[str] = []
-        if phone.crosstalk_count:
-            skipped.append(f"{phone.crosstalk_count} crosstalk")
-        if phone.mono_count:
-            skipped.append(f"{phone.mono_count} mono")
-        if phone.error_count:
-            skipped.append(f"{phone.error_count} hatalı")
-        detail = ", ".join(skipped)
-        if not phone.valid_count:
+        gelen = sum(
+            1
+            for r in phone.recordings
+            if r.status == "NAMED" and r.direction == GSM_CUSTOMER_TERM
+        )
+        giden = sum(
+            1
+            for r in phone.recordings
+            if r.status == "NAMED" and r.direction == GSM_AGENT_TERM
+        )
+        named_total = gelen + giden
+        skipped_recordings = [r for r in phone.recordings if r.status != "NAMED"]
+        detail_parts: list[str] = []
+        if any(r.status == "SKIPPED_UNKNOWN" for r in skipped_recordings):
+            detail_parts.append("etiketsiz")
+        if any(r.status == "MONO_SKIP" for r in skipped_recordings):
+            detail_parts.append("mono")
+        if any(r.status == "ERROR" for r in skipped_recordings):
+            detail_parts.append("hatalı")
+        detail = ", ".join(detail_parts)
+        if named_total == 0:
             warnings.append(f"{phone.phone_number}: kayıt yapılamaz ({detail})")
-        elif skipped:
+        elif detail:
             warnings.append(f"{phone.phone_number}: {detail} dosya atlandı")
+        roles_present: list[str] = []
+        if gelen:
+            roles_present.append("customer")
+        if giden:
+            roles_present.append("cc")
         phones.append(
             {
                 "phone": phone.phone_number,
                 "fileCount": len(phone.recordings),
-                "validCount": phone.valid_count,
-                "crosstalkCount": phone.crosstalk_count,
-                "monoCount": phone.mono_count,
-                "errorCount": phone.error_count,
-                "leftRole": phone.assigned_left_role,
-                "rightRole": phone.assigned_right_role,
+                "validCount": named_total,
+                "gelenCount": gelen,
+                "gidenCount": giden,
+                "roles": roles_present,
+                "extractedRoles": [r for r in roles_present if r in extract],
+                "leftRole": None,
+                "rightRole": None,
+                "crosstalkCount": 0,
+                "monoCount": sum(1 for r in skipped_recordings if r.status == "MONO_SKIP"),
+                "errorCount": sum(1 for r in skipped_recordings if r.status == "ERROR"),
             }
         )
     return phones, warnings

@@ -12,12 +12,15 @@
   yol elle girilebilir veya masaüstü dosya yöneticisinden (sistem penceresi) seçilebilir.
   Taşınan/yeniden adlandırılan kaynakların adı, türü ve yolu düzenlenebilir. Klasör kaynakları
   için "Yerleşim" seçeneği sunar: **Düz konuşmacı klasörleri** (her alt klasör tek kişi) veya
-  **GSM stereo telefon kayıtları** (numara adlı alt klasörler, stereo sol/sağ kanal iki kişiyi
-  temsil eder). "Otomatik algıla" önizlemede ilk alt klasörlerin ses başlıklarını ve kanal
-  korelasyonunu inceleyip yerleşimi önerir; GSM olmayan alt klasörler uyarıyla atlanır.
-  Kaynak kartlarındaki "Kayıt" düğmesi envanteri çekip kişi/telefon seçim penceresi açar ve
-  ilerleme çubuğuyla toplu enrollment çalıştırır (GSM'de sol taraf `{telefon}_left_{rol}`,
-  sağ taraf `{telefon}_right_{rol}` olarak iki ayrı konuşmacı oluşturur).
+  **GSM stereo telefon kayıtları** (numara adlı alt klasörler). Varsayılan modda her kayıt
+  dosyasının adındaki `gelen`/`giden` etiketi müşteri/çağrı merkezi kanalını seçer
+  (`gelen`→sol müşteri, `giden`→sağ müşteri); `gsm_use_channel_sides: true` ise stereo sol/sağ
+  kanallar ayrı konuşmacı sayılır. "Otomatik algıla" önizlemede ilk alt klasörlerin ses
+  başlıklarını, kanal korelasyonunu ve dosya adı etiketlerini inceleyip yerleşimi önerir; GSM
+  olmayan alt klasörler uyarıyla atlanır. Kaynak kartlarındaki "Kayıt" düğmesi envanteri çekip
+  kişi/telefon seçim penceresi açar ve ilerleme çubuğuyla toplu enrollment çalıştırır
+  (varsayılan modda `{telefon}_customer`, `gsm_extract_roles` içinde `cc` varsa `{telefon}_cc`
+  olarak çıkarılır).
 - `/ui/speakers`: Konuşmacı kataloğu yönetimi — arama, durum filtresi (Aktif/Silinenler/Tümü),
   sıralanabilir kolonlar, sayfalama (200'er), CSV dışa aktarma, satır içi yeniden adlandırma
   (ad yanındaki kalem simgesi), çoklu seçim ile toplu silme/geri açma, kişi birleştirme;

@@ -284,6 +284,8 @@ class EnrollmentConfig(StrictModel):
     quality_selection_weight: float = Field(0.75, ge=0, le=1)
     diversity_selection_weight: float = Field(0.25, ge=0, le=1)
     store_reference_audio: bool = False
+    gsm_use_channel_sides: bool = False
+    gsm_extract_roles: list[str] = Field(default_factory=lambda: ["customer"])
     gsm_max_correlation: float = Field(0.95, ge=0, le=1)
     gsm_min_channel_energy: float = Field(1e-08, gt=0)
     gsm_customer_label: str = "customer"

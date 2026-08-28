@@ -36,32 +36,44 @@ ve başarısız kullanıcı sayılarını ve her kullanıcıya ait sonucu içeri
 ## GSM stereo klasör enrollment
 
 GSM çağrı arşivleri telefon numarası adlı alt klasörler (örn. `05559112233`) ve bunların içindeki
-stereo kayıtlardan oluşur: kanal 0 (sol) genellikle müşteri, kanal 1 (sağ) çağrı merkezi
-personelidir. Bu senaryo iki aşamalı çalışır: analiz ve kayıt.
+stereo kayıtlardan oluşur. Kayıt dosyalarının adı yön etiketi taşır: `…_gelen_…`, `…_giden_…`
+veya `…_bilinmiyor_…`. Varsayılan kayıt modu **dosya adı etiketine göre kanal seçimidir** (kanal
+ayrımı kapalıyken):
 
-**Analiz** (`analyze_gsm_folder`): her stereo kayıt için kanal enerjileri, kanallar arası Pearson
-korelasyonu ve kanal başına VAD konuşma süresi hesaplanır. `|korelasyon| >=`
-`enrollment.gsm_max_correlation` olan kayıtlar `CROSSTALK` olarak işaretlenir; iki veya daha az
-kanallı dosyalar `MONO`, okunamayan dosyalar `ERROR` durumundadır. Geçerli her kayıt, konuşma
-süresi fazla olan tarafa "müşteri" oyu verir; klasör genelinde çoğunluk oylaması sol/sağ
-rollerini belirler (eşitlikte sol varsayılanı korunur).
+- `gelen` → sol kanal (0) **müşteri**, sağ kanal (1) çağrı merkezi.
+- `giden` → sağ kanal (1) **müşteri**, sol kanal (0) çağrı merkezi.
+- `bilinmiyor` veya yön etiketi olmayan dosyalar atlanır.
 
-**Kayıt** (`entries_from_gsm_directory`): geçerli kayıtların sol kanalları `{telefon}_left_{rol}`,
-sağ kanalları `{telefon}_right_{rol}` konuşmacılarına toplanır (`rol`: `customer` veya `cc`,
-`enrollment.gsm_customer_label` / `gsm_cc_label` ile yapılandırılır). CROSSTALK, MONO ve ERROR
-kayıtları enroll edilmez. Her dosya `channel_index=0/1` ile mevcut çoklu referans hattına
-gönderilir; `recording_id` olarak `{telefon}/{dosya}` yazılır.
+Böylece bir telefon numarasındaki `gelen` ve `giden` dosyalarının tamamı **aynı müşteri**
+konuşmacısına (farklı fiziksel kanallardan) toplanır; varsayılan olarak yalnız müşteri enroll
+edilir. Çağrı merkezi tarafı (cc), yalnızca `enrollment.gsm_extract_roles` içine `cc` eklenirse
+enroll edilir (`gsm_extract_roles` varsayılanı `["customer"]`).
 
-CSV raporu sütunları: `phone_number,file,left_energy,right_energy,left_speech_seconds,
-right_speech_seconds,correlation,status,vote,left_role,right_role,note`.
+**Kayıt** (`entries_from_gsm_directory`, varsayılan mod): her etiketli stereo dosya için müşteri
+kanalı `{telefon}_customer`, çağrı merkezi kanalı `{telefon}_cc` girişine eklenir
+(`channel_index` dosyaya göre 0 veya 1). `recording_id` olarak `{telefon}/{dosya}` yazılır.
+Etiketsiz/mono/okunamaz dosyalar `SKIPPED_UNKNOWN` / `MONO_SKIP` / `ERROR` olarak atlanır.
 
-CLI:
+İsteğe bağlı **kanal ayrımı modu** (`enrollment.gsm_use_channel_sides: true`): bu eski davranıştır.
+Sol/sağ kanallar klasör genelinde çoğunluk oylamasıyla ayrılır; geçerli kayıtlar
+`{telefon}_left_{rol}` ve `{telefon}_right_{rol}` konuşmacılarına toplanır. `|korelasyon| >=`
+`gsm_max_correlation` kayıtlar `CROSSTALK`, iki veya daha az kanallı dosyalar `MONO`,
+okunamayanlar `ERROR` sayılır.
+
+CSV raporu sütunları: `phone_number,file,direction,left_energy,right_energy,left_speech_seconds,
+right_speech_seconds,correlation,status,vote,left_role,right_role,note` (`direction`: gelen/giden).
+
+CLI (varsayılan mod):
 
 ```bash
 speaker-recognition --config config/application-gui.yaml analyze-gsm --directory data/gsm \
     --output reports/gsm-analysis.csv
 speaker-recognition --config config/application-gui.yaml enroll-gsm --directory data/gsm \
     --output reports/gsm-enrollment.json
+# çağrı merkezi tarafını da enroll et:
+speaker-recognition enroll-gsm --directory data/gsm --extract-roles customer,cc
+# eski kanal ayrımı modu:
+speaker-recognition enroll-gsm --directory data/gsm --use-channel-sides
 ```
 
 API: `POST /v1/enrollment/gsm-analyze` (`directory`, isteğe bağlı `csvOutput`) ve
@@ -71,19 +83,21 @@ API: `POST /v1/enrollment/gsm-analyze` (`directory`, isteğe bağlı `csvOutput`
 ### Veri kaynakları entegrasyonu (folderLayout)
 
 GSM klasörleri Veri Kaynakları ekranından da doğrudan yönetilebilir. Klasör kaynağı kaydında
-yeni `folderLayout` alanı yapuyu belirler:
+`folderLayout` alanı yapuyı belirler:
 
 - `flat`: mevcut davranış; her alt klasör tek konuşmacı.
-- `gsm`: alt klasörler telefon numarası, her stereo dosyanın sol/sağ kanalı ayrı konuşmacı.
+- `gsm`: alt klasörler telefon numarası; her kayıt dosya adındaki gelen/giden etiketiyle
+  müşteri/çağrı merkezi kanalını seçer (varsayılan mod). `gsm_use_channel_sides: true` ise
+  stereo sol/sağ kanallar ayrı konuşmacı sayılır.
 - `auto` ("Otomatik algıla"): önizleme sırasında ilk alt klasörlerin ses başlıkları ile kısa
-  bir kanal-korelasyon örneği incelenir; incelenebilir alt klasörlerin %80'i farklı
-  konuşmacılı stereo ise `gsm`, aksi halde `flat` önerilir. Seçilen somut değer kayda yazılır.
+  bir kanal-korelasyon örneği incelenir; bunun yanı sıra dosya adlarında `gelen`/`giden`/
+  `bilinmiyor` etiketi aranır. İncelenebilir alt klasörlerin %80'i farklı konuşmacılı stereo
+  **veya** isim etiketli ise `gsm`, aksi halde `flat` önerilir. Seçilen somut değer kayda yazılır.
 
-Kayıt istatistiklerinde GSM kaynakları için `phoneCount` raporlanır ve `speakerCount`
-`telefon × 2` üst sınırı olarak verilir; kesin geçerli/crosstalk sayıları Önizle veya envanter
-ucunda çalışan VAD tabanlı GSM analiziyle üretilir. Tek kaynakta yalnızca seçilen yerleşim
-işlenir: GSM kaynağındaki mono/karışık alt klasörler enrollment dışı bırakılıp uyarı listesinde
-gösterilir.
+Kayıt istatistiklerinde GSM kaynakları için `phoneCount` raporlanır ve `speakerCount` telefon sayısına eşit verilir (varsayılan yalnız müşteri çıkarılır; `gsm_extract_roles` ikisini de
+içeriyorsa tahmini iki katına çıkar). Kesin geçerli/atlanan sayıları Önizle veya envanter ucunda
+çalışan GSM analiziyle üretilir. Tek kaynakta yalnızca seçilen yerleşim işlenir: etiketsiz/mono
+alt klasörler enrollment dışı bırakılıp uyarı listesinde gösterilir.
 
 İlgili uçlar: `GET /v1/data-sources/preview-speakers?layout=auto|flat|gsm`,
 `GET /v1/data-sources/{id}/inventory` (GSM'de `phones` + `warnings` döner),

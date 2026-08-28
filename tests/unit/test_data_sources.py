@@ -231,7 +231,7 @@ def test_registry_add_resolves_auto_layout_and_persists_gsm_stats(tmp_path):
 
     assert gsm_source["folderLayout"] == "gsm"
     assert gsm_source["stats"]["phoneCount"] == 2
-    assert gsm_source["stats"]["speakerCount"] == 4
+    assert gsm_source["stats"]["speakerCount"] == 2
     assert flat_source["folderLayout"] == "flat"
 
 

@@ -11,6 +11,7 @@ from speaker_recognition.benchmark.runner import run_benchmark, run_scaling_benc
 from speaker_recognition.config import load_config
 from speaker_recognition.enrollment import (
     analyze_gsm_folder,
+    analyze_named_gsm_folder,
     enroll_batch,
     entries_from_directory,
     entries_from_external_mapping,
@@ -60,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     analyze_gsm = sub.add_parser(
         "analyze-gsm",
-        help="Categorize left/right channels of stereo recordings in a GSM phone-number folder",
+        help="Categorize GSM recordings (channel sides or filename direction terms)",
     )
     analyze_gsm.add_argument(
         "--directory",
@@ -71,6 +72,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         default="reports/gsm-analysis.csv",
         help="CSV categorization report path",
+    )
+    analyze_gsm.add_argument(
+        "--use-channel-sides",
+        action="store_true",
+        help="Use legacy left/right channel analysis instead of filename direction terms",
     )
     enroll_gsm = sub.add_parser(
         "enroll-gsm",
@@ -85,6 +91,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         default="reports/gsm-enrollment.json",
         help="JSON result report path",
+    )
+    enroll_gsm.add_argument(
+        "--use-channel-sides",
+        action="store_true",
+        help="Use legacy left/right channel analysis instead of filename direction terms",
+    )
+    enroll_gsm.add_argument(
+        "--extract-roles",
+        default=None,
+        help="Comma-separated roles to enroll (default: customer; add cc for call center)",
     )
     for command in ("identify", "diarize", "process", "emotion"):
         item = sub.add_parser(command)
@@ -146,21 +162,34 @@ def main(argv: list[str] | None = None) -> int:
             return 2 if batch_report.failed_count else 0
         elif args.command == "analyze-gsm":
             enrollment_config = config.enrollment
-            gsm_report = analyze_gsm_folder(
-                args.directory,
-                preprocessor=runtime.enrollment.preprocessor,
-                vad=runtime.enrollment.vad,
-                max_correlation=enrollment_config.gsm_max_correlation,
-                min_energy=enrollment_config.gsm_min_channel_energy,
+            use_channel_sides = args.use_channel_sides or enrollment_config.gsm_use_channel_sides
+            gsm_report = (
+                analyze_gsm_folder(
+                    args.directory,
+                    preprocessor=runtime.enrollment.preprocessor,
+                    vad=runtime.enrollment.vad,
+                    max_correlation=enrollment_config.gsm_max_correlation,
+                    min_energy=enrollment_config.gsm_min_channel_energy,
+                )
+                if use_channel_sides
+                else analyze_named_gsm_folder(args.directory)
             )
             csv_output = write_gsm_csv_report(gsm_report, args.output)
             _print({**serialize_gsm_report(gsm_report), "csvOutput": str(csv_output)})
         elif args.command == "enroll-gsm":
             enrollment_config = config.enrollment
+            use_channel_sides = args.use_channel_sides or enrollment_config.gsm_use_channel_sides
+            extract_roles = (
+                [role.strip() for role in args.extract_roles.split(",") if role.strip()]
+                if args.extract_roles
+                else enrollment_config.gsm_extract_roles
+            )
             gsm_entries = entries_from_gsm_directory(
                 args.directory,
                 preprocessor=runtime.enrollment.preprocessor,
                 vad=runtime.enrollment.vad,
+                use_channel_sides=use_channel_sides,
+                extract_roles=extract_roles,
                 max_correlation=enrollment_config.gsm_max_correlation,
                 min_energy=enrollment_config.gsm_min_channel_energy,
                 customer_label=enrollment_config.gsm_customer_label,
