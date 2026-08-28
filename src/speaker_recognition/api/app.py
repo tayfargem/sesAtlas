@@ -58,6 +58,7 @@ from speaker_recognition.data_sources import (
 from speaker_recognition.embedding.registry import known_embedding_models
 from speaker_recognition.enrollment import (
     analyze_gsm_folder,
+    analyze_named_gsm_folder,
     enroll_batch,
     entries_from_directory,
     entries_from_external_mapping,
@@ -724,29 +725,39 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     Path(source["path"]),
                     preprocessor=runtime.enrollment.preprocessor,
                     vad=runtime.enrollment.vad,
-                    max_correlation=enrollment_config.gsm_max_correlation,
-                    min_energy=enrollment_config.gsm_min_channel_energy,
+                    use_channel_sides=enrollment_config.gsm_use_channel_sides,
+                    extract_roles=enrollment_config.gsm_extract_roles,
                 )
+                if enrollment_config.gsm_use_channel_sides:
+                    items = [
+                        {
+                            "speakerId": f"{item['phone']}_left_{item['leftRole']}",
+                            "fileCount": item["validCount"],
+                        }
+                        for item in phones
+                    ] + [
+                        {
+                            "speakerId": f"{item['phone']}_right_{item['rightRole']}",
+                            "fileCount": item["validCount"],
+                        }
+                        for item in phones
+                    ]
+                else:
+                    items = [
+                        {
+                            "speakerId": f"{item['phone']}_{role}",
+                            "fileCount": item["validCount"],
+                        }
+                        for item in phones
+                        for role in item.get("extractedRoles", [])
+                    ]
                 return {
                     "sourceId": source_id,
                     "sourceType": source["sourceType"],
                     "folderLayout": "gsm",
                     "phones": phones,
                     "warnings": warnings,
-                    "items": [
-                        {
-                            "speakerId": f"{item['phone']}_left_{item['leftRole']}",
-                            "fileCount": item["validCount"],
-                        }
-                        for item in phones
-                    ]
-                    + [
-                        {
-                            "speakerId": f"{item['phone']}_right_{item['rightRole']}",
-                            "fileCount": item["validCount"],
-                        }
-                        for item in phones
-                    ],
+                    "items": items,
                 }
             return {
                 "sourceId": source_id,
@@ -793,6 +804,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     Path(source["path"]),
                     preprocessor=runtime.enrollment.preprocessor,
                     vad=runtime.enrollment.vad,
+                    use_channel_sides=enrollment_config.gsm_use_channel_sides,
+                    extract_roles=enrollment_config.gsm_extract_roles,
                     max_correlation=enrollment_config.gsm_max_correlation,
                     min_energy=enrollment_config.gsm_min_channel_energy,
                 )
@@ -803,6 +816,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                         Path(source["path"]),
                         preprocessor=runtime.enrollment.preprocessor,
                         vad=runtime.enrollment.vad,
+                        use_channel_sides=enrollment_config.gsm_use_channel_sides,
+                        extract_roles=enrollment_config.gsm_extract_roles,
                         max_correlation=enrollment_config.gsm_max_correlation,
                         min_energy=enrollment_config.gsm_min_channel_energy,
                         customer_label=enrollment_config.gsm_customer_label,
@@ -980,9 +995,32 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     allowed_path,
                     preprocessor=runtime.enrollment.preprocessor,
                     vad=runtime.enrollment.vad,
-                    max_correlation=enrollment_config.gsm_max_correlation,
-                    min_energy=enrollment_config.gsm_min_channel_energy,
+                    use_channel_sides=enrollment_config.gsm_use_channel_sides,
+                    extract_roles=enrollment_config.gsm_extract_roles,
                 )
+                if enrollment_config.gsm_use_channel_sides:
+                    speakers = [
+                        {
+                            "speakerId": f"{item['phone']}_left_{item['leftRole']}",
+                            "fileCount": item["validCount"],
+                        }
+                        for item in phones
+                    ] + [
+                        {
+                            "speakerId": f"{item['phone']}_right_{item['rightRole']}",
+                            "fileCount": item["validCount"],
+                        }
+                        for item in phones
+                    ]
+                else:
+                    speakers = [
+                        {
+                            "speakerId": f"{item['phone']}_{role}",
+                            "fileCount": item["validCount"],
+                        }
+                        for item in phones
+                        for role in item.get("extractedRoles", [])
+                    ]
                 return {
                     "path": str(allowed_path),
                     "speakerIdPattern": pattern,
@@ -990,20 +1028,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     "detection": detection,
                     "phones": phones,
                     "warnings": warnings,
-                    "speakers": [
-                        {
-                            "speakerId": f"{item['phone']}_left_{item['leftRole']}",
-                            "fileCount": item["validCount"],
-                        }
-                        for item in phones
-                    ]
-                    + [
-                        {
-                            "speakerId": f"{item['phone']}_right_{item['rightRole']}",
-                            "fileCount": item["validCount"],
-                        }
-                        for item in phones
-                    ],
+                    "speakers": speakers,
                     "ignoredFolders": [],
                 }
             compiled = compile_speaker_pattern(pattern or None)
@@ -1667,17 +1692,20 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.post("/v1/enrollment/gsm-analyze")
     def gsm_analyze_endpoint(payload: Annotated[dict[str, Any], Body()]):
-        """Categorize left/right channels of stereo recordings in a GSM folder."""
+        """Categorize GSM recordings (channel sides or filename direction terms)."""
         try:
             directory = ensure_allowed_data_path(str(payload.get("directory", "")))
             enrollment_config = state.config.enrollment
-            report = analyze_gsm_folder(
-                directory,
-                preprocessor=services().enrollment.preprocessor,
-                vad=services().enrollment.vad,
-                max_correlation=enrollment_config.gsm_max_correlation,
-                min_energy=enrollment_config.gsm_min_channel_energy,
-            )
+            if enrollment_config.gsm_use_channel_sides:
+                report = analyze_gsm_folder(
+                    directory,
+                    preprocessor=services().enrollment.preprocessor,
+                    vad=services().enrollment.vad,
+                    max_correlation=enrollment_config.gsm_max_correlation,
+                    min_energy=enrollment_config.gsm_min_channel_energy,
+                )
+            else:
+                report = analyze_named_gsm_folder(directory)
             csv_output: Path | None = None
             raw_output = str(payload.get("csvOutput", "") or "").strip()
             if raw_output:
@@ -1707,6 +1735,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 directory,
                 preprocessor=runtime.enrollment.preprocessor,
                 vad=runtime.enrollment.vad,
+                use_channel_sides=enrollment_config.gsm_use_channel_sides,
+                extract_roles=enrollment_config.gsm_extract_roles,
                 max_correlation=enrollment_config.gsm_max_correlation,
                 min_energy=enrollment_config.gsm_min_channel_energy,
                 customer_label=enrollment_config.gsm_customer_label,

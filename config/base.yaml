@@ -41,6 +41,8 @@ enrollment:
   quality_selection_weight: 0.75
   diversity_selection_weight: 0.25
   store_reference_audio: false
+  gsm_use_channel_sides: false
+  gsm_extract_roles: [customer]
 benchmark: {enabled: false, warmup_runs: 5, test_runs: 100, models: [redimnet2_b2, campplus, ecapa], history_directory: reports/benchmark-history}
 api:
   max_upload_bytes: 52428800

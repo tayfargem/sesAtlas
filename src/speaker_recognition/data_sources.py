@@ -111,8 +111,18 @@ def detect_folder_layout(root: Path, sample_limit: int = 8) -> dict[str, Any]:
     resolved = root.expanduser().resolve()
     if not resolved.is_dir():
         raise ValueError(f"Folder does not exist: {resolved}")
+    from speaker_recognition.enrollment.gsm import (
+        GSM_AGENT_TERM as _GSM_AGENT_TERM,
+    )
+    from speaker_recognition.enrollment.gsm import (
+        GSM_CUSTOMER_TERM as _GSM_CUSTOMER_TERM,
+    )
+    from speaker_recognition.enrollment.gsm import (
+        GSM_UNKNOWN_TERM as _GSM_UNKNOWN_TERM,
+    )
+
     directories = sorted(item for item in resolved.iterdir() if item.is_dir())
-    checked = gsm_like = numeric_named = 0
+    checked = gsm_like = numeric_named = named_like = 0
     examples: list[str] = []
     flat_examples: list[str] = []
     for directory in directories[:sample_limit]:
@@ -128,13 +138,22 @@ def detect_folder_layout(root: Path, sample_limit: int = 8) -> dict[str, Any]:
         except (RuntimeError, OSError):
             continue
         checked += 1
-        if info.channels >= 2 and _channels_distinct(audio[0], info):
+        is_stereo_distinct = info.channels >= 2 and _channels_distinct(audio[0], info)
+        is_named = any(
+            _GSM_CUSTOMER_TERM in path.stem.lower()
+            or _GSM_AGENT_TERM in path.stem.lower()
+            or _GSM_UNKNOWN_TERM in path.stem.lower()
+            for path in audio
+        )
+        if is_stereo_distinct:
             gsm_like += 1
             if directory.name.isdigit():
                 numeric_named += 1
-            if len(examples) < 3:
-                examples.append(directory.name)
-        elif len(flat_examples) < 3:
+        if is_named:
+            named_like += 1
+        if len(examples) < 3:
+            examples.append(directory.name)
+        if not is_stereo_distinct and not is_named and len(flat_examples) < 3:
             flat_examples.append(directory.name)
     if checked == 0:
         return {
@@ -148,13 +167,21 @@ def detect_folder_layout(root: Path, sample_limit: int = 8) -> dict[str, Any]:
             ),
         }
     ratio = gsm_like / checked
-    layout = "gsm" if ratio >= 0.8 else "flat"
+    named_ratio = named_like / checked
+    layout = "gsm" if (ratio >= 0.8 or named_ratio >= 0.8) else "flat"
     numeric_note = f" {numeric_named} tanesi numara adlı" if numeric_named else ""
     if layout == "gsm":
-        reason = (
-            f"{checked} alt klasörün {gsm_like} tanesi farklı konuşmacılı stereo "
-            f"kayıt içeriyor ({ratio:.0%});{numeric_note}"
-        )
+        if ratio >= 0.8:
+            reason = (
+                f"{checked} alt klasörün {gsm_like} tanesi farklı konuşmacılı stereo "
+                f"kayıt içeriyor ({ratio:.0%});{numeric_note}"
+            )
+        else:
+            reason = (
+                f"{checked} alt klasörün {named_like} tanesi gelen/giden/bilinmiyor "
+                f"etiketli kayıt içeriyor ({named_ratio:.0%}); GSM (isim etiketli) "
+                f"yerleşimi önerildi{numeric_note}"
+            )
     else:
         reason = (
             f"{checked} alt klasörden yalnız {gsm_like} tanesi stereo/farklı kanallı; "
@@ -244,7 +271,7 @@ def _audio_stats(
         # Precise valid/crosstalk counts require the VAD-based GSM inventory.
         phone_count = len(phones - {""})
         stats["phoneCount"] = phone_count
-        stats["speakerCount"] = phone_count * 2
+        stats["speakerCount"] = phone_count
     return stats
 
 

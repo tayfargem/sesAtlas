@@ -36,6 +36,7 @@ def make_client(demo_config):
 
 def test_preview_auto_detects_gsm_layout_and_reports_phones(demo_config, tmp_path):
     root = make_gsm_root(tmp_path / "gsm", include_bad=False)
+    demo_config.enrollment.gsm_use_channel_sides = True
     client = make_client(demo_config)
 
     response = client.get(
@@ -57,6 +58,7 @@ def test_preview_auto_detects_gsm_layout_and_reports_phones(demo_config, tmp_pat
 
 def test_preview_gsm_layout_reports_crosstalk_warnings(demo_config, tmp_path):
     root = make_gsm_root(tmp_path / "gsm")
+    demo_config.enrollment.gsm_use_channel_sides = True
     client = make_client(demo_config)
 
     response = client.get(
@@ -92,6 +94,7 @@ def test_add_source_persists_folder_layout_and_gsm_inventory_exposes_phones(
     demo_config, tmp_path
 ):
     root = make_gsm_root(tmp_path / "gsm")
+    demo_config.enrollment.gsm_use_channel_sides = True
     client = make_client(demo_config)
 
     added = client.post(
@@ -159,3 +162,58 @@ def test_patch_can_switch_flat_source_to_gsm_layout(demo_config, tmp_path):
     updated = patched.json()["source"]
     assert updated["folderLayout"] == "gsm"
     assert updated["stats"]["phoneCount"] == 2
+
+
+def make_named_gsm_root(root, include_bad=True):
+    good = root / "05550001122"
+    good.mkdir(parents=True)
+    write_call(good / "2026-01-01_10-00-00_gelen_1_1.wav")
+    write_call(good / "2026-01-02_11-00-00_giden_2_2.wav")
+    if include_bad:
+        bad = root / "05559998877"
+        bad.mkdir(parents=True)
+        time = np.arange(8000, dtype=np.float32) / 16000
+        tone = (0.4 * np.sin(2 * np.pi * 300.0 * time)).astype(np.float32)
+        sf.write(bad / "2026-01-03_12-00-00_gelen_3_3.wav", tone, 16000)  # mono
+    return root
+
+
+def test_preview_gsm_named_default_extracts_only_customer(demo_config, tmp_path):
+    root = make_named_gsm_root(tmp_path / "gsm", include_bad=True)
+    client = make_client(demo_config)
+
+    response = client.get(
+        "/v1/data-sources/preview-speakers",
+        params={"path": str(root), "layout": "gsm"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    good = next(p for p in payload["phones"] if p["phone"] == "05550001122")
+    assert good["gelenCount"] == 1 and good["gidenCount"] == 1
+    assert good["extractedRoles"] == ["customer"]
+    assert {item["speakerId"] for item in payload["speakers"]} == {"05550001122_customer"}
+    bad = next(p for p in payload["phones"] if p["phone"] == "05559998877")
+    assert bad["validCount"] == 0
+    assert any("05559998877" in warning for warning in payload["warnings"])
+
+
+def test_enroll_from_named_gsm_source_enrolls_customer_only(demo_config, tmp_path):
+    root = make_named_gsm_root(tmp_path / "gsm", include_bad=False)
+    client = make_client(demo_config)
+
+    added = client.post(
+        "/v1/data-sources",
+        json={"name": "Calls", "path": str(root), "sourceType": "folder", "folderLayout": "gsm"},
+    )
+    source_id = added.json()["source"]["id"]
+
+    response = client.post(
+        f"/v1/data-sources/{source_id}/enroll", json={"selection": "all"}
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "COMPLETED"
+    assert payload["enrolledCount"] == 1
+    assert {item["speakerId"] for item in payload["items"]} == {"05550001122_customer"}

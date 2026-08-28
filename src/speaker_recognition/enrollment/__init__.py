@@ -7,6 +7,7 @@ from .batch import (
 )
 from .gsm import (
     analyze_gsm_folder,
+    analyze_named_gsm_folder,
     entries_from_gsm_directory,
     filter_entries_by_phones,
     gsm_inventory,
@@ -19,6 +20,7 @@ __all__ = [
     "BatchEnrollmentEntry",
     "EnrollmentService",
     "analyze_gsm_folder",
+    "analyze_named_gsm_folder",
     "enroll_batch",
     "entries_from_directory",
     "entries_from_external_mapping",
