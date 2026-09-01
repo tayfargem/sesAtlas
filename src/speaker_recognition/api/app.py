@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager, contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import asdict
 from functools import partial
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from threading import RLock
 from typing import Annotated, Any, Literal, cast
 
@@ -87,6 +87,7 @@ from speaker_recognition.utils.speaker_ids import generate_unique_speaker_id
 from speaker_recognition.versions import ALGORITHM_VERSIONS
 
 from .exception_handlers import register_handlers
+from .helpers import temp_upload_file
 from .jobs import JobBusyError, JobManager
 from .local_path_picker import select_local_path
 from .routers.ui import router as ui_router
@@ -180,15 +181,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     )
 
     def ensure_allowed_data_path(path: str | Path) -> Path:
-        resolved = Path(path).expanduser().resolve()
-        roots = [item.expanduser().resolve() for item in state.config.api.allowed_data_roots]
-        if not any(resolved == root or resolved.is_relative_to(root) for root in roots):
-            raise ValueError(
-                f"Data source path '{resolved}' is outside api.allowed_data_roots "
-                f"({[str(root) for root in roots]}). Add the folder to "
-                "'İzinli veri kökleri' in the Ayarlar screen and apply."
-            )
-        return resolved
+        from .helpers import ensure_allowed_data_path as _helpers_ensure
+
+        return _helpers_ensure(path, state.config.api.allowed_data_roots)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -247,39 +242,33 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def validated_runtime_config(payload: dict[str, Any]) -> ApplicationConfig:
         return validated_config(payload)
 
-    async def save_upload(upload: UploadFile) -> Path:
-        max_upload_bytes = state.config.api.max_upload_bytes
-        payload = await upload.read(max_upload_bytes + 1)
-        if len(payload) > max_upload_bytes:
+    # helpers: batch_upload_destination -> imported, save_upload -> temp_upload_file
+    # keep thin wrappers delegating to helpers to avoid duplication
+    def _batch_upload_destination(root: Path, relative_path: str) -> Path:
+        from .helpers import batch_upload_destination as _helpers_batch
+
+        return _helpers_batch(root, relative_path)
+
+    # expose as same name for existing call-sites (delegates, not duplicate logic)
+    batch_upload_destination = _batch_upload_destination
+
+    async def save_upload(upload: UploadFile) -> Path:  # noqa: D401 - thin wrapper, real logic in helpers.temp_upload_file
+
+        # Use helper's logic but keep simple return-path semantics for legacy endpoints
+        # (new code should use `async with temp_upload_file(...) as path:`)
+        max_bytes = state.config.api.max_upload_bytes
+        payload = await upload.read(max_bytes + 1)
+        if len(payload) > max_bytes:
             raise HTTPException(status_code=413, detail="Uploaded audio exceeds max_upload_bytes")
         suffix = Path(upload.filename or "audio.wav").suffix or ".wav"
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as handle:
             handle.write(payload)
         return Path(handle.name)
 
-    def batch_upload_destination(root: Path, relative_path: str) -> Path:
-        normalized = relative_path.strip().replace("\\", "/")
-        relative = PurePosixPath(normalized)
-        parts = relative.parts
-        if (
-            not normalized
-            or relative.is_absolute()
-            or any(part in {"", ".", ".."} for part in parts)
-            or (parts and ":" in parts[0])
-        ):
-            raise EnrollmentValidationError(f"Invalid batch upload relative path: {relative_path}")
-        destination = root.joinpath(*parts).resolve()
-        resolved_root = root.resolve()
-        if resolved_root not in destination.parents:
-            raise EnrollmentValidationError(f"Batch upload path escapes its root: {relative_path}")
-        return destination
+    async def save_batch_upload(upload: UploadFile, root: Path, relative_path: str) -> Path:
+        from .helpers import batch_upload_destination as _helpers_batch
 
-    async def save_batch_upload(
-        upload: UploadFile,
-        root: Path,
-        relative_path: str,
-    ) -> Path:
-        destination = batch_upload_destination(root, relative_path)
+        destination = _helpers_batch(root, relative_path)
         payload = await upload.read()
         if len(payload) > state.config.api.max_upload_bytes:
             raise HTTPException(status_code=413, detail="Uploaded audio exceeds max_upload_bytes")
@@ -667,21 +656,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
 
     def selected_speaker_ids(payload: dict[str, Any], available: list[str]) -> list[str]:
-        selection = str(payload.get("selection", "all"))
-        if selection == "all":
-            return available
-        if selection == "count":
-            limit = int(payload.get("limit", 0))
-            if limit < 1:
-                raise ValueError("limit must be positive")
-            return available[:limit]
-        if selection == "selected":
-            requested = [str(item) for item in payload.get("speakerIds", [])]
-            selected = [item for item in available if item in requested]
-            if not selected:
-                raise ValueError("Select at least one available speaker")
-            return selected
-        raise ValueError("selection must be all, count, or selected")
+        from .helpers import selected_speaker_ids as _helpers_select
+
+        return _helpers_select(payload, available)
 
     @application.post("/v1/data-sources/{source_id}/enroll")
     def enroll_from_data_source(source_id: str, payload: Annotated[dict[str, Any], Body()]):
@@ -796,13 +773,13 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 "items": imported,
             }
         except (
-            KeyError,
-            OSError,
-            SpeakerRecognitionError,
-            ValueError,
-            sqlite3.DatabaseError,
-        ) as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
+                KeyError,
+                OSError,
+                SpeakerRecognitionError,
+                ValueError,
+                sqlite3.DatabaseError,
+            ) as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
         finally:
             job_manager.finish()
 
@@ -845,6 +822,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raise ValueError("Unsupported operation")
         except (KeyError, OSError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        finally:
+            job_manager.finish()
 
     @application.post("/v1/data-sources")
     def add_data_source(payload: Annotated[dict[str, Any], Body()]):
@@ -1615,6 +1594,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             )
         except (OSError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        finally:
+            job_manager.finish()
 
     @application.post("/v1/enrollment/gsm-enroll")
     def gsm_enroll_endpoint(payload: Annotated[dict[str, Any], Body()]):
@@ -1677,8 +1658,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         audio_file: Annotated[UploadFile, File()],
         include_embedding: Annotated[bool, Query()] = False,
     ):
-        path = await save_upload(audio_file)
-        try:
+        async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
             vector = services().pipeline.embed_file(path)
             result: dict[str, Any] = {
                 "embeddingModel": services().embedder.model_key,
@@ -1692,8 +1672,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     )
                 result["embedding"] = vector.tolist()
             return result
-        finally:
-            path.unlink(missing_ok=True)
 
     @application.post("/v1/verify")
     async def verify(
@@ -1703,11 +1681,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()
         ] = None,
     ):
-        path = await save_upload(audio_file)
-        try:
+        async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
             return serialize(services().pipeline.verify(path, speaker_id, metric))
-        finally:
-            path.unlink(missing_ok=True)
 
     @application.post("/v1/identify")
     async def identify(
@@ -1717,8 +1692,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         ] = None,
         all_metrics: Annotated[bool, Form()] = False,
     ):
-        path = await save_upload(audio_file)
-        try:
+        async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
             pipeline = services().pipeline
             if all_metrics:
                 results = pipeline.identify_metrics(
@@ -1731,16 +1705,11 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     "Identify expects one speaker stream; use /v1/process for multi-speaker audio"
                 )
             return serialize(result.speakers[0])
-        finally:
-            path.unlink(missing_ok=True)
 
     @application.post("/v1/diarize")
     async def diarize(audio_file: Annotated[UploadFile, File()]):
-        path = await save_upload(audio_file)
-        try:
+        async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
             return {"segments": serialize(services().pipeline.diarize(path))}
-        finally:
-            path.unlink(missing_ok=True)
 
     @application.post("/v1/process")
     async def process(
@@ -1749,30 +1718,23 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()
         ] = None,
     ):
-        path = await save_upload(audio_file)
-        try:
+        async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
             runtime = services()
             result = runtime.pipeline.process(path, metric)
             emotion_result = runtime.emotion.analyze_audio(path) if runtime.emotion else None
             return processing_payload(result, emotion_result)
-        finally:
-            path.unlink(missing_ok=True)
 
     @application.post("/v1/emotion")
     async def analyze_emotion(audio_file: Annotated[UploadFile, File()]):
-        path = await save_upload(audio_file)
-        try:
+        async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
             runtime = services()
             if runtime.emotion is None:
                 raise ModelUnavailableError("Emotion analysis is disabled by configuration")
             return serialize(runtime.emotion.analyze_audio(path))
-        finally:
-            path.unlink(missing_ok=True)
 
     @application.post("/v1/transcribe")
     async def transcribe(audio_file: Annotated[UploadFile, File()]):
-        path = await save_upload(audio_file)
-        try:
+        async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
             runtime = services()
             if runtime.transcription is None:
                 raise ModelUnavailableError("Speech-to-text is disabled by configuration")
@@ -1780,8 +1742,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 path, audio_file.filename or "audio"
             )
             return transcription_payload(result, artifacts)
-        finally:
-            path.unlink(missing_ok=True)
 
     @application.websocket("/v1/stream")
     async def live_stream(websocket: WebSocket, emotion: bool = False):
