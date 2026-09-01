@@ -8,9 +8,8 @@ import tempfile
 import uuid
 from contextlib import asynccontextmanager, contextmanager, suppress
 from contextvars import ContextVar
-from dataclasses import asdict, is_dataclass
+from dataclasses import asdict
 from functools import partial
-from importlib.resources import files
 from pathlib import Path, PurePosixPath
 from threading import RLock
 from typing import Annotated, Any, Literal, cast
@@ -29,7 +28,7 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -87,74 +86,13 @@ from speaker_recognition.utils.request_context import request_id_context
 from speaker_recognition.utils.speaker_ids import generate_unique_speaker_id
 from speaker_recognition.versions import ALGORITHM_VERSIONS
 
-from .architecture_ui import ARCHITECTURE_UI_HTML
-from .benchmark_details_ui import BENCHMARK_DETAILS_UI_HTML
-from .config_ui import CONFIG_UI_HTML
-from .dashboard_ui import DASHBOARD_UI_HTML
-from .data_ui import DATA_UI_HTML
+from .exception_handlers import register_handlers
 from .jobs import JobBusyError, JobManager
 from .local_path_picker import select_local_path
-from .speakers_ui import SPEAKERS_UI_HTML
-from .theme import THEME_CSS, THEME_JS
-from .user_ui import USER_UI_HTML
+from .routers.ui import router as ui_router
+from .serializers import processing_payload, serialize, serialize_reference, transcription_payload
 
 logger = logging.getLogger("speaker_recognition.api")
-PROJECT_LOGO = Path(str(files("speaker_recognition").joinpath("_assets", "sesAtlas.jpeg")))
-
-
-def _camel(value: str) -> str:
-    first, *rest = value.split("_")
-    return first + "".join(item.capitalize() for item in rest)
-
-
-def serialize(value: Any) -> Any:
-    if is_dataclass(value) and not isinstance(value, type):
-        value = asdict(value)
-    if isinstance(value, dict):
-        return {_camel(str(key)): serialize(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [serialize(item) for item in value]
-    return value
-
-
-def serialize_reference(reference: Any) -> dict[str, Any]:
-    return {
-        "id": reference.internal_id,
-        "speakerId": reference.speaker_id,
-        "displayName": reference.display_name,
-        "modelKey": reference.model_key,
-        "sourceName": reference.source_name,
-        "recordingId": reference.recording_id,
-        "channelIndex": reference.channel_index,
-        "speechDurationSeconds": reference.speech_duration_seconds,
-        "qualityScore": reference.quality_score,
-        "vadActivityRatio": reference.vad_activity_ratio,
-        "clippingRatio": reference.clipping_ratio,
-        "active": reference.active,
-    }
-
-
-def processing_payload(result, emotion=None) -> dict[str, Any]:
-    payload = {
-        "file": result.file,
-        "processing": {
-            "sampleRate": result.sample_rate,
-            "channelMode": result.channel_mode,
-            "vadEnabled": result.vad_enabled,
-            "diarizationEnabled": result.diarization_enabled,
-            "embeddingModel": result.embedding_model,
-            "searchBackend": result.search_backend,
-        },
-        "speakers": serialize(result.speakers),
-        "timing": serialize(result.timing),
-    }
-    if emotion is not None:
-        payload["emotion"] = serialize(emotion)
-    return payload
-
-
-def transcription_payload(result, artifacts: dict[str, str]) -> dict[str, Any]:
-    return {"transcript": serialize(result), "artifacts": artifacts}
 
 
 class ServiceState:
@@ -178,7 +116,6 @@ class ServiceState:
             return self.services
 
     def apply(self, config: ApplicationConfig) -> ApplicationServices:
-        """Build first and swap only after the new configuration is ready."""
         model_changed = (
             self.config.embedding.provider,
             self.config.embedding.model,
@@ -260,6 +197,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     application = FastAPI(title="SesAtlas", version=__version__, lifespan=lifespan)
     application.state.service_state = state
+    application.include_router(ui_router)
+    register_handlers(application)
 
     @application.middleware("http")
     async def request_id_middleware(request: Request, call_next):
@@ -347,52 +286,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(payload)
         return destination
-
-    @application.get("/", include_in_schema=False)
-    def root():
-        return RedirectResponse("/ui")
-
-    @application.get("/ui", response_class=HTMLResponse, include_in_schema=False)
-    def user_ui():
-        return USER_UI_HTML
-
-    @application.get("/ui/theme.css", include_in_schema=False)
-    def theme_css():
-        return Response(THEME_CSS, media_type="text/css")
-
-    @application.get("/ui/theme.js", include_in_schema=False)
-    def theme_js():
-        return Response(THEME_JS, media_type="application/javascript")
-
-    @application.get("/ui/logo", include_in_schema=False)
-    def project_logo():
-        return FileResponse(PROJECT_LOGO, media_type="image/jpeg")
-
-    @application.get("/ui/settings", response_class=HTMLResponse, include_in_schema=False)
-    def configuration_ui():
-        return CONFIG_UI_HTML
-
-    @application.get("/ui/architecture", response_class=HTMLResponse, include_in_schema=False)
-    def architecture_ui():
-        return ARCHITECTURE_UI_HTML
-
-    @application.get("/ui/dashboard", response_class=HTMLResponse, include_in_schema=False)
-    def dashboard_ui():
-        return DASHBOARD_UI_HTML
-
-    @application.get("/ui/data", response_class=HTMLResponse, include_in_schema=False)
-    def data_ui():
-        return DATA_UI_HTML
-
-    @application.get(
-        "/ui/benchmark-details", response_class=HTMLResponse, include_in_schema=False
-    )
-    def benchmark_details_ui():
-        return BENCHMARK_DETAILS_UI_HTML
-
-    @application.get("/ui/speakers", response_class=HTMLResponse, include_in_schema=False)
-    def speakers_ui():
-        return SPEAKERS_UI_HTML
 
     @application.get("/v1/benchmarks")
     def benchmark_history(limit: Annotated[int, Query(ge=1, le=500)] = 100):
