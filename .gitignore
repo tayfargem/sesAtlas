@@ -15,7 +15,7 @@ build/
 *.egg-info/
 .env
 .idea/
-config/application-gui.yaml
+.gui-local.json
 data/voxforge_a48
 data/raw/
 data/local/

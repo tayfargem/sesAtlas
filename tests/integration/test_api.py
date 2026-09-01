@@ -237,7 +237,7 @@ def test_save_configuration_applies_to_session_and_persists(monkeypatch, tmp_pat
         assert response.status_code == 200, response.text
         assert response.json()["status"] == "SAVED_AND_APPLIED"
         assert client.get("/v1/config").json()["config"]["audio"]["max_duration_seconds"] == 900
-        assert (tmp_path / "config" / "application-gui.yaml").is_file()
+        assert (tmp_path / ".gui-local.json").is_file()
 
 
 def test_benchmark_reports_job_during_slow_model_load(demo_config, monkeypatch):

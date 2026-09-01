@@ -316,7 +316,11 @@ def test_cli_analyze_gsm_writes_csv_report(tmp_path, monkeypatch):
     make_phone_folder(gsm_root, "05550001122")
     csv_output = tmp_path / "reports" / "gsm.csv"
     monkeypatch.setattr(
-        cli_module, "load_config", lambda _: SimpleNamespace(enrollment=EnrollmentConfig())
+        cli_module,
+        "load_config",
+        lambda _p, _o=None: SimpleNamespace(  # noqa: E501
+            enrollment=EnrollmentConfig()
+        ),
     )
     monkeypatch.setattr(
         cli_module,
@@ -349,7 +353,11 @@ def test_cli_enroll_gsm_writes_json_report(tmp_path, monkeypatch):
     make_phone_folder(gsm_root, "05550001122", count=2)
     json_output = tmp_path / "reports" / "gsm-enrollment.json"
     monkeypatch.setattr(
-        cli_module, "load_config", lambda _: SimpleNamespace(enrollment=EnrollmentConfig())
+        cli_module,
+        "load_config",
+        lambda _p, _o=None: SimpleNamespace(  # noqa: E501
+            enrollment=EnrollmentConfig()
+        ),
     )
     monkeypatch.setattr(
         cli_module,

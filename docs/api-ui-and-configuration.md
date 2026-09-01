@@ -157,13 +157,15 @@ chunk'ları kabul eder ancak model çıkarımı `process` komutunda toplu yapıl
 - `GET /v1/config`: Çalışan config.
 - `POST /v1/config/validate`: Pydantic doğrulaması; servis değiştirmez.
 - `POST /v1/config/apply`: Yeni servisleri oluşturup süreç içinde atomik değiştirir.
-- `POST /v1/config/save`: Ayarı çalışana uygular ve `config/application-gui.yaml` dosyasına
+- `POST /v1/config/save`: Ayarı çalışana uygular ve `.gui-local.json` dosyasına
   kalıcı yazar; bu yerel dosya Git'e eklenmez.
 
-Dağıtılan profiller `config/base.yaml` dosyasını `extends` ile devralır. İç içe mapping alanları
-deep-merge edilir; liste ve scalar değerler profil tarafından tamamen değiştirilir. Docker profili
-veri ve model köklerini sırasıyla `SPEAKER_DATA_DIR` ve `SPEAKER_MODEL_DIR` ile değiştirebilir.
-Profil süre ve enrollment eşikleri kullanım amacına göre açık override olarak tutulur.
+Sadece iki YAML dosyası dağıtılır: `config/base.yaml` (tam şema) ve `config/application-docker.yaml`
+(Docker için `SPEAKER_DATA_DIR`/`SPEAKER_MODEL_DIR` relocation). Eski profiller artık
+`config/base.yaml` üzerine CLI `--set key=value` (veya `--key.subkey value` sugar) override setleri
+olarak tanımlanır; detaylar `docs/configuration-profiles.md` ve `Makefile` hedeflerinde. `extends:
+base.yaml` özel dosyalar için hâlâ desteklenir; iç içe mappingler deep-merge edilir,
+liste/scalar değerler override ile tamamen değiştirilir.
 
 `api.allowed_data_roots`, veri kaynağı olarak kaydedilebilecek güvenilir dosya sistemi
 köklerini sınırlar; varsayılan yalnız `data/` dizinidir. Kaynak ekleme, envanter, enrollment
@@ -184,13 +186,17 @@ kurulur. Uyumlu profil yoksa model değişimi yine uygulanır, indeks boş başl
 Emotion2Vec skorları metin sentiment'i değildir; dört durumlu sentiment alanı akustik duygu
 skorlarından türetilir.
 
-`application-gui.yaml` varsa sonraki başlangıçta otomatik tercih edilir. `SPEAKER_CONFIG` açıkça
-verilmişse her zaman o yol önceliklidir:
+`.gui-local.json` varsa sonraki başlangıçta otomatik tercih edilir (UI “Kaydet ve uygula” ile
+oluşur). `SPEAKER_CONFIG` açıkça verilmişse her zaman o yol önceliklidir:
 
 ```powershell
-$env:SPEAKER_CONFIG="config/application-gui.yaml"
+$env:SPEAKER_CONFIG="config/base.yaml"
 .\.venv\Scripts\python.exe -m uvicorn speaker_recognition.api.app:app `
   --host 127.0.0.1 --port 8000 --workers 1
+# benchmark one-liner örneği
+.\.venv\Scripts\python.exe -m speaker_recognition.cli.main --config config/base.yaml `
+  --set app.mode=benchmark --set app.device=cpu --set embedding.provider=redimnet2 `
+  --set search.backend=numpy --set search.metric=cosine benchmark --manifest data/manifests/test.csv
 ```
 
 ## Dış JSON sözleşmesi

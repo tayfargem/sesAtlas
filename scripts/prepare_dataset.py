@@ -35,7 +35,14 @@ def main() -> None:
         )
     )
     parser.add_argument("source", help="Local root containing one directory per speaker")
-    parser.add_argument("--config", default="config/application-benchmark.yaml")
+    parser.add_argument("--config", default="config/base.yaml")
+    parser.add_argument(
+        "--set",
+        dest="overrides",
+        action="append",
+        default=None,
+        help="Override config key=value (dot notation, comma-separated lists)",
+    )
     parser.add_argument("--enrollment-output", default="data/manifests/enrollment.csv")
     parser.add_argument("--test-output", default="data/manifests/test.csv")
     parser.add_argument("--trials-output", default="data/manifests/trials.csv")
@@ -53,7 +60,22 @@ def main() -> None:
     )
     parser.add_argument("--trials-per-speaker", type=int, default=5)
     parser.add_argument("--seed", type=int, default=2026)
-    args = parser.parse_args()
+    args, unknown = parser.parse_known_args()
+    extra_overrides: list[str] = list(getattr(args, "overrides", None) or [])
+    idx = 0
+    while idx < len(unknown):
+        token = unknown[idx]
+        if token.startswith("--") and "." in token:
+            if "=" in token:
+                extra_overrides.append(f"{token[2:].split('=',1)[0]}={token.split('=',1)[1]}")
+                idx += 1
+            else:
+                if idx + 1 >= len(unknown) or unknown[idx + 1].startswith("--"):
+                    raise SystemExit(f"Override {token} requires a value")
+                extra_overrides.append(f"{token[2:]}={unknown[idx+1]}")
+                idx += 2
+        else:
+            parser.error(f"unrecognized arguments: {' '.join(unknown[idx:])}")
 
     source = Path(args.source).resolve()
     if not source.is_dir():
@@ -90,7 +112,7 @@ def main() -> None:
     rng = random.Random(args.seed)
     rng.shuffle(speakers)
 
-    config = load_config(args.config)
+    config = load_config(args.config, extra_overrides if extra_overrides else None)
     preprocessor = AudioPreprocessor(config.audio)
     vad = create_vad(config.vad)
     speech_cache: dict[Path, float] = {}

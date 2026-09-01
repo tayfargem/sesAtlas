@@ -17,7 +17,6 @@ from typing import Annotated, Any, Literal, cast
 
 import numpy as np
 import soundfile as sf
-import yaml
 from fastapi import (
     Body,
     FastAPI,
@@ -1211,17 +1210,18 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def save_configuration(payload: Annotated[dict[str, Any], Body()]):
         config_value = validated_runtime_config(payload)
         previous_model = state.services.embedder.model_key if state.services is not None else None
-        destination = Path("config/application-gui.yaml")
+        destination = Path(".gui-local.json")
         destination.parent.mkdir(parents=True, exist_ok=True)
-        temporary = destination.with_suffix(".yaml.tmp")
+        temporary = destination.with_suffix(".json.tmp")
         try:
             with temporary.open("w", encoding="utf-8", newline="\n") as handle:
-                yaml.safe_dump(
+                json.dump(
                     config_value.model_dump(mode="json"),
                     handle,
-                    allow_unicode=True,
-                    sort_keys=False,
+                    ensure_ascii=False,
+                    indent=2,
                 )
+                handle.write("\n")
             runtime = state.apply(config_value)
         except Exception:
             temporary.unlink(missing_ok=True)
