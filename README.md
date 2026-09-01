@@ -71,7 +71,8 @@ python scripts/install_project.py --models none
 python -m uvicorn speaker_recognition.api.app:app --workers 1
 ```
 
-Set `SPEAKER_CONFIG=config/application-demo.yaml` before starting the demo API. The fake model
+Set `SPEAKER_CONFIG=config/base.yaml` plus demo overrides (see `docs/configuration-profiles.md`
+`--set embedding.provider=fake --set vad.enabled=false`) before starting the demo API. The fake model
 exists for automated tests and wiring demonstrations; it is not a real speaker recognizer.
 
 ## Model setup
@@ -125,16 +126,29 @@ speaker-verification pipeline, and ECAPA uses SpeechBrain `EncoderClassifier`.
 
 ## Configuration
 
-- `application.yaml`: CAM++, VAD, FAISS, diarization off.
-- `base.yaml`: all shared and optional validated keys in one place.
-- `application-demo.yaml`: fake embedding, no VAD, NumPy; intended for tests/demo only.
-- `application-full.yaml`: mono diarization plus identification; stereo still bypasses diarization.
-- `application-benchmark.yaml`: repeatable model comparison profile.
+Only two YAML files are shipped:
 
-Select a profile with global CLI `--config` or the `SPEAKER_CONFIG` environment variable. Profiles
-use `extends: base.yaml`; nested mappings are deep-merged and lists/scalars are replaced. The
-result is strictly validated. Docker paths can be relocated with `SPEAKER_DATA_DIR` and
-`SPEAKER_MODEL_DIR`. Embeddings from different `model_key` values or dimensions are never mixed.
+- `base.yaml`: complete shared schema (single source of truth, all validated keys).
+- `application-docker.yaml`: Docker relocation via `${SPEAKER_DATA_DIR}` / `${SPEAKER_MODEL_DIR}`.
+
+All former profiles are now one-line CLI override sets against `base.yaml` – zero duplication
+(see `docs/configuration-profiles.md` and `Makefile` targets). Examples:
+
+```bash
+# identification (default)
+speaker-recognition --config config/base.yaml identify sample.wav
+# benchmark
+speaker-recognition --config config/base.yaml --set app.mode=benchmark --set app.device=cpu \
+  --set paths.database=data/database/benchmark.db --set embedding.provider=redimnet2 \
+  --set search.backend=numpy --set search.metric=cosine benchmark --manifest data/manifests/test.csv
+```
+
+Both `--set key=value` and sugar `--key.subkey value` are supported; lists use comma-separated
+`a,b,c`. Nested mappings are deep-merged via loader `_apply_overrides`; lists/scalars are replaced.
+`extends: base.yaml` is still honoured for custom files, but the result is strictly validated via
+Pydantic. Docker paths can be relocated with `SPEAKER_DATA_DIR` and `SPEAKER_MODEL_DIR`. GUI
+“Save and apply” persists to `.gui-local.json` (gitignored) and is auto-preferred on next restart
+unless `SPEAKER_CONFIG` is set. Embeddings from different `model_key` values or dimensions are never mixed.
 
 `pyproject.toml` is the single source of truth for runtime and optional dependency ranges. The
 bootstrap script installs the editable `full` (and normally `dev`) extras directly from it.
@@ -158,21 +172,24 @@ duration are rejected by default; `over_duration_policy: truncate` is explicit.
 ## CLI
 
 ```bash
-python -m speaker_recognition.cli.main --config config/application.yaml enroll \
+python -m speaker_recognition.cli.main --config config/base.yaml enroll \
   --speaker-id CUSTOMER_001 refs/voice.wav
-python -m speaker_recognition.cli.main --config config/application.yaml identify test.wav
-python -m speaker_recognition.cli.main --config config/application.yaml verify \
+python -m speaker_recognition.cli.main --config config/base.yaml identify test.wav
+python -m speaker_recognition.cli.main --config config/base.yaml verify \
   --speaker-id CUSTOMER_001 test.wav
-python -m speaker_recognition.cli.main --config config/application-full.yaml diarize call.wav
-python -m speaker_recognition.cli.main --config config/application-full.yaml process call.wav
-python -m speaker_recognition.cli.main --config config/application.yaml emotion call.wav
-python -m speaker_recognition.cli.main --config config/application.yaml rebuild-index
+# full profile (diarization on)
+python -m speaker_recognition.cli.main --config config/base.yaml --set app.mode=full --set app.device=cuda \
+  --set diarization.enabled=true diarize call.wav
+python -m speaker_recognition.cli.main --config config/base.yaml --set app.mode=full --set app.device=cuda \
+  --set diarization.enabled=true process call.wav
+python -m speaker_recognition.cli.main --config config/base.yaml emotion call.wav
+python -m speaker_recognition.cli.main --config config/base.yaml rebuild-index
 ```
 
 The `embed` command requires an explicit output path:
 
 ```bash
-python -m speaker_recognition.cli.main --config config/application.yaml embed voice.wav --output voice.npy
+python -m speaker_recognition.cli.main --config config/base.yaml embed voice.wav --output voice.npy
 ```
 
 ### Bulk enrollment
@@ -189,7 +206,7 @@ data/bulk-enrollment/
 ```
 
 ```bash
-python -m speaker_recognition.cli.main --config config/application.yaml enroll-batch \
+python -m speaker_recognition.cli.main --config config/base.yaml enroll-batch \
   --directory data/bulk-enrollment --output reports/enrollment-batch.json
 ```
 
@@ -205,7 +222,7 @@ CUSTOMER_002,audio/customer-002.wav,Example Speaker
 ```
 
 ```bash
-python -m speaker_recognition.cli.main --config config/application.yaml enroll-batch \
+python -m speaker_recognition.cli.main --config config/base.yaml enroll-batch \
   --manifest data/bulk-enrollment.csv --output reports/enrollment-batch.json
 ```
 
@@ -221,7 +238,7 @@ audio directory.
 Start one worker (the PoC uses a process-local lock):
 
 ```bash
-SPEAKER_CONFIG=config/application.yaml python -m uvicorn \
+SPEAKER_CONFIG=config/base.yaml python -m uvicorn \
   speaker_recognition.api.app:app --host 0.0.0.0 --port 8000 --workers 1
 ```
 
@@ -252,7 +269,7 @@ applies to total usable speech, not to the number of uploaded files.
 
 Open `http://127.0.0.1:8000/` to use the configuration GUI. Every setting includes a short
 description. **Validate** checks Pydantic constraints, **Apply** rebuilds and atomically swaps the
-in-process services, and **Save and apply** writes `config/application-gui.yaml`. This persisted
+in-process services, and **Save and apply** writes `.gui-local.json` (gitignored). This persisted
 file is automatically preferred on the next startup (unless `SPEAKER_CONFIG` is set). Settings are
 active immediately and survive restart. Do not apply a new configuration while a long-running
 request is active; the PoC is
@@ -300,12 +317,17 @@ UNKNOWN_001,data/test/u001.wav,test,false
 ```
 
 ```bash
-python -m speaker_recognition.cli.main --config config/application-benchmark.yaml benchmark \
+# benchmark profile overrides against base.yaml
+python -m speaker_recognition.cli.main --config config/base.yaml \
+  --set app.mode=benchmark --set app.device=cpu --set embedding.provider=redimnet2 \
+  --set search.backend=numpy --set search.metric=cosine benchmark \
   --enrollment-manifest data/manifests/enrollment.csv \
   --manifest data/manifests/test.csv --output reports/benchmark.json \
   --csv-output reports/benchmark.csv
 python scripts/calibrate_threshold.py data/manifests/trials.csv --target-far 0.01
-python -m speaker_recognition.cli.main --config config/application-benchmark.yaml benchmark \
+python -m speaker_recognition.cli.main --config config/base.yaml \
+  --set app.mode=benchmark --set app.device=cpu --set embedding.provider=redimnet2 \
+  --set search.backend=numpy --set search.metric=cosine benchmark \
   --manifest data/manifests/test.csv --scales 1,10,50,100,250,500,1000
 python scripts/evaluate_der.py reference.rttm hypothesis.rttm
 ```

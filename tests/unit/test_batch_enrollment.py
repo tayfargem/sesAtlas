@@ -158,7 +158,7 @@ def test_batch_cli_writes_json_report(tmp_path, monkeypatch):
             )
 
     runtime = SimpleNamespace(enrollment=EnrollmentStub(), close=lambda: None)
-    monkeypatch.setattr(cli_module, "load_config", lambda _: object())
+    monkeypatch.setattr(cli_module, "load_config", lambda _p, _o=None: object())
     monkeypatch.setattr(cli_module, "create_services", lambda _: runtime)
 
     exit_code = cli_module.main(

@@ -21,7 +21,7 @@ sentiment alanı yalnız şu akustik eşlemeden türetilir:
 
 ```powershell
 python scripts/install_project.py
-python -m speaker_recognition.cli.main --config config/application.yaml emotion call.wav
+python -m speaker_recognition.cli.main --config config/base.yaml emotion call.wav
 ```
 
 Bu kurulum SER bağımlılıklarıyla birlikte varsayılan Emotion2Vec+ Base ve CAM++ snapshot'larını
@@ -58,8 +58,9 @@ skor taşır. İşleme çıkarımdan yavaş kalırsa bekleyen eski pencere atıl
 
 ```powershell
 python scripts/download_ser_samples.py
-python -m speaker_recognition.cli.main --config config/application-ser-benchmark.yaml ser-benchmark `
-  --manifest data/ser-smoke/manifest.csv --output reports/ser-smoke.json
+python -m speaker_recognition.cli.main --config config/base.yaml `
+  --set app.mode=emotion --set embedding.provider=fake --set search.enabled=false `
+  ser-benchmark --manifest data/ser-smoke/manifest.csv --output reports/ser-smoke.json
 ```
 
 İndirme aracı iki CREMA-D konuşmacısından altı duygu için 12 sabit dosyayı checksum ile

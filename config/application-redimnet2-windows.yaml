@@ -1,7 +1,0 @@
-extends: base.yaml
-app: {device: cpu}
-audio: {channel_mode: auto}
-embedding: {provider: redimnet2, model: b2, device: cpu}
-emotion: {device: cpu}
-search: {backend: numpy}
-benchmark: {models: [redimnet2_b2]}

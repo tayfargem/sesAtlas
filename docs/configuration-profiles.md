@@ -1,0 +1,181 @@
+# Configuration Profiles (1.0 – two-file layout)
+
+> **Shipped files:** `config/base.yaml` (full schema) and `config/application-docker.yaml`
+> (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`).
+> All former `application-*.yaml` profiles are now **CLI override sets against `base.yaml`**.
+> Zero duplication: YAML holds the canonical defaults, launch scripts declare intentional deltas.
+
+## Override syntax
+
+Both forms are supported (recommend `--set` for scripts, sugar for ad-hoc shells):
+
+```bash
+--set key.subkey=value          # preferred, e.g. --set app.mode=benchmark
+--key.subkey value               # sugar, e.g. --app.mode benchmark
+--set benchmark.models=a,b,c     # lists as comma-separated; also accepts YAML [a, b]
+```
+
+Nested mappings are deep-merged; lists/scalars are replaced before Pydantic `ApplicationConfig`
+validation (`src/speaker_recognition/config/loader.py: _apply_overrides`). Types are inferred via
+`yaml.safe_load` (`true`/`false`, ints, floats, `null`). Unknown dotted keys fail with
+`extra="forbid"`.
+
+All wrappers (`speaker-recognition`, `scripts/rebuild_index.py`, `scripts/calibrate_threshold.py`,
+`scripts/prepare_dataset.py`) accept `--set` / sugar plus `--config` (default `config/base.yaml`).
+`SPEAKER_CONFIG` still selects a file; `.gui-local.json` (UI “Save and apply”) is auto-preferred
+unless `SPEAKER_CONFIG` is set (`loader.py: _resolve_default_config`).
+
+## One-line launch equivalents
+
+Base is `config/base.yaml`:
+
+```bash
+# default (old application.yaml) – no overrides
+speaker-recognition --config config/base.yaml identify sample.wav
+uvicorn speaker_recognition.api.app:app  # SPEAKER_CONFIG defaults to base.yaml / .gui-local.json
+```
+
+### Benchmark
+
+```bash
+speaker-recognition --config config/base.yaml \
+  --set app.mode=benchmark --set app.device=cpu \
+  --set paths.database=data/database/benchmark.db --set paths.index=data/indexes/benchmark.faiss \
+  --set audio.prefer_channel_separation=false --set audio.max_duration_seconds=25 \
+  --set embedding.provider=redimnet2 --set embedding.model=b2 --set embedding.device=cpu \
+  --set emotion.enabled=false --set emotion.device=cpu \
+  --set search.backend=numpy --set search.metric=cosine --set search.on_mismatch=rebuild \
+  --set enrollment.aggregation=centroid --set enrollment.min_total_speech_seconds=2.0 \
+  --set benchmark.enabled=true \
+  benchmark --manifest data/manifests/test.csv
+
+# dotted sugar equivalent
+speaker-recognition --config config/base.yaml --app.mode benchmark --app.device cpu \
+  --paths.database data/database/benchmark.db --embedding.provider redimnet2 --search.backend numpy \
+  benchmark --manifest data/manifests/test.csv
+
+# API/dashboard via Makefile
+make benchmark CONFIG=config/base.yaml
+# prepare-dataset now needs explicit benchmark overrides:
+python scripts/prepare_dataset.py data/source --config config/base.yaml \
+  --set app.mode=benchmark --set embedding.provider=redimnet2 --set search.backend=numpy
+```
+
+### Benchmark Turkish (benchmark + 2 deltas)
+
+```bash
+speaker-recognition --config config/base.yaml \
+  --set app.mode=benchmark --set app.device=cpu \
+  --set paths.database=data/database/benchmark-turkish.db --set paths.index=data/indexes/benchmark-turkish.faiss \
+  --set audio.prefer_channel_separation=false --set audio.max_duration_seconds=25 \
+  --set embedding.provider=redimnet2 --set embedding.model=b2 --set embedding.device=cpu \
+  --set emotion.enabled=false --set emotion.device=cpu \
+  --set search.backend=numpy --set search.metric=cosine --set search.on_mismatch=rebuild \
+  --set enrollment.aggregation=centroid --set enrollment.min_total_speech_seconds=3.0 \
+  --set benchmark.enabled=true \
+  benchmark --manifest data/manifests/turkish.csv
+```
+
+### Demo (fake providers, for tests)
+
+```bash
+speaker-recognition --config config/base.yaml \
+  --set app.device=cpu \
+  --set paths.database=data/database/demo.db --set paths.index=data/indexes/demo.faiss \
+  --set audio.prefer_channel_separation=false --set audio.max_duration_seconds=25 \
+  --set vad.enabled=false \
+  --set embedding.provider=fake --set embedding.model=deterministic --set embedding.device=cpu --set embedding.min_segment_seconds=0.1 \
+  --set emotion.provider=fake --set emotion.device=cpu --set emotion.min_speech_seconds=0.1 \
+  --set search.backend=numpy --set search.metric=cosine --set search.on_mismatch=rebuild \
+  --set enrollment.aggregation=centroid --set enrollment.min_total_speech_seconds=0.1 \
+  --set benchmark.warmup_runs=1 --set benchmark.test_runs=5 --set benchmark.models=fake_deterministic \
+  --set api.expose_embeddings=true \
+  identify sample.wav
+
+SPEAKER_CONFIG=config/base.yaml \
+  python -m speaker_recognition.cli.main --set vad.enabled=false --set embedding.provider=fake identify sample.wav
+```
+
+### Full (diarization, CUDA, STT-ready)
+
+```bash
+speaker-recognition --config config/base.yaml \
+  --set app.mode=full --set app.device=cuda \
+  --set audio.channel_mode=auto \
+  --set diarization.enabled=true \
+  --set embedding.device=cuda \
+  --set emotion.model=emotion2vec_plus_large --set emotion.device=cuda \
+  --set logging.save_intermediate_results=true \
+  diarize call.wav
+
+speaker-recognition --config config/base.yaml \
+  --set app.mode=full --set app.device=cuda --set audio.channel_mode=auto \
+  --set diarization.enabled=true process call.wav
+```
+
+### ReDimNet2 Windows (CPU, numpy)
+
+```bash
+speaker-recognition --config config/base.yaml \
+  --set app.device=cpu --set audio.channel_mode=auto \
+  --set embedding.provider=redimnet2 --set embedding.model=b2 --set embedding.device=cpu \
+  --set emotion.device=cpu --set search.backend=numpy --set benchmark.models=redimnet2_b2 \
+  identify sample.wav
+```
+
+### SER Benchmark
+
+```bash
+speaker-recognition --config config/base.yaml \
+  --set app.mode=emotion --set app.device=cpu \
+  --set paths.database=data/database/ser-benchmark.db --set paths.index=data/indexes/ser-benchmark.faiss \
+  --set audio.prefer_channel_separation=false --set vad.enabled=false \
+  --set embedding.provider=fake --set embedding.model=deterministic --set embedding.device=cpu --set embedding.min_segment_seconds=0.1 \
+  --set emotion.device=cpu --set emotion.min_speech_seconds=0.5 \
+  --set search.enabled=false --set search.backend=numpy --set search.metric=cosine --set search.on_mismatch=rebuild \
+  --set identification.enabled=false \
+  --set enrollment.aggregation=centroid --set enrollment.min_total_speech_seconds=0.1 \
+  --set benchmark.enabled=true --set benchmark.warmup_runs=1 --set benchmark.test_runs=1 --set benchmark.models=emotion2vec_plus_base \
+  ser-benchmark --manifest data/manifests/ser.csv
+```
+
+### Docker (unchanged file, env relocation)
+
+```bash
+docker run --rm -p 8000:8000 -v "$PWD/models:/models" -v "$PWD/data:/data" speaker-recognition-poc
+# inside image: SPEAKER_CONFIG=/app/config/application-docker.yaml (paths via SPEAKER_DATA_DIR/MODEL_DIR)
+```
+
+### GUI persistence
+
+`POST /v1/config/save` → `.gui-local.json` (gitignored). Next `uvicorn` without `SPEAKER_CONFIG`
+loads `.gui-local.json` → `base.yaml`. To ignore UI state: `rm .gui-local.json` or
+`SPEAKER_CONFIG=config/base.yaml uvicorn speaker_recognition.api.app:app`.
+
+## Makefile targets
+
+```makefile
+CONFIG ?= config/base.yaml
+run: SPEAKER_CONFIG=$(CONFIG) python -m uvicorn speaker_recognition.api.app:app --host 0.0.0.0 --port 8000 --workers 1
+benchmark: python -m speaker_recognition.cli.main --config $(CONFIG) benchmark --manifest data/manifests/test.csv
+rebuild-index: python scripts/rebuild_index.py --config $(CONFIG)
+# with overrides:
+# make benchmark CONFIG="config/base.yaml --set app.mode=benchmark --set search.backend=numpy"  # or split via EXTRA_ARGS
+```
+
+For complex overrides prefer a shell alias / `scripts/` wrapper:
+
+```bash
+# scripts/benchmark.sh
+exec python -m speaker_recognition.cli.main --config config/base.yaml \
+  --set app.mode=benchmark --set search.backend=numpy --set search.metric=cosine \
+  benchmark --manifest data/manifests/test.csv "$@"
+```
+
+## Migration notes (1.0 breaking)
+
+* `config/application.yaml`, `application-benchmark*.yaml`, `application-demo.yaml`,
+  `application-full.yaml`, `application-redimnet2-windows.yaml`, `application-ser-benchmark.yaml`,
+  `application-gui.yaml` removed. Replace with the override sets above.
+* `.gitignore` now ignores `.gui-local.json` instead of `config/application-gui.yaml`.
+* `SPEAKER_CONFIG` default is now `config/base.yaml` (plus `.gui-local.json` if present).

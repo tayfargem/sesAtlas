@@ -29,7 +29,14 @@ def _print(value) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="speaker-recognition")
-    parser.add_argument("--config", default="config/application.yaml")
+    parser.add_argument("--config", default="config/base.yaml")
+    parser.add_argument(
+        "--set",
+        dest="overrides",
+        action="append",
+        default=None,
+        help="Override config as dotted key=value (e.g. --set app.mode=benchmark)",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     enroll = sub.add_parser("enroll")
     enroll.add_argument("--speaker-id", required=True)
@@ -127,9 +134,48 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _extract_dotted_overrides(argv: list[str]) -> tuple[list[str], list[str]]:
+    """Pre-extract --dotted sugar before argparse sees them as unknown."""
+    filtered: list[str] = []
+    dotted: list[str] = []
+    index = 0
+    while index < len(argv):
+        token = argv[index]
+        if token.startswith("--") and "." in token and token not in ("--help",):
+            if "=" in token:
+                key, value = token[2:].split("=", 1)
+                if not key:
+                    raise SystemExit(f"Invalid override {token!r}: missing key")
+                dotted.append(f"{key}={value}")
+                index += 1
+            else:
+                key = token[2:]
+                if not key:
+                    raise SystemExit(f"Invalid override {token!r}")
+                if index + 1 >= len(argv) or argv[index + 1].startswith("--"):
+                    raise SystemExit(f"Override {token} requires a value")
+                dotted.append(f"{key}={argv[index + 1]}")
+                index += 2
+        else:
+            filtered.append(token)
+            index += 1
+    return filtered, dotted
+
+
+def _collect_overrides(args: argparse.Namespace, dotted: list[str]) -> list[str]:
+    base: list[str] = list(getattr(args, "overrides", None) or [])
+    return base + dotted
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    config = load_config(args.config)
+    import sys as _sys
+
+    raw_argv = list(argv) if argv is not None else list(_sys.argv[1:])
+    filtered_argv, dotted = _extract_dotted_overrides(raw_argv)
+    parser = build_parser()
+    args = parser.parse_args(filtered_argv)
+    overrides = _collect_overrides(args, dotted)
+    config = load_config(args.config, overrides if overrides else None)
     batch_entries = None
     batch_source = None
     if args.command == "enroll-batch":

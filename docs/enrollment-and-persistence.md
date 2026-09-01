@@ -66,9 +66,9 @@ right_speech_seconds,correlation,status,vote,left_role,right_role,note` (`direct
 CLI (varsayılan mod):
 
 ```bash
-speaker-recognition --config config/application-gui.yaml analyze-gsm --directory data/gsm \
+speaker-recognition --config config/base.yaml analyze-gsm --directory data/gsm \
     --output reports/gsm-analysis.csv
-speaker-recognition --config config/application-gui.yaml enroll-gsm --directory data/gsm \
+speaker-recognition --config config/base.yaml enroll-gsm --directory data/gsm \
     --output reports/gsm-enrollment.json
 # çağrı merkezi tarafını da enroll et:
 speaker-recognition enroll-gsm --directory data/gsm --extract-roles customer,cc

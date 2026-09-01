@@ -11,7 +11,33 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture
 def demo_config(tmp_path: Path):
-    config = load_config(ROOT / "config" / "application-demo.yaml").model_copy(deep=True)
+    config = load_config(
+        ROOT / "config" / "base.yaml",
+        [
+            "app.device=cpu",
+            "paths.database=data/database/demo.db",
+            "paths.index=data/indexes/demo.faiss",
+            "audio.prefer_channel_separation=false",
+            "audio.max_duration_seconds=25",
+            "vad.enabled=false",
+            "embedding.provider=fake",
+            "embedding.model=deterministic",
+            "embedding.device=cpu",
+            "embedding.min_segment_seconds=0.1",
+            "emotion.provider=fake",
+            "emotion.device=cpu",
+            "emotion.min_speech_seconds=0.1",
+            "search.backend=numpy",
+            "search.metric=cosine",
+            "search.on_mismatch=rebuild",
+            "enrollment.aggregation=centroid",
+            "enrollment.min_total_speech_seconds=0.1",
+            "benchmark.warmup_runs=1",
+            "benchmark.test_runs=5",
+            "benchmark.models=fake_deterministic",
+            "api.expose_embeddings=true",
+        ],
+    ).model_copy(deep=True)
     config.paths.database = tmp_path / "speakers.db"
     config.paths.index = tmp_path / "speakers.faiss"
     config.paths.models = tmp_path / "models"
