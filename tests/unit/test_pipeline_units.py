@@ -11,6 +11,7 @@ from speaker_recognition.domain.models import (
     SpeakerResult,
     SpeechSegment,
     StageTiming,
+    VadDetectionResult,
 )
 from speaker_recognition.exceptions import NoSpeechDetectedError
 from speaker_recognition.pipeline.speaker_pipeline import (
@@ -38,6 +39,11 @@ class _Vad:
 
     def detect(self, audio):
         return self.segments
+
+
+class _DiagnosticVad(_Vad):
+    def detect_with_diagnostics(self, audio):
+        return VadDetectionResult(self.segments, {"reason_code": "SILENT_INPUT"})
 
 
 class _Diarizer:
@@ -118,6 +124,16 @@ def test_no_speech_raises_domain_error(demo_config):
 
     with pytest.raises(NoSpeechDetectedError, match="No speech"):
         pipeline._segments(stream, False, StageTiming())
+
+
+def test_no_speech_preserves_vad_diagnostics(demo_config):
+    pipeline = _pipeline(demo_config, _DiagnosticVad([]), _Diarizer())
+    stream = AudioStream("mono", np.zeros(1600, dtype=np.float32), 16000)
+
+    with pytest.raises(NoSpeechDetectedError) as error:
+        pipeline._segments(stream, False, StageTiming())
+
+    assert error.value.diagnostics == {"reason_code": "SILENT_INPUT"}
 
 
 def test_segments_below_embedding_minimum_are_not_embedded(demo_config):

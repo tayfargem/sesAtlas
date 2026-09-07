@@ -919,9 +919,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             status = 422
         else:
             status = 400
-        return JSONResponse(
-            status_code=status, content={"error": type(exc).__name__, "detail": str(exc)}
-        )
+        content: dict[str, Any] = {"error": type(exc).__name__, "detail": str(exc)}
+        if isinstance(exc, NoSpeechDetectedError) and exc.diagnostics:
+            content["diagnostics"] = exc.diagnostics
+        return JSONResponse(status_code=status, content=content)
 
     @application.get("/health")
     def health():

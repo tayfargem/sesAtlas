@@ -42,12 +42,32 @@ class AudioConfig(StrictModel):
     over_duration_policy: Literal["reject", "truncate"] = "reject"
 
 
+class VadRobustnessConfig(StrictModel):
+    enabled: bool = True
+    target_frame_rms_dbfs: float = Field(-23.0, le=0.0)
+    max_gain_db: float = Field(20.0, ge=0.0, le=60.0)
+    peak_ceiling_dbfs: float = Field(-1.0, le=0.0)
+    frame_duration_ms: int = Field(20, ge=10, le=100)
+    frame_percentile: float = Field(95.0, gt=0.0, le=100.0)
+    silence_threshold_dbfs: float = Field(-60.0, le=0.0)
+    retry_thresholds: tuple[float, ...] = (0.40, 0.30)
+
+    @model_validator(mode="after")
+    def validate_retry_thresholds(self) -> "VadRobustnessConfig":
+        if any(not 0.0 <= threshold <= 1.0 for threshold in self.retry_thresholds):
+            raise ValueError("vad.robustness.retry_thresholds must be between 0 and 1")
+        if self.peak_ceiling_dbfs <= -100.0:
+            raise ValueError("vad.robustness.peak_ceiling_dbfs must be greater than -100")
+        return self
+
+
 class VadConfig(StrictModel):
     enabled: bool = True
     provider: Literal["silero", "fake"] = "silero"
     threshold: float = Field(0.5, ge=0, le=1)
     min_speech_duration_ms: int = Field(250, ge=0)
     min_silence_duration_ms: int = Field(100, ge=0)
+    robustness: VadRobustnessConfig = Field(default_factory=VadRobustnessConfig)
 
 
 class DiarizationConfig(StrictModel):
@@ -312,3 +332,18 @@ class ApplicationConfig(StrictModel):
     benchmark: BenchmarkConfig = Field(default_factory=lambda: BenchmarkConfig())
     api: ApiConfig = Field(default_factory=lambda: ApiConfig())
     logging: LoggingConfig = Field(default_factory=lambda: LoggingConfig())
+
+    @model_validator(mode="after")
+    def validate_vad_sample_rate(self) -> "ApplicationConfig":
+        if (
+            self.vad.enabled
+            and self.vad.provider == "silero"
+            and self.audio.target_sample_rate not in {
+                8_000,
+                16_000,
+            }
+        ):
+            raise ValueError(
+                "audio.target_sample_rate must be 8000 or 16000 when vad.provider is silero"
+            )
+        return self

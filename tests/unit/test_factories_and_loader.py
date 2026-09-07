@@ -54,7 +54,10 @@ def test_explicit_config_path_takes_precedence_over_environment(tmp_path, monkey
     environment_config = tmp_path / "environment.yaml"
     explicit_config = tmp_path / "explicit.yaml"
     environment_config.write_text("audio: {target_sample_rate: 8000}\n", encoding="utf-8")
-    explicit_config.write_text("audio: {target_sample_rate: 22050}\n", encoding="utf-8")
+    explicit_config.write_text(
+        "audio: {target_sample_rate: 22050}\nvad: {enabled: false}\n",
+        encoding="utf-8",
+    )
     monkeypatch.setenv("SPEAKER_CONFIG", str(environment_config))
 
     config = load_config(explicit_config)

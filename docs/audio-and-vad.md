@@ -48,6 +48,24 @@ Yapılandırma etkileri:
 
 Kaynak: [Silero VAD resmi deposu](https://github.com/snakers4/silero-vad)
 
+## Otomatik VAD dayanıklılığı
+
+Varsayılan `vad.robustness` politikası VAD öncesinde yalnız karar için kullanılan bir kopyada
+ses seviyesini inceler. Peak, toplam RMS, 20 ms frame RMS'in %95 yüzdeliği ve clipping oranı
+ölçülür. Frame seviyesi `-23 dBFS` altındaysa en fazla `+20 dB` gain uygulanır; sonuç `-1 dBFS`
+tavanıyla sınırlandırılır. Embedding akışı değiştirilmez.
+
+İlk çağrı boş dönerse ve kayıt sessiz değilse Silero sırasıyla `0.40` ve `0.30` eşiklerinde tekrar
+denenir. Bu, VAD bypass değildir: kayıt yine minimum konuşma süresi koşulunu sağlamalıdır. Frame
+seviyesi `-60 dBFS` altındaki gerçek sessizlikte geri deneme yapılmaz.
+
+Boş sonuçlar 422 yanıtında `diagnostics` altında peak/RMS, clipping, uygulanan gain, denenen
+eşikler, deneme sayısı, segment sayısı ve neden koduyla döner; aynı bilgi request-id ile loglanır.
+Silero için VAD örnekleme oranı yalnız 8 veya 16 kHz olabilir.
+
+`audio.channel_mode=auto`, yalnız kuvvetli **pozitif** korelasyonlu stereo kanalları mono yapar.
+Ters-fazlı kanallar ayrı işlenir; böylece mono downmix kaynaklı faz iptali önlenir.
+
 ## Diarization ile ilişkisi
 
 Diarization açıkken VAD parçaları birleştirilmez. Sherpa-ONNX orijinal zaman tutarlı dalga

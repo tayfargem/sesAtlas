@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from speaker_recognition.domain.models import AudioStream, SpeechSegment
+from speaker_recognition.domain.models import AudioStream, SpeechSegment, VadDetectionResult
 
 
 class VoiceActivityDetector(ABC):
@@ -11,3 +11,6 @@ class VoiceActivityDetector(ABC):
     @abstractmethod
     def detect(self, audio: AudioStream) -> list[SpeechSegment]:
         pass
+
+    def detect_with_diagnostics(self, audio: AudioStream) -> VadDetectionResult:
+        return VadDetectionResult(self.detect(audio))
