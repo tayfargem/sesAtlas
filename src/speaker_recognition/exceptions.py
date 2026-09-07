@@ -7,7 +7,9 @@ class InvalidAudioError(SpeakerRecognitionError):
 
 
 class NoSpeechDetectedError(SpeakerRecognitionError):
-    pass
+    def __init__(self, message: str, diagnostics: dict | None = None):
+        super().__init__(message)
+        self.diagnostics = diagnostics or {}
 
 
 class SpeakerNotFoundError(SpeakerRecognitionError):

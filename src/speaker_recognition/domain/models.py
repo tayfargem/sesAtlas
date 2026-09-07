@@ -43,6 +43,12 @@ class SpeechSegment:
 
 
 @dataclass(slots=True, frozen=True)
+class VadDetectionResult:
+    segments: list[SpeechSegment]
+    diagnostics: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(slots=True, frozen=True)
 class DiarizedSegment(SpeechSegment):
     speaker_label: str
 

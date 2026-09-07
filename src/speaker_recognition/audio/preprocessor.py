@@ -49,7 +49,7 @@ class AudioPreprocessor:
                 split = False
             else:
                 correlation = float(np.corrcoef(left, right)[0, 1])
-                split = not np.isfinite(correlation) or abs(correlation) < 0.95
+                split = not np.isfinite(correlation) or correlation < 0.95
         if split:
             return [
                 AudioStream(

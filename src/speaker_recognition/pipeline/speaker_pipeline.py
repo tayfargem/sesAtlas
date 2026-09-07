@@ -105,10 +105,23 @@ class SpeakerPipeline:
 
     def _segments(self, stream: AudioStream, allow_diarization: bool, timing: StageTiming):
         start = perf_counter()
-        speech = self.vad.detect(stream)
+        detect_with_diagnostics = getattr(self.vad, "detect_with_diagnostics", None)
+        if detect_with_diagnostics is None:
+            speech = self.vad.detect(stream)
+            diagnostics: dict[str, object] = {}
+        else:
+            detected = detect_with_diagnostics(stream)
+            speech = detected.segments
+            diagnostics = detected.diagnostics
         timing.vad_ms += (perf_counter() - start) * 1000
         if not speech:
-            raise NoSpeechDetectedError("No speech was detected")
+            logger.warning(
+                "vad_no_speech request_id=%s stream=%s diagnostics=%s",
+                request_id_context.get(),
+                stream.label,
+                diagnostics,
+            )
+            raise NoSpeechDetectedError("No speech was detected", diagnostics)
         if allow_diarization and self.config.diarization.enabled:
             start = perf_counter()
             diarized = self.diarizer.diarize(stream)

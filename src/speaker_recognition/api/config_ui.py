@@ -100,7 +100,12 @@ const groups = [
     ['vad.provider','VAD sağlayıcısı','select','Silero gerçek sağlayıcıdır; fake yalnız test/demo içindir.', ['silero','fake']],
     ['vad.threshold','Konuşma eşiği','number','Yükseldikçe konuşma kabulü daha katı olur (0–1).', null, 0, 1, 0.01],
     ['vad.min_speech_duration_ms','Minimum konuşma (ms)','number','Daha kısa ses aktiviteleri atılır.', null, 0, null, 10],
-    ['vad.min_silence_duration_ms','Minimum sessizlik (ms)','number','Segmentleri ayırmak için gereken sessizlik.', null, 0, null, 10]
+    ['vad.min_silence_duration_ms','Minimum sessizlik (ms)','number','Segmentleri ayırmak için gereken sessizlik.', null, 0, null, 10],
+    ['vad.robustness.enabled','Otomatik VAD dayanıklılığı','boolean','Düşük seviyeli sesleri güvenli olarak yükseltir ve boş ilk sonuçta sınırlı geri deneme yapar.'],
+    ['vad.robustness.target_frame_rms_dbfs','VAD hedef seviyesi (dBFS)','number','Yalnız VAD kopyasının hedef frame RMS seviyesi.', null, -60, 0, 1],
+    ['vad.robustness.max_gain_db','Maksimum VAD gain (dB)','number','Otomatik yükseltmenin üst sınırı; embedding sinyalini değiştirmez.', null, 0, 60, 1],
+    ['vad.robustness.peak_ceiling_dbfs','VAD peak tavanı (dBFS)','number','Gain sonrası VAD kopyasında clipping önleme tavanı.', null, -30, 0, 0.1],
+    ['vad.robustness.silence_threshold_dbfs','Sessizlik eşiği (dBFS)','number','Altındaki kayıtlar retry çalıştırmadan sessiz kabul edilir.', null, -100, 0, 1]
   ]},
   {title:'Diarization', fields:[
     ['diarization.enabled','Diarization etkin','boolean','Tek kayıttaki farklı konuşmacıları zaman segmentlerine ayırır.'],

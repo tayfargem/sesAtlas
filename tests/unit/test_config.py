@@ -86,6 +86,16 @@ def test_invalid_device_is_rejected():
         ApplicationConfig.model_validate({"embedding": {"device": "metal"}})
 
 
+def test_silero_requires_supported_vad_sample_rate():
+    with pytest.raises(ValidationError, match="8000 or 16000"):
+        ApplicationConfig.model_validate({"audio": {"target_sample_rate": 22050}})
+
+
+def test_vad_retry_thresholds_are_validated():
+    with pytest.raises(ValidationError, match="retry_thresholds"):
+        ApplicationConfig.model_validate({"vad": {"robustness": {"retry_thresholds": [1.1]}}})
+
+
 def test_invalid_speaker_range_is_rejected():
     with pytest.raises(ValidationError):
         ApplicationConfig.model_validate({"diarization": {"min_speakers": 4, "max_speakers": 2}})
