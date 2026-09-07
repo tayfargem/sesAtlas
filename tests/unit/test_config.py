@@ -1,24 +1,25 @@
+import json
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
+from speaker_recognition.cli.main import build_parser
 from speaker_recognition.config import load_config
 from speaker_recognition.config.models import ApplicationConfig
 
 
 def test_all_shipped_configs_validate():
-    for path in (
-        "config/application.yaml",
-        "config/application-demo.yaml",
-        "config/application-full.yaml",
-        "config/application-benchmark.yaml",
-        "config/application-benchmark-turkish.yaml",
-        "config/application-ser-benchmark.yaml",
-        "config/application-docker.yaml",
-        "config/application-redimnet2-windows.yaml",
-    ):
+    for path in ("config/base.yaml", "config/application-docker.yaml"):
         assert load_config(path).audio.target_sample_rate == 16000
+    # former profiles via overrides
+    overrides = [
+        "app.mode=benchmark",
+        "app.device=cpu",
+        "paths.database=data/database/benchmark.db",
+        "audio.prefer_channel_separation=false",
+    ]
+    assert load_config("config/base.yaml", overrides).audio.target_sample_rate == 16000
 
 
 def test_default_configuration_uses_campplus_with_automatic_device_selection():
@@ -30,12 +31,12 @@ def test_default_configuration_uses_campplus_with_automatic_device_selection():
     assert config.stt.enabled is False
     assert config.stt.provider == "faster_whisper"
     assert config.stt.output_directory.as_posix() == "data/transcripts"
-    assert config.api.allow_local_file_dialog is False
+    assert config.api.allow_local_file_dialog is True
     assert config.api.allowed_data_roots == [Path("data")]
 
 
 def test_primary_yaml_uses_campplus_with_automatic_device_selection():
-    config = load_config("config/application.yaml")
+    config = load_config("config/base.yaml")
 
     assert config.embedding.provider == "campplus"
     assert config.app.device == "auto"
@@ -45,7 +46,16 @@ def test_primary_yaml_uses_campplus_with_automatic_device_selection():
 
 
 def test_profile_deep_merge_preserves_base_nested_values():
-    config = load_config("config/application-redimnet2-windows.yaml")
+    config = load_config(
+        "config/base.yaml",
+        [
+            "app.device=cpu",
+            "audio.channel_mode=auto",
+            "embedding.provider=redimnet2",
+            "embedding.model=b2",
+            "search.backend=numpy",
+        ],
+    )
 
     assert config.search.metric == "hybrid"
     assert config.search.hybrid.cosine_weight == 0.8
@@ -53,12 +63,90 @@ def test_profile_deep_merge_preserves_base_nested_values():
     assert config.search.reference_top_k == 200
 
 
+def test_benchmark_overrides_replicate_old_profile():
+    overrides = [
+        "app.mode=benchmark",
+        "app.device=cpu",
+        "paths.database=data/database/benchmark.db",
+        "paths.index=data/indexes/benchmark.faiss",
+        "audio.prefer_channel_separation=false",
+        "audio.max_duration_seconds=25",
+        "embedding.provider=redimnet2",
+        "embedding.model=b2",
+        "embedding.device=cpu",
+        "emotion.enabled=false",
+        "emotion.device=cpu",
+        "search.backend=numpy",
+        "search.metric=cosine",
+        "search.on_mismatch=rebuild",
+        "enrollment.aggregation=centroid",
+        "enrollment.min_total_speech_seconds=2.0",
+        "benchmark.enabled=true",
+    ]
+    config = load_config("config/base.yaml", overrides)
+    assert config.app.mode == "benchmark"
+    assert config.embedding.provider == "redimnet2"
+    assert config.benchmark.enabled is True
+    assert config.enrollment.min_total_speech_seconds == 2.0
+    # comma-separated list sugar
+    assert load_config("config/base.yaml", ["benchmark.models=a,b,c"]).benchmark.models == [
+        "a",
+        "b",
+        "c",
+    ]
+
+
 def test_benchmark_turkish_inherits_benchmark_profile():
-    config = load_config("config/application-benchmark-turkish.yaml")
+    config = load_config(
+        "config/base.yaml",
+        [
+            "app.mode=benchmark",
+            "app.device=cpu",
+            "paths.database=data/database/benchmark-turkish.db",
+            "paths.index=data/indexes/benchmark-turkish.faiss",
+            "audio.prefer_channel_separation=false",
+            "audio.max_duration_seconds=25",
+            "embedding.provider=redimnet2",
+            "embedding.model=b2",
+            "emotion.enabled=false",
+            "search.backend=numpy",
+            "search.metric=cosine",
+            "enrollment.aggregation=centroid",
+            "enrollment.min_total_speech_seconds=3.0",
+            "benchmark.enabled=true",
+        ],
+    )
 
     assert config.embedding.provider == "redimnet2"
     assert config.benchmark.enabled is True
     assert config.enrollment.min_total_speech_seconds == 3.0
+
+
+def test_dotted_sugar_and_set_are_equivalent():
+    from speaker_recognition.cli.main import _collect_overrides, _extract_dotted_overrides
+
+    parser = build_parser()
+    filtered, dotted = _extract_dotted_overrides(
+        ["--set", "app.mode=benchmark", "--app.device", "cpu", "identify", "file.wav"]
+    )
+    args = parser.parse_args(filtered)
+    overrides = _collect_overrides(args, dotted)
+    assert "app.mode=benchmark" in overrides
+    assert "app.device=cpu" in overrides
+
+
+def test_override_comma_list_and_overwrite():
+    cfg = load_config("config/base.yaml", ["benchmark.models=fake_deterministic"])
+    assert cfg.benchmark.models == ["fake_deterministic"]
+    cfg2 = load_config("config/base.yaml", ["benchmark.models=a,b,c"])
+    assert cfg2.benchmark.models == ["a", "b", "c"]
+    cfg3 = load_config("config/base.yaml", ["audio.max_duration_seconds=25"])
+    assert cfg3.audio.max_duration_seconds == 25
+
+
+def test_override_rejects_unknown_key():
+    with pytest.raises(ValidationError):
+        load_config("config/base.yaml", ["fiction.key=value"])
 
 
 def test_docker_paths_support_environment_overrides(monkeypatch, tmp_path):
@@ -125,16 +213,12 @@ def test_channel_modes(mode):
     assert config.audio.channel_mode == mode
 
 
-def test_gui_configuration_is_preferred_on_restart(monkeypatch, tmp_path):
-    config_directory = tmp_path / "config"
-    config_directory.mkdir()
-    (config_directory / "application.yaml").write_text(
-        "audio: {max_duration_seconds: 300}\n", encoding="utf-8"
-    )
-    (config_directory / "application-gui.yaml").write_text(
-        "audio: {max_duration_seconds: 900}\n", encoding="utf-8"
-    )
+def test_gui_json_configuration_is_preferred_on_restart(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("SPEAKER_CONFIG", raising=False)
-
+    Path("config").mkdir(parents=True, exist_ok=True)
+    Path("config/base.yaml").write_text("audio: {max_duration_seconds: 300}\n", encoding="utf-8")
+    Path(".gui-local.json").write_text(
+        json.dumps({"audio": {"max_duration_seconds": 900}}), encoding="utf-8"
+    )
     assert load_config().audio.max_duration_seconds == 900

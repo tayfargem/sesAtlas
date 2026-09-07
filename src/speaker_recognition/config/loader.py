@@ -1,3 +1,4 @@
+import json
 import os
 import re
 from copy import deepcopy
@@ -9,6 +10,9 @@ import yaml
 from .models import ApplicationConfig
 
 _ENVIRONMENT_VALUE = re.compile(r"\$\{([A-Z][A-Z0-9_]*)(?::-([^}]*))?\}")
+
+_GUI_STATE_PATH = Path(".gui-local.json")
+_DEFAULT_CONFIG = Path("config/base.yaml")
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
@@ -39,13 +43,78 @@ def _expand_environment(value: Any) -> Any:
     return _ENVIRONMENT_VALUE.sub(replace, value)
 
 
+def _parse_value(text: str) -> Any:
+    """Parse a CLI string into typed value; comma-separated sugar becomes list."""
+    if text == "":
+        return ""
+    try:
+        loaded = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return text
+    # Comma-separated list sugar: "a,b,c" -> ["a","b","c"]; keep YAML lists "[a, b]" as-is.
+    if isinstance(loaded, str) and "," in loaded:
+        parts = [part.strip() for part in loaded.split(",") if part.strip() != ""]
+        parsed: list[Any] = []
+        for part in parts:
+            try:
+                value = yaml.safe_load(part)
+                parsed.append(value if value is not None else part)
+            except yaml.YAMLError:
+                parsed.append(part)
+        return parsed
+    return loaded
+
+
+def _set_dotted(raw: dict[str, Any], dotted: str, value: Any) -> None:
+    keys = dotted.split(".")
+    if not dotted or any(not key for key in keys):
+        raise ValueError(f"Invalid override key: {dotted!r}")
+    cursor: dict[str, Any] = raw
+    for key in keys[:-1]:
+        existing = cursor.get(key)
+        if existing is None:
+            cursor[key] = {}
+            cursor = cursor[key]
+        elif isinstance(existing, dict):
+            cursor = existing
+        else:
+            raise ValueError(f"Cannot set {dotted!r}: intermediate {key!r} is not a mapping")
+    cursor[keys[-1]] = value
+
+
+_LIST_KEYS = {"benchmark.models", "enrollment.gsm_extract_roles", "api.allowed_data_roots"}
+
+
+def _apply_overrides(raw: dict[str, Any], overrides: list[str] | None) -> dict[str, Any]:
+    if not overrides:
+        return raw
+    result = deepcopy(raw)
+    for item in overrides:
+        if not isinstance(item, str) or "=" not in item:
+            raise ValueError(f"Override must be key=value, got {item!r}")
+        key, value_text = item.split("=", 1)
+        key = key.strip()
+        value_text = value_text.strip()
+        if not key:
+            raise ValueError(f"Override must be key=value, got {item!r}")
+        value = _parse_value(value_text)
+        if key in _LIST_KEYS and isinstance(value, str):
+            value = [value]
+        _set_dotted(result, key, value)
+    return result
+
+
 def _load_mapping(path: Path, chain: tuple[Path, ...] = ()) -> dict[str, Any]:
     resolved = path.resolve()
     if resolved in chain:
         cycle = " -> ".join(str(item) for item in (*chain, resolved))
         raise ValueError(f"Circular configuration inheritance: {cycle}")
-    with resolved.open("r", encoding="utf-8") as handle:
-        raw = yaml.safe_load(handle) or {}
+    if resolved.suffix.lower() == ".json":
+        with resolved.open("r", encoding="utf-8") as handle:
+            raw = json.load(handle) or {}
+    else:
+        with resolved.open("r", encoding="utf-8") as handle:
+            raw = yaml.safe_load(handle) or {}
     if not isinstance(raw, dict):
         raise ValueError(f"Configuration root must be a mapping: {resolved}")
     parent = raw.pop("extends", None)
@@ -63,15 +132,20 @@ def _load_mapping(path: Path, chain: tuple[Path, ...] = ()) -> dict[str, Any]:
     return _deep_merge(merged, raw)
 
 
-def load_config(path: str | Path | None = None) -> ApplicationConfig:
-    configured_path: str | Path
-    if path is not None:
-        configured_path = path
-    else:
-        configured_path = os.environ.get("SPEAKER_CONFIG", "")
-        if not configured_path:
-            gui_override = Path("config/application-gui.yaml")
-            configured_path = gui_override if gui_override.is_file() else "config/application.yaml"
+def _resolve_default_config() -> Path:
+    configured = os.environ.get("SPEAKER_CONFIG", "")
+    if configured:
+        return Path(configured)
+    if _GUI_STATE_PATH.is_file():
+        return _GUI_STATE_PATH
+    return _DEFAULT_CONFIG
+
+
+def load_config(
+    path: str | Path | None = None, overrides: list[str] | None = None
+) -> ApplicationConfig:
+    configured_path: str | Path = path if path is not None else _resolve_default_config()
     config_path = Path(configured_path)
     raw = _expand_environment(_load_mapping(config_path))
+    raw = _apply_overrides(raw, overrides)
     return ApplicationConfig.model_validate(raw)

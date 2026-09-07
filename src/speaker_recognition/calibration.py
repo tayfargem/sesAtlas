@@ -25,6 +25,9 @@ def calibration_scope(config: ApplicationConfig, model_key: str) -> dict:
         "simhashSeed": config.search.simhash_seed,
         "hybridCosineWeight": config.search.hybrid.cosine_weight,
         "hybridHammingWeight": config.search.hybrid.hamming_weight,
+        "scoreCalibrationEnabled": config.search.score_calibration.enabled,
+        "scoreCalibrationSigmoidA": config.search.score_calibration.sigmoid_a,
+        "scoreCalibrationSigmoidB": config.search.score_calibration.sigmoid_b,
     }
 
 

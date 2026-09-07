@@ -64,6 +64,65 @@ def test_health_ready_and_routes(demo_config, tone_factory):
         assert response.json()["emotion"]["emotionModel"] == "fake_emotion_deterministic"
 
 
+def test_speaker_catalog_rename_delete_restore_and_references(
+    demo_config, tone_factory
+):
+    demo_config.enrollment.aggregation = "multi_reference"
+    first = tone_factory("cat-a1.wav", 300)
+    second = tone_factory("cat-a2.wav", 420)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        for wav in (first, second):
+            enrolled = client.post(
+                "/v1/enrollment",
+                data={"speaker_id": "CAT_A", "display_name": "Katalog Kişisi"},
+                files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+            )
+            assert enrolled.status_code == 200, enrolled.text
+
+        references = client.get("/v1/speakers/CAT_A/references").json()["references"]
+        assert len(references) == 2
+
+        renamed = client.patch(
+            "/v1/speakers/CAT_A", json={"displayName": "Yeni Ad"}
+        )
+        assert renamed.status_code == 200, renamed.text
+        assert renamed.json()["speaker"]["displayName"] == "Yeni Ad"
+        assert client.get("/v1/speakers").json()["speakers"][0]["displayName"] == "Yeni Ad"
+        assert (
+            client.patch("/v1/speakers/CAT_A", json={}).status_code == 422
+        )
+        assert client.patch("/v1/speakers/NOPE", json={"displayName": "x"}).status_code == 404
+
+        reference_id = references[0]["id"]
+        removed = client.delete(f"/v1/speakers/CAT_A/references/{reference_id}")
+        assert removed.status_code == 200, removed.text
+        remaining = client.get("/v1/speakers/CAT_A/references").json()["references"]
+        assert all(item["id"] != reference_id for item in remaining)
+        assert any(item["active"] for item in remaining)
+        identified = client.post(
+            "/v1/identify",
+            data={"metric": "cosine"},
+            files={"audio_file": ("x.wav", second.read_bytes(), "audio/wav")},
+        )
+        assert identified.status_code == 200
+        assert identified.json()["identity"] == "CAT_A"
+
+        deleted = client.delete("/v1/speakers/CAT_A")
+        assert deleted.status_code == 204
+        assert client.get("/v1/speakers").json()["speakers"] == []
+        hidden = client.get("/v1/speakers?includeInactive=true").json()["speakers"]
+        assert [item["externalId"] for item in hidden] == ["CAT_A"]
+        assert hidden[0]["active"] == 0
+        assert client.delete("/v1/speakers/CAT_A").status_code == 404
+
+        restored = client.post("/v1/speakers/CAT_A/restore")
+        assert restored.status_code == 204, restored.text
+        assert client.get("/v1/speakers").json()["speakers"][0]["externalId"] == "CAT_A"
+        assert client.post("/v1/speakers/CAT_A/restore").status_code == 404
+
+
 def test_configuration_ui_and_validation(demo_config):
     app = create_app(demo_config)
     with TestClient(app) as client:
@@ -178,15 +237,66 @@ def test_save_configuration_applies_to_session_and_persists(monkeypatch, tmp_pat
         assert response.status_code == 200, response.text
         assert response.json()["status"] == "SAVED_AND_APPLIED"
         assert client.get("/v1/config").json()["config"]["audio"]["max_duration_seconds"] == 900
-        assert (tmp_path / "config" / "application-gui.yaml").is_file()
+        assert (tmp_path / ".gui-local.json").is_file()
 
 
-def test_builtin_benchmark_baseline_is_ready_and_feasible(demo_config):
+def test_benchmark_reports_job_during_slow_model_load(demo_config, monkeypatch):
+    import sys
+    import threading
+    import time
+
+    from speaker_recognition.api import app as fastapi_instance  # noqa: F401
+
+    api_app_module = sys.modules["speaker_recognition.api.app"]
+
+    real_create_services = api_app_module.create_services
+
+    def slow_create_services(*args, **kwargs):
+        time.sleep(0.5)
+        return real_create_services(*args, **kwargs)
+
+    monkeypatch.setattr(api_app_module, "create_services", slow_create_services)
+    app = create_app(demo_config)
+    seen: list[dict] = []
+    stop = threading.Event()
+
+    def poller():
+        client = TestClient(app)
+        while not stop.is_set():
+            try:
+                snapshot = client.get("/v1/jobs/active").json()
+            except Exception:
+                continue
+            if snapshot.get("active"):
+                seen.append(snapshot)
+            time.sleep(0.05)
+
+    watcher = threading.Thread(target=poller, daemon=True)
+    watcher.start()
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/benchmarks/run",
+            json={
+                "datasetPath": "__builtin_smoke__",
+                "configuration": {"testRuns": 4, "warmupRuns": 0},
+            },
+        )
+        assert response.status_code == 200, response.text
+        time.sleep(0.2)
+        stop.set()
+        watcher.join(timeout=2)
+        assert client.get("/v1/jobs/active").json() == {"active": False}
+
+    assert seen, "job was not visible while services were loading"
+    assert all(item["kind"] == "benchmark" for item in seen)
+    assert any(item["currentFile"] for item in seen)
+
+
+def test_builtin_smoke_endpoint_works_but_is_not_listed(demo_config):
     app = create_app(demo_config)
     with TestClient(app) as client:
         datasets = client.get("/v1/benchmark-datasets").json()["datasets"]
-        assert datasets[0]["path"] == "__builtin_smoke__"
-        assert datasets[0]["ready"] is True
+        assert all(item["path"] != "__builtin_smoke__" for item in datasets)
 
         response = client.post(
             "/v1/benchmarks/run",
@@ -204,7 +314,111 @@ def test_builtin_benchmark_baseline_is_ready_and_feasible(demo_config):
 
         assert response.status_code == 200, response.text
         assert response.json()["report"]["top1Accuracy"] > 0.4
-        assert len(client.get("/v1/benchmarks").json()["runs"]) == 1
+        runs = client.get("/v1/benchmarks").json()["runs"]
+        assert len(runs) == 1
+
+        record = runs[0]
+        report = record["report"]
+        assert report["knownRows"] == 2
+        assert report["unknownRows"] == 2
+        assert "decisionReasons" in report
+        assert report["catalog"]["modelKey"]
+        detail = client.get(f"/v1/benchmarks/{record['id']}")
+        assert detail.status_code == 200, detail.text
+        assert detail.json()["id"] == record["id"]
+        assert client.get("/v1/benchmarks/does-not-exist").status_code == 404
+        assert client.get("/v1/jobs/active").json() == {"active": False}
+
+        version = client.get("/v1/version").json()
+        devices = version["devices"]
+        assert set(devices) == {
+            "app",
+            "embedding",
+            "vad",
+            "diarization",
+            "emotion",
+            "transcription",
+        }
+        assert devices["embedding"] in {"cpu", "cuda"}
+        assert devices["transcription"] in {"cpu", "cuda", "disabled"}
+
+
+def test_benchmark_dataset_list_hides_examples_and_builtin(tmp_path, demo_config, tone_factory):
+    monkeypatched_root = tmp_path / "workspace"
+    manifests = monkeypatched_root / "data" / "manifests"
+    manifests.mkdir(parents=True)
+    audio = tone_factory("gercek.wav", 300)
+    (manifests / "gercek.csv").write_text(
+        f"path,speaker_id,is_known\n{audio},K1,true\n", encoding="utf-8"
+    )
+    (manifests / "test.example.csv").write_text(
+        f"path,speaker_id,is_known\n{audio},K2,true\n", encoding="utf-8"
+    )
+    import os
+
+    original_cwd = os.getcwd()
+    os.chdir(tmp_path / "workspace")
+    try:
+        app = create_app(demo_config)
+        with TestClient(app) as client:
+            datasets = client.get("/v1/benchmark-datasets").json()["datasets"]
+        names = [item["name"] for item in datasets]
+        assert "gercek" in names
+        assert all(not name.endswith(".example") for name in names)
+        assert all(item["path"] != "__builtin_smoke__" for item in datasets)
+    finally:
+        os.chdir(original_cwd)
+
+
+def test_benchmark_run_history_delete_moves_record_to_trash(demo_config):
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        client.post(
+            "/v1/benchmarks/run",
+            json={
+                "datasetPath": "__builtin_smoke__",
+                "configuration": {"testRuns": 4, "warmupRuns": 0},
+            },
+        )
+        run_id = client.get("/v1/benchmarks").json()["runs"][0]["id"]
+
+        deleted = client.delete(f"/v1/benchmarks/{run_id}")
+        assert deleted.status_code == 204, deleted.text
+        assert client.get("/v1/benchmarks").json()["runs"] == []
+        trash_file = demo_config.benchmark.history_directory / "trash" / f"{run_id}.json"
+        assert trash_file.is_file()
+        assert client.delete(f"/v1/benchmarks/{run_id}").status_code == 404
+        assert client.delete("/v1/benchmarks/not-a-valid-id").status_code == 404
+
+        restored = client.post(f"/v1/benchmarks/{run_id}/undelete")
+        assert restored.status_code == 204, restored.text
+        assert not trash_file.exists()
+        assert client.get("/v1/benchmarks").json()["runs"][0]["id"] == run_id
+        assert client.post(f"/v1/benchmarks/{run_id}/undelete").status_code == 404
+        assert client.post("/v1/benchmarks/nope/undelete").status_code == 404
+        assert client.delete("/v1/benchmarks/not-a-valid-id").status_code == 404
+
+
+def test_benchmark_runs_each_manifest_row_exactly_once(tmp_path, demo_config, tone_factory):
+    rows = []
+    for index, frequency in enumerate((300, 420, 520, 610, 700), start=1):
+        wav = tone_factory(f"once-{index}.wav", frequency)
+        rows.append(f"{wav},SPEAKER_{index},true")
+    manifest = tmp_path / "bes-satir.csv"
+    manifest.write_text("path,speaker_id,is_known\n" + "\n".join(rows) + "\n", encoding="utf-8")
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/benchmarks/run",
+            json={"datasetPath": str(manifest), "configuration": {"metric": "cosine"}},
+        )
+
+        assert response.status_code == 200, response.text
+        report = response.json()["report"]
+        assert report["files"] == 5
+        assert report["knownRows"] == 5
+        assert report["unknownRows"] == 0
 
 
 def test_live_stream_accepts_8khz_pcm16_stereo_and_processes_channels(demo_config):
@@ -422,9 +636,26 @@ def test_data_source_paths_are_guarded_by_configuration(tmp_path, demo_config):
         assert "allowed_data_roots" in rejected.json()["detail"]
         configuration = client.get("/v1/config").json()["config"]
         configuration["api"]["allowed_data_roots"] = [str(tmp_path)]
-        changed_security = client.post("/v1/config/apply", json=configuration)
-        assert changed_security.status_code == 422
-        assert "require a process restart" in changed_security.json()["detail"]
+        widened = client.post("/v1/config/apply", json=configuration)
+        assert widened.status_code == 200, widened.text
+        newly_allowed = tmp_path / "newdir"
+        newly_allowed.mkdir()
+        added_after_widening = client.post(
+            "/v1/data-sources",
+            json={"name": "NewRoot", "path": str(newly_allowed), "sourceType": "folder"},
+        )
+        assert added_after_widening.status_code == 200, added_after_widening.text
+
+        tightened = client.get("/v1/config").json()["config"]
+        tightened["api"]["allowed_data_roots"] = [str(tmp_path / "allowed" / "inner")]
+        applied_tightened = client.post("/v1/config/apply", json=tightened)
+        assert applied_tightened.status_code == 200, applied_tightened.text
+        narrowed_away = client.post(
+            "/v1/data-sources",
+            json={"name": "Sibling", "path": str(tmp_path / "other"), "sourceType": "folder"},
+        )
+        assert narrowed_away.status_code == 422
+        assert "allowed_data_roots" in narrowed_away.json()["detail"]
 
         manifest = tmp_path / "outside.csv"
         manifest.write_text("path,speaker_id,is_known\n", encoding="utf-8")
@@ -434,6 +665,113 @@ def test_data_source_paths_are_guarded_by_configuration(tmp_path, demo_config):
         )
         assert benchmark.status_code == 422
         assert "allowed_data_roots" in benchmark.json()["detail"]
+
+
+def test_data_source_speaker_pattern_merges_sessions_end_to_end(
+    tmp_path, demo_config, tone_factory
+):
+    pattern = r"^([^-]+)-\d{8}-[^-]+$"
+    root = tmp_path / "voxforge"
+    for name in ("aliperk-20150308-yyz", "aliperk-20150309-aab", "TR-x-20170211-ccr"):
+        session = root / name / "wav"
+        session.mkdir(parents=True)
+        tone_factory(f"{name}.wav", 300).replace(session / "tr-0001.wav")
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        preview = client.get(
+            "/v1/data-sources/preview-speakers",
+            params={"path": str(root), "pattern": pattern},
+        ).json()
+        assert [item["speakerId"] for item in preview["speakers"]] == ["aliperk"]
+        assert preview["speakers"][0]["fileCount"] == 2
+        assert preview["ignoredFolders"] == ["TR-x-20170211-ccr"]
+
+        added = client.post(
+            "/v1/data-sources",
+            json={
+                "name": "VoxForge",
+                "path": str(root),
+                "sourceType": "folder",
+                "speakerIdPattern": pattern,
+            },
+        ).json()["source"]
+        assert added["stats"]["speakerCount"] == 1
+        assert added["stats"]["fileCount"] == 2
+
+        inventory = client.get(f"/v1/data-sources/{added['id']}/inventory").json()
+        assert [item["speakerId"] for item in inventory["items"]] == ["aliperk"]
+
+        enrolled = client.post(
+            f"/v1/data-sources/{added['id']}/enroll",
+            json={"selection": "all"},
+        )
+        assert enrolled.status_code == 200, enrolled.text
+        assert enrolled.json()["enrolledCount"] == 1
+        assert enrolled.json()["items"][0]["speakerId"] == "aliperk"
+
+        renamed = client.patch(
+            f"/v1/data-sources/{added['id']}",
+            json={"speakerIdPattern": ""},
+        )
+        assert renamed.status_code == 200, renamed.text
+        assert renamed.json()["source"]["speakerIdPattern"] is None
+        assert renamed.json()["source"]["stats"]["speakerCount"] == 3
+
+
+def test_data_source_browser_lists_directories_within_allowed_roots(tmp_path, demo_config):
+    demo_config.api.allowed_data_roots = [tmp_path / "kayitlar"]
+    root = tmp_path / "kayitlar"
+    (root / "muzik" / "derin").mkdir(parents=True)
+    (root / ".gizli").mkdir()
+    (root / "notlar.txt").write_text("x", encoding="utf-8")
+    (root / "katalog.db").write_text("", encoding="utf-8")
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        roots_view = client.get("/v1/data-sources/browse").json()
+        assert roots_view["path"] is None
+        assert [item["name"] for item in roots_view["directories"]] == ["kayitlar"]
+
+        listing = client.get(
+            "/v1/data-sources/browse",
+            params={"sourceType": "folder", "path": str(root)},
+        ).json()
+        assert [item["name"] for item in listing["directories"]] == ["muzik"]
+        assert listing["files"] == []
+        assert listing["parent"] is None
+
+        nested = client.get(
+            "/v1/data-sources/browse",
+            params={"sourceType": "folder", "path": str(root / "muzik")},
+        ).json()
+        assert [item["name"] for item in nested["directories"]] == ["derin"]
+        assert nested["parent"] == str(root)
+
+        database = client.get(
+            "/v1/data-sources/browse",
+            params={"sourceType": "database", "path": str(root)},
+        ).json()
+        assert [item["name"] for item in database["files"]] == ["katalog.db"]
+
+        outside = client.get(
+            "/v1/data-sources/browse",
+            params={"sourceType": "folder", "path": str(tmp_path)},
+        )
+        assert outside.status_code == 422
+        assert "allowed_data_roots" in outside.json()["detail"]
+
+        missing = client.get(
+            "/v1/data-sources/browse",
+            params={"sourceType": "folder", "path": str(root / "yok")},
+        )
+        assert missing.status_code == 422
+
+        invalid = client.get(
+            "/v1/data-sources/browse",
+            params={"sourceType": "printer"},
+        )
+        assert invalid.status_code == 422
 
 
 def test_registered_database_profiles_can_be_imported_into_active_catalog(
@@ -499,3 +837,160 @@ def test_centroid_enrollment_does_not_persist_reference_evidence(demo_config, to
         runtime = app.state.service_state.get()
         assert runtime.repository.list_profiles(runtime.embedder.model_key)
         assert runtime.repository.list_references(runtime.embedder.model_key) == []
+
+
+def test_speaker_list_includes_model_provenance_aggregates(demo_config, tone_factory):
+    demo_config.enrollment.aggregation = "multi_reference"
+    path = tone_factory("prov.wav", 300)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "PROV", "display_name": "Provenance"},
+            files=[("audio_files", ("prov.wav", path.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+        speaker = client.get("/v1/speakers").json()["speakers"][0]
+        assert speaker["externalId"] == "PROV"
+        assert speaker["models"] == [
+            {
+                "modelKey": "fake_deterministic",
+                "dimension": speaker["models"][0]["dimension"],
+                "profileCount": 1,
+                "referenceCount": 1,
+            }
+        ]
+        models = client.get("/v1/embedding-models").json()["models"]
+        fake = next(item for item in models if item["key"] == "fake_deterministic")
+        assert "label" in fake and "approach" in fake
+
+
+def test_enrollment_new_person_mode_generates_unique_ids(demo_config, tone_factory):
+    first = tone_factory("np1.wav", 300)
+    second = tone_factory("np2.wav", 420)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        payloads = [
+            {"speaker_id": "Ali Kaya", "display_name": "Ali Kaya", "mode": "newPerson"},
+        ]
+        generated = []
+        for wav in (first, second):
+            data = dict(payloads[0])
+            files = [("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))]
+            response = client.post("/v1/enrollment", data=data, files=files)
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert body["generatedId"] is True
+            generated.append(body["speakerId"])
+        assert len(set(generated)) == 2
+        assert all(item.startswith("ali-kaya-") for item in generated)
+        speakers = client.get("/v1/speakers?includeInactive=true").json()["speakers"]
+        names = sorted(item["displayName"] for item in speakers)
+        ids = {item["externalId"] for item in speakers}
+        assert names == ["Ali Kaya", "Ali Kaya"]
+        assert ids == set(generated)
+
+
+def test_bulk_delete_and_restore_speakers(demo_config, tone_factory):
+    paths = [tone_factory(f"bulk{index}.wav", 200 + 40 * index) for index in range(3)]
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        for index, wav in enumerate(paths):
+            enrolled = client.post(
+                "/v1/enrollment",
+                data={"speaker_id": f"BULK_{index}"},
+                files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+            )
+            assert enrolled.status_code == 200, enrolled.text
+
+        invalid = client.post(
+            "/v1/speakers/bulk",
+            json={"action": "explode", "speakerIds": ["BULK_0"]},
+        )
+        assert invalid.status_code == 422
+
+        missing = client.post(
+            "/v1/speakers/bulk",
+            json={"action": "delete", "speakerIds": ["BULK_0", "GHOST"]},
+        )
+        assert missing.status_code == 404
+
+        deleted = client.post(
+            "/v1/speakers/bulk",
+            json={"action": "delete", "speakerIds": ["BULK_0", "BULK_1"]},
+        )
+        assert deleted.status_code == 200, deleted.text
+        assert sorted(deleted.json()["changed"]) == ["BULK_0", "BULK_1"]
+        active = client.get("/v1/speakers").json()["speakers"]
+        assert [item["externalId"] for item in active] == ["BULK_2"]
+        hidden = client.get("/v1/speakers?includeInactive=true").json()["speakers"]
+        assert sum(1 for item in hidden if not item["active"]) == 2
+
+        restored = client.post(
+            "/v1/speakers/bulk",
+            json={"action": "restore", "speakerIds": ["BULK_0", "BULK_2"]},
+        )
+        assert restored.status_code == 200, restored.text
+        assert restored.json()["changed"] == ["BULK_0"]
+        assert restored.json()["unchanged"] == ["BULK_2"]
+        active = client.get("/v1/speakers").json()["speakers"]
+        assert sorted(item["externalId"] for item in active) == ["BULK_0", "BULK_2"]
+
+
+def test_merge_speakers_moves_references_and_recomputes_centroid(
+    demo_config, tone_factory
+):
+    demo_config.enrollment.aggregation = "multi_reference"
+    source_tones = [tone_factory("mrg-s1.wav", 300), tone_factory("mrg-s2.wav", 330)]
+    target_tone = tone_factory("mrg-t1.wav", 620)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        for wav in source_tones:
+            enrolled = client.post(
+                "/v1/enrollment",
+                data={"speaker_id": "MRG_SRC"},
+                files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+            )
+            assert enrolled.status_code == 200, enrolled.text
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "MRG_TGT", "display_name": None},
+            files=[("audio_files", ("mrg-t1.wav", target_tone.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+        self_merge = client.post(
+            "/v1/speakers/merge",
+            json={"sourceId": "MRG_TGT", "targetId": "MRG_TGT"},
+        )
+        assert self_merge.status_code == 422
+
+        unknown = client.post(
+            "/v1/speakers/merge",
+            json={"sourceId": "GHOST", "targetId": "MRG_TGT"},
+        )
+        assert unknown.status_code == 404
+
+        merged = client.post(
+            "/v1/speakers/merge",
+            json={"sourceId": "MRG_SRC", "targetId": "MRG_TGT"},
+        )
+        assert merged.status_code == 200, merged.text
+        summary = merged.json()["summary"]
+        assert summary["movedReferenceCount"] == 2
+        assert summary["droppedDuplicateCount"] == 0
+        assert summary["modelKeys"] == ["fake_deterministic"]
+        assert merged.json()["activeReferenceCount"] >= 3
+
+        remaining = client.get("/v1/speakers").json()["speakers"]
+        assert [item["externalId"] for item in remaining] == ["MRG_TGT"]
+        references = client.get("/v1/speakers/MRG_TGT/references").json()["references"]
+        assert len(references) == 3
+
+        identified = client.post(
+            "/v1/identify",
+            data={"metric": "cosine"},
+            files={"audio_file": ("q.wav", source_tones[0].read_bytes(), "audio/wav")},
+        )
+        assert identified.status_code == 200
+        assert identified.json()["identity"] == "MRG_TGT"

@@ -1,4 +1,0 @@
-# Turkish dataset profile reuses the benchmark runtime and isolates its artifacts.
-extends: application-benchmark.yaml
-paths: {database: data/database/benchmark-turkish.db, index: data/indexes/benchmark-turkish.faiss}
-enrollment: {min_total_speech_seconds: 3.0}

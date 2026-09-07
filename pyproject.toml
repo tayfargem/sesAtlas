@@ -82,7 +82,7 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 known-first-party = ["speaker_recognition"]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 packages = ["speaker_recognition"]
 plugins = ["pydantic.mypy"]
 warn_unused_ignores = true

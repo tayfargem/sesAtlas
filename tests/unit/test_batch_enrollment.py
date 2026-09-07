@@ -31,6 +31,22 @@ def test_directory_input_uses_immediate_folder_name_as_speaker_id(tmp_path):
     assert entries[1].files == []
 
 
+def test_directory_input_merges_sessions_through_speaker_pattern(tmp_path):
+    import re
+
+    for name in ("aliperk-20150308-yyz", "aliperk-20150309-aab", "TR-x-20170211-ccr"):
+        session = tmp_path / name
+        (session / "wav").mkdir(parents=True)
+        (session / "wav" / f"{name}.wav").write_bytes(b"audio")
+
+    pattern = re.compile(r"^([^-]+)-\d{8}-[^-]+$")
+    entries = entries_from_directory(tmp_path, speaker_pattern=pattern)
+
+    assert [entry.speaker_id for entry in entries] == ["aliperk"]
+    assert len(entries[0].files) == 2
+    assert entries[0].display_name == "aliperk"
+
+
 def test_csv_input_groups_relative_paths_and_optional_display_name(tmp_path):
     audio = tmp_path / "audio"
     audio.mkdir()
@@ -95,8 +111,14 @@ def test_batch_continues_after_expected_speaker_failure(tmp_path):
         BatchEnrollmentEntry("CUSTOMER_001", [tmp_path / "a.wav"], "Ayşe"),
         BatchEnrollmentEntry("CUSTOMER_002", [tmp_path / "b.wav"], "Mehmet"),
     ]
+    ticks: list[tuple[int, int, str]] = []
 
-    result = enroll_batch(EnrollmentStub(), entries, tmp_path)
+    result = enroll_batch(
+        EnrollmentStub(),
+        entries,
+        tmp_path,
+        progress_cb=lambda done, total, current: ticks.append((done, total, current)),
+    )
 
     assert result.status == "PARTIAL"
     assert result.total_speakers == 2
@@ -104,6 +126,18 @@ def test_batch_continues_after_expected_speaker_failure(tmp_path):
     assert result.failed_count == 1
     assert [item.status for item in result.items] == ["ENROLLED", "FAILED"]
     assert result.items[1].error == "not enough total speech"
+    assert [(done, total) for done, total, _ in ticks] == [
+        (0, 2),
+        (1, 2),
+        (1, 2),
+        (2, 2),
+    ]
+    assert [current for _, _, current in ticks] == [
+        "CUSTOMER_001",
+        "CUSTOMER_001",
+        "CUSTOMER_002",
+        "CUSTOMER_002",
+    ]
 
 
 def test_batch_cli_writes_json_report(tmp_path, monkeypatch):
@@ -124,7 +158,7 @@ def test_batch_cli_writes_json_report(tmp_path, monkeypatch):
             )
 
     runtime = SimpleNamespace(enrollment=EnrollmentStub(), close=lambda: None)
-    monkeypatch.setattr(cli_module, "load_config", lambda _: object())
+    monkeypatch.setattr(cli_module, "load_config", lambda _p, _o=None: object())
     monkeypatch.setattr(cli_module, "create_services", lambda _: runtime)
 
     exit_code = cli_module.main(

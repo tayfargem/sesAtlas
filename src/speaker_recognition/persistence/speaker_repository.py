@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
@@ -25,6 +26,20 @@ def _decode(value: bytes, dimension: int) -> np.ndarray:
     if result.size != dimension:
         raise ValueError(f"Stored vector dimension {result.size} does not match {dimension}")
     return result
+
+
+def _encode_config(config: dict | None) -> str | None:
+    """Encode extraction config dict to JSON string."""
+    if config is None:
+        return None
+    return __import__("json").dumps(config, sort_keys=True, ensure_ascii=False)
+
+
+def _decode_config(value: str | None) -> dict | None:
+    """Decode JSON string to extraction config dict."""
+    if value is None:
+        return None
+    return __import__("json").loads(value)
 
 
 class SpeakerRepository:
@@ -78,6 +93,8 @@ class SpeakerRepository:
         vad_activity_ratio: float,
         clipping_ratio: float,
         quality_score: float,
+        extraction_config: dict | None = None,
+        config_fingerprint: str | None = None,
     ) -> tuple[SpeakerReference, bool]:
         value = normalize_l2(embedding)
         blob = _encode(value)
@@ -97,8 +114,9 @@ class SpeakerRepository:
                       speaker_id, model_key, dimension, embedding, embedding_sha256,
                       audio_sha256, source_name, recording_id, channel_index,
                       speech_duration_seconds, vad_activity_ratio, clipping_ratio,
-                      quality_score, active, normalized, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)
+                      quality_score, active, normalized, created_at, updated_at,
+                      extraction_config, config_fingerprint
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?)
                     """,
                     (
                         speaker_id,
@@ -116,6 +134,8 @@ class SpeakerRepository:
                         quality_score,
                         timestamp,
                         timestamp,
+                        _encode_config(extraction_config),
+                        config_fingerprint,
                     ),
                 )
             row = connection.execute(
@@ -188,13 +208,16 @@ class SpeakerRepository:
                 """
                 INSERT INTO speaker_profiles(
                   speaker_id, model_key, dimension, embedding, embedding_sha256,
-                  reference_count, normalized, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+                  reference_count, normalized, created_at, updated_at,
+                  extraction_config, config_fingerprint
+                ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
                 ON CONFLICT(speaker_id, model_key) DO UPDATE SET
                   dimension=excluded.dimension, embedding=excluded.embedding,
                   embedding_sha256=excluded.embedding_sha256,
                   reference_count=excluded.reference_count, normalized=1,
-                  updated_at=excluded.updated_at
+                  updated_at=excluded.updated_at,
+                  extraction_config=excluded.extraction_config,
+                  config_fingerprint=excluded.config_fingerprint
                 """,
                 (
                     speaker_internal_id,
@@ -205,6 +228,8 @@ class SpeakerRepository:
                     len(selected),
                     timestamp,
                     timestamp,
+                    _encode_config(references[0].extraction_config),
+                    references[0].config_fingerprint,
                 ),
             )
             self._bump_revision(connection)
@@ -248,6 +273,8 @@ class SpeakerRepository:
         embedding: np.ndarray,
         reference_count: int,
         samples: list[tuple[str, str | None, float]],
+        extraction_config: dict | None = None,
+        config_fingerprint: str | None = None,
     ) -> SpeakerProfile:
         value = np.asarray(embedding, dtype=np.float32).reshape(-1)
         blob = _encode(value)
@@ -277,13 +304,16 @@ class SpeakerRepository:
                 """
                 INSERT INTO speaker_profiles(
                   speaker_id, model_key, dimension, embedding, embedding_sha256,
-                  reference_count, normalized, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+                  reference_count, normalized, created_at, updated_at,
+                  extraction_config, config_fingerprint
+                ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
                 ON CONFLICT(speaker_id, model_key) DO UPDATE SET
                   dimension=excluded.dimension, embedding=excluded.embedding,
                   embedding_sha256=excluded.embedding_sha256,
                   reference_count=excluded.reference_count, normalized=1,
-                  updated_at=excluded.updated_at
+                  updated_at=excluded.updated_at,
+                  extraction_config=excluded.extraction_config,
+                  config_fingerprint=excluded.config_fingerprint
                 """,
                 (
                     speaker_id,
@@ -294,6 +324,8 @@ class SpeakerRepository:
                     reference_count,
                     timestamp,
                     timestamp,
+                    _encode_config(extraction_config),
+                    config_fingerprint,
                 ),
             )
             profile = connection.execute(
@@ -314,7 +346,8 @@ class SpeakerRepository:
         row = self.db.connection.execute(
             """
             SELECT s.id AS internal_id, s.external_id, s.display_name,
-                   p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized
+                   p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized,
+                   p.extraction_config, p.config_fingerprint
             FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
             WHERE s.external_id=? AND p.model_key=? AND s.active=1
             """,
@@ -330,7 +363,8 @@ class SpeakerRepository:
         rows = self.db.connection.execute(
             """
             SELECT s.id AS internal_id, s.external_id, s.display_name,
-                   p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized
+                   p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized,
+                   p.extraction_config, p.config_fingerprint
             FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
             WHERE p.model_key=? AND s.active=1 ORDER BY s.id
             """,
@@ -348,6 +382,120 @@ class SpeakerRepository:
         ).fetchall()
         return [dict(row) for row in rows]
 
+    def has_speaker(self, external_id: str) -> bool:
+        """Return True when a speaker row exists for the id regardless of active state."""
+        row = self.db.connection.execute(
+            "SELECT 1 FROM speakers WHERE external_id=?", (external_id,)
+        ).fetchone()
+        return row is not None
+
+    def list_speaker_model_stats(self) -> dict[str, list[dict]]:
+        """Aggregate per-model profile/reference evidence for every speaker."""
+        rows = self.db.connection.execute(
+            """
+            SELECT s.external_id, p.model_key, p.dimension,
+                   COUNT(p.id) AS profile_count,
+                   (SELECT COUNT(*) FROM speaker_references r
+                     WHERE r.speaker_id=p.speaker_id AND r.model_key=p.model_key
+                   ) AS reference_count
+            FROM speaker_profiles p JOIN speakers s ON s.id=p.speaker_id
+            GROUP BY p.speaker_id, p.model_key ORDER BY s.external_id, p.model_key
+            """
+        ).fetchall()
+        stats: dict[str, list[dict]] = {}
+        for row in rows:
+            stats.setdefault(str(row["external_id"]), []).append(
+                {
+                    "model_key": str(row["model_key"]),
+                    "dimension": int(row["dimension"]),
+                    "profile_count": int(row["profile_count"]),
+                    "reference_count": int(row["reference_count"]),
+                }
+            )
+        return stats
+
+    def set_speakers_active(self, external_ids: Sequence[str], active: bool) -> list[str]:
+        """Soft-delete or restore many speakers in one transaction.
+
+        Returns the ids that actually changed state; unknown or already-in-state
+        ids are omitted. The catalog revision bumps at most once.
+        """
+        updated: list[str] = []
+        with self._lock, self.db.connection as connection:
+            for external_id in external_ids:
+                cursor = connection.execute(
+                    """UPDATE speakers SET active=?, updated_at=?
+                       WHERE external_id=? AND active<>?""",
+                    (int(active), _now(), external_id, int(active)),
+                )
+                if cursor.rowcount:
+                    updated.append(external_id)
+            if updated:
+                self._bump_revision(connection)
+        return updated
+
+    def merge_speakers(self, source_external_id: str, target_external_id: str) -> dict:
+        """Absorb ``source`` into ``target`` by moving all reference evidence.
+
+        References are re-pointed to the target speaker row (conflicting
+        duplicates of identical audio are dropped), source profiles are removed
+        so centroids can be recomputed, and the source row is hard-deleted.
+        Returns a summary of what moved; callers must rebuild centroids/index.
+        """
+        if source_external_id == target_external_id:
+            raise ValueError("Cannot merge a speaker into itself")
+        with self._lock, self.db.connection as connection:
+            source = connection.execute(
+                "SELECT id, display_name FROM speakers WHERE external_id=?",
+                (source_external_id,),
+            ).fetchone()
+            target = connection.execute(
+                "SELECT id, display_name FROM speakers WHERE external_id=?",
+                (target_external_id,),
+            ).fetchone()
+            if source is None or target is None:
+                raise SpeakerNotFoundError(
+                    f"Speaker '{source_external_id if source is None else target_external_id}'"
+                    " was not found"
+                )
+            source_id, target_id = int(source["id"]), int(target["id"])
+            dropped_duplicates = connection.execute(
+                """DELETE FROM speaker_references WHERE speaker_id=? AND EXISTS (
+                     SELECT 1 FROM speaker_references t
+                     WHERE t.speaker_id=? AND t.model_key=speaker_references.model_key
+                       AND t.audio_sha256=speaker_references.audio_sha256
+                       AND t.channel_index=speaker_references.channel_index
+                   )""",
+                (source_id, target_id),
+            ).rowcount
+            moved_models = [
+                str(row["model_key"])
+                for row in connection.execute(
+                    "SELECT DISTINCT model_key FROM speaker_references WHERE speaker_id=?",
+                    (source_id,),
+                ).fetchall()
+            ]
+            moved = connection.execute(
+                "UPDATE speaker_references SET speaker_id=? WHERE speaker_id=?",
+                (target_id, source_id),
+            ).rowcount
+            deleted_profiles = connection.execute(
+                "DELETE FROM speaker_profiles WHERE speaker_id=?", (source_id,)
+            ).rowcount
+            connection.execute(
+                """UPDATE speakers SET display_name=COALESCE(display_name, ?), updated_at=?
+                   WHERE id=?""",
+                (source["display_name"], _now(), target_id),
+            )
+            connection.execute("DELETE FROM speakers WHERE id=?", (source_id,))
+            self._bump_revision(connection)
+        return {
+            "moved_reference_count": int(moved),
+            "dropped_duplicate_count": int(dropped_duplicates),
+            "deleted_profile_count": int(deleted_profiles),
+            "model_keys": sorted(moved_models),
+        }
+
     def delete_speaker(self, external_id: str) -> None:
         with self._lock, self.db.connection as connection:
             cursor = connection.execute(
@@ -356,6 +504,58 @@ class SpeakerRepository:
             )
             if cursor.rowcount == 0:
                 raise SpeakerNotFoundError(f"Speaker '{external_id}' was not found")
+            self._bump_revision(connection)
+
+    def restore_speaker(self, external_id: str) -> None:
+        """Reactivate a soft-deleted speaker together with its profiles and references."""
+        with self._lock, self.db.connection as connection:
+            cursor = connection.execute(
+                "UPDATE speakers SET active=1, updated_at=? WHERE external_id=? AND active=0",
+                (_now(), external_id),
+            )
+            if cursor.rowcount == 0:
+                raise SpeakerNotFoundError(
+                    f"Speaker '{external_id}' was not found or already active"
+                )
+            self._bump_revision(connection)
+
+    def update_display_name(self, external_id: str, display_name: str | None) -> dict:
+        """Update only the display name. Metadata change: catalog revision is untouched."""
+        cleaned = display_name.strip() or None if display_name is not None else None
+        with self._lock, self.db.connection as connection:
+            cursor = connection.execute(
+                "UPDATE speakers SET display_name=?, updated_at=? WHERE external_id=? AND active=1",
+                (cleaned, _now(), external_id),
+            )
+            if cursor.rowcount == 0:
+                raise SpeakerNotFoundError(f"Speaker '{external_id}' was not found")
+            row = connection.execute(
+                """SELECT s.external_id, s.display_name, s.active, s.created_at, s.updated_at,
+                          COUNT(p.id) AS profile_count
+                   FROM speakers s LEFT JOIN speaker_profiles p ON p.speaker_id=s.id
+                   WHERE s.external_id=? GROUP BY s.id""",
+                (external_id,),
+            ).fetchone()
+            return dict(row)
+
+    def delete_reference(
+        self, external_id: str, model_key: str, reference_internal_id: int
+    ) -> None:
+        """Hard-delete one reference row; the caller must re-select actives and rebuild."""
+        with self._lock, self.db.connection as connection:
+            speaker = connection.execute(
+                "SELECT id FROM speakers WHERE external_id=?", (external_id,)
+            ).fetchone()
+            if speaker is None:
+                raise SpeakerNotFoundError(f"Speaker '{external_id}' was not found")
+            cursor = connection.execute(
+                "DELETE FROM speaker_references WHERE id=? AND speaker_id=? AND model_key=?",
+                (int(reference_internal_id), int(speaker[0]), model_key),
+            )
+            if cursor.rowcount == 0:
+                raise SpeakerNotFoundError(
+                    f"Reference '{reference_internal_id}' was not found for speaker '{external_id}'"
+                )
             self._bump_revision(connection)
 
     def delete_references(self, external_id: str, model_key: str) -> None:
@@ -384,6 +584,8 @@ class SpeakerRepository:
             dimension=int(row["dimension"]),
             reference_count=int(row["reference_count"]),
             normalized=bool(row["normalized"]),
+            extraction_config=_decode_config(row["extraction_config"]),
+            config_fingerprint=row["config_fingerprint"],
         )
 
     @staticmethod
@@ -406,6 +608,8 @@ class SpeakerRepository:
             quality_score=float(row["quality_score"]),
             active=bool(row["active"]),
             normalized=bool(row["normalized"]),
+            extraction_config=_decode_config(row["extraction_config"]),
+            config_fingerprint=row["config_fingerprint"],
         )
 
     def close(self) -> None:

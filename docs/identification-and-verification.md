@@ -67,3 +67,10 @@ kontrolünde yanlış kabul (FAR), kişiselleştirme uygulamasında yanlış ret
 
 Bu etkiler kullanıcı arayüzündeki puanı olasılığa çevrilerek gizlenmemelidir. Ham skor, karar
 nedeni ve kullanılan model gözlemlenebilir kalmalıdır.
+
+## Skor kalibrasyonu
+
+`search.score_calibration` devre dışıyken ham skorlar doğrudan eşik ile karşılaştırılır.
+Etkinleştirildiğinde skorlar Platt scaling ile olasılık aralığına haritalandırılır. Bu,
+açık-küme kararlarının daha yorumlanabilir olmasını sağlar, ancak kalibrasyon parametreleri
+(`sigmoid_a`, `sigmoid_b`) domain'e özgü validation verisiyle belirlenmelidir.

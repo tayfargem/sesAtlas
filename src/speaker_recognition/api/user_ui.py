@@ -104,7 +104,7 @@ USER_UI_HTML = r"""<!doctype html>
 <body>
   <header>
     <div class="brand"><span class="logo">◉</span><span>Ses Kimliği</span></div>
-    <nav><a class="active" href="/ui">Ses İşlemleri</a><a href="/ui/dashboard">Dashboard</a><a href="/ui/data">Veri Kaynakları</a><a href="/ui/architecture">Sistem Mimarisi</a><a href="/ui/settings">Ayarlar</a><button id="themeToggle" class="theme-toggle" type="button" title="Temayı değiştir" aria-label="Temayı değiştir">◐</button></nav>
+    <nav><a class="active" href="/ui">Ses İşlemleri</a><a href="/ui/dashboard">Dashboard</a><a href="/ui/data">Veri Kaynakları</a><a href="/ui/speakers">Konuşmacılar</a><a href="/ui/architecture">Sistem Mimarisi</a><a href="/ui/settings">Ayarlar</a><button id="themeToggle" class="theme-toggle" type="button" title="Temayı değiştir" aria-label="Temayı değiştir">◐</button></nav>
   </header>
   <main class="shell">
     <div class="intro">
@@ -125,7 +125,7 @@ USER_UI_HTML = r"""<!doctype html>
         <div class="card-head"><h2 id="formTitle">Kişiyi tanı</h2><div id="formHint" class="hint">Tek konuşmacı içeren bir ses dosyası yükleyin.</div></div>
         <form id="workForm">
           <div id="identityFields" class="fields" hidden>
-            <div class="field"><label for="speakerId">Konuşmacı kimliği</label><input id="speakerId" type="text" autocomplete="off" list="speakerOptions" placeholder="Örn. person_001"><datalist id="speakerOptions"></datalist><small id="speakerHelp">Sistemde kayıtlı kimliği yazın.</small></div>
+            <div class="field"><label for="speakerId">Konuşmacı kimliği</label><input id="speakerId" type="text" autocomplete="off" list="speakerOptions" placeholder="Örn. person_001"><datalist id="speakerOptions"></datalist><small id="speakerHelp">Kayıtlı kimliği yazarsanız o kişiye eklenir; yeni bir ad yazarsanız benzersiz kimlik otomatik üretilir.</small></div>
             <div id="displayField" class="field" hidden><label for="displayName">Görünen ad <span class="hint">(isteğe bağlı)</span></label><input id="displayName" type="text" autocomplete="off" placeholder="Örn. Example Speaker"><small>Sonuçlarda okunabilir bir ad tutmak için.</small></div>
           </div>
           <div id="bulkFields" class="fields" hidden>
@@ -251,7 +251,7 @@ async function loadStatus(){
   catch{$('ready').className='ready bad';$('ready').querySelector('span:last-child').textContent='Sunucuya ulaşılamıyor';}
 }
 async function loadSpeakers(){
-  try{const response=await fetch('/v1/speakers');const data=await parseResponse(response);speakers=data.speakers||[];$('speakerCount').textContent=speakers.length?`${speakers.length} kişi kayıtlı`:'Henüz konuşmacı kaydı yok';$('speakerList').innerHTML=speakers.slice(0,12).map(s=>`<span class="speaker-chip">${escapeHtml(s.displayName||s.externalId)}</span>`).join('');$('speakerOptions').innerHTML=speakers.map(s=>`<option value="${escapeHtml(s.externalId)}">${escapeHtml(s.displayName||'')}</option>`).join('');}
+  try{const response=await fetch('/v1/speakers');const data=await parseResponse(response);speakers=data.speakers||[];$('speakerCount').textContent=speakers.length?`${speakers.length} kişi kayıtlı`:'Henüz konuşmacı kaydı yok';$('speakerList').innerHTML=speakers.slice(0,12).map(s=>`<span class="speaker-chip">${escapeHtml(s.displayName||s.externalId)}</span>`).join('')+(speakers.length>0?' <a href="/ui/speakers" style="color:var(--accent);font-weight:700;text-decoration:none">Tümünü yönet →</a>':'');$('speakerOptions').innerHTML=speakers.map(s=>`<option value="${escapeHtml(s.externalId)}">${escapeHtml(s.displayName||'')}</option>`).join('');}
   catch(e){$('speakerCount').textContent='Liste alınamadı';}
 }
 document.querySelectorAll('.mode').forEach(button=>button.onclick=()=>setMode(button.dataset.mode));
@@ -277,13 +277,19 @@ $('workForm').onsubmit=async event=>{
   if(registeredBulk&&!$('batchDataSource').value){showMessage('Lütfen bir veri kaynağı seçin.');return;}
   if(registeredAudio&&(!$('audioDataSource').value||!$('sourceAudioFile').value)){showMessage('Lütfen veri kaynağı ve ses dosyası seçin.');return;}
   const form=new FormData();let endpoint;
-  if(mode==='enroll'){endpoint='/v1/enrollment';form.append('speaker_id',speakerId);if($('displayName').value.trim())form.append('display_name',$('displayName').value.trim());selectedFiles.forEach(file=>form.append('audio_files',file));}
+  if(mode==='enroll'){endpoint='/v1/enrollment';const knownId=speakers.some(s=>s.externalId===speakerId);form.append('speaker_id',speakerId);if(!knownId)form.append('mode','newPerson');if($('displayName').value.trim())form.append('display_name',$('displayName').value.trim());selectedFiles.forEach(file=>form.append('audio_files',file));}
   else if(mode==='bulk'){endpoint='/v1/enrollment/batch';form.append('source_type',$('batchSource').value);if($('batchSource').value==='manifest')form.append('manifest_file',$('batchManifest').files[0]);selectedFiles.forEach(file=>{const parts=(file.webkitRelativePath||file.name).replaceAll('\\','/').split('/').filter(Boolean);const relativePath=parts.length>1?parts.slice(1).join('/'):parts[0];form.append('audio_files',file,file.name);form.append('relative_paths',relativePath);});}
   else {endpoint=mode==='identify'?'/v1/identify':mode==='verify'?'/v1/verify':mode==='emotion'?'/v1/emotion':mode==='transcribe'?'/v1/transcribe':'/v1/process';if(mode==='verify')form.append('speaker_id',speakerId);if(mode==='identify')form.append('all_metrics','true');else if(['verify','process'].includes(mode)&&$('matchingMetric').value)form.append('metric',$('matchingMetric').value);form.append('audio_file',selectedFiles[0]);}
   $('submit').disabled=true;$('submit').textContent='İşleniyor…';$('result').innerHTML='<div class="empty">Ses analiz ediliyor. İlk model yüklemesi biraz sürebilir…</div>';
-  try{let response;if(registeredBulk){const selection=$('batchSelection').value;response=await fetch(`/v1/data-sources/${$('batchDataSource').value}/enroll`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({selection,limit:Number($('batchLimit').value),speakerIds:[...$('batchSpeakers').selectedOptions].map(x=>x.value)})});}else if(registeredAudio){response=await fetch(`/v1/data-sources/${$('audioDataSource').value}/process`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:mode,relativePath:$('sourceAudioFile').value,speakerId,metric:$('matchingMetric').value||null})});}else{response=await fetch(endpoint,{method:'POST',body:form});}const data=await parseResponse(response);renderResult(data);if(mode==='enroll'||mode==='bulk')await loadSpeakers();}
+  let responsePromise;
+  if(registeredBulk){const selection=$('batchSelection').value;responsePromise=fetch(`/v1/data-sources/${$('batchDataSource').value}/enroll`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({selection,limit:Number($('batchLimit').value),speakerIds:[...$('batchSpeakers').selectedOptions].map(x=>x.value)})});}
+  else if(registeredAudio){responsePromise=fetch(`/v1/data-sources/${$('audioDataSource').value}/process`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:mode,relativePath:$('sourceAudioFile').value,speakerId,metric:$('matchingMetric').value||null})});}
+  else{responsePromise=fetch(endpoint,{method:'POST',body:form});}
+  const settleWork=async()=>{try{const response=await responsePromise;const data=await parseResponse(response);renderResult(data);if(mode==='enroll'||mode==='bulk')await loadSpeakers();}
   catch(error){showMessage(error.message);$('result').innerHTML=`<div class="empty">İşlem tamamlanamadı.<br>${escapeHtml(error.message)}</div>`;}
-  finally{$('submit').disabled=false;$('submit').textContent=info.button;}
+  finally{$('submit').disabled=false;$('submit').textContent=info.button;}};
+  if(mode==='bulk'){sesatlasRunWithProgress(responsePromise.then(r=>r.ok),job=>{$('result').innerHTML=`${window.sesatlasJobBar(job)}<div class="empty">Konuşmacılar kaydediliyor; bu sekmeyi kapatmayın…</div>`},settleWork)}
+  else await settleWork();
 };
 setMode('identify');loadStatus();loadSpeakers();loadDataSources();
 </script>

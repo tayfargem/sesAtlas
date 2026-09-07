@@ -1,5 +1,7 @@
 import csv
+import re
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -38,26 +40,46 @@ def _require_source(path: str | Path, kind: str) -> Path:
 
 
 def entries_from_directory(
-    root: str | Path, fixed_channel_index: int | None = None
+    root: str | Path,
+    fixed_channel_index: int | None = None,
+    speaker_pattern: re.Pattern[str] | None = None,
 ) -> list[BatchEnrollmentEntry]:
     source = _require_source(root, "directory")
-    speaker_directories = sorted(item for item in source.iterdir() if item.is_dir())
-    if not speaker_directories:
-        raise EnrollmentValidationError(
-            f"Batch enrollment directory has no speaker subdirectories: {source}"
+    grouped: OrderedDict[str, BatchEnrollmentEntry] = OrderedDict()
+    matched_directories = 0
+    for directory in sorted(item for item in source.iterdir() if item.is_dir()):
+        if speaker_pattern is None:
+            speaker_id = directory.name
+        else:
+            match = speaker_pattern.match(directory.name)
+            if match is None:
+                continue
+            speaker_id = (match.group(1) or "").strip()
+            if not speaker_id:
+                continue
+        matched_directories += 1
+        entry = grouped.setdefault(
+            speaker_id,
+            BatchEnrollmentEntry(speaker_id=speaker_id, files=[], display_name=speaker_id),
         )
-    return [
-        BatchEnrollmentEntry(
-            speaker_id=directory.name,
-            display_name=directory.name,
-            files=sorted(
+        entry.files.extend(
+            sorted(
                 path.resolve()
                 for path in directory.rglob("*")
                 if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS
-            ),
+            )
         )
-        for directory in speaker_directories
-    ]
+    for entry in grouped.values():
+        entry.files = sorted(set(entry.files))
+        if len(entry.channel_indexes) != len(entry.files):
+            entry.channel_indexes = [None] * len(entry.files)
+        if len(entry.recording_ids) != len(entry.files):
+            entry.recording_ids = [None] * len(entry.files)
+    if not matched_directories:
+        raise EnrollmentValidationError(
+            f"Batch enrollment directory has no speaker subdirectories: {source}"
+        )
+    return list(grouped.values())
 
 
 def entries_from_manifest(
@@ -170,9 +192,13 @@ def enroll_batch(
     service: EnrollmentService,
     entries: list[BatchEnrollmentEntry],
     source: str | Path,
+    progress_cb: "Callable[[int, int, str], None] | None" = None,
 ) -> BatchEnrollmentResult:
     items: list[BatchEnrollmentItemResult] = []
-    for entry in entries:
+    total = len(entries)
+    for index, entry in enumerate(entries, start=1):
+        if progress_cb is not None:
+            progress_cb(index - 1, total, entry.speaker_id)
         try:
             try:
                 result = service.enroll(
@@ -206,6 +232,9 @@ def enroll_batch(
                     error=str(exc),
                 )
             )
+        finally:
+            if progress_cb is not None:
+                progress_cb(index, total, entry.speaker_id)
     enrolled_count = sum(item.status == "ENROLLED" for item in items)
     failed_count = len(items) - enrolled_count
     status = "COMPLETED" if not failed_count else "FAILED" if not enrolled_count else "PARTIAL"

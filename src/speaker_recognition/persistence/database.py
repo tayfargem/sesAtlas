@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS speaker_profiles (
     normalized INTEGER NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
+    extraction_config TEXT,
+    config_fingerprint TEXT,
     UNIQUE(speaker_id, model_key)
 );
 CREATE TABLE IF NOT EXISTS enrollment_samples (
@@ -51,6 +53,8 @@ CREATE TABLE IF NOT EXISTS speaker_references (
     normalized INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
+    extraction_config TEXT,
+    config_fingerprint TEXT,
     UNIQUE(speaker_id, model_key, audio_sha256, channel_index)
 );
 CREATE INDEX IF NOT EXISTS idx_speaker_references_model_active
@@ -61,9 +65,9 @@ CREATE TABLE IF NOT EXISTS metadata (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
-INSERT OR IGNORE INTO metadata(key, value) VALUES ('schema_version', '2');
+INSERT OR IGNORE INTO metadata(key, value) VALUES ('schema_version', '3');
 INSERT OR IGNORE INTO metadata(key, value) VALUES ('catalog_revision', '0');
-UPDATE metadata SET value='2' WHERE key='schema_version';
+UPDATE metadata SET value='3' WHERE key='schema_version';
 """
 
 
@@ -74,7 +78,24 @@ class Database:
         self._connection = sqlite3.connect(path, check_same_thread=False)
         self._connection.row_factory = sqlite3.Row
         self._connection.executescript(SCHEMA)
+        self._migrate()
         self._connection.commit()
+
+    def _migrate(self) -> None:
+        """Apply safe schema migrations for existing databases."""
+        cursor = self._connection.cursor()
+        # Check if extraction_config column exists in speaker_references
+        cursor.execute("PRAGMA table_info(speaker_references)")
+        columns = {row[1] for row in cursor.fetchall()}
+        if "extraction_config" not in columns:
+            cursor.execute("ALTER TABLE speaker_references ADD COLUMN extraction_config TEXT")
+            cursor.execute("ALTER TABLE speaker_references ADD COLUMN config_fingerprint TEXT")
+        # Check if extraction_config column exists in speaker_profiles
+        cursor.execute("PRAGMA table_info(speaker_profiles)")
+        columns = {row[1] for row in cursor.fetchall()}
+        if "extraction_config" not in columns:
+            cursor.execute("ALTER TABLE speaker_profiles ADD COLUMN extraction_config TEXT")
+            cursor.execute("ALTER TABLE speaker_profiles ADD COLUMN config_fingerprint TEXT")
 
     @property
     def connection(self) -> sqlite3.Connection:

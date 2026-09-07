@@ -22,6 +22,10 @@ def create_search_backend(
     from .faiss_search import FaissSearchBackend
 
     faiss_backend = FaissSearchBackend(config.paths.index, model_key, dimension, config.search)
+    # The database is the source of truth. When its catalog is completely empty,
+    # any on-disk index is stale from an earlier catalog and rebuilding it is
+    # lossless, so the fail-fast guard must not apply.
+    catalog_empty = not profiles and not references
     try:
         faiss_backend.load()
         metadata_ok = faiss_backend.revision == repository.catalog_revision
@@ -31,7 +35,13 @@ def create_search_backend(
             and faiss_backend._centroid_index.ntotal == len(profiles)
         )
         if not metadata_ok or not count_ok:
-            raise ValueError("catalog revision or vector count differs")
+            raise ValueError(
+                "catalog revision or vector count differs between database "
+                f"(revision {repository.catalog_revision}, {len(profiles)} profiles, "
+                f"{len(references)} references) and index files "
+                f"(revision {faiss_backend.revision}, {faiss_backend._index.ntotal} vectors, "
+                f"{faiss_backend._centroid_index.ntotal} centroids)"
+            )
         faiss_backend._set_catalog(
             profiles,
             references or faiss_backend._synthetic_references(profiles),
@@ -40,12 +50,21 @@ def create_search_backend(
         format_upgrade = (
             "hybrid index files are missing" in str(exc) or "scoring_version" in str(exc)
         )
+        stale_over_empty = (
+            catalog_empty and "catalog revision or vector count differs" in str(exc)
+        )
         if (
             config.search.on_mismatch == "fail"
             and not rebuild_on_mismatch
             and config.paths.index.exists()
             and not format_upgrade
+            and not stale_over_empty
         ):
+            if str(exc).startswith("catalog revision or vector count differs"):
+                raise ValueError(
+                    f"{exc}. Set search.on_mismatch=rebuild in Ayarlar to rebuild "
+                    "automatically, or archive data/indexes/speakers.faiss* files."
+                ) from exc
             raise
         faiss_backend.rebuild(profiles, repository.catalog_revision, references or None)
     return faiss_backend

@@ -1,1 +1,4 @@
 do all the listed task in given order; after each task done, remove it from the todo.list and do commit; then go to next task;
+Generate code coverage reports with gcc/gcov (https://github.com/gcovr/gcovr), if you have better alternative use it else setup the gcovr. (have a up to date coverage report)
+
+consider the other voice profiling approaches given in tasks/voice_profiling.md, and examine each of them carefully, select the best fit to our case and insert selectedmethods in to the sesAtlas so that use can choise the differen profiling approaches.

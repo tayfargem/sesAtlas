@@ -1,9 +1,0 @@
-extends: base.yaml
-app: {mode: benchmark, device: cpu}
-paths: {database: data/database/benchmark.db, index: data/indexes/benchmark.faiss}
-audio: {prefer_channel_separation: false, max_duration_seconds: 25}
-embedding: {provider: redimnet2, model: b2, device: cpu}
-emotion: {enabled: false, device: cpu}
-search: {backend: numpy, metric: cosine, on_mismatch: rebuild}
-enrollment: {aggregation: centroid, min_total_speech_seconds: 2.0}
-benchmark: {enabled: true}

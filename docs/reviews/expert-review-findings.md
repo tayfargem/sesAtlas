@@ -235,6 +235,9 @@ Gerçek adaptörler bunu uyguluyor ve `/ready` yalnız bu public sözleşmeyi ç
 - **Yaptım:** `api.allowed_data_roots` beyaz listesini ekledim; ekleme, güncelleme, envanter,
   enrollment, işleme ve benchmark CSV yolları bu sınırın dışına çıkamıyor. Bu iki dosya sistemi
   güvenlik ayarı çalışan API üzerinden genişletilemiyor; değişiklik process restart gerektiriyor.
+  (Sonraki revizyon: beyaz liste işlem sınırı olarak korundu; yönetimi ise diğer ayarlar gibi
+  Ayarlar ekranından anında yapılabilir. Ürün kararıyla `allow_local_file_dialog` masaüstü
+  kullanım kolaylığı için varsayılan açık geldi; güvenilmeyen ağa açılan kurulumlarda kapatılmalı.)
   Varsayılan kök yalnız `data/`.
 - **Yapmadım:** Uygulama içine bearer auth eklemedim. Mevcut web UI ve browser WebSocket akışı
   güvenli bir token oturumu/yenileme mekanizmasına sahip değil; yalnız HTTP middleware eklemek UI'ı

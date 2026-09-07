@@ -3,12 +3,33 @@
 ## Web ekranları
 
 - `/ui`: Kullanıcı odaklı dosya yükleme ekranı.
-- `/ui/dashboard`: Veri seti seçimi, yeni deney çalıştırma ve kalıcı benchmark geçmişi.
+- `/ui/dashboard`: Veri seti seçimi, yeni deney çalıştırma, kalıcı benchmark geçmişi ve seçili
+  koşumun başarısızlık noktası özeti (katalog kapsamı, eşik-engelli sorgular, karışıklıklar).
+- `/ui/benchmark-details?id=<koşu>`: Tek koşumun ayrıntılı görünümü — kişi başına isabet tablosu,
+  karar gerekçe dağılımı, eksik konuşmacılar, karışıklık çiftleri, işlenemeyen dosyalar ve
+  koşumlar arası top1/kapsam trend grafiği.
 - `/ui/data`: Klasör/SQLite veri kaynakları ile dosya, konuşmacı, boyut ve süre istatistikleri;
-  yol elle girilebilir veya masaüstü dosya yöneticisinden seçilebilir. Taşınan/yeniden adlandırılan
-  kaynakların adı, türü ve yolu düzenlenebilir.
+  yol elle girilebilir veya masaüstü dosya yöneticisinden (sistem penceresi) seçilebilir.
+  Taşınan/yeniden adlandırılan kaynakların adı, türü ve yolu düzenlenebilir. Klasör kaynakları
+  için "Yerleşim" seçeneği sunar: **Düz konuşmacı klasörleri** (her alt klasör tek kişi) veya
+  **GSM stereo telefon kayıtları** (numara adlı alt klasörler). Varsayılan modda her kayıt
+  dosyasının adındaki `gelen`/`giden` etiketi müşteri/çağrı merkezi kanalını seçer
+  (`gelen`→sol müşteri, `giden`→sağ müşteri); `gsm_use_channel_sides: true` ise stereo sol/sağ
+  kanallar ayrı konuşmacı sayılır. "Otomatik algıla" önizlemede ilk alt klasörlerin ses
+  başlıklarını, kanal korelasyonunu ve dosya adı etiketlerini inceleyip yerleşimi önerir; GSM
+  olmayan alt klasörler uyarıyla atlanır. Kaynak kartlarındaki "Kayıt" düğmesi envanteri çekip
+  kişi/telefon seçim penceresi açar ve ilerleme çubuğuyla toplu enrollment çalıştırır
+  (varsayılan modda `{telefon}_customer`, `gsm_extract_roles` içinde `cc` varsa `{telefon}_cc`
+  olarak çıkarılır).
+- `/ui/speakers`: Konuşmacı kataloğu yönetimi — arama, durum filtresi (Aktif/Silinenler/Tümü),
+  sıralanabilir kolonlar, sayfalama (200'er), CSV dışa aktarma, satır içi yeniden adlandırma
+  (ad yanındaki kalem simgesi), çoklu seçim ile toplu silme/geri açma, kişi birleştirme;
+  kişi başına model rozetleri (hangi embedding modeliyle imza çıkarıldığı, referans sayısı ve
+  boyut ipucuyla) ve referans listesi/tekil referans silme (aktif set + centroid otomatik
+  yeniden hesaplanır). Kimlik benzersizdir; görünen adlar serbestçe tekrarlanabilir.
 - `/ui/architecture`: Dinamik veri akışı, blok ayrıntıları ve opsiyonel aşama anahtarları.
-- `/ui/settings`: Model, VAD, diarization, arama ve threshold ayarları.
+- `/ui/settings`: Model, VAD, diarization, arama, threshold, enrollment, benchmark, API güvenliği
+  (`allow_local_file_dialog`, `allowed_data_roots`) ve günlükleme ayarları.
 - `/docs`: FastAPI/OpenAPI teknik ekranı.
 
 Tüm ekranlar aynı sabit ürün başlığı, ana gezinme, tema anahtarı ve yardımcı bağlantıları
@@ -38,11 +59,19 @@ kalıcı tutulur.
 |---|---|
 | `GET /health` | Süreç canlı mı? Modeli yüklemek zorunda değildir. |
 | `GET /ready` | Seçili model, DB, VAD/diarization dosyaları kullanılabilir mi? |
-| `GET /v1/version` | Uygulama, algoritma sözleşmesi ve etkin backend sürüm/envanteri. |
-| `GET /v1/speakers` | Aktif konuşmacıları listeleme. |
-| `POST /v1/enrollment` | Çoklu referansla profil oluşturma/değiştirme. |
+| `GET /v1/version` | Uygulama, algoritma sözleşmesi ve etkin backend sürüm/envanteri; `devices` alanında bileşen bazında çözümlenmiş cihaz (cpu/cuda) bilgisi. |
+| `GET /v1/speakers` | Aktif konuşmacıları listeleme; `includeInactive=true` silinmişleri de döndürür. Her satır `models` alanında kişi başına `{modelKey, dimension, profileCount, referenceCount}` dökümünü içerir. Aktif referansların embedding çıkarma yapılandırması mevcut ayarlardan sapıyorsa satır `configMismatch=true` döner. |
+| `GET /v1/speakers/config-status` | Güncel kritik embedding parametrelerini (`currentConfig`), parmak izini ve aktif ayarlardan sapan konuşmacı sayısı/listesini döndürür. |
+| `GET /v1/embedding-models` | Bilinen embedding modellerinin etiket/yaklaşım metadata'sı (imza çıkarım yöntemi açıklaması). |
+| `PATCH /v1/speakers/{id}` | Görünen adı günceller (`displayName`); metadata değişikliğidir, indeks rebuild gerektirmez. |
+| `POST /v1/speakers/{id}/restore` | Soft-delete edilmiş kişiyi geri açar ve indeksi yeniler. |
+| `GET /v1/speakers/{id}/references` | Kişinin aktif modeldeki tüm referanslarını (aktif/pasif) listeler. |
+| `DELETE /v1/speakers/{id}/references/{ref}` | Tekil referansı siler; aktif set ve centroid yeniden hesaplanır, indeks yenilenir. Son referans silinemez. |
+| `POST /v1/enrollment` | Çoklu referansla profil oluşturma/değiştirme. `mode=newPerson` verilirse girilen ad görünen ad olur ve benzersiz kimlik (`slug-xxxx`) otomatik üretilir; varsayılan `existing` mevcut kimliğe ekler. |
 | `POST /v1/enrollment/batch` | Klasör yapısı veya CSV eşlemesiyle çoklu profil oluşturma/değiştirme. |
 | `DELETE /v1/speakers/{id}` | Soft-delete ve indeks rebuild. |
+| `POST /v1/speakers/bulk` | `{action: "delete"\|"restore", speakerIds: [...]}` — tek işlemde toplu soft-delete/geri açma, tek indeks rebuild; eksik kimliklerde 404. |
+| `POST /v1/speakers/merge` | `{sourceId, targetId}` — kaynak kişinin tüm referanslarını hedefe taşır (birebir yinelenen ses kanıtlarını atar), hedefin etkilenen model centroid'lerini yeniden hesaplar, kaynak kimliğini katalogdan kaldırır. |
 | `POST /v1/embed` | Tek ses embedding metadata'sı; ham vektör varsayılan kapalı. |
 | `POST /v1/identify` | Tek speaker stream araması; `all_metrics=true` dört metriği birlikte döndürür. |
 | `POST /v1/verify` | İddia edilen tek profile karşı ACCEPT/REJECT. |
@@ -53,15 +82,67 @@ kalıcı tutulur.
 | `WS /v1/stream` | 8 kHz PCM16LE stereo telefon akışını kanal başına konuşmacı olarak işler. |
 | `WS /v1/stream?emotion=true` | Mevcut akışa 10/5 saniyelik periyodik duygu olaylarını opt-in ekler. |
 | `GET /v1/benchmarks` | Son benchmark koşularını dashboard için listeler. |
-| `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır. |
+
+Benchmark koşumu, kaynaktan toplu kayıt ve `/v1/enrollment/batch` yüklemesi senkrondur;
+yürütme sırasında istemci `GET /v1/jobs/active` uçunu yoklayarak yüzde çubuğu, işlenen
+dosya/kişi sayısı, geçen süre ve son ilerleme yaşı bilgisini alabilir. Aynı anda tek ağır
+iş çalışır; meşgulken başlatılan istek `409 JOB_BUSY` döner. Arayüzler bu yoklamayı
+otomatik yapar ve 4 saniyeden uzun süre ilerlemeyen işleri "son ilerleme X sn önce"
+notuyla işaretler.
+| `GET /v1/benchmarks/{id}` | Tek koşumun tam kaydını döndürür; detay sayfası bunu kullanır. |
+| `DELETE /v1/benchmarks/{id}` | Koşum kaydını geçmiş klasörü altındaki `trash/` dizinine taşır (listelerden düşer). |
+| `POST /v1/benchmarks/{id}/undelete` | Çöp kutusundaki koşum kaydını geri yükler. |
+| `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır; her manifest satırı tam bir kez koşulur (`testRuns`/`warmupRuns` artık yok sayılır). |
+| `GET /v1/jobs/active` | Çalışan ağır işin (benchmark/batch enrollment) canlı ilerleme anlık görüntüsü; boşta `{"active":false}`. |
 | `GET /v1/benchmark-datasets` | Kullanılabilir manifestleri ve yerleşik hızlı doğrulamayı listeler. |
-| `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler. |
-| `POST /v1/data-sources/select-path` | Yalnız `api.allow_local_file_dialog=true` iken yerel klasör/SQLite yolu seçer. |
+| `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler (`speakerIdPattern` opsiyonel). |
+| `GET /v1/data-sources/preview-speakers` | Yol+desen için benzersiz konuşmacı ve atlanan klasör önizlemesi (kök korumalı). |
+| `POST /v1/data-sources/select-path` | Sistem dosya penceresiyle yerel klasör/SQLite yolu seçer; `api.allow_local_file_dialog=true` (varsayılan) gerekir. |
+| `GET /v1/data-sources/browse` | `api.allowed_data_roots` içinde klasör/SQLite listesi; uzak veya headless istemciler için ek ucu. |
 | `PATCH/DELETE /v1/data-sources/{id}` | Kaynağı yeniler, etkinleştirir veya envanterden kaldırır. |
 | `GET /v1/data-sources/{id}/inventory` | Kaynaktaki kişi, profil ve ses dosyalarını listeler. |
 | `POST /v1/data-sources/{id}/enroll` | Kaynaktan tüm/ilk N/seçili kişileri aktif kataloğa kaydeder. |
 | `POST /v1/data-sources/{id}/process` | Klasör kaynağındaki güvenli göreli yolla tekil ses işlemi yapar. |
 | `POST /v1/index/rebuild` | Aktif, seçili-model profillerinden indeks kurma. |
+
+Klasör kaynaklarında konuşmacı kimliği, köke göre **birinci seviye klasör adıdır**;
+dosyalar ara alt klasörlerde (örn. VoxForge'daki `<kişi>/wav/*.wav`) serbestçe durabilir.
+İstatistik kartındaki konuşmacı sayısı da aynı kuralı izler; kökte tek başına duran ses
+dosyaları kişi sayılmaz ve envanterde `unassigned` grubuna düşer.
+
+`<konuşmacı>-<tarih>-<kod>` gibi oturum klasörleri için kaynak kaydında opsiyonel
+**konuşmacı deseni** (`speakerIdPattern`, regex) kullanılabilir: desen birinci seviye klasör
+adına uygulanır, ilk yakalama grubu kişi kimliği olur ve eşleşmeyen klasörler envanterden,
+istatistikten, enrollmenttan ve benchmark manifest üretiminden tamamen atlanır.
+Desen, Veri Kaynakları ekranındaki "Konuşmacı deseni" alanından canlı önizlemeyle
+("Önizle" düğmesi) girilebilir; form altındaki hazır örnekler tek tıkla uygulanabilir:
+
+| Klasör düzeni | Desen | Davranış |
+|---|---|---|
+| `kisi-20240115-ab12` | `^([^-]+)-\d{8}-[^-]+$` | VoxForge: 173 oturum → 60 kişi |
+| `TR-kisi-20240115-ab12` | `^(?:[A-Za-z]{2}-)?([^-]+)-\d{8}-[^-]+$` | Dil önekini atlar |
+| `kisi_oturum01` | `^([^_]+)_.*$` | Alt çizgi öncesi kimlik |
+| `001-kisi` | `^\d+-(.+)$` | Sayısal öneki atar |
+| Her klasör tek kişi | *(boş)* | Varsayılan davranış |
+
+Aynı işi komut satırında yapan `scripts/generate_speaker_manifest.py` betiği,
+benchmark/toplu-kayıt uyumlu CSV manifestleri ile yalnız yönetim amaçlı transkript
+CSV'si (`-recordings.csv`, sesAtlas tarafından kullanılmaz) üretir.
+
+Benchmark raporları koşum anındaki katalog anlık görüntüsünü (`report.catalog`: model,
+kayıtlı kişiler, `coverage.expectedCount/enrolledOverlap/missingFromCatalog`) ve teşhis
+alanlarını içerir: `decisionReasons` (bilinen satırların karar gerekçeleri), `perSpeaker`
+(kişi başına sorgu/isabet/UNKNOWN/ortalama skor), `thresholdBlocked` (doğru kişi en iyi
+adayken UNKNOWN dönen sorgular — eşik çok yüksekse burada görünür), `topConfusions`
+(beklenen→dönen karışıklık çiftleri), `similarityStats` ve `failedFiles`. Kaynak
+klasöründen üretilen manifestler tüm satırları `is_known=true` ile yazar; bu akışta
+`unknownRejectionRate` ölçüm değildir ve arayüzde N/A görünür.
+
+Veri seti listesi `data/manifests` ve etkin klasör kaynaklarından gelir; `*.example.csv`
+dosyaları ile sentetik hızlı doğrulama girişi listede görünmez (`__builtin_smoke__` ucu
+test/CLI kullanımı için çalışmaya devam eder). Dashboard'da eşik ve Top1–Top2 margin
+girdileri seçilen metriğin kayıtlı profilinden otomatik dolar; değiştirilirse yalnız o
+metriğin profili güncellenir.
 
 ## Canlı telefon akışı
 
@@ -76,17 +157,24 @@ chunk'ları kabul eder ancak model çıkarımı `process` komutunda toplu yapıl
 - `GET /v1/config`: Çalışan config.
 - `POST /v1/config/validate`: Pydantic doğrulaması; servis değiştirmez.
 - `POST /v1/config/apply`: Yeni servisleri oluşturup süreç içinde atomik değiştirir.
-- `POST /v1/config/save`: Ayarı çalışana uygular ve `config/application-gui.yaml` dosyasına
+- `POST /v1/config/save`: Ayarı çalışana uygular ve `.gui-local.json` dosyasına
   kalıcı yazar; bu yerel dosya Git'e eklenmez.
 
-Dağıtılan profiller `config/base.yaml` dosyasını `extends` ile devralır. İç içe mapping alanları
-deep-merge edilir; liste ve scalar değerler profil tarafından tamamen değiştirilir. Docker profili
-veri ve model köklerini sırasıyla `SPEAKER_DATA_DIR` ve `SPEAKER_MODEL_DIR` ile değiştirebilir.
-Profil süre ve enrollment eşikleri kullanım amacına göre açık override olarak tutulur.
+Sadece iki YAML dosyası dağıtılır: `config/base.yaml` (tam şema) ve `config/application-docker.yaml`
+(Docker için `SPEAKER_DATA_DIR`/`SPEAKER_MODEL_DIR` relocation). Eski profiller artık
+`config/base.yaml` üzerine CLI `--set key=value` (veya `--key.subkey value` sugar) override setleri
+olarak tanımlanır; detaylar `docs/configuration-profiles.md` ve `Makefile` hedeflerinde. `extends:
+base.yaml` özel dosyalar için hâlâ desteklenir; iç içe mappingler deep-merge edilir,
+liste/scalar değerler override ile tamamen değiştirilir.
 
 `api.allowed_data_roots`, veri kaynağı olarak kaydedilebilecek güvenilir dosya sistemi
-köklerini sınırlar; varsayılan yalnız `data/` dizinidir. `api.allow_local_file_dialog` varsayılan
-olarak kapalıdır ve yalnız aynı masaüstü oturumunda çalışan kiosk kullanımında açılmalıdır.
+köklerini sınırlar; varsayılan yalnız `data/` dizinidir. Kaynak ekleme, envanter, enrollment
+ve benchmark veri seti yolları bu köklerin dışına çıkamaz. `api.allow_local_file_dialog`
+varsayılan açıktır; Veri Kaynakları ekranındaki "Dosya yöneticisi" düğmesi sistem penceresinden
+yol seçtirir. Uygulamayı güvenilmeyen bir ağa açacaksanız bu anahtarı kapatın.
+Her iki ayar da Ayarlar ekranından düzenlenip "Uygula"/"Kaydet" ile anında geçerli olur;
+beyaz liste bir işlem sınırıdır ve yönetimi diğer yapılandırma alanları kadar güvenilir
+istemsaydına (reverse proxy/özel ağ) bağlıdır.
 
 Ana profil CAM++ ve `embedding.device=auto` kullanır. `auto`, aynı Python ortamındaki PyTorch
 CUDA'yı gerçekten kullanabiliyorsa `cuda`, aksi halde `cpu` seçer. Ayarlardan embedding modeli
@@ -98,13 +186,17 @@ kurulur. Uyumlu profil yoksa model değişimi yine uygulanır, indeks boş başl
 Emotion2Vec skorları metin sentiment'i değildir; dört durumlu sentiment alanı akustik duygu
 skorlarından türetilir.
 
-`application-gui.yaml` varsa sonraki başlangıçta otomatik tercih edilir. `SPEAKER_CONFIG` açıkça
-verilmişse her zaman o yol önceliklidir:
+`.gui-local.json` varsa sonraki başlangıçta otomatik tercih edilir (UI “Kaydet ve uygula” ile
+oluşur). `SPEAKER_CONFIG` açıkça verilmişse her zaman o yol önceliklidir:
 
 ```powershell
-$env:SPEAKER_CONFIG="config/application-gui.yaml"
+$env:SPEAKER_CONFIG="config/base.yaml"
 .\.venv\Scripts\python.exe -m uvicorn speaker_recognition.api.app:app `
   --host 127.0.0.1 --port 8000 --workers 1
+# benchmark one-liner örneği
+.\.venv\Scripts\python.exe -m speaker_recognition.cli.main --config config/base.yaml `
+  --set app.mode=benchmark --set app.device=cpu --set embedding.provider=redimnet2 `
+  --set search.backend=numpy --set search.metric=cosine benchmark --manifest data/manifests/test.csv
 ```
 
 ## Dış JSON sözleşmesi
