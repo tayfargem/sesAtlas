@@ -19,7 +19,7 @@ def serialize(value: Any) -> Any:
         value = asdict(value)
     if isinstance(value, dict):
         return {to_camel(str(key)): serialize(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, list | tuple):
         return [serialize(item) for item in value]
     return value
 
