@@ -13,7 +13,36 @@ def test_real_emotion2vec_provider_if_weights_and_sample_exist():
     if not model.is_file() or not sample.is_file():
         pytest.skip("Local Emotion2Vec model or CREMA-D smoke sample is unavailable")
 
-    service = create_emotion_service(load_config("config/application-ser-benchmark.yaml"))
+    service = create_emotion_service(
+        load_config(
+            "config/base.yaml",
+            [
+                "app.mode=emotion",
+                "app.device=cpu",
+                "paths.database=data/database/ser-benchmark.db",
+                "paths.index=data/indexes/ser-benchmark.faiss",
+                "audio.prefer_channel_separation=false",
+                "vad.enabled=false",
+                "embedding.provider=fake",
+                "embedding.model=deterministic",
+                "embedding.device=cpu",
+                "embedding.min_segment_seconds=0.1",
+                "emotion.device=cpu",
+                "emotion.min_speech_seconds=0.5",
+                "search.enabled=false",
+                "search.backend=numpy",
+                "search.metric=cosine",
+                "search.on_mismatch=rebuild",
+                "identification.enabled=false",
+                "enrollment.aggregation=centroid",
+                "enrollment.min_total_speech_seconds=0.1",
+                "benchmark.enabled=true",
+                "benchmark.warmup_runs=1",
+                "benchmark.test_runs=1",
+                "benchmark.models=emotion2vec_plus_base",
+            ],
+        )
+    )
     result = service.analyze_audio(sample)
     summary = result.tracks[0].summary
 

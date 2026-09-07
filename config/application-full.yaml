@@ -1,7 +1,0 @@
-extends: base.yaml
-app: {mode: full, device: cuda}
-audio: {channel_mode: auto}
-diarization: {enabled: true}
-embedding: {device: cuda}
-emotion: {model: emotion2vec_plus_large, device: cuda}
-logging: {save_intermediate_results: true}

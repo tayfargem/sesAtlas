@@ -8,11 +8,13 @@
 2. Her dosyayı ortak audio preprocessor'dan geçirir.
 3. Tek stream şartını kontrol eder.
 4. VAD ile her dosyadaki gerçek konuşma süresini hesaplar.
-5. Toplam konuşmanın `min_total_speech_seconds`–`max_total_speech_seconds` aralığında olmasını ister.
+5. Toplam konuşmanın alt sınırı (`min_total_speech_seconds`) karşılanmalı; üst sınır
+   (`max_total_speech_seconds`) aşılırsa yalnızca ilk `max_total_speech_seconds` kadar konuşma
+   kullanılır (kayıt hatası yerine kısıtlama).
 6. Konuşma segmentlerini ayrı embed eder.
 7. Dosya adı, SHA-256 ve konuşma süresini metadata olarak kaydeder.
 
-Varsayılan toplam konuşma aralığı 20–300 saniyedir. Tek bir dosya yeterli olabilir; birden fazla
+Varsayılan toplam konuşma aralığı 20–180 saniyedir. Tek bir dosya yeterli olabilir; birden fazla
 dosya yüklenirse süreler toplanır. Sessizlik süre koşuluna dahil edilmez.
 
 ## Toplu enrollment
@@ -30,6 +32,90 @@ Aynı ses yolu iki farklı konuşmacıya atanamaz ve aynı konuşmacı için çe
 değerleri manifest doğrulamasında reddedilir. Enrollment hataları kullanıcı bazında raporlanır;
 bir kullanıcının hatası kalan kullanıcıların işlenmesini durdurmaz. JSON raporu toplam, başarılı
 ve başarısız kullanıcı sayılarını ve her kullanıcıya ait sonucu içerir.
+
+## GSM stereo klasör enrollment
+
+GSM çağrı arşivleri telefon numarası adlı alt klasörler (örn. `05559112233`) ve bunların içindeki
+stereo kayıtlardan oluşur. Kayıt dosyalarının adı yön etiketi taşır: `…_gelen_…`, `…_giden_…`
+veya `…_bilinmiyor_…`. Varsayılan kayıt modu **dosya adı etiketine göre kanal seçimidir** (kanal
+ayrımı kapalıyken):
+
+- `gelen` → sol kanal (0) **müşteri**, sağ kanal (1) çağrı merkezi.
+- `giden` → sağ kanal (1) **müşteri**, sol kanal (0) çağrı merkezi.
+- `bilinmiyor` veya yön etiketi olmayan dosyalar atlanır.
+
+Böylece bir telefon numarasındaki `gelen` ve `giden` dosyalarının tamamı **aynı müşteri**
+konuşmacısına (farklı fiziksel kanallardan) toplanır; varsayılan olarak yalnız müşteri enroll
+edilir. Çağrı merkezi tarafı (cc), yalnızca `enrollment.gsm_extract_roles` içine `cc` eklenirse
+enroll edilir (`gsm_extract_roles` varsayılanı `["customer"]`).
+
+**Kayıt** (`entries_from_gsm_directory`, varsayılan mod): her etiketli stereo dosya için müşteri
+kanalı `{telefon}_customer`, çağrı merkezi kanalı `{telefon}_cc` girişine eklenir
+(`channel_index` dosyaya göre 0 veya 1). `recording_id` olarak `{telefon}/{dosya}` yazılır.
+Etiketsiz/mono/okunamaz dosyalar `SKIPPED_UNKNOWN` / `MONO_SKIP` / `ERROR` olarak atlanır.
+
+İsteğe bağlı **kanal ayrımı modu** (`enrollment.gsm_use_channel_sides: true`): bu eski davranıştır.
+Sol/sağ kanallar klasör genelinde çoğunluk oylamasıyla ayrılır; geçerli kayıtlar
+`{telefon}_left_{rol}` ve `{telefon}_right_{rol}` konuşmacılarına toplanır. `|korelasyon| >=`
+`gsm_max_correlation` kayıtlar `CROSSTALK`, iki veya daha az kanallı dosyalar `MONO`,
+okunamayanlar `ERROR` sayılır.
+
+CSV raporu sütunları: `phone_number,file,direction,left_energy,right_energy,left_speech_seconds,
+right_speech_seconds,correlation,status,vote,left_role,right_role,note` (`direction`: gelen/giden).
+
+CLI (varsayılan mod):
+
+```bash
+speaker-recognition --config config/base.yaml analyze-gsm --directory data/gsm \
+    --output reports/gsm-analysis.csv
+speaker-recognition --config config/base.yaml enroll-gsm --directory data/gsm \
+    --output reports/gsm-enrollment.json
+# çağrı merkezi tarafını da enroll et:
+speaker-recognition enroll-gsm --directory data/gsm --extract-roles customer,cc
+# eski kanal ayrımı modu:
+speaker-recognition enroll-gsm --directory data/gsm --use-channel-sides
+```
+
+API: `POST /v1/enrollment/gsm-analyze` (`directory`, isteğe bağlı `csvOutput`) ve
+`POST /v1/enrollment/gsm-enroll` (`directory`, isteğe bağlı `phoneNumbers` seçimi). Her iki uç da
+`api.allowed_data_roots` kısıtına tabidir.
+
+### Veri kaynakları entegrasyonu (folderLayout)
+
+GSM klasörleri Veri Kaynakları ekranından da doğrudan yönetilebilir. Klasör kaynağı kaydında
+`folderLayout` alanı yapuyı belirler:
+
+- `flat`: mevcut davranış; her alt klasör tek konuşmacı.
+- `gsm`: alt klasörler telefon numarası; her kayıt dosya adındaki gelen/giden etiketiyle
+  müşteri/çağrı merkezi kanalını seçer (varsayılan mod). `gsm_use_channel_sides: true` ise
+  stereo sol/sağ kanallar ayrı konuşmacı sayılır.
+- `auto` ("Otomatik algıla"): önizleme sırasında ilk alt klasörlerin ses başlıkları ile kısa
+  bir kanal-korelasyon örneği incelenir; bunun yanı sıra dosya adlarında `gelen`/`giden`/
+  `bilinmiyor` etiketi aranır. İncelenebilir alt klasörlerin %80'i farklı konuşmacılı stereo
+  **veya** isim etiketli ise `gsm`, aksi halde `flat` önerilir. Seçilen somut değer kayda yazılır.
+
+Kayıt istatistiklerinde GSM kaynakları için `phoneCount` raporlanır ve `speakerCount` telefon sayısına eşit verilir (varsayılan yalnız müşteri çıkarılır; `gsm_extract_roles` ikisini de
+içeriyorsa tahmini iki katına çıkar). Kesin geçerli/atlanan sayıları Önizle veya envanter ucunda
+çalışan GSM analiziyle üretilir. Tek kaynakta yalnızca seçilen yerleşim işlenir: etiketsiz/mono
+alt klasörler enrollment dışı bırakılıp uyarı listesinde gösterilir.
+
+İlgili uçlar: `GET /v1/data-sources/preview-speakers?layout=auto|flat|gsm`,
+`GET /v1/data-sources/{id}/inventory` (GSM'de `phones` + `warnings` döner),
+`POST /v1/data-sources/{id}/enroll` (seçim telefona göredir) ve
+`POST /v1/data-sources` / `PATCH /v1/data-sources/{id}` gövdesindeki `folderLayout` alanı.
+
+Uzun çağrı kayıtları için `audio.over_duration_policy: truncate` önerilir; aksi halde sınırı aşan
+dosyalar `ERROR` sayılır. Bir GSM numarasının tek bir kanalı çok sayıda uzun çağrı
+içerdiğinde `enrollment.max_total_speech_seconds` (varsayılan 180 sn) üst sınıra ulaşılır.
+
+Çok dosyalı bir konuşmacıda (örn. bir GSM kanalı) `enrollment.spread_sampling` açıksa ses
+yayılmalı olarak toplanır: her dosyanın ilk `enrollment.spread_window_seconds` (varsayılan 30 sn)
+bölümünden en fazla `enrollment.spread_per_file_seconds` (varsayılan 12 sn) gerçek konuşma
+alınır ve bu örnekler dosyalar arasında sırayla (round-robin) döndürülür. Böylece 180 sn'lik
+bütçe, mümkün olduğunca çok dosyadan azar azar örnekleyerek dolar; bütçe ilk turda dolmazsa
+sıradaki pencerelerden (örn. her dosyanın 30–60. saniyeleri) devam edilir. Tek dosyalı
+kayıtlarda ise tüm dosya kullanılır ve yalnızca son dosya 180 sn'e sığdırılacak şekilde
+kısaltılır.
 
 ## İki seviyeli centroid
 
@@ -65,8 +151,19 @@ reference-level kanıtları siler ve indeks centroid kanıtıyla çalışır.
 | `metadata` | `schema_version` ve `catalog_revision` |
 
 Embedding little-endian `float32` BLOB olarak saklanır ve BLOB SHA-256 ile korunur. Şema sürümü
-`2`dir. SQLite dosyası
+`3`dür. SQLite dosyası
 Git'e eklenmez; biyometrik profil içerir.
+
+## Embedding provenance (çıkarım yapılandırması)
+
+Enrollment sırasında embeddingi doğrudan etkileyen kritik parametreler (pencereleme
+`window_seconds`/`window_hop_seconds`/`max_query_windows`/`min_segment_seconds`, ön işleme
+`target_sample_rate`/`channel_mode`, VAD `threshold`/`min_speech_duration_ms`/
+`min_silence_duration_ms`) JSON olarak `extraction_config` kolonuna yazılır; kısa bir parmak izi de
+`config_fingerprint` kolonuna saklanır. Konuşmacı kataloğu bu parmak izini güncel yapılandırmayla
+karşılaştırır ve uyuşmazlıkta `/ui/speakers` sayfasında satır bazında ⚠ rozeti ve sayfa üstünde
+uyarı bandı gösterir. Eski kayıtlarda kolonlar boştur ve uyumlu sayılır; uyarıyı temizlemek için
+kişiyi güncel ayarlarla yeniden kaydetmek gerekir.
 
 ## Yeniden enrollment ve model güvenliği
 

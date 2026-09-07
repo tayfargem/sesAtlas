@@ -26,11 +26,34 @@ def _target_threshold(same: list[float], different: list[float], target_far: flo
 def main() -> None:
     parser = argparse.ArgumentParser(description="Calibrate hybrid speaker matching thresholds")
     parser.add_argument("manifest", help="CSV: left_path,right_path,is_same")
-    parser.add_argument("--config", default="config/application.yaml")
+    parser.add_argument("--config", default="config/base.yaml")
+    parser.add_argument(
+        "--set",
+        dest="overrides",
+        action="append",
+        default=None,
+        help="Override config key=value (dot notation)",
+    )
     parser.add_argument("--target-far", type=float, default=0.01)
     parser.add_argument("--output")
-    args = parser.parse_args()
-    config = load_config(args.config)
+    args, unknown = parser.parse_known_args()
+    overrides: list[str] = list(getattr(args, "overrides", None) or [])
+    index = 0
+    while index < len(unknown):
+        token = unknown[index]
+        if token.startswith("--") and "." in token:
+            if "=" in token:
+                key, value = token[2:].split("=", 1)
+                overrides.append(f"{key}={value}")
+                index += 1
+            else:
+                if index + 1 >= len(unknown) or unknown[index + 1].startswith("--"):
+                    raise SystemExit(f"Override {token} requires a value")
+                overrides.append(f"{token[2:]}={unknown[index+1]}")
+                index += 2
+        else:
+            parser.error(f"unrecognized arguments: {' '.join(unknown[index:])}")
+    config = load_config(args.config, overrides if overrides else None)
     runtime = create_services(config)
     distributions = {
         metric: {"same": [], "different": []} for metric in METRICS

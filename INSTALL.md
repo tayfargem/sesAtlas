@@ -2,6 +2,25 @@
 
 Requires Git and Python 3.11 or 3.12.
 
+## System requirements
+
+The following Linux packages must be installed before setting up SesAtlas:
+
+| Package | Purpose |
+|---|---|
+| `libsndfile1` | Audio file I/O for `.wav/.flac/.ogg/.aiff` (required by Python `soundfile`) |
+| `ffmpeg` | Decode of `.mp3/.m4a/.opus` input files, which libsndfile cannot read |
+| `git` | Model downloads and repository version management |
+
+On Debian/Ubuntu install them with:
+
+```bash
+sudo xargs -a system-requirements.txt apt-get install -y
+```
+
+The installer automatically checks for these packages and prints a warning if any are
+missing.
+
 ## Fresh install
 
 ```bash

@@ -10,10 +10,15 @@ from speaker_recognition.benchmark.emotion import run_emotion_benchmark
 from speaker_recognition.benchmark.runner import run_benchmark, run_scaling_benchmark
 from speaker_recognition.config import load_config
 from speaker_recognition.enrollment import (
+    analyze_gsm_folder,
+    analyze_named_gsm_folder,
     enroll_batch,
     entries_from_directory,
     entries_from_external_mapping,
+    entries_from_gsm_directory,
     entries_from_manifest,
+    serialize_gsm_report,
+    write_gsm_csv_report,
 )
 from speaker_recognition.pipeline import create_services
 
@@ -24,7 +29,14 @@ def _print(value) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="speaker-recognition")
-    parser.add_argument("--config", default="config/application.yaml")
+    parser.add_argument("--config", default="config/base.yaml")
+    parser.add_argument(
+        "--set",
+        dest="overrides",
+        action="append",
+        default=None,
+        help="Override config as dotted key=value (e.g. --set app.mode=benchmark)",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     enroll = sub.add_parser("enroll")
     enroll.add_argument("--speaker-id", required=True)
@@ -54,6 +66,49 @@ def build_parser() -> argparse.ArgumentParser:
         default="reports/enrollment-batch.json",
         help="JSON result report path",
     )
+    analyze_gsm = sub.add_parser(
+        "analyze-gsm",
+        help="Categorize GSM recordings (channel sides or filename direction terms)",
+    )
+    analyze_gsm.add_argument(
+        "--directory",
+        required=True,
+        help="Root directory containing one subdirectory per phone number",
+    )
+    analyze_gsm.add_argument(
+        "--output",
+        default="reports/gsm-analysis.csv",
+        help="CSV categorization report path",
+    )
+    analyze_gsm.add_argument(
+        "--use-channel-sides",
+        action="store_true",
+        help="Use legacy left/right channel analysis instead of filename direction terms",
+    )
+    enroll_gsm = sub.add_parser(
+        "enroll-gsm",
+        help="Enroll customer and call-center speakers from a GSM phone-number folder",
+    )
+    enroll_gsm.add_argument(
+        "--directory",
+        required=True,
+        help="Root directory containing one subdirectory per phone number",
+    )
+    enroll_gsm.add_argument(
+        "--output",
+        default="reports/gsm-enrollment.json",
+        help="JSON result report path",
+    )
+    enroll_gsm.add_argument(
+        "--use-channel-sides",
+        action="store_true",
+        help="Use legacy left/right channel analysis instead of filename direction terms",
+    )
+    enroll_gsm.add_argument(
+        "--extract-roles",
+        default=None,
+        help="Comma-separated roles to enroll (default: customer; add cc for call center)",
+    )
     for command in ("identify", "diarize", "process", "emotion"):
         item = sub.add_parser(command)
         item.add_argument("file")
@@ -79,9 +134,48 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _extract_dotted_overrides(argv: list[str]) -> tuple[list[str], list[str]]:
+    """Pre-extract --dotted sugar before argparse sees them as unknown."""
+    filtered: list[str] = []
+    dotted: list[str] = []
+    index = 0
+    while index < len(argv):
+        token = argv[index]
+        if token.startswith("--") and "." in token and token not in ("--help",):
+            if "=" in token:
+                key, value = token[2:].split("=", 1)
+                if not key:
+                    raise SystemExit(f"Invalid override {token!r}: missing key")
+                dotted.append(f"{key}={value}")
+                index += 1
+            else:
+                key = token[2:]
+                if not key:
+                    raise SystemExit(f"Invalid override {token!r}")
+                if index + 1 >= len(argv) or argv[index + 1].startswith("--"):
+                    raise SystemExit(f"Override {token} requires a value")
+                dotted.append(f"{key}={argv[index + 1]}")
+                index += 2
+        else:
+            filtered.append(token)
+            index += 1
+    return filtered, dotted
+
+
+def _collect_overrides(args: argparse.Namespace, dotted: list[str]) -> list[str]:
+    base: list[str] = list(getattr(args, "overrides", None) or [])
+    return base + dotted
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    config = load_config(args.config)
+    import sys as _sys
+
+    raw_argv = list(argv) if argv is not None else list(_sys.argv[1:])
+    filtered_argv, dotted = _extract_dotted_overrides(raw_argv)
+    parser = build_parser()
+    args = parser.parse_args(filtered_argv)
+    overrides = _collect_overrides(args, dotted)
+    config = load_config(args.config, overrides if overrides else None)
     batch_entries = None
     batch_source = None
     if args.command == "enroll-batch":
@@ -104,6 +198,50 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "enroll-batch":
             assert batch_entries is not None and batch_source is not None
             batch_report = enroll_batch(runtime.enrollment, batch_entries, batch_source)
+            output = Path(args.output)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(
+                json.dumps(serialize(batch_report), indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            _print(batch_report)
+            return 2 if batch_report.failed_count else 0
+        elif args.command == "analyze-gsm":
+            enrollment_config = config.enrollment
+            use_channel_sides = args.use_channel_sides or enrollment_config.gsm_use_channel_sides
+            gsm_report = (
+                analyze_gsm_folder(
+                    args.directory,
+                    preprocessor=runtime.enrollment.preprocessor,
+                    vad=runtime.enrollment.vad,
+                    max_correlation=enrollment_config.gsm_max_correlation,
+                    min_energy=enrollment_config.gsm_min_channel_energy,
+                )
+                if use_channel_sides
+                else analyze_named_gsm_folder(args.directory)
+            )
+            csv_output = write_gsm_csv_report(gsm_report, args.output)
+            _print({**serialize_gsm_report(gsm_report), "csvOutput": str(csv_output)})
+        elif args.command == "enroll-gsm":
+            enrollment_config = config.enrollment
+            use_channel_sides = args.use_channel_sides or enrollment_config.gsm_use_channel_sides
+            extract_roles = (
+                [role.strip() for role in args.extract_roles.split(",") if role.strip()]
+                if args.extract_roles
+                else enrollment_config.gsm_extract_roles
+            )
+            gsm_entries = entries_from_gsm_directory(
+                args.directory,
+                preprocessor=runtime.enrollment.preprocessor,
+                vad=runtime.enrollment.vad,
+                use_channel_sides=use_channel_sides,
+                extract_roles=extract_roles,
+                max_correlation=enrollment_config.gsm_max_correlation,
+                min_energy=enrollment_config.gsm_min_channel_energy,
+                customer_label=enrollment_config.gsm_customer_label,
+                cc_label=enrollment_config.gsm_cc_label,
+            )
+            batch_report = enroll_batch(runtime.enrollment, gsm_entries, args.directory)
             output = Path(args.output)
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(

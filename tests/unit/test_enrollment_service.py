@@ -13,6 +13,14 @@ from speaker_recognition.domain.models import (
 )
 from speaker_recognition.enrollment.service import EnrollmentService
 from speaker_recognition.exceptions import EnrollmentValidationError
+from speaker_recognition.vad.base import VoiceActivityDetector
+
+
+class _LengthVad(VoiceActivityDetector):
+    """Detects one speech segment spanning the full (possibly truncated) stream."""
+
+    def detect(self, stream: AudioStream) -> list[SpeechSegment]:
+        return [SpeechSegment(0.0, stream.samples.size / stream.sample_rate)]
 
 
 def _profile() -> SpeakerProfile:
@@ -53,13 +61,22 @@ def _build_service(tmp_path, config, streams, segments):
     return service, repository, search
 
 
-def _enrollment_config(*, store_reference_audio=False, minimum=0.1, maximum=10.0):
+def _enrollment_config(
+    *,
+    store_reference_audio=False,
+    minimum=0.1,
+    maximum=10.0,
+    spread_sampling=None,
+):
     if "min_total_speech_seconds" in EnrollmentConfig.model_fields:
-        return EnrollmentConfig(
+        kwargs = dict(
             min_total_speech_seconds=minimum,
             max_total_speech_seconds=maximum,
             store_reference_audio=store_reference_audio,
         )
+        if spread_sampling is not None:
+            kwargs["spread_sampling"] = spread_sampling
+        return EnrollmentConfig(**kwargs)
     return EnrollmentConfig(
         min_reference_count=1,
         max_reference_count=5,
@@ -124,12 +141,14 @@ def test_enrollment_rejects_speech_below_configured_minimum(tmp_path, monkeypatc
     search.add_or_update.assert_not_called()
 
 
-def test_enrollment_rejects_configured_upper_limit(tmp_path, monkeypatch):
-    audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
+def test_enrollment_truncates_speech_beyond_configured_upper_limit(tmp_path, monkeypatch):
+    # A speaker with far more audio than the cap (e.g. a GSM side across many long
+    # calls) should enroll using only the first `max_total_speech_seconds`, not fail.
+    audio = AudioData(np.zeros((1, 3200), dtype=np.float32), 16000)
     stream = AudioStream("mono", audio.samples[0], 16000)
     if "max_total_speech_seconds" in EnrollmentConfig.model_fields:
         config = _enrollment_config(minimum=0.1, maximum=0.25)
-        files = [tmp_path / "too-long.wav"]
+        files = [tmp_path / f"call-{index}.wav" for index in range(3)]
     else:
         config = EnrollmentConfig(
             min_reference_count=1,
@@ -143,15 +162,17 @@ def test_enrollment_rejects_configured_upper_limit(tmp_path, monkeypatch):
         tmp_path,
         config,
         [stream],
-        [SpeechSegment(0.0, 0.5)],
+        [SpeechSegment(0.0, 0.2)],
     )
+    service.vad = _LengthVad()
     monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
 
-    with pytest.raises(EnrollmentValidationError):
-        service.enroll("CUSTOMER_001", files)
+    result = service.enroll("CUSTOMER_001", files)
 
-    repository.upsert_profile.assert_not_called()
-    search.add_or_update.assert_not_called()
+    assert result.reference_count == 2
+    assert 0.2 <= result.speech_duration_seconds <= 0.25
+    repository.upsert_profile.assert_called_once()
+    search.add_or_update.assert_called_once()
 
 
 @pytest.mark.parametrize("store_reference_audio", [False, True])
@@ -181,3 +202,56 @@ def test_successful_enrollment_updates_catalog_and_honors_audio_storage(
     search.save.assert_called_once()
     stored_files = list((tmp_path / "stored").rglob("*.wav"))
     assert len(stored_files) == int(store_reference_audio)
+
+
+def test_spread_sampling_round_robins_long_files_up_to_budget(tmp_path, monkeypatch):
+    # A GSM-style side with several long calls: speech is sampled round-robin from a
+    # fixed window of every file (and wraps to the next window) until the 180s budget.
+    sample_rate = 16000
+    duration = 100.0
+    audio = AudioData(np.zeros((1, int(sample_rate * duration)), dtype=np.float32), sample_rate)
+    stream = AudioStream("mono", audio.samples[0], sample_rate)
+    config = _enrollment_config(minimum=0.1, maximum=180.0)
+    files = [tmp_path / f"call-{index}.wav" for index in range(5)]
+    for source in files:
+        source.write_bytes(b"audio")
+    service, repository, search = _build_service(
+        tmp_path,
+        config,
+        [stream],
+        [SpeechSegment(0.0, duration)],
+    )
+    service.vad = _LengthVad()
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll("CUSTOMER_001", files)
+
+    # 5 files x 3 windows (12s each) fill the 180s budget -> 15 enrolled samples,
+    # proving coverage from every file (a single pass would only yield 5).
+    assert result.reference_count == 15
+    assert 168.0 <= result.speech_duration_seconds <= 180.0
+    repository.upsert_profile.assert_called_once()
+
+
+def test_spread_sampling_disabled_uses_whole_files_in_order(tmp_path, monkeypatch):
+    sample_rate = 16000
+    audio = AudioData(np.zeros((1, int(sample_rate * 5.0)), dtype=np.float32), sample_rate)
+    stream = AudioStream("mono", audio.samples[0], sample_rate)
+    config = _enrollment_config(minimum=0.1, maximum=180.0, spread_sampling=False)
+    files = [tmp_path / f"call-{index}.wav" for index in range(5)]
+    for source in files:
+        source.write_bytes(b"audio")
+    service, repository, search = _build_service(
+        tmp_path,
+        config,
+        [stream],
+        [SpeechSegment(0.0, 5.0)],
+    )
+    service.vad = _LengthVad()
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll("CUSTOMER_001", files)
+
+    assert result.reference_count == 5
+    assert result.speech_duration_seconds == pytest.approx(25.0, abs=1e-6)
+

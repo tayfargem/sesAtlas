@@ -32,6 +32,7 @@ class PathsConfig(StrictModel):
     models: Path = Path("models")
     enrollment: Path = Path("data/enrollment")
     calibration: Path = Path("data/calibration/matching.json")
+    data_sources: Path = Path("data/data-sources.json")
 
 
 class AudioConfig(StrictModel):
@@ -157,13 +158,21 @@ class HybridMetricConfig(StrictModel):
         return self
 
 
+class ScoreCalibrationConfig(StrictModel):
+    enabled: bool = False
+    sigmoid_a: float = Field(1.0, description="Platt scaling slope")
+    sigmoid_b: float = Field(0.0, description="Platt scaling intercept")
+
+
 MatchingMetric = Literal["cosine", "l2", "hamming", "hybrid"]
+L2Transform = Literal["linear", "exponential", "squared"]
 
 
 class SearchConfig(StrictModel):
     enabled: bool = True
     backend: Literal["numpy", "faiss"] = "faiss"
     metric: MatchingMetric = "hybrid"
+    l2_transform: L2Transform = "linear"
     top_k: int = Field(5, ge=1)
     reference_top_k: int = Field(200, ge=1)
     centroid_top_k: int = Field(50, ge=1)
@@ -175,6 +184,14 @@ class SearchConfig(StrictModel):
     simhash_seed: int = 1701
     require_calibration: bool = False
     hybrid: HybridMetricConfig = Field(default_factory=HybridMetricConfig)
+    score_calibration: ScoreCalibrationConfig = Field(
+        default_factory=ScoreCalibrationConfig
+    )
+    duration_saturation_seconds: float = Field(
+        10.0,
+        gt=0,
+        description="Reference quality weighting cap; kept in sync with enrollment setting",
+    )
     on_mismatch: Literal["fail", "rebuild"] = "fail"
     faiss: FaissConfig = Field(default_factory=FaissConfig)
 
@@ -275,7 +292,10 @@ class VerificationConfig(StrictModel):
 class EnrollmentConfig(StrictModel):
     aggregation: Literal["centroid", "multi_reference"] = "multi_reference"
     min_total_speech_seconds: float = Field(20.0, gt=0)
-    max_total_speech_seconds: float = Field(300.0, gt=0)
+    max_total_speech_seconds: float = Field(180.0, gt=0)
+    spread_sampling: bool = True
+    spread_window_seconds: float = Field(30.0, gt=0)
+    spread_per_file_seconds: float = Field(12.0, gt=0)
     min_reference_speech_seconds: float = Field(2.0, gt=0)
     max_clipping_ratio: float = Field(0.05, ge=0, le=1)
     duration_saturation_seconds: float = Field(10.0, gt=0)
@@ -284,6 +304,12 @@ class EnrollmentConfig(StrictModel):
     quality_selection_weight: float = Field(0.75, ge=0, le=1)
     diversity_selection_weight: float = Field(0.25, ge=0, le=1)
     store_reference_audio: bool = False
+    gsm_use_channel_sides: bool = False
+    gsm_extract_roles: list[str] = Field(default_factory=lambda: ["customer"])
+    gsm_max_correlation: float = Field(0.95, ge=0, le=1)
+    gsm_min_channel_energy: float = Field(1e-08, gt=0)
+    gsm_customer_label: str = "customer"
+    gsm_cc_label: str = "cc"
 
     @model_validator(mode="after")
     def validate_speech_duration_range(self) -> "EnrollmentConfig":
@@ -298,8 +324,14 @@ class EnrollmentConfig(StrictModel):
 
 class BenchmarkConfig(StrictModel):
     enabled: bool = False
-    warmup_runs: int = Field(5, ge=0)
-    test_runs: int = Field(100, ge=1)
+    warmup_runs: int = Field(
+        5, ge=0, description="Legacy CLI warmup; dashboard-driven runs force 0"
+    )
+    test_runs: int = Field(
+        100,
+        ge=1,
+        description="Deprecated: kept for config compatibility; every manifest row runs once",
+    )
     models: list[str] = Field(default_factory=lambda: ["redimnet2_b2", "campplus", "ecapa"])
     history_directory: Path = Path("reports/benchmark-history")
 
@@ -307,7 +339,7 @@ class BenchmarkConfig(StrictModel):
 class ApiConfig(StrictModel):
     max_upload_bytes: int = Field(50 * 1024 * 1024, gt=0)
     expose_embeddings: bool = False
-    allow_local_file_dialog: bool = False
+    allow_local_file_dialog: bool = True
     allowed_data_roots: list[Path] = Field(default_factory=lambda: [Path("data")])
 
 

@@ -7,11 +7,16 @@ from speaker_recognition.domain.models import (
     SpeakerProfile,
     SpeakerReference,
 )
-from speaker_recognition.matching import metric_scores, score_speaker, simhash_codes
+from speaker_recognition.matching import (
+    calibrate_score,
+    metric_scores,
+    score_speaker,
+    simhash_codes,
+)
 from speaker_recognition.search.numpy_search import NumPySearchBackend
 
 
-def reference(identifier, speaker_id, vector, quality=1.0):
+def reference(identifier, speaker_id, vector, quality=1.0, duration=3.0, clipping=0.0):
     value = np.asarray(vector, dtype=np.float32)
     return SpeakerReference(
         identifier,
@@ -25,9 +30,9 @@ def reference(identifier, speaker_id, vector, quality=1.0):
         f"{identifier}.wav",
         None,
         0,
-        3.0,
+        duration,
         1.0,
-        0.0,
+        clipping,
         quality,
         True,
     )
@@ -117,3 +122,145 @@ def test_numpy_multi_reference_search_supports_every_metric(metric):
     assert candidates[0].metric == metric
     assert candidates[0].reference_count == 2
     assert candidates[0].candidate_pool_size == 2
+
+
+def test_hybrid_candidate_uses_combined_score():
+    config = SearchConfig(
+        metric="hybrid",
+        top_k=2,
+        reference_top_k=10,
+        centroid_top_k=10,
+        max_candidate_speakers=10,
+    )
+    profiles = [
+        SpeakerProfile(1, "A", None, np.array([1, 0], dtype=np.float32), "model", 2, 1, True),
+        SpeakerProfile(2, "B", None, np.array([0, 1], dtype=np.float32), "model", 2, 1, True),
+    ]
+    references = [
+        reference(11, "A", [1, 0]),
+        reference(21, "B", [0, 1]),
+    ]
+    backend = NumPySearchBackend("model", 2, config)
+    backend.rebuild(profiles, 1, references)
+    candidates = backend.search(np.array([1, 0], dtype=np.float32), 2)
+    assert candidates[0].speaker_id == "A"
+    assert candidates[0].score > candidates[1].score
+
+
+def test_weighted_mean_reduces_outlier_sensitivity():
+    config = SearchConfig(
+        metric="cosine",
+        top_k=2,
+        reference_top_k=10,
+        centroid_top_k=10,
+        max_candidate_speakers=10,
+    )
+    profiles = [
+        SpeakerProfile(1, "A", None, np.array([1, 0], dtype=np.float32), "model", 2, 2, True),
+        SpeakerProfile(2, "B", None, np.array([0, 1], dtype=np.float32), "model", 2, 2, True),
+    ]
+    references_a = [
+        reference(11, "A", [1, 0]),
+        reference(12, "A", [0.9, 0.44]),
+    ]
+    references_b = [
+        reference(21, "B", [0, 1]),
+        reference(22, "B", [0.44, 0.9]),
+    ]
+    backend = NumPySearchBackend("model", 2, config)
+    backend.rebuild(profiles, 1, references_a + references_b)
+    query = QueryEmbeddingSet(
+        centroid=np.array([1.0, 0.0], dtype=np.float32),
+        windows=np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32),
+        weights=np.array([0.9, 0.1], dtype=np.float32),
+    )
+    candidates = backend.search(query, 2)
+    assert candidates[0].speaker_id == "A"
+
+
+def test_reference_quality_weighting_prefers_high_quality():
+    config = SearchConfig(
+        metric="cosine",
+        rerank_top_m=2,
+        reference_evidence_weight=0.75,
+        centroid_evidence_weight=0.25,
+    )
+    query = QueryEmbeddingSet(
+        centroid=np.array([1.0, 0.0], dtype=np.float32),
+        windows=np.array([[1.0, 0.0]], dtype=np.float32),
+        weights=np.ones(1, dtype=np.float32),
+    )
+    refs_mixed = [
+        reference(1, "A", [1.0, 0.0], quality=1.0, duration=20.0),
+        reference(2, "A", [0.5, 0.87], quality=0.01, duration=1.0),
+    ]
+    refs_equal = [
+        reference(3, "A", [1.0, 0.0], quality=0.5, duration=5.0),
+        reference(4, "A", [0.5, 0.87], quality=0.5, duration=5.0),
+    ]
+    result_mixed = score_speaker(
+        query, np.array([1.0, 0.0], dtype=np.float32), refs_mixed, "cosine", config
+    )
+    result_equal = score_speaker(
+        query, np.array([1.0, 0.0], dtype=np.float32), refs_equal, "cosine", config
+    )
+    assert result_mixed.reference_evidence > result_equal.reference_evidence
+
+
+def test_score_calibration_disabled_by_default():
+    config = SearchConfig()
+    assert config.score_calibration.enabled is False
+
+
+def test_score_calibration_applies_sigmoid():
+    from speaker_recognition.config.models import ScoreCalibrationConfig
+
+    config_disabled = ScoreCalibrationConfig(enabled=False)
+    config_enabled = ScoreCalibrationConfig(enabled=True, sigmoid_a=6.0, sigmoid_b=-3.0)
+    raw = 0.7
+    assert calibrate_score(raw, config_disabled) == pytest.approx(raw)
+    calibrated = calibrate_score(raw, config_enabled)
+    assert 0.0 < calibrated < 1.0
+    assert calibrated == pytest.approx(1.0 / (1.0 + np.exp(-(6.0 * 0.7 - 3.0))))
+
+
+@pytest.mark.parametrize("transform", ["linear", "exponential", "squared"])
+def test_l2_transform_variants(transform):
+    config = SearchConfig(metric="l2", l2_transform=transform)
+    query = np.array([[1.0, 0.0]], dtype=np.float32)
+    refs = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32)
+    scores, components = metric_scores(query, refs, "l2", config)
+    assert scores[0, 0] == pytest.approx(1.0)
+    assert scores[0, 1] > 0.0
+    assert scores[0, 1] < 1.0
+    assert "l2_distance" in components
+    assert "l2" in components
+
+
+def test_l2_exponential_provides_stronger_separation():
+    config_linear = SearchConfig(metric="l2", l2_transform="linear")
+    config_exp = SearchConfig(metric="l2", l2_transform="exponential")
+    query = np.array([[1.0, 0.0]], dtype=np.float32)
+    refs = np.array([[0.0, 1.0]], dtype=np.float32)
+    score_linear, _ = metric_scores(query, refs, "l2", config_linear)
+    score_exp, _ = metric_scores(query, refs, "l2", config_exp)
+    assert float(score_exp[0, 0]) < float(score_linear[0, 0])
+
+
+def test_simhash_cache_returns_identical_results():
+    from speaker_recognition.matching import simhash_codes
+
+    vectors = np.random.default_rng(42).standard_normal((5, 128)).astype(np.float32)
+    first = simhash_codes(vectors, 256, 1701)
+    second = simhash_codes(vectors, 256, 1701)
+    np.testing.assert_array_equal(first, second)
+
+
+def test_hamming_metric_does_not_compute_cosine():
+    config = SearchConfig(metric="hamming")
+    query = np.array([[1.0, 0.0]], dtype=np.float32)
+    refs = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32)
+    scores, components = metric_scores(query, refs, "hamming", config)
+    assert "cosine" not in components
+    assert "hamming" in components
+    assert scores[0, 0] == pytest.approx(1.0)

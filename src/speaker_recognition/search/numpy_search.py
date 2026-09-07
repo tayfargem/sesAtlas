@@ -6,7 +6,11 @@ import numpy as np
 from speaker_recognition.config.models import SearchConfig
 from speaker_recognition.domain.models import QueryEmbeddingSet, SpeakerProfile, SpeakerReference
 from speaker_recognition.exceptions import EmbeddingDimensionMismatchError
-from speaker_recognition.matching import metric_scores
+from speaker_recognition.matching import (
+    hybrid_retrieval_score,
+    merge_candidate_terms,
+    metric_scores,
+)
 
 from .base import CandidateSearchBackend
 
@@ -28,50 +32,85 @@ class NumPySearchBackend(CandidateSearchBackend):
         self._lock = RLock()
         self.revision = 0
 
+    @staticmethod
+    def _weighted_mean(scores: np.ndarray, weights: np.ndarray) -> np.ndarray:
+        w = weights[:, None] if weights.ndim == 1 else weights
+        w_sum = float(w.sum())
+        if w_sum <= 0:
+            w = np.ones((scores.shape[0], 1), dtype=np.float32)
+            w_sum = float(w.sum())
+        return (scores * w).sum(axis=0) / w_sum
+
     def _candidate_speakers(self, query: QueryEmbeddingSet, metric: str) -> list[str]:
         with self._lock:
             if not self._profiles_by_speaker:
                 return []
-            best: dict[str, float] = {}
+            metrics = ("cosine", "hamming") if metric == "hybrid" else (metric,)
+            # Per-reference weighted window mean for every retrieval metric.
+            reference_means: dict[str, dict[int, float]] = {m: {} for m in metrics}
             if self._reference_matrix.size:
-                retrieval_metrics = ("cosine", "hamming") if metric == "hybrid" else (metric,)
-                for retrieval_metric in retrieval_metrics:
-                    reference_scores, _ = metric_scores(
-                        query.windows,
-                        self._reference_matrix,
-                        retrieval_metric,
-                        self.config,
+                for retrieval_metric in metrics:
+                    scores, _ = metric_scores(
+                        query.windows, self._reference_matrix, retrieval_metric, self.config
                     )
-                    max_scores = reference_scores.max(axis=0)
-                    for index in _top_indices(max_scores, self.config.reference_top_k):
-                        reference = self._references_by_id[int(self._reference_ids[index])]
-                        value = float(max_scores[index])
-                        if metric == "hybrid" and retrieval_metric == "cosine":
-                            value = (value + 1.0) / 2.0
-                        best[reference.speaker_id] = max(
-                            best.get(reference.speaker_id, -float("inf")), value
-                        )
+                    means = self._weighted_mean(scores, query.weights)
+                    for column, identifier in enumerate(self._reference_ids):
+                        reference_means[retrieval_metric][int(identifier)] = float(means[column])
+            centroid_means: dict[str, dict[str, float]] = {m: {} for m in metrics}
             if self._profile_matrix.size:
-                retrieval_metrics = ("cosine", "hamming") if metric == "hybrid" else (metric,)
-                for retrieval_metric in retrieval_metrics:
-                    centroid_scores, _ = metric_scores(
-                        query.centroid.reshape(1, -1),
-                        self._profile_matrix,
-                        retrieval_metric,
+                for retrieval_metric in metrics:
+                    scores, _ = metric_scores(
+                        query.centroid.reshape(1, -1), self._profile_matrix, retrieval_metric,
                         self.config,
                     )
-                    values = centroid_scores[0]
-                    for index in _top_indices(values, self.config.centroid_top_k):
-                        speaker_id = self._profile_speakers[int(index)]
-                        value = float(values[index])
-                        if metric == "hybrid" and retrieval_metric == "cosine":
-                            value = (value + 1.0) / 2.0
-                        best[speaker_id] = max(
-                            best.get(speaker_id, -float("inf")), value
+                    for column, speaker_id in enumerate(self._profile_speakers):
+                        centroid_means[retrieval_metric][speaker_id] = float(scores[0, column])
+
+            def reference_term(speaker_id: str) -> float | None:
+                values: list[float] = []
+                for reference in self._references_by_speaker.get(speaker_id, []):
+                    means = {
+                        name: table.get(reference.internal_id)
+                        for name, table in reference_means.items()
+                    }
+                    if metric == "hybrid":
+                        value = hybrid_retrieval_score(
+                            means.get("cosine"),
+                            means.get("hamming"),
+                            self.config.hybrid.cosine_weight,
+                            self.config.hybrid.hamming_weight,
                         )
+                    else:
+                        value = means.get(metric)
+                    if value is not None:
+                        values.append(value)
+                return max(values) if values else None
+
+            def centroid_term(speaker_id: str) -> float | None:
+                means = {name: table.get(speaker_id) for name, table in centroid_means.items()}
+                if metric == "hybrid":
+                    return hybrid_retrieval_score(
+                        means.get("cosine"),
+                        means.get("hamming"),
+                        self.config.hybrid.cosine_weight,
+                        self.config.hybrid.hamming_weight,
+                    )
+                return means.get(metric)
+
+            speakers = set(self._profile_speakers) | set(self._references_by_speaker)
+            scored: dict[str, float] = {}
+            for speaker_id in speakers:
+                merged = merge_candidate_terms(
+                    reference_term(speaker_id),
+                    centroid_term(speaker_id),
+                    self.config.reference_evidence_weight,
+                    self.config.centroid_evidence_weight,
+                )
+                if merged is not None:
+                    scored[speaker_id] = merged
             return [
                 speaker_id
-                for speaker_id, _ in sorted(best.items(), key=lambda item: (-item[1], item[0]))[
+                for speaker_id, _ in sorted(scored.items(), key=lambda item: (-item[1], item[0]))[
                     : self.config.max_candidate_speakers
                 ]
             ]

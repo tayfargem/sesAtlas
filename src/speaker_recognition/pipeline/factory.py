@@ -41,6 +41,9 @@ def create_services(
     try:
         embedder = create_embedder(config.embedding, config.paths.models)
         apply_calibration(config, embedder.model_key)
+        # Matching-time reference weighting must follow the enrollment saturation
+        # knob so both stages agree on what "long enough" means.
+        config.search.duration_saturation_seconds = config.enrollment.duration_saturation_seconds
         search = create_search_backend(
             config,
             repository,
@@ -74,6 +77,7 @@ def create_services(
             search,
             config.paths.enrollment,
             config.embedding,
+            config,
         )
         emotion = create_emotion_service(config) if config.emotion.enabled else None
         transcription = create_transcription_service(config.stt) if config.stt.enabled else None

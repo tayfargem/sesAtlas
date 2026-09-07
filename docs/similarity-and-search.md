@@ -58,6 +58,61 @@ Başlangıçta SQLite revision ve profil sayısı uyuşmazsa `search.on_mismatch
 FAISS dokümanında `IndexFlatIP` normalize vektörlerde exact cosine araması olarak belirtilir:
 [FAISS index türleri](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes).
 
+## Aday seçimi ve hybrid skorlama
+
+Her iki backend de aday konuşmacıları belirlerken **ağırlıklı ortalama** kullanır (max yerine).
+Bu, tek bir aykırı pencerenin sıralamayı bozma riskini azaltır.
+
+İki backend de aynı birleşik aday formülünü kullanır:
+
+```text
+ref_term(kişi)   = en iyi referansının ağırlıklı pencere ortalaması
+cen_term(kişi)   = centroid sütununun skoru
+aday_skoru       = w_ref × ref_term + w_cen × cen_term
+```
+
+`w_ref` / `w_cen`, `search.reference_evidence_weight` ve `centroid_evidence_weight`
+ayarlarıdır; böylece aday sıralaması `score_speaker` rerank formülüyle aynı kanıt
+ağırlıklarını paylaşır.
+
+Hybrid metric kullanıldığında referans/centroid terimleri cosine ve hamming
+ortalamalarından birleştirilir:
+
+```text
+hybrid_score = w_cos × ((cosine + 1) / 2) + w_ham × hamming
+```
+
+FAISS tarafında bir metrik için o referansın komşuları bulunamazsa diğer metriğin ortalaması
+tek başına kullanılır (ölçek eşlemesiyle). NumPy exact matris kullandığı için her iki metrik
+her zaman mevcuttur; bu nedenle uç durumlarda iki backend küçük sapabilir, ancak çok
+pencereli parite testi top-1 ve skor yakınsamasını sabitler.
+
+## Referans kalite ağırlıkları
+
+`score_speaker` fonksiyonu referans kalite ağırlıklarını hesaplar:
+
+```text
+ref_weight = quality_score × min(speech_duration / D_sat, 1.0) × (1 − clipping_ratio)
+```
+
+`D_sat` doğrudan `enrollment.duration_saturation_seconds` ayarından senkronize edilir
+(`search.duration_saturation_seconds` alanına fabrika yazar); varsayılan 10 sn'dir.
+Uzun süresi olan, temiz ve yüksek kaliteli referanslar ortalama hesaplamada daha fazla ağırlık
+taşıır. Ağırlıklar ortalaması 1 olacak şekilde normalize edilir, böylece mutlak skorlar aynı
+ölçekte kalır.
+
+## Skor kalibrasyonu
+
+`search.score_calibration` yapılandırması Platt_scaling ile ham skorları [0, 1] aralığına
+haritalandırır:
+
+```text
+calibrated = 1 / (1 + exp(−(a × score + b)))
+```
+
+Varsayılan olarak devre dışıdır. Etkinleştirildiğinde `sigmoid_a` ve `sigmoid_b` parametreleri
+ayrICA bir validation setinde belirlenmelidir.
+
 ## Ne zaman hangi backend?
 
 | Durum | Öneri |
@@ -70,7 +125,9 @@ FAISS dokümanında `IndexFlatIP` normalize vektörlerde exact cosine araması o
 
 ## Alternatif skorlayıcılar
 
-- **Euclidean/L2:** Normalize vektörlerde cosine ile monoton ilişkilidir.
+- **Euclidean/L2:** Normalize vektörlerde cosine ile monoton ilişkilidir. `search.l2_transform`
+  ile dönüşüm fonksiyonu seçilebilir: `linear` (varsayılan, `1-d/2`), `exponential` (`exp(-d)`,
+  daha iyi ayrım), `squared` (`1-(d/2)^2`, büyük uzaklıkları daha çok cezalandırır).
 - **PLDA:** Speaker embedding dağılımını modelleyebilir; eğitim/domain uyarlama verisi ister.
 - **Mahalanobis / metric learning:** Domain için öğrenilmiş uzaklık; yanlış bölünmede overfit riski.
 - **Cohort normalization (Z/T/S-norm):** Skoru cohort konuşmacılarla normalize eder; ek katalog ve
@@ -84,3 +141,21 @@ Varsayılan `0.70` yalnız başlangıç değeridir. Üretim eşiği hedef domain
 manifestiyle belirlenmelidir. `calibrate-threshold` akışı EER eşiği ile hedef FAR adaylarını
 raporlar; YAML'ı otomatik değiştirmez. Telefon, mikrofon, dil ve gürültü değiştiğinde eşik yeniden
 ölçülmelidir.
+
+## Ayarlanabilir eşleme parametreleri
+
+Tüm eşleme ağırlıkları YAML yapılandırmasıyla ayarlanabilir:
+
+| Parametre | Varsayılan | Açıklama |
+|---|---|---|
+| `search.hybrid.cosine_weight` | 0.8 | Hybrid metric'te cosine ağırlığı |
+| `search.hybrid.hamming_weight` | 0.2 | Hybrid metric'te hamming ağırlığı |
+| `search.reference_evidence_weight` | 0.75 | Referans kanıtı ağırlığı |
+| `search.centroid_evidence_weight` | 0.25 | Centroid kanıtı ağırlığı |
+| `search.l2_transform` | linear | L2 dönüşüm fonksiyonu (linear/exponential/squared) |
+| `search.score_calibration.enabled` | false | Platt scaling kalibrasyonu |
+| `search.score_calibration.sigmoid_a` | 1.0 | Platt scaling eğimi |
+| `search.score_calibration.sigmoid_b` | 0.0 | Platt scaling oturuşu |
+
+Otomatik ayarlama (grid search / Bayesian optimization) henüz uygulanmamıştır, ancak tüm
+ağırlıklar kullanıcı tarafından validation verisiyle ayarlanabilir.
