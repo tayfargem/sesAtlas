@@ -50,7 +50,12 @@ Geliştirme bağımlılıklarını ve varsayılan modelleri kurup push öncesind
 ```bash
 python scripts/install_project.py
 make quality
+make coverage
 ```
+
+`make coverage` yalnız deterministik birim testlerini çalıştırır; terminalde eksik satırları
+gösterir, makine tüketimi için `coverage.xml` ve tarayıcıda inceleme için `htmlcov/index.html`
+oluşturur. Coverage bu aşamada eşik uygulamaz. Bu çalışma çıktıları Git tarafından izlenmez.
 
 Windows üzerinde `make` yoksa eşdeğer komutlar şunlardır:
 
@@ -58,6 +63,7 @@ Windows üzerinde `make` yoksa eşdeğer komutlar şunlardır:
 python -m pytest tests/unit
 python -m ruff check .
 python -m mypy
+python -m pytest tests/unit --cov=speaker_recognition --cov-report=term-missing --cov-report=xml --cov-report=html
 ```
 
 Unit testler ağ erişimi, gerçek model ağırlığı veya kalıcı kullanıcı verisi gerektirmemelidir.

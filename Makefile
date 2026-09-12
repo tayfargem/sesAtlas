@@ -7,7 +7,7 @@ DETAILS ?= Keep project and package version metadata synchronized.
 MODELS ?= default
 INSTALL_MODELS ?= false
 
-.PHONY: hooks install install-models test test-integration lint type-check quality version-bump run run-demo benchmark benchmark-turkish rebuild-index docker-build demo
+.PHONY: hooks install install-models test test-integration coverage lint type-check quality version-bump run run-demo benchmark benchmark-turkish rebuild-index docker-build demo
 hooks:
 	git config core.hooksPath .githooks
 install:
@@ -16,6 +16,8 @@ install-models:
 	$(PYTHON) scripts/install_project.py --skip-dependencies --skip-hooks --models $(MODELS)
 test:
 	$(PYTHON) -m pytest tests/unit tests/integration/test_api.py tests/integration/test_pipeline.py tests/integration/test_benchmark.py tests/integration/test_faiss_parity.py
+coverage:
+	$(PYTHON) -m pytest tests/unit --cov=speaker_recognition --cov-report=term-missing --cov-report=xml --cov-report=html
 test-integration:
 	$(PYTHON) -m pytest tests/integration
 lint:
