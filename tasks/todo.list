@@ -1,4 +1,14 @@
-do all the listed task in given order; after each task done, remove it from the todo.list and do commit; then go to next task;
+do all the listed task in given order; after each task done, remove it from the todo.list and do commit; 
+
+analyze the root cause of given errors and advise fix:
+Ayarlar kaydedilip uygulanamadı: catalog revision or vector count differs between database (revision 25, 25 profiles, 276 references) and index files (revision 1, 4 vectors, 1 centroids). Set search.on_mismatch=rebuild in Ayarlar to rebuild automatically, or archive data/indexes/speakers.faiss* files.. Önceki servis çalışmaya devam ediyor.
+
+
+catalog revision or vector count differs between database (revision 25, 25 profiles, 276 references) and index files (revision 1, 4 vectors, 1 centroids). Set search.on_mismatch=rebuild in Ayarlar to rebuild automatically, or archive data/indexes/speakers.faiss* files.
+
+
+
+then go to next task;
 Generate code coverage reports with gcc/gcov (https://github.com/gcovr/gcovr), if you have better alternative use it else setup the gcovr. (have a up to date coverage report)
 
 consider the other voice profiling approaches given in tasks/voice_profiling.md, and examine each of them carefully, select the best fit to our case and insert selectedmethods in to the sesAtlas so that use can choise the differen profiling approaches.
