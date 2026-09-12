@@ -279,11 +279,9 @@ def main(argv: list[str] | None = None) -> int:
                 }
             )
         elif args.command == "rebuild-index":
+            runtime.enrollment.rebuild_search_index()
             profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
             references = runtime.repository.list_references(runtime.embedder.model_key)
-            runtime.search.rebuild(
-                profiles, runtime.repository.catalog_revision, references or None
-            )
             _print(
                 {
                     "status": "REBUILT",

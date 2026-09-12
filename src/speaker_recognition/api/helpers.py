@@ -107,6 +107,4 @@ def job_context(  # noqa: E501
 
 
 def rebuild_search_index(runtime: Any) -> None:
-    profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
-    references = runtime.repository.list_references(runtime.embedder.model_key)
-    runtime.search.rebuild(profiles, runtime.repository.catalog_revision, references or None)
+    runtime.enrollment.rebuild_search_index()

@@ -267,3 +267,54 @@ def test_hybrid_multi_window_numpy_faiss_parity_with_quality_references(tmp_path
         [item.score for item in expected],
         atol=0.02,
     )
+
+
+def test_numpy_faiss_parity_with_sub_centers(tmp_path):
+    dimension = 4
+    profiles = [
+        SpeakerProfile(
+            1, "A", None, np.array([1, 0, 0, 0], dtype=np.float32), "m", dimension, 3, True
+        ),
+        SpeakerProfile(
+            2, "B", None, np.array([0, 1, 0, 0], dtype=np.float32), "m", dimension, 2, True
+        ),
+    ]
+    profiles[0].sub_centers = [
+        np.array([1, 0, 0, 0], dtype=np.float32),
+        np.array([np.cos(0.4), np.sin(0.4), 0, 0], dtype=np.float32),
+    ]
+    profiles[1].sub_centers = [np.array([0, 1, 0, 0], dtype=np.float32)]
+
+    def ref(ident, speaker_id, internal, vector):
+        return SpeakerReference(
+            ident, internal, speaker_id, None, np.asarray(vector, dtype=np.float32),
+            "m", dimension, f"sha-{ident}", f"{ident}.wav", None, 0, 5.0, 1.0, 0.0, 1.0, True,
+        )
+
+    references = [
+        ref(11, "A", 1, [1, 0, 0, 0]),
+        ref(12, "A", 1, [0.9, 0.44, 0, 0]),
+        ref(21, "B", 2, [0, 1, 0, 0]),
+    ]
+    config = SearchConfig(
+        metric="cosine", top_k=2, reference_top_k=10, centroid_top_k=10,
+        max_candidate_speakers=10,
+    )
+    numpy_backend = NumPySearchBackend("m", dimension, config)
+    faiss_backend = FaissSearchBackend(tmp_path / "sc.faiss", "m", dimension, config)
+    numpy_backend.rebuild(profiles, 1, references)
+    faiss_backend.rebuild(profiles, 1, references)
+    query = np.array([np.cos(0.3), np.sin(0.3), 0, 0], dtype=np.float32)
+    expected = numpy_backend.search(query, 2)
+    actual = faiss_backend.search(query, 2)
+    assert [item.speaker_id for item in expected] == [item.speaker_id for item in actual]
+    np.testing.assert_allclose(
+        [item.score for item in expected], [item.score for item in actual], atol=1e-6
+    )
+    loaded = FaissSearchBackend(tmp_path / "sc.faiss", "m", dimension, config)
+    loaded.load()
+    loaded_actual = loaded.search(query, 2)
+    assert [item.speaker_id for item in loaded_actual] == [item.speaker_id for item in expected]
+    np.testing.assert_allclose(
+        [item.score for item in loaded_actual], [item.score for item in expected], atol=1e-6
+    )

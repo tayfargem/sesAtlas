@@ -18,6 +18,36 @@ from speaker_recognition.search.base import SpeakerSearchBackend
 from speaker_recognition.vad.base import VoiceActivityDetector
 
 from .aggregation import aggregate_embeddings
+from .sub_centers import generate_sub_centers
+
+
+def ensure_profile_sub_centers(
+    repository: SpeakerRepository,
+    model_key: str,
+    *,
+    max_sub_centers: int,
+    split_threshold: float,
+) -> None:
+    """Regenerate persisted sub-centers for every active profile.
+
+    Speakers with too few or too similar references fall back to a single
+    centroid via ``generate_sub_centers``, keeping search deterministic.
+    Unchanged speakers are no-ops that do not bump the catalog revision.
+    """
+    profiles = repository.list_profiles(model_key)
+    if not profiles:
+        return
+    for profile in profiles:
+        references = repository.list_references(model_key, profile.speaker_id)
+        if not references:
+            continue
+        sub_centers = generate_sub_centers(
+            [item.embedding for item in references],
+            [item.speech_duration_seconds for item in references],
+            max_sub_centers=max_sub_centers,
+            split_threshold=split_threshold,
+        )
+        repository.upsert_sub_centers(profile.speaker_id, model_key, sub_centers)
 
 
 class EnrollmentService:
@@ -180,6 +210,13 @@ class EnrollmentService:
         return float(quality), activity_ratio, clipping_ratio
 
     def rebuild_search_index(self) -> None:
+        if self.config.aggregation == "sub_center":
+            ensure_profile_sub_centers(
+                self.repository,
+                self.embedder.model_key,
+                max_sub_centers=self.config.max_sub_centers,
+                split_threshold=self.config.sub_center_split_threshold,
+            )
         profiles = self.repository.list_profiles(self.embedder.model_key)
         references = self.repository.list_references(self.embedder.model_key)
         self.search.rebuild(profiles, self.repository.catalog_revision, references or None)
@@ -326,7 +363,7 @@ class EnrollmentService:
         added = duplicates = 0
         if (
             isinstance(self.repository, SpeakerRepository)
-            and self.config.aggregation == "multi_reference"
+            and self.config.aggregation in ("multi_reference", "sub_center")
         ):
             for item in processed:
                 _, inserted = self.repository.add_reference(

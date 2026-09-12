@@ -61,13 +61,22 @@ CREATE INDEX IF NOT EXISTS idx_speaker_references_model_active
 ON speaker_references(model_key, active);
 CREATE INDEX IF NOT EXISTS idx_speaker_references_speaker_model
 ON speaker_references(speaker_id, model_key);
+CREATE TABLE IF NOT EXISTS speaker_sub_centers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL REFERENCES speaker_profiles(id) ON DELETE CASCADE,
+    sub_index INTEGER NOT NULL,
+    dimension INTEGER NOT NULL,
+    embedding BLOB NOT NULL,
+    embedding_sha256 TEXT NOT NULL,
+    UNIQUE(profile_id, sub_index)
+);
 CREATE TABLE IF NOT EXISTS metadata (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
-INSERT OR IGNORE INTO metadata(key, value) VALUES ('schema_version', '3');
+INSERT OR IGNORE INTO metadata(key, value) VALUES ('schema_version', '4');
 INSERT OR IGNORE INTO metadata(key, value) VALUES ('catalog_revision', '0');
-UPDATE metadata SET value='3' WHERE key='schema_version';
+UPDATE metadata SET value='4' WHERE key='schema_version';
 """
 
 

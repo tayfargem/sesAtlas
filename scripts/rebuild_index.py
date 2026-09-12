@@ -33,11 +33,9 @@ def main() -> None:
             parser.error(f"unrecognized arguments: {' '.join(unknown[index:])}")
     runtime = create_services(load_config(args.config, overrides if overrides else None))
     try:
+        runtime.enrollment.rebuild_search_index()
         profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
         references = runtime.repository.list_references(runtime.embedder.model_key)
-        runtime.search.rebuild(
-            profiles, runtime.repository.catalog_revision, references or None
-        )
         print(
             f"Rebuilt {len(profiles)} speakers / "
             f"{len(references) if references else len(profiles)} references "

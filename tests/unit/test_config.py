@@ -201,6 +201,36 @@ def test_invalid_enrollment_duration_range_is_rejected():
         )
 
 
+@pytest.mark.parametrize("mode", ["centroid", "multi_reference", "sub_center"])
+def test_enrollment_aggregation_modes(mode):
+    config = ApplicationConfig.model_validate({"enrollment": {"aggregation": mode}})
+    assert config.enrollment.aggregation == mode
+
+
+def test_sub_center_defaults_are_exposed():
+    config = ApplicationConfig()
+    assert config.enrollment.max_sub_centers == 3
+    assert config.enrollment.sub_center_split_threshold == 0.15
+
+
+def test_sub_center_limits_are_validated():
+    with pytest.raises(ValidationError):
+        ApplicationConfig.model_validate({"enrollment": {"max_sub_centers": 0}})
+    with pytest.raises(ValidationError):
+        ApplicationConfig.model_validate({"enrollment": {"max_sub_centers": 9}})
+    with pytest.raises(ValidationError):
+        ApplicationConfig.model_validate({"enrollment": {"sub_center_split_threshold": -0.1}})
+    with pytest.raises(ValidationError):
+        ApplicationConfig.model_validate({"enrollment": {"sub_center_split_threshold": 1.5}})
+
+
+def test_primary_yaml_ships_sub_center_defaults():
+    config = load_config("config/base.yaml")
+    assert config.enrollment.aggregation == "multi_reference"
+    assert config.enrollment.max_sub_centers == 3
+    assert config.enrollment.sub_center_split_threshold == 0.15
+
+
 @pytest.mark.parametrize("backend", ["numpy", "faiss"])
 def test_search_backend_variants(backend):
     config = ApplicationConfig.model_validate({"search": {"backend": backend}})

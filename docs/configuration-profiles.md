@@ -172,6 +172,27 @@ exec python -m speaker_recognition.cli.main --config config/base.yaml \
   benchmark --manifest data/manifests/test.csv "$@"
 ```
 
+## Enrollment profilleme modu ve sub-center ayarları
+
+`enrollment.aggregation` üç değer alır (Pydantic + `config/base.yaml` varsayılanı, Ayarlar
+ekranında seçim listesi):
+
+```yaml
+enrollment:
+  aggregation: sub_center        # centroid | multi_reference | sub_center
+  max_sub_centers: 3             # 1–8, konuşmacı başına üst sınır
+  sub_center_split_threshold: 0.15  # cosine uzaklığı (0–1); bölüm çapı altında bölme durur
+```
+
+`aggregation=multi_reference` ve `sub_center` referans embeddinglerini saklar; `centroid`
+yalnız konuşma süresi ağırlıklı tek centroidi tutar. `sub_center` modu aktif referanslardan en
+fazla `max_sub_centers` adet deterministik alt merkez üretir ve bunları arama indeksine katar.
+Mod değişiklikleri servis başlangıcında algılanır: sub_center için eksik alt merkezler yeniden
+üretilir (`ensure_profile_sub_centers`), diğer modlara dönüşte saklanan alt merkezler temizlenir
+ve FAISS indeks `profile_mode` uyuşmazlığında otomatik yeniden kurulur. Geçersiz seçimler
+(`centroid` + limit dışı alt merkez parametreleri) Pydantic validation'da reddedilir; API
+yanıtları aktif `aggregation` ve parametreleri döndürür.
+
 ## Migration notes (1.0 breaking)
 
 * `config/application.yaml`, `application-benchmark*.yaml`, `application-demo.yaml`,

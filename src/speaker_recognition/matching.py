@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from math import exp
@@ -127,6 +128,7 @@ def score_speaker(
     metric: str,
     config: SearchConfig,
     duration_saturation_seconds: float | None = None,
+    sub_centers: Sequence[np.ndarray] | None = None,
 ) -> SpeakerScore:
     if not references:
         raise ValueError("Speaker scoring requires at least one active reference")
@@ -140,6 +142,20 @@ def score_speaker(
     _, centroid_matrices = metric_scores(
         query.centroid.reshape(1, -1), profile_centroid.reshape(1, -1), metric, config
     )
+    if sub_centers:
+        sub_matrix = np.stack(
+            [np.asarray(vector, dtype=np.float32).reshape(-1) for vector in sub_centers]
+        )
+        _, sub_matrices = metric_scores(
+            query.centroid.reshape(1, -1), sub_matrix, metric, config
+        )
+        centroid_values = {
+            name: float(np.max(sub_matrices[name])) for name in sub_matrices
+        }
+    else:
+        centroid_values = {
+            name: float(centroid_matrices[name][0, 0]) for name in centroid_matrices
+        }
     ref_quality = np.array(
         [
             ref.quality_score
@@ -155,7 +171,7 @@ def score_speaker(
     reference_evidence = _aggregate_matrix(
         matrices[metric], query.weights, config.rerank_top_m, ref_quality
     )
-    centroid_evidence = float(centroid_matrices[metric][0, 0])
+    centroid_evidence = centroid_values[metric]
     final = (
         config.reference_evidence_weight * reference_evidence
         + config.centroid_evidence_weight * centroid_evidence
@@ -166,7 +182,7 @@ def score_speaker(
         reference_value = _aggregate_matrix(
             matrix, query.weights, config.rerank_top_m, ref_quality
         )
-        centroid_value = float(centroid_matrices[name][0, 0])
+        centroid_value = centroid_values[name]
         component_values[name] = calibrate_score(
             config.reference_evidence_weight * reference_value
             + config.centroid_evidence_weight * centroid_value,

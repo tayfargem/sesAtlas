@@ -185,7 +185,9 @@ const groups = [
     ['verification.metric_profiles.hybrid.similarity_threshold','Hibrit doğrulama eşiği','number','Hibrit ACCEPT/REJECT sınırı.', null, -1, 1, 0.01]
   ]},
   {title:'Enrollment', fields:[
-    ['enrollment.aggregation','Referans birleştirme','select','Multi-reference kayıt embeddinglerini korur ve kişi centroidini türetir.', ['multi_reference','centroid']],
+    ['enrollment.aggregation','Referans birleştirme','select','Multi-reference kayıt embeddinglerini korur ve kişi centroidini türetir; sub_center ayrıca aktif referansları gruplayıp her grup için süre-ağırlıklı alt merkezler üretir.', ['multi_reference','centroid','sub_center']],
+    ['enrollment.max_sub_centers','Maksimum alt merkez','number','sub_center modunda kişi başına üretilecek en fazla alt merkez sayısı (1–8).', null, 1, 8, 1],
+    ['enrollment.sub_center_split_threshold','Alt merkez ayrışma eşiği','number','sub_center modunda iki grubun bölünmesi için gereken minimum cosine mesafesi; referanslar bu eşiğin altında kalırsa tek merkeze dönülür.', null, 0, 1, 0.01],
     ['enrollment.min_total_speech_seconds','Minimum toplam konuşma (sn)','number','Dosya sayısından bağımsız, enrollment için gereken toplam gerçek konuşma.', null, 0.1, null, 0.1],
     ['enrollment.max_total_speech_seconds','Maksimum toplam konuşma (sn)','number','Tek enrollment çağrısında kabul edilen toplam gerçek konuşma üst sınırı.', null, 0.1, null, 0.1],
     ['enrollment.spread_sampling','Yayılmalı örnekleme','boolean','Çok dosyalı konuşmacıda (örn. GSM kanalı) sesi her dosyadan azar azar, sırayla yayarak toplar.', null, 0, 1, 1],

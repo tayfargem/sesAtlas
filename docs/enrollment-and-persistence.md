@@ -140,6 +140,37 @@ seçimiyle aktif alt kümeyi belirler ve aramada reference + centroid kanıtın�
 `aggregation=centroid` ise yalnız konuşma süresi ağırlıklı kişi centroidini saklar; eski
 reference-level kanıtları siler ve indeks centroid kanıtıyla çalışır.
 
+## Sub-center profilleme
+
+`enrollment.aggregation=sub_center` multi_reference gibi tüm reference embeddinglerini saklar ve
+arama sırasında bunların üzerine **alt merkezler** kurar. Aktif referanslar deterministik olarak
+en uzak-çift (farthest-pair) yöntemiyle bölümlenir; her bölüm için konuşma süresi ağırlıklı,
+L2-normalize bir alt merkez centroidi hesaplanır:
+
+```text
+sub_center_i = normalize(sum(duration_j × embedding_j) / sum(duration_j))   (j ∈ bölüm i)
+```
+
+Bölme, konuşmacı başına en fazla `enrollment.max_sub_centers` (varsayılan 3, sınır 1–8) alt merkez
+üretir. Bir bölümün çapı (1 − en yakın çift benzerliği) `enrollment.sub_center_split_threshold`
+(varsayılan 0.15) değerinin altına düştüğünde veya bölümde tek embedding kaldığında bölme durur.
+Referanslar yeterince ayrışmıyorsa tek merkeze dönülür; bu durum güvenli fallbacktir ve aramayı
+deterministik tutar. Aynı girdi her zaman aynı alt merkezleri üretir.
+
+Alt merkezler `speaker_sub_centers` tablosunda `sub_index` sırasıyla saklanır, yazımda L2
+normalleştirilir ve `upsert_sub_centers` yalnız gerçek değişimde `catalog_revision` arttırır
+(aynı alt merkezler yeniden yazılırsa no-op). `select_active_references`, `upsert_profile`,
+birleştirme ve referans silme aktif referans kümesini değiştirdiğinde alakasız alt merkezleri
+atomik olarak temizler; indeks yeniden kurulurken `ensure_profile_sub_centers` bunları güncel aktif
+referanslardan yeniden üretir. Salt okunur `get_profile`/`list_profiles` revision'ı değiştirmez.
+
+Arama sırasında alt merkezler centroid indeksine aday vektör olarak eklenir, konuşmacıya birleştirilir
+ve centroid kanıtı konuşmacının en iyi alt merkez skoru olarak hesaplanır (bkz.
+`similarity-and-search.md`). FAISS `scoring_version=3` ve `profile_mode` metadata'sı taşır; diskteki
+indeksin profilleme modu yapılandırmayla uyuşmazsa indeks otomatik yeniden kurulur.
+`aggregation=sub_center` dışındaki modlara dönüldüğünde saklanan alt merkezler `clear_sub_centers`
+ile temizlenir ve indeks yeniden kurulur.
+
 ## SQLite şeması
 
 | Tablo | Amaç |
@@ -148,10 +179,12 @@ reference-level kanıtları siler ve indeks centroid kanıtıyla çalışır.
 | `speaker_profiles` | Model anahtarı, boyut, normalized float32 embedding BLOB, checksum ve referans sayısı |
 | `enrollment_samples` | Kaynak adı, ses SHA-256 ve konuşma süresi; varsayılan olarak ham ses değil |
 | `speaker_references` | Çoklu referans embeddingi, kalite/aktivite/clipping ölçüleri ve aktif seçim |
+| `speaker_sub_centers` | Alt merkez embeddingleri (`profile_id`, `sub_index`, BLOB SHA-256) |
 | `metadata` | `schema_version` ve `catalog_revision` |
 
 Embedding little-endian `float32` BLOB olarak saklanır ve BLOB SHA-256 ile korunur. Şema sürümü
-`3`dür. SQLite dosyası
+`4`dür; sürüm 3 veritabanlarında `speaker_sub_centers` güvenle eklenir (alt merkezler ilk
+`sub_center` modu başlangıcında aktif referanslardan otomatik üretilir). SQLite dosyası
 Git'e eklenmez; biyometrik profil içerir.
 
 ## Embedding provenance (çıkarım yapılandırması)
