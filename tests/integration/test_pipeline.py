@@ -28,7 +28,7 @@ def test_stereo_pipeline_bypasses_diarization(demo_config, tone_factory):
     demo_config.diarization.provider = "fake"
     runtime = create_services(demo_config)
     try:
-        path = tone_factory("stereo.wav", 300, stereo=True)
+        path = tone_factory("stereo.wav", 300, stereo="identical")
         result = runtime.pipeline.process(path)
         assert result.diarization_enabled is True
         assert all(not item.speaker_label.startswith("CHANNEL_") for item in result.speakers)

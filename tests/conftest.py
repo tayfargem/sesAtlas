@@ -49,18 +49,25 @@ def demo_config(tmp_path: Path):
     return config
 
 
-def write_tone(path: Path, frequency: float, duration: float = 0.5, stereo: bool = False) -> Path:
+def write_tone(
+    path: Path, frequency: float, duration: float = 0.5, stereo: bool | str = False
+) -> Path:
     sample_rate = 16000
     time = np.arange(int(sample_rate * duration), dtype=np.float32) / sample_rate
     tone = (0.4 * np.sin(2 * np.pi * frequency * time)).astype(np.float32)
-    value = np.column_stack((tone, -tone)) if stereo else tone
+    if stereo == "identical":
+        value = np.column_stack((tone, tone))
+    elif stereo:
+        value = np.column_stack((tone, -tone))
+    else:
+        value = tone
     sf.write(path, value, sample_rate)
     return path
 
 
 @pytest.fixture
 def tone_factory(tmp_path: Path):
-    def factory(name: str, frequency: float, duration: float = 0.5, stereo: bool = False):
+    def factory(name: str, frequency: float, duration: float = 0.5, stereo: bool | str = False):
         return write_tone(tmp_path / name, frequency, duration, stereo)
 
     return factory
