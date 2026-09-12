@@ -130,7 +130,12 @@ class CandidateSearchBackend(SpeakerSearchBackend):
             if profile is None or not references:
                 continue
             scored = score_speaker(
-                query_set, profile.embedding, references, selected_metric, self.config
+                query_set,
+                profile.embedding,
+                references,
+                selected_metric,
+                self.config,
+                sub_centers=profile.sub_centers or None,
             )
             candidates.append(
                 SpeakerCandidate(

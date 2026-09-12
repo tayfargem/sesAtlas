@@ -1327,11 +1327,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 status_code=404, detail=f"Unknown speaker ids: {', '.join(missing)}"
             )
         changed = repository.set_speakers_active(speaker_ids, active=action == "restore")
-        runtime.search.rebuild(
-            repository.list_profiles(runtime.embedder.model_key),
-            repository.catalog_revision,
-            repository.list_references(runtime.embedder.model_key) or None,
-        )
+        runtime.enrollment.rebuild_search_index()
         return {
             "status": "DELETED" if action == "delete" else "RESTORED",
             "changed": serialize(changed),
@@ -1367,11 +1363,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 )
         except SpeakerNotFoundError:
             pass
-        runtime.search.rebuild(
-            repository.list_profiles(runtime.embedder.model_key),
-            repository.catalog_revision,
-            repository.list_references(runtime.embedder.model_key) or None,
-        )
+        runtime.enrollment.rebuild_search_index()
         profile = None
         with suppress(SpeakerNotFoundError):
             profile = repository.get_profile(target_id, runtime.embedder.model_key)
@@ -1405,11 +1397,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             runtime.repository.restore_speaker(speaker_id)
         except SpeakerNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        runtime.search.rebuild(
-            runtime.repository.list_profiles(runtime.embedder.model_key),
-            runtime.repository.catalog_revision,
-            runtime.repository.list_references(runtime.embedder.model_key) or None,
-        )
+        runtime.enrollment.rebuild_search_index()
         return None
 
     @application.get("/v1/speakers/{speaker_id}/references")
@@ -1647,11 +1635,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def delete_speaker(speaker_id: str):
         runtime = services()
         runtime.repository.delete_speaker(speaker_id)
-        runtime.search.rebuild(
-            runtime.repository.list_profiles(runtime.embedder.model_key),
-            runtime.repository.catalog_revision,
-            runtime.repository.list_references(runtime.embedder.model_key) or None,
-        )
+        runtime.enrollment.rebuild_search_index()
         return None
 
     @application.post("/v1/embed")
@@ -1887,9 +1871,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     @application.post("/v1/index/rebuild")
     def rebuild_index():
         runtime = services()
+        runtime.enrollment.rebuild_search_index()
         profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
         references = runtime.repository.list_references(runtime.embedder.model_key)
-        runtime.search.rebuild(profiles, runtime.repository.catalog_revision, references or None)
         return {
             "status": "REBUILT",
             "modelKey": runtime.embedder.model_key,

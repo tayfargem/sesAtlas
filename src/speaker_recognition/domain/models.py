@@ -282,6 +282,7 @@ class SpeakerProfile:
     metadata: dict[str, Any] = field(default_factory=dict)
     extraction_config: dict[str, Any] | None = None
     config_fingerprint: str | None = None
+    sub_centers: list[np.ndarray] = field(default_factory=list)
 
 
 @dataclass(slots=True)

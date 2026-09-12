@@ -290,7 +290,9 @@ class VerificationConfig(StrictModel):
 
 
 class EnrollmentConfig(StrictModel):
-    aggregation: Literal["centroid", "multi_reference"] = "multi_reference"
+    aggregation: Literal["centroid", "multi_reference", "sub_center"] = "multi_reference"
+    max_sub_centers: int = Field(3, ge=1, le=8)
+    sub_center_split_threshold: float = Field(0.15, ge=0, le=1)
     min_total_speech_seconds: float = Field(20.0, gt=0)
     max_total_speech_seconds: float = Field(180.0, gt=0)
     spread_sampling: bool = True

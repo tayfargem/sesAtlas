@@ -34,6 +34,8 @@ identification: {enabled: true, open_set: true, similarity_threshold: 0.7, min_t
 verification: {similarity_threshold: 0.7}
 enrollment:
   aggregation: multi_reference
+  max_sub_centers: 3
+  sub_center_split_threshold: 0.15
   min_total_speech_seconds: 20.0
   max_total_speech_seconds: 180.0
   spread_sampling: true

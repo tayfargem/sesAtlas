@@ -24,7 +24,7 @@ from .base import CandidateSearchBackend
 
 
 class FaissSearchBackend(CandidateSearchBackend):
-    scoring_version = 2
+    scoring_version = 3
 
     def __init__(
         self,
@@ -32,6 +32,7 @@ class FaissSearchBackend(CandidateSearchBackend):
         model_key: str,
         dimension: int,
         config: SearchConfig | None = None,
+        profile_mode: str = "multi_reference",
     ):
         try:
             import faiss
@@ -48,6 +49,8 @@ class FaissSearchBackend(CandidateSearchBackend):
         self._centroid_index = self._new_float_index()
         self._binary_index = self._new_binary_index()
         self._centroid_binary_index = self._new_binary_index()
+        self.profile_mode = profile_mode
+        self._sub_center_by_id: dict[int, str] = {}
         self.revision = 0
         self._lock = RLock()
 
@@ -134,12 +137,13 @@ class FaissSearchBackend(CandidateSearchBackend):
         values = normalize_l2_batch(query.reshape(1, -1))
         scores, identifiers = index.search(values, min(index.ntotal, self.config.centroid_top_k))
         for score, identifier in zip(scores[0], identifiers[0], strict=True):
-            speaker_id = self._profiles_by_internal.get(int(identifier))
-            if speaker_id is None or int(identifier) < 0:
+            speaker_id = self._speaker_id_for(int(identifier))
+            if speaker_id is None:
                 continue
             value = self._float_similarity(float(score), metric)
-            sums[speaker_id] = sums.get(speaker_id, 0.0) + value
-            weight_sums[speaker_id] = weight_sums.get(speaker_id, 0.0) + 1.0
+            if speaker_id not in sums or value > sums[speaker_id]:
+                sums[speaker_id] = value
+                weight_sums[speaker_id] = 1.0
 
     def _collect_centroid_binary_hits(
         self,
@@ -155,12 +159,20 @@ class FaissSearchBackend(CandidateSearchBackend):
         )
         distances, identifiers = index.search(codes, min(index.ntotal, self.config.centroid_top_k))
         for distance, identifier in zip(distances[0], identifiers[0], strict=True):
-            speaker_id = self._profiles_by_internal.get(int(identifier))
-            if speaker_id is None or int(identifier) < 0:
+            speaker_id = self._speaker_id_for(int(identifier))
+            if speaker_id is None:
                 continue
             value = 1.0 - float(distance) / self.config.simhash_bits
-            sums[speaker_id] = sums.get(speaker_id, 0.0) + value
-            weight_sums[speaker_id] = weight_sums.get(speaker_id, 0.0) + 1.0
+            if speaker_id not in sums or value > sums[speaker_id]:
+                sums[speaker_id] = value
+                weight_sums[speaker_id] = 1.0
+
+    def _speaker_id_for(self, identifier: int) -> str | None:
+        """Resolve a centroid-index id (speaker or sub-center vector) to a speaker."""
+        if identifier >= 0:
+            speaker_id = self._profiles_by_internal.get(identifier)
+            return speaker_id if speaker_id is not None else self._sub_center_by_id.get(identifier)
+        return self._sub_center_by_id.get(identifier)
 
     def _candidate_speakers(self, query: QueryEmbeddingSet, metric: str) -> list[str]:
         with self._lock:
@@ -286,6 +298,11 @@ class FaissSearchBackend(CandidateSearchBackend):
                 raise EmbeddingDimensionMismatchError(
                     "Profile or reference is incompatible with the FAISS index"
                 )
+            for vector in profile.sub_centers:
+                if np.asarray(vector, dtype=np.float32).size != self.dimension:
+                    raise EmbeddingDimensionMismatchError(
+                        "Sub-center is incompatible with the FAISS index"
+                    )
         for reference in selected_references:
             if reference.model_key != self.model_key or reference.dimension != self.dimension:
                 raise EmbeddingDimensionMismatchError(
@@ -297,6 +314,7 @@ class FaissSearchBackend(CandidateSearchBackend):
             self._centroid_index = self._new_float_index()
             self._binary_index = self._new_binary_index()
             self._centroid_binary_index = self._new_binary_index()
+            self._sub_center_by_id = {}
             if selected_references:
                 vectors = normalize_l2_batch(
                     np.stack([item.embedding for item in selected_references])
@@ -319,6 +337,29 @@ class FaissSearchBackend(CandidateSearchBackend):
                     ),
                     ids,
                 )
+                sub_vectors: list[np.ndarray] = []
+                sub_ids: list[int] = []
+                for profile in selected_profiles:
+                    for index, vector in enumerate(profile.sub_centers):
+                        identifier = -(int(profile.internal_id) * 16 + index + 1)
+                        self._sub_center_by_id[identifier] = profile.speaker_id
+                        sub_vectors.append(
+                            np.asarray(vector, dtype=np.float32).reshape(self.dimension)
+                        )
+                        sub_ids.append(identifier)
+                if sub_vectors:
+                    self._centroid_index.add_with_ids(
+                        normalize_l2_batch(np.stack(sub_vectors)),
+                        np.asarray(sub_ids, dtype=np.int64),
+                    )
+                    self._centroid_binary_index.add_with_ids(
+                        simhash_codes(
+                            np.stack(sub_vectors),
+                            self.config.simhash_bits,
+                            self.config.simhash_seed,
+                        ),
+                        np.asarray(sub_ids, dtype=np.int64),
+                    )
             self.revision = revision
             self.save()
 
@@ -360,8 +401,14 @@ class FaissSearchBackend(CandidateSearchBackend):
             "simhash_seed": self.config.simhash_seed,
             "reference_count": int(self._index.ntotal),
             "vector_count": int(self._index.ntotal),
-            "profile_count": int(self._centroid_index.ntotal),
+            "profile_count": len(self._profiles_by_speaker),
+            "sub_center_count": len(self._sub_center_by_id),
+            "profile_mode": self.profile_mode,
             "catalog_revision": self.revision,
+            "sub_centers": {
+                str(identifier): {"speaker_id": speaker_id}
+                for identifier, speaker_id in self._sub_center_by_id.items()
+            },
             "profiles": {
                 str(item.internal_id): {
                     "speaker_id": item.speaker_id,
@@ -421,9 +468,15 @@ class FaissSearchBackend(CandidateSearchBackend):
             "index_type": "flat_ip+binary_flat",
             "simhash_bits": self.config.simhash_bits,
             "simhash_seed": self.config.simhash_seed,
+            "profile_mode": self.profile_mode,
         }
         for key, value in expected.items():
             if metadata.get(key) != value:
+                if key == "profile_mode":
+                    raise SearchIndexMismatchError(
+                        f"FAISS profile mode differs: index '{metadata.get(key)}' "
+                        f"!= configured '{value}'"
+                    )
                 raise SearchIndexMismatchError(
                     f"FAISS metadata mismatch for {key}: {metadata.get(key)!r} != {value!r}"
                 )
@@ -433,11 +486,23 @@ class FaissSearchBackend(CandidateSearchBackend):
         self._centroid_binary_index = self.faiss.read_index_binary(
             str(self.centroid_binary_path)
         )
+        profile_count = int(metadata.get("profile_count", 0))
+        sub_center_count = int(metadata.get("sub_center_count", 0))
         if (
             self._index.ntotal != metadata.get("reference_count")
-            or self._centroid_index.ntotal != metadata.get("profile_count")
+            or self._centroid_index.ntotal != profile_count + sub_center_count
         ):
             raise SearchIndexMismatchError("FAISS index content does not match metadata")
+        self._sub_center_by_id = {
+            int(identifier): item["speaker_id"]
+            for identifier, item in metadata.get("sub_centers", {}).items()
+        }
+        sub_centers_by_speaker: dict[str, list[np.ndarray]] = {}
+        for identifier, speaker_id in self._sub_center_by_id.items():
+            vector = np.asarray(
+                self._centroid_index.reconstruct(identifier), dtype=np.float32
+            )
+            sub_centers_by_speaker.setdefault(speaker_id, []).append(vector)
         profiles: list[SpeakerProfile] = []
         for identifier, item in metadata["profiles"].items():
             internal_id = int(identifier)
@@ -453,6 +518,7 @@ class FaissSearchBackend(CandidateSearchBackend):
                     dimension=self.dimension,
                     reference_count=int(item.get("reference_count", 1)),
                     normalized=True,
+                    sub_centers=sub_centers_by_speaker.get(item["speaker_id"], []),
                 )
             )
         references: list[SpeakerReference] = []

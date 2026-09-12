@@ -7,7 +7,7 @@ from threading import RLock
 import numpy as np
 
 from speaker_recognition.domain.models import SpeakerProfile, SpeakerReference
-from speaker_recognition.exceptions import SpeakerNotFoundError
+from speaker_recognition.exceptions import EmbeddingDimensionMismatchError, SpeakerNotFoundError
 from speaker_recognition.utils.normalization import normalize_l2, normalize_l2_batch
 
 from .database import Database
@@ -77,6 +77,27 @@ class SpeakerRepository:
             "SELECT id FROM speakers WHERE external_id=?", (external_id,)
         ).fetchone()
         return int(row[0])
+
+    def _load_sub_centers(
+        self, model_key: str, internal_ids: Sequence[int]
+    ) -> dict[int, list[np.ndarray]]:
+        """Load sub-center vectors for the requested profile ids (ordered by sub_index)."""
+        if not internal_ids:
+            return {}
+        placeholders = ", ".join("?" for _ in internal_ids)
+        rows = self.db.connection.execute(
+            f"""SELECT profile_id, sub_index, dimension, embedding
+                FROM speaker_sub_centers
+                WHERE profile_id IN ({placeholders})
+                ORDER BY profile_id, sub_index""",  # noqa: S608
+            [int(item) for item in internal_ids],
+        ).fetchall()
+        grouped: dict[int, list[np.ndarray]] = {}
+        for row in rows:
+            grouped.setdefault(int(row["profile_id"]), []).append(
+                _decode(row["embedding"], int(row["dimension"]))
+            )
+        return grouped
 
     def add_reference(
         self,
@@ -232,6 +253,14 @@ class SpeakerRepository:
                     references[0].config_fingerprint,
                 ),
             )
+            profile_row = connection.execute(
+                "SELECT id FROM speaker_profiles WHERE speaker_id=? AND model_key=?",
+                (speaker_internal_id, model_key),
+            ).fetchone()
+            # The active reference set changed, so any persisted sub-centers are stale.
+            connection.execute(
+                "DELETE FROM speaker_sub_centers WHERE profile_id=?", (int(profile_row[0]),)
+            )
             self._bump_revision(connection)
         return self.get_profile(external_id, model_key)
 
@@ -339,13 +368,93 @@ class SpeakerRepository:
                        ) VALUES (?, ?, ?, ?, ?)""",
                     (profile[0], source_name, audio_hash, duration, timestamp),
                 )
+            connection.execute(
+                "DELETE FROM speaker_sub_centers WHERE profile_id=?", (int(profile[0]),)
+            )
             self._bump_revision(connection)
         return self.get_profile(external_id, model_key)
+
+    def upsert_sub_centers(
+        self,
+        external_id: str,
+        model_key: str,
+        sub_centers: Sequence[np.ndarray],
+    ) -> bool:
+        """Replace the speaker's persisted sub-centers.
+
+        Returns True only when the stored vectors actually changed; identical input is
+        a no-op that does not bump the catalog revision. Vectors are L2-normalized on
+        write so the search backends always receive unit vectors.
+        """
+        values = [_encode(normalize_l2(vector)) for vector in sub_centers]
+        hashes = [sha256(blob).hexdigest() for blob in values]
+        with self._lock, self.db.connection as connection:
+            profile = connection.execute(
+                """SELECT p.id, p.dimension FROM speaker_profiles p
+                   JOIN speakers s ON s.id=p.speaker_id
+                   WHERE s.external_id=? AND p.model_key=? AND s.active=1""",
+                (external_id, model_key),
+            ).fetchone()
+            if profile is None:
+                raise SpeakerNotFoundError(
+                    f"No active profile for speaker '{external_id}' and model '{model_key}'"
+                )
+            profile_id = int(profile[0])
+            dimension = int(profile[1])
+            for value in values:
+                if len(value) != dimension * 4:
+                    raise EmbeddingDimensionMismatchError(
+                        "Sub-center dimension does not match the speaker profile"
+                    )
+            existing = [
+                str(row[0])
+                for row in connection.execute(
+                    """SELECT embedding_sha256 FROM speaker_sub_centers
+                       WHERE profile_id=? ORDER BY sub_index""",
+                    (profile_id,),
+                ).fetchall()
+            ]
+            if existing == hashes:
+                return False
+            connection.execute(
+                "DELETE FROM speaker_sub_centers WHERE profile_id=?", (profile_id,)
+            )
+            connection.executemany(
+                """INSERT INTO speaker_sub_centers(
+                   profile_id, sub_index, dimension, embedding, embedding_sha256
+                   ) VALUES (?, ?, ?, ?, ?)""",
+                [
+                    (profile_id, index, dimension, blob, digest)
+                    for index, (blob, digest) in enumerate(zip(values, hashes, strict=True))
+                ],
+            )
+            self._bump_revision(connection)
+        return True
+
+    def clear_sub_centers(self, model_key: str) -> int:
+        """Remove persisted sub-centers for every active profile of ``model_key``.
+
+        Used when the configured profile approach no longer needs sub-centers. Returns
+        the number of deleted rows; the catalog revision bumps only when rows changed.
+        """
+        with self._lock, self.db.connection as connection:
+            cursor = connection.execute(
+                """DELETE FROM speaker_sub_centers WHERE profile_id IN (
+                     SELECT p.id FROM speaker_profiles p
+                     JOIN speakers s ON s.id=p.speaker_id
+                     WHERE p.model_key=? AND s.active=1
+                   )""",
+                (model_key,),
+            )
+            if cursor.rowcount:
+                self._bump_revision(connection)
+        return int(cursor.rowcount)
 
     def get_profile(self, external_id: str, model_key: str) -> SpeakerProfile:
         row = self.db.connection.execute(
             """
             SELECT s.id AS internal_id, s.external_id, s.display_name,
+                   p.id AS profile_id,
                    p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized,
                    p.extraction_config, p.config_fingerprint
             FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
@@ -357,12 +466,14 @@ class SpeakerRepository:
             raise SpeakerNotFoundError(
                 f"No active profile for speaker '{external_id}' and model '{model_key}'"
             )
-        return self._row_to_profile(row)
+        sub_centers = self._load_sub_centers(model_key, [int(row["profile_id"])])
+        return self._row_to_profile(row, sub_centers.get(int(row["profile_id"]), []))
 
     def list_profiles(self, model_key: str) -> list[SpeakerProfile]:
         rows = self.db.connection.execute(
             """
             SELECT s.id AS internal_id, s.external_id, s.display_name,
+                   p.id AS profile_id,
                    p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized,
                    p.extraction_config, p.config_fingerprint
             FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
@@ -370,7 +481,13 @@ class SpeakerRepository:
             """,
             (model_key,),
         ).fetchall()
-        return [self._row_to_profile(row) for row in rows]
+        sub_centers = self._load_sub_centers(
+            model_key, [int(row["profile_id"]) for row in rows]
+        )
+        return [
+            self._row_to_profile(row, sub_centers.get(int(row["profile_id"]), []))
+            for row in rows
+        ]
 
     def list_speakers(self, include_inactive: bool = False) -> list[dict]:
         where = "" if include_inactive else "WHERE s.active=1"
@@ -574,7 +691,7 @@ class SpeakerRepository:
                 self._bump_revision(connection)
 
     @staticmethod
-    def _row_to_profile(row) -> SpeakerProfile:
+    def _row_to_profile(row, sub_centers: list[np.ndarray] | None = None) -> SpeakerProfile:
         return SpeakerProfile(
             internal_id=int(row["internal_id"]),
             speaker_id=str(row["external_id"]),
@@ -586,6 +703,7 @@ class SpeakerRepository:
             normalized=bool(row["normalized"]),
             extraction_config=_decode_config(row["extraction_config"]),
             config_fingerprint=row["config_fingerprint"],
+            sub_centers=list(sub_centers) if sub_centers else [],
         )
 
     @staticmethod

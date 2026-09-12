@@ -264,3 +264,102 @@ def test_hamming_metric_does_not_compute_cosine():
     assert "cosine" not in components
     assert "hamming" in components
     assert scores[0, 0] == pytest.approx(1.0)
+
+
+def _scoring_reference(identifier, speaker_id, vector):
+    value = np.asarray(vector, dtype=np.float32)
+    return SpeakerReference(
+        identifier,
+        1,
+        speaker_id,
+        None,
+        value,
+        "model",
+        value.size,
+        f"hash-{identifier}",
+        f"{identifier}.wav",
+        None,
+        0,
+        3.0,
+        1.0,
+        0.0,
+        1.0,
+        True,
+    )
+
+
+def _expanded_query():
+    return QueryEmbeddingSet(
+        centroid=np.array([1.0, 0.0], dtype=np.float32),
+        windows=np.array(
+            [[1.0, 0.0], [0.9, 0.44], [-0.9, 0.44]], dtype=np.float32
+        ),
+        weights=np.ones(3, dtype=np.float32),
+    )
+
+
+def test_score_speaker_centroid_evidence_uses_best_sub_center():
+    config = SearchConfig(
+        metric="cosine",
+        rerank_top_m=2,
+        reference_evidence_weight=0.5,
+        centroid_evidence_weight=0.5,
+    )
+    query = _expanded_query()
+    references = [_scoring_reference(1, "A", [1.0, 0.0])]
+    profile_centroid = np.array([1.0, 0.0], dtype=np.float32)
+    sub_angle = 0.4
+    sub_centers = [np.array([np.cos(sub_angle), np.sin(sub_angle)], dtype=np.float32)]
+    result = score_speaker(
+        query, profile_centroid, references, "cosine", config, sub_centers=sub_centers
+    )
+    no_sub = score_speaker(query, profile_centroid, references, "cosine", config)
+    assert result.centroid_evidence == pytest.approx(np.cos(sub_angle))
+    assert no_sub.centroid_evidence == pytest.approx(1.0)
+    assert result.centroid_evidence < no_sub.centroid_evidence
+
+
+def test_numpy_centroid_term_prefers_sub_center_over_profile_centroid():
+    config = SearchConfig(
+        metric="cosine",
+        top_k=2,
+        reference_top_k=10,
+        centroid_top_k=10,
+        max_candidate_speakers=10,
+    )
+    profiles = [
+        SpeakerProfile(1, "A", None, np.array([1, 0], dtype=np.float32), "model", 2, 2, True),
+        SpeakerProfile(2, "B", None, np.array([0, 1], dtype=np.float32), "model", 2, 2, True),
+    ]
+    profiles[0].sub_centers = [np.array([np.cos(0.4), np.sin(0.4)], dtype=np.float32)]
+    references = [_scoring_reference(11, "A", [1, 0]), _scoring_reference(21, "B", [0, 1])]
+    backend = NumPySearchBackend("model", 2, config)
+    backend.rebuild(profiles, 1, references)
+
+    query = QueryEmbeddingSet(
+        centroid=np.array([np.cos(0.4), np.sin(0.4)], dtype=np.float32),
+        windows=np.array([[np.cos(0.4), np.sin(0.4)]], dtype=np.float32),
+        weights=np.ones(1, dtype=np.float32),
+    )
+    candidates = backend.search(query, 2)
+    assert candidates[0].speaker_id == "A"
+
+
+def test_numpy_sub_center_indices_do_not_change_profile_candidate_pool():
+    config = SearchConfig(
+        metric="cosine",
+        top_k=2,
+        reference_top_k=10,
+        centroid_top_k=10,
+        max_candidate_speakers=10,
+    )
+    profiles = [
+        SpeakerProfile(1, "A", None, np.array([1, 0], dtype=np.float32), "model", 2, 2, True),
+        SpeakerProfile(2, "B", None, np.array([0, 1], dtype=np.float32), "model", 2, 2, True),
+    ]
+    profiles[0].sub_centers = [np.array([np.cos(0.4), np.sin(0.4)], dtype=np.float32)]
+    references = [_scoring_reference(11, "A", [1, 0]), _scoring_reference(21, "B", [0, 1])]
+    backend = NumPySearchBackend("model", 2, config)
+    backend.rebuild(profiles, 1, references)
+    assert backend._sub_center_matrix.shape == (1, 2)
+    assert backend._sub_center_speakers == ["A"]

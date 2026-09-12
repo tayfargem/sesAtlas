@@ -29,6 +29,8 @@ class NumPySearchBackend(CandidateSearchBackend):
         self._reference_ids: np.ndarray = np.empty(0, dtype=np.int64)
         self._profile_matrix: np.ndarray = np.empty((0, dimension), dtype=np.float32)
         self._profile_speakers: list[str] = []
+        self._sub_center_matrix: np.ndarray = np.empty((0, dimension), dtype=np.float32)
+        self._sub_center_speakers: list[str] = []
         self._lock = RLock()
         self.revision = 0
 
@@ -65,6 +67,22 @@ class NumPySearchBackend(CandidateSearchBackend):
                     )
                     for column, speaker_id in enumerate(self._profile_speakers):
                         centroid_means[retrieval_metric][speaker_id] = float(scores[0, column])
+            sub_centroid_means: dict[str, dict[str, float]] = {m: {} for m in metrics}
+            if self._sub_center_matrix.size:
+                for retrieval_metric in metrics:
+                    scores, _ = metric_scores(
+                        query.centroid.reshape(1, -1), self._sub_center_matrix,
+                        retrieval_metric, self.config,
+                    )
+                    for column, speaker_id in enumerate(self._sub_center_speakers):
+                        if (
+                            speaker_id not in sub_centroid_means[retrieval_metric]
+                            or float(scores[0, column])
+                            > sub_centroid_means[retrieval_metric][speaker_id]
+                        ):
+                            sub_centroid_means[retrieval_metric][speaker_id] = float(
+                                scores[0, column]
+                            )
 
             def reference_term(speaker_id: str) -> float | None:
                 values: list[float] = []
@@ -87,7 +105,16 @@ class NumPySearchBackend(CandidateSearchBackend):
                 return max(values) if values else None
 
             def centroid_term(speaker_id: str) -> float | None:
-                means = {name: table.get(speaker_id) for name, table in centroid_means.items()}
+                means: dict[str, float | None] = {}
+                for name in metrics:
+                    values: list[float] = []
+                    primary = centroid_means[name].get(speaker_id)
+                    if primary is not None:
+                        values.append(primary)
+                    best_sub = sub_centroid_means[name].get(speaker_id)
+                    if best_sub is not None:
+                        values.append(best_sub)
+                    means[name] = max(values) if values else None
                 if metric == "hybrid":
                     return hybrid_retrieval_score(
                         means.get("cosine"),
@@ -127,6 +154,11 @@ class NumPySearchBackend(CandidateSearchBackend):
                 raise EmbeddingDimensionMismatchError(
                     "Profile is incompatible with the NumPy index"
                 )
+            for vector in profile.sub_centers:
+                if np.asarray(vector, dtype=np.float32).size != self.dimension:
+                    raise EmbeddingDimensionMismatchError(
+                        "Sub-center is incompatible with the NumPy index"
+                    )
         selected_references = (
             list(references)
             if references is not None
@@ -157,6 +189,21 @@ class NumPySearchBackend(CandidateSearchBackend):
                 else np.empty((0, self.dimension), dtype=np.float32)
             )
             self._profile_speakers = [item.speaker_id for item in selected_profiles]
+            sub_vectors = [
+                vector
+                for profile in selected_profiles
+                for vector in profile.sub_centers
+            ]
+            self._sub_center_matrix = (
+                np.ascontiguousarray(np.stack(sub_vectors), dtype=np.float32)
+                if sub_vectors
+                else np.empty((0, self.dimension), dtype=np.float32)
+            )
+            self._sub_center_speakers = [
+                profile.speaker_id
+                for profile in selected_profiles
+                for _ in profile.sub_centers
+            ]
             self.revision = revision
 
     def add_or_update(self, profile: SpeakerProfile) -> None:

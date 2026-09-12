@@ -994,3 +994,76 @@ def test_merge_speakers_moves_references_and_recomputes_centroid(
         )
         assert identified.status_code == 200
         assert identified.json()["identity"] == "MRG_TGT"
+
+
+def test_sub_center_enrollment_persists_and_migrates(demo_config, tone_factory):
+    import sqlite3
+
+    demo_config.enrollment.aggregation = "sub_center"
+    first = tone_factory("sub-a1.wav", 300)
+    second = tone_factory("sub-a2.wav", 420)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        enrollment = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "SUB_A", "display_name": "Alt Merkez"},
+            files=[
+                ("audio_files", (first.name, first.read_bytes(), "audio/wav")),
+                ("audio_files", (second.name, second.read_bytes(), "audio/wav")),
+            ],
+        )
+        assert enrollment.status_code == 200, enrollment.text
+        assert enrollment.json()["status"] == "ENROLLED"
+
+        config_payload = client.get("/v1/config").json()["config"]
+        assert config_payload["enrollment"]["aggregation"] == "sub_center"
+        assert config_payload["enrollment"]["max_sub_centers"] == 3
+        assert config_payload["enrollment"]["sub_center_split_threshold"] == 0.15
+
+        identified = client.post(
+            "/v1/identify",
+            data={"metric": "cosine"},
+            files={"audio_file": ("q.wav", first.read_bytes(), "audio/wav")},
+        )
+        assert identified.status_code == 200
+        assert identified.json()["identity"] == "SUB_A"
+
+        rebuilt = client.post("/v1/index/rebuild")
+        assert rebuilt.status_code == 200, rebuilt.text
+        assert rebuilt.json()["catalogRevision"] > 0
+
+    with sqlite3.connect(demo_config.paths.database) as connection:
+        connection.row_factory = sqlite3.Row
+        count = connection.execute(
+            "SELECT COUNT(*) FROM speaker_sub_centers"
+        ).fetchone()[0]
+    assert count >= 1
+
+
+def test_switching_to_centroid_clears_persisted_sub_centers(demo_config, tone_factory):
+    demo_config.enrollment.aggregation = "sub_center"
+    tone = tone_factory("clear-a1.wav", 300)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "CLEAR_A"},
+            files=[("audio_files", (tone.name, tone.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+    demo_config.enrollment.aggregation = "centroid"
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        assert client.get("/v1/config").json()["config"]["enrollment"]["aggregation"] == "centroid"
+        assert client.post("/v1/index/rebuild").status_code == 200
+
+    import sqlite3
+
+    with sqlite3.connect(demo_config.paths.database) as connection:
+        count = connection.execute(
+            "SELECT COUNT(*) FROM speaker_sub_centers"
+        ).fetchone()[0]
+    assert count == 0

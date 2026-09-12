@@ -49,11 +49,15 @@ Mevcut yapı `IndexFlatIP + IndexIDMap2` kullanır:
 - `IndexFlatIP`: bütün vektörleri tarayan exact inner-product araması
 - `IndexIDMap2`: SQLite `int64` internal ID değerlerini korur
 - `.faiss` dosyası ve JSON sidecar atomik geçici dosya değişimiyle yazılır
-- metadata model anahtarı, boyut, metric, normalizasyon, indeks tipi, vektör sayısı ve
-  `catalog_revision` içerir
+- metadata model anahtarı, boyut, metric, normalizasyon, indeks tipi, vektör sayısı,
+  profilleme modu (`profile_mode`) ve `catalog_revision` içerir; `scoring_version=3`
+- sub_center modunda her profil için alt merkezler negative kimlikli centroid indeksine eklenir
 
 Başlangıçta SQLite revision ve profil sayısı uyuşmazsa `search.on_mismatch=fail` hata verir;
-`rebuild` seçiliyse yalnız uyumlu SQLite profillerinden yeniden kurulur.
+`rebuild` seçiliyse yalnız uyumlu SQLite profillerinden yeniden kurulur. `profile_mode`, diskteki
+indeksin sağlandığı moddan farklıysa (örn. centroid→sub_center geçişi) indeks aynı şekilde
+yeniden kurulur. Sonradan eklenen alt merkezler `centroid_index.reconstruct` ile geri okunur ve
+sıra korunur (yarık yeniden yazma gerekmez).
 
 FAISS dokümanında `IndexFlatIP` normalize vektörlerde exact cosine araması olarak belirtilir:
 [FAISS index türleri](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes).
@@ -67,13 +71,28 @@ Bu, tek bir aykırı pencerenin sıralamayı bozma riskini azaltır.
 
 ```text
 ref_term(kişi)   = en iyi referansının ağırlıklı pencere ortalaması
-cen_term(kişi)   = centroid sütununun skoru
+cen_term(kişi)   = centroid sütununun skoru (sub_center modunda: en iyi alt merkez skoru)
 aday_skoru       = w_ref × ref_term + w_cen × cen_term
 ```
 
 `w_ref` / `w_cen`, `search.reference_evidence_weight` ve `centroid_evidence_weight`
 ayarlarıdır; böylece aday sıralaması `score_speaker` rerank formülüyle aynı kanıt
 ağırlıklarını paylaşır.
+
+Sub-center modunda (`enrollment.aggregation=sub_center`) saklanan alt merkezler centroid indeksine
+aday vektör olarak eklenir ve konuşmacıya birleştirilir; centroid kanıtı konuşmacının tüm alt
+merkezleri ve ana centroidinin en yüksek skorudur:
+
+```text
+cen_term(kişi) = max(profili_centroid_skoru, en iyi alt_merkez_skoru)
+```
+
+Aynı formulation `score_speaker` içinde `sub_centers` parametresiyle paylaşılır: profil alt
+merkezleri sağlandığında her biri ana centroidle aynı şekilde skorlanır ve maksimumu alınır.
+Ayrışmış referanslar için alt merkezler tek centroidten daha yüksek kanıt üretir; tek merkeze
+dönülen (fallback) profillerde sonuç centroid moduyla aynıdır. FAISS bu vektörleri negative int64
+kimliklerle (`-(internal_id × 16) − sub_index − 1`) indeksler ve `_sub_center_by_id` eşlemesiyle
+konuşmacıya çözer; NumPy backend aynı matrise alt merkez sütunlarını ekler.
 
 Hybrid metric kullanıldığında referans/centroid terimleri cosine ve hamming
 ortalamalarından birleştirilir:

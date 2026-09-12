@@ -68,6 +68,7 @@ class SpeakerVerifier:
             references or [self._profile_reference(profile)],
             selected_metric,
             self.search_config,
+            sub_centers=profile.sub_centers or None,
         )
         threshold = self.config.threshold_for(selected_metric)
         return VerificationResult(

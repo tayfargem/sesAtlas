@@ -8,6 +8,7 @@ from speaker_recognition.embedding import create_embedder
 from speaker_recognition.embedding.base import SpeakerEmbedder
 from speaker_recognition.emotion import EmotionAnalysisService, create_emotion_service
 from speaker_recognition.enrollment import EnrollmentService
+from speaker_recognition.enrollment.service import ensure_profile_sub_centers
 from speaker_recognition.identification import SpeakerIdentifier, SpeakerVerifier
 from speaker_recognition.persistence import SpeakerRepository
 from speaker_recognition.search import create_search_backend
@@ -44,11 +45,21 @@ def create_services(
         # Matching-time reference weighting must follow the enrollment saturation
         # knob so both stages agree on what "long enough" means.
         config.search.duration_saturation_seconds = config.enrollment.duration_saturation_seconds
+        if config.enrollment.aggregation == "sub_center":
+            ensure_profile_sub_centers(
+                repository,
+                embedder.model_key,
+                max_sub_centers=config.enrollment.max_sub_centers,
+                split_threshold=config.enrollment.sub_center_split_threshold,
+            )
+        else:
+            repository.clear_sub_centers(embedder.model_key)
         search = create_search_backend(
             config,
             repository,
             embedder.model_key,
             embedder.dimension,
+            profile_mode=config.enrollment.aggregation,
             rebuild_on_mismatch=rebuild_search_index_on_mismatch,
         )
         vad = create_vad(config.vad)

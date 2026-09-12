@@ -11,6 +11,7 @@ def create_search_backend(
     model_key: str,
     dimension: int,
     *,
+    profile_mode: str = "multi_reference",
     rebuild_on_mismatch: bool = False,
 ) -> SpeakerSearchBackend:
     profiles = repository.list_profiles(model_key)
@@ -21,7 +22,9 @@ def create_search_backend(
         return backend
     from .faiss_search import FaissSearchBackend
 
-    faiss_backend = FaissSearchBackend(config.paths.index, model_key, dimension, config.search)
+    faiss_backend = FaissSearchBackend(
+        config.paths.index, model_key, dimension, config.search, profile_mode=profile_mode
+    )
     # The database is the source of truth. When its catalog is completely empty,
     # any on-disk index is stale from an earlier catalog and rebuilding it is
     # lossless, so the fail-fast guard must not apply.
@@ -32,7 +35,8 @@ def create_search_backend(
         expected_references = len(references) if references else len(profiles)
         count_ok = (
             faiss_backend._index.ntotal == expected_references
-            and faiss_backend._centroid_index.ntotal == len(profiles)
+            and faiss_backend._centroid_index.ntotal
+            == len(profiles) + len(faiss_backend._sub_center_by_id)
         )
         if not metadata_ok or not count_ok:
             raise ValueError(
@@ -48,7 +52,9 @@ def create_search_backend(
         )
     except Exception as exc:
         format_upgrade = (
-            "hybrid index files are missing" in str(exc) or "scoring_version" in str(exc)
+            "hybrid index files are missing" in str(exc)
+            or "scoring_version" in str(exc)
+            or "profile mode differs" in str(exc)
         )
         stale_over_empty = (
             catalog_empty and "catalog revision or vector count differs" in str(exc)
