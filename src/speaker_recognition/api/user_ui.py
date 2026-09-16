@@ -140,7 +140,7 @@ USER_UI_HTML = r"""<!doctype html>
           <div id="sourceAudioFields" class="fields">
             <div class="field"><label for="audioOrigin">Ses kaynağı</label><select id="audioOrigin"><option value="upload">Dosya yükle</option><option value="source">Kayıtlı veri kaynağı</option></select><small>Tekil işlemlerde kayıtlı klasörden ses seçilebilir.</small></div>
             <div id="audioDataSourceField" class="field" hidden><label for="audioDataSource">Veri kaynağı</label><select id="audioDataSource"></select></div>
-            <div id="sourceAudioFileField" class="field" hidden><label for="sourceAudioFile">Ses dosyası</label><select id="sourceAudioFile"></select></div>
+            <div id="sourceAudioFileField" class="field" hidden><label for="sourceAudioFile">Ses dosyası</label><select id="sourceAudioFile"></select><small><button id="playSourceFile" type="button" style="padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);cursor:pointer">▶ Seçilen kaydı dinle</button></small></div>
           </div>
           <div id="metricField" class="field">
             <label for="matchingMetric">Eşleştirme metriği</label>
@@ -173,7 +173,7 @@ const modeInfo={
   emotion:{title:'Akustik duygu analizi',hint:'Duygu sınıfları sesin akustik özelliklerinden çıkarılır; psikolojik teşhis veya metin sentiment analizi değildir.',button:'Duyguyu Analiz Et',multiple:false,needsId:false},
   transcribe:{title:'Türkçe konuşmayı metne çevir',hint:'Ayarlar ekranında etkinleştirilen STT modeli kullanılır; sonuç TXT ve JSON olarak da saklanır.',button:'Metne Çevir',multiple:false,needsId:false}
 };
-let mode='identify', selectedFiles=[], speakers=[], dataSources=[], sourceInventory=[];
+let mode='identify', selectedFiles=[], speakers=[], dataSources=[], sourceInventory=[], lastSourceRef=null, lastPlaybackToken=null;
 const $=id=>document.getElementById(id);
 function escapeHtml(value){return String(value??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
 function setMode(value){
@@ -217,6 +217,9 @@ function renderFiles(){
 function setFiles(files){ const incoming=[...files]; selectedFiles=modeInfo[mode].multiple?incoming:incoming.slice(0,1); renderFiles(); clearMessage(); }
 function showMessage(text){ $('message').textContent=text; $('message').style.display='block'; }
 function clearMessage(){ $('message').style.display='none'; $('message').textContent=''; }
+function playSourceFile(){const id=$('audioDataSource').value,path=$('sourceAudioFile').value;if(!id||!path||!window.sesatlasPlayer)return;sesatlasPlayer.play('/v1/data-sources/'+encodeURIComponent(id)+'/audio?path='+encodeURIComponent(path),'Seçilen kayıt');}
+function playOriginal(){if(!window.sesatlasPlayer)return;if(lastSourceRef){sesatlasPlayer.play('/v1/data-sources/'+encodeURIComponent(lastSourceRef.id)+'/audio?path='+encodeURIComponent(lastSourceRef.path),lastSourceRef.path);}else if(lastPlaybackToken){sesatlasPlayer.playUploaded(lastPlaybackToken,'Yüklenen ses');}}
+function originalPlayButton(){if(!lastSourceRef&&!lastPlaybackToken)return '';const label=lastSourceRef?lastSourceRef.path:'Yüklenen ses dosyası';return `<div style="margin:10px 0"><button type="button" onclick="playOriginal()" style="padding:8px 12px;border:1px solid var(--accent);border-radius:9px;background:rgba(73,189,255,.12);color:var(--accent);cursor:pointer;font-weight:700">▶ Orijinal sesi dinle · ${escapeHtml(label)}</button></div>`;}
 function stateBadge(text,kind=''){return `<span class="result-state ${kind}">${escapeHtml(text)}</span>`;}
 function score(value){return value==null?'—':Number(value).toFixed(4);}
 function scoreVisual(value){
@@ -243,7 +246,7 @@ function renderResult(data){
   else if(mode==='emotion'){const tracks=data.tracks||[];html=`${stateBadge(`${tracks.length} AKIŞ`)}${tracks.length?tracks.map(emotionBlock).join(''):'<div class="empty">Analiz edilebilir konuşma bulunamadı.</div>'}`;}
   else if(mode==='transcribe'){const t=data.transcript||{},segments=t.segments||[];html=`${stateBadge('METNE ÇEVRİLDİ')}<div class="identity">${escapeHtml(t.text||'Metin üretilemedi')}</div><div class="metric"><span>Model</span><strong>${escapeHtml(t.modelName||'—')}</strong></div><div class="metric"><span>İşlem süresi</span><strong>${Number(t.processingTimeSeconds||0).toFixed(3)} sn</strong></div><div class="metric"><span>Segment</span><strong>${segments.length}</strong></div><div class="hint">Çıktı: ${escapeHtml(data.artifacts?.textPath||'—')}</div>`;}
   else {const list=data.speakers||[];html=`${stateBadge(`${list.length} KONUŞMACI`)}${list.length?list.map(speakerBlock).join(''):'<div class="empty">Konuşmacı bulunamadı.</div>'}`;}
-  $('result').innerHTML=html+technical(data);
+  $('result').innerHTML=originalPlayButton()+html+technical(data);
 }
 async function parseResponse(response){let data;try{data=await response.json();}catch{data={detail:'Sunucudan okunamayan bir yanıt geldi.'};}if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||data));return data;}
 async function loadStatus(){
@@ -263,6 +266,7 @@ $('batchSelection').onchange=updateBulkControls;
 $('batchDataSource').onchange=loadBatchInventory;
 $('audioOrigin').onchange=updateAudioOrigin;
 $('audioDataSource').onchange=loadSourceAudioInventory;
+$('playSourceFile').onclick=playSourceFile;
 $('batchManifest').onchange=()=>clearMessage();
 ['dragenter','dragover'].forEach(name=>$('drop').addEventListener(name,event=>{event.preventDefault();$('drop').classList.add('drag');}));
 ['dragleave','drop'].forEach(name=>$('drop').addEventListener(name,event=>{event.preventDefault();$('drop').classList.remove('drag');}));
@@ -285,7 +289,7 @@ $('workForm').onsubmit=async event=>{
   if(registeredBulk){const selection=$('batchSelection').value;responsePromise=fetch(`/v1/data-sources/${$('batchDataSource').value}/enroll`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({selection,limit:Number($('batchLimit').value),speakerIds:[...$('batchSpeakers').selectedOptions].map(x=>x.value)})});}
   else if(registeredAudio){responsePromise=fetch(`/v1/data-sources/${$('audioDataSource').value}/process`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:mode,relativePath:$('sourceAudioFile').value,speakerId,metric:$('matchingMetric').value||null})});}
   else{responsePromise=fetch(endpoint,{method:'POST',body:form});}
-  const settleWork=async()=>{try{const response=await responsePromise;const data=await parseResponse(response);renderResult(data);if(mode==='enroll'||mode==='bulk')await loadSpeakers();}
+  const settleWork=async()=>{try{const response=await responsePromise;const data=await parseResponse(response);lastSourceRef=registeredAudio?{id:$('audioDataSource').value,path:$('sourceAudioFile').value}:null;lastPlaybackToken=(!registeredAudio&&data&&data.playbackToken)?data.playbackToken:null;renderResult(data);if(mode==='enroll'||mode==='bulk')await loadSpeakers();}
   catch(error){showMessage(error.message);$('result').innerHTML=`<div class="empty">İşlem tamamlanamadı.<br>${escapeHtml(error.message)}</div>`;}
   finally{$('submit').disabled=false;$('submit').textContent=info.button;}};
   if(mode==='bulk'){sesatlasRunWithProgress(responsePromise.then(r=>r.ok),job=>{$('result').innerHTML=`${window.sesatlasJobBar(job)}<div class="empty">Konuşmacılar kaydediliyor; bu sekmeyi kapatmayın…</div>`},settleWork)}

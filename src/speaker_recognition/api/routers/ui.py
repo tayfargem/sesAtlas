@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from ..architecture_ui import ARCHITECTURE_UI_HTML
+from ..audio_player import inject_player
 from ..benchmark_details_ui import BENCHMARK_DETAILS_UI_HTML
 from ..config_ui import CONFIG_UI_HTML
 from ..dashboard_ui import DASHBOARD_UI_HTML
@@ -27,7 +28,7 @@ def root():
 
 @router.get("/ui", response_class=HTMLResponse, include_in_schema=False)
 def user_ui():
-    return USER_UI_HTML
+    return inject_player(USER_UI_HTML)
 
 
 @router.get("/ui/theme.css", include_in_schema=False)
@@ -62,7 +63,7 @@ def dashboard_ui():
 
 @router.get("/ui/data", response_class=HTMLResponse, include_in_schema=False)
 def data_ui():
-    return DATA_UI_HTML
+    return inject_player(DATA_UI_HTML)
 
 
 @router.get("/ui/benchmark-details", response_class=HTMLResponse, include_in_schema=False)

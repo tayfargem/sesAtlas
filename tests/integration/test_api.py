@@ -587,6 +587,112 @@ def test_registered_folder_is_shared_by_inventory_enrollment_benchmark_and_ident
         assert all(item["identity"] == "SHARED_001" for item in identified.json()["results"])
 
 
+def test_data_source_files_listing_and_audio_streaming(
+    monkeypatch, tmp_path, demo_config, tone_factory
+):
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "play-dataset"
+    speaker = dataset / "SPK_001"
+    speaker.mkdir(parents=True)
+    audio = tone_factory("first.wav", 510)
+    audio_bytes = audio.read_bytes()
+    audio.replace(speaker / "session-a.wav")
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Play", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
+        files = client.get(f"/v1/data-sources/{added['id']}/files").json()
+        assert files["sourceType"] == "folder"
+        assert files["items"] == [
+            {"speakerId": "SPK_001", "fileCount": 1, "files": ["SPK_001/session-a.wav"]}
+        ]
+
+        stream = client.get(
+            f"/v1/data-sources/{added['id']}/audio",
+            params={"path": "SPK_001/session-a.wav"},
+        )
+        assert stream.status_code == 200, stream.text
+        assert stream.headers["content-type"].startswith("audio/wav")
+        assert stream.content == audio_bytes
+
+        traversal = client.get(
+            f"/v1/data-sources/{added['id']}/audio",
+            params={"path": "../outside.wav"},
+        )
+        assert traversal.status_code == 422
+
+        not_audio = client.get(
+            f"/v1/data-sources/{added['id']}/audio",
+            params={"path": "SPK_001/session-a.wav.txt"},
+        )
+        assert not_audio.status_code == 422
+
+        missing_source = client.get("/v1/data-sources/nope/files")
+        assert missing_source.status_code == 404
+        missing_audio = client.get(
+            "/v1/data-sources/nope/audio", params={"path": "x.wav"}
+        )
+        assert missing_audio.status_code == 404
+
+
+def test_upload_playback_retain_serve_and_expiry(
+    tmp_path, demo_config, tone_factory
+):
+    audio = tone_factory("retained.wav", 300)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        retained = client.post(
+            "/v1/playback/retain",
+            files={"audio_file": ("retained.wav", audio.read_bytes(), "audio/wav")},
+        )
+        assert retained.status_code == 200, retained.text
+        token = retained.json()["playbackToken"]
+
+        served = client.get(f"/v1/playback/{token}")
+        assert served.status_code == 200, served.text
+        assert served.headers["content-type"].startswith("audio/wav")
+        assert served.content == audio.read_bytes()
+
+        unknown = client.get("/v1/playback/does-not-exist")
+        assert unknown.status_code == 404
+
+
+def test_identify_and_process_return_playback_token(demo_config, tone_factory):
+    path = tone_factory("id-play.wav", 300)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "PLAYA"},
+            files=[("audio_files", ("id-play.wav", path.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+        identified = client.post(
+            "/v1/identify",
+            files={"audio_file": ("id-play.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert identified.status_code == 200, identified.text
+        assert identified.json()["identity"] == "PLAYA"
+        token = identified.json()["playbackToken"]
+        served = client.get(f"/v1/playback/{token}")
+        assert served.status_code == 200
+        assert served.content == path.read_bytes()
+
+        processed = client.post(
+            "/v1/process",
+            files={"audio_file": ("id-play.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert processed.status_code == 200, processed.text
+        assert processed.json()["processing"]["embeddingModel"] == "fake_deterministic"
+        assert processed.json()["playbackToken"]
+
+
 def test_data_source_picker_and_moved_path_update(
     monkeypatch, tmp_path, demo_config, tone_factory
 ):

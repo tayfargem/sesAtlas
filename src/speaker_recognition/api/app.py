@@ -28,7 +28,7 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -90,6 +90,7 @@ from .exception_handlers import register_handlers
 from .helpers import temp_upload_file
 from .jobs import JobBusyError, JobManager
 from .local_path_picker import select_local_path
+from .playback import PlaybackStore, audio_media_type
 from .routers.ui import router as ui_router
 from .serializers import processing_payload, serialize, serialize_reference, transcription_payload
 
@@ -176,6 +177,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     state = ServiceState(selected)
     data_sources = DataSourceRegistry(selected.paths.data_sources)
     job_manager = JobManager()
+    playback = PlaybackStore(selected.api.playback_ttl_seconds)
     request_lease: ContextVar[dict[str, Any] | None] = ContextVar(
         "request_lease", default=None
     )
@@ -185,9 +187,15 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
         return _helpers_ensure(path, state.config.api.allowed_data_roots)
 
+    def with_playback(payload: dict[str, Any], path: Path) -> dict[str, Any]:
+        payload["playbackToken"] = playback.retain(path)
+        return payload
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
+        playback.sweep()
+        playback.close()
         state.close()
 
     application = FastAPI(title="SesAtlas", version=__version__, lifespan=lifespan)
@@ -824,6 +832,60 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         finally:
             job_manager.finish()
+
+    @application.get("/v1/data-sources/{source_id}/files")
+    def list_data_source_files(source_id: str):
+        try:
+            source = data_sources.get(source_id)
+            ensure_allowed_data_path(source["path"])
+            if source["sourceType"] != "folder":
+                raise HTTPException(
+                    status_code=422,
+                    detail="Audio files can only be listed from folder sources",
+                )
+            return {
+                "sourceId": source_id,
+                "sourceType": source["sourceType"],
+                "items": data_sources.inventory(source_id),
+            }
+        except (KeyError, OSError, ValueError) as exc:
+            raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
+
+    @application.get("/v1/data-sources/{source_id}/audio")
+    def stream_data_source_audio(source_id: str, path: Annotated[str, Query()]):
+        try:
+            source = data_sources.get(source_id)
+            ensure_allowed_data_path(source["path"])
+            resolved = data_sources.resolve_audio(source_id, path)
+            media_type = audio_media_type(resolved.suffix)
+            return FileResponse(
+                resolved,
+                media_type=media_type,
+                filename=resolved.name,
+                headers={"Accept-Ranges": "bytes"},
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
+        except (OSError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/v1/playback/retain")
+    async def retain_playback(audio_file: Annotated[UploadFile, File()]):
+        async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
+            token = playback.retain(path)
+            return {"status": "RETAINED", "playbackToken": token}
+
+    @application.get("/v1/playback/{token}")
+    def serve_playback(token: str):
+        try:
+            path = playback.resolve(token)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Playback is expired or missing") from exc
+        return FileResponse(
+            path,
+            media_type=audio_media_type(path.suffix),
+            headers={"Accept-Ranges": "bytes"},
+        )
 
     @application.post("/v1/data-sources")
     def add_data_source(payload: Annotated[dict[str, Any], Body()]):
@@ -1667,7 +1729,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         ] = None,
     ):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            return serialize(services().pipeline.verify(path, speaker_id, metric))
+            return with_playback(
+                serialize(services().pipeline.verify(path, speaker_id, metric)), path
+            )
 
     @application.post("/v1/identify")
     async def identify(
@@ -1683,18 +1747,20 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 results = pipeline.identify_metrics(
                     path, ["hybrid", "cosine", "l2", "hamming"]
                 )
-                return {"results": serialize(results)}
+                return with_playback({"results": serialize(results)}, path)
             result = pipeline.process(path, metric)
             if len(result.speakers) != 1:
                 raise InvalidAudioError(
                     "Identify expects one speaker stream; use /v1/process for multi-speaker audio"
                 )
-            return serialize(result.speakers[0])
+            return with_playback(serialize(result.speakers[0]), path)
 
     @application.post("/v1/diarize")
     async def diarize(audio_file: Annotated[UploadFile, File()]):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            return {"segments": serialize(services().pipeline.diarize(path))}
+            return with_playback(
+                {"segments": serialize(services().pipeline.diarize(path))}, path
+            )
 
     @application.post("/v1/process")
     async def process(
@@ -1707,7 +1773,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             runtime = services()
             result = runtime.pipeline.process(path, metric)
             emotion_result = runtime.emotion.analyze_audio(path) if runtime.emotion else None
-            return processing_payload(result, emotion_result)
+            return with_playback(processing_payload(result, emotion_result), path)
 
     @application.post("/v1/emotion")
     async def analyze_emotion(audio_file: Annotated[UploadFile, File()]):
@@ -1715,7 +1781,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             runtime = services()
             if runtime.emotion is None:
                 raise ModelUnavailableError("Emotion analysis is disabled by configuration")
-            return serialize(runtime.emotion.analyze_audio(path))
+            return with_playback(serialize(runtime.emotion.analyze_audio(path)), path)
 
     @application.post("/v1/transcribe")
     async def transcribe(audio_file: Annotated[UploadFile, File()]):
@@ -1726,7 +1792,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             result, artifacts = runtime.transcription.transcribe(
                 path, audio_file.filename or "audio"
             )
-            return transcription_payload(result, artifacts)
+            return with_playback(transcription_payload(result, artifacts), path)
 
     @application.websocket("/v1/stream")
     async def live_stream(websocket: WebSocket, emotion: bool = False):

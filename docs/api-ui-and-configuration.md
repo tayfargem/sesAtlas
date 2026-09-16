@@ -103,6 +103,10 @@ notuyla işaretler.
 | `GET /v1/data-sources/{id}/inventory` | Kaynaktaki kişi, profil ve ses dosyalarını listeler. |
 | `POST /v1/data-sources/{id}/enroll` | Kaynaktan tüm/ilk N/seçili kişileri aktif kataloğa kaydeder. |
 | `POST /v1/data-sources/{id}/process` | Klasör kaynağındaki güvenli göreli yolla tekil ses işlemi yapar. |
+| `GET /v1/data-sources/{id}/files` | Klasör kaynağındaki ses dosyalarını konuşmacıya göre gruplu listeler (çalma seçici için). |
+| `GET /v1/data-sources/{id}/audio?path=…` | Klasör kaynağındaki göreli yolu doğrulayıp sesi MIME türüyle akıtır; `Range` istekleri (arama) desteklenir. |
+| `POST /v1/playback/retain` | Yüklenen tekil sesi kısa ömürlü belirteçle saklar ve `playbackToken` döner. |
+| `GET /v1/playback/{token}` | Saklanan yüklemenin ses içeriğini `api.playback_ttl_seconds` (varsayılan 1800 sn) boyunca sunar. |
 | `POST /v1/index/rebuild` | Aktif, seçili-model profillerinden indeks kurma. |
 
 Klasör kaynaklarında konuşmacı kimliği, köke göre **birinci seviye klasör adıdır**;
@@ -128,6 +132,18 @@ Desen, Veri Kaynakları ekranındaki "Konuşmacı deseni" alanından canlı öni
 Aynı işi komut satırında yapan `scripts/generate_speaker_manifest.py` betiği,
 benchmark/toplu-kayıt uyumlu CSV manifestleri ile yalnız yönetim amaçlı transkript
 CSV'si (`-recordings.csv`, sesAtlas tarafından kullanılmaz) üretir.
+
+### Ses çalar (kayıt dinleme)
+
+Sayfalara gömülebilen paylaşılan bir ses çalar parçası vardır (`api/audio_player.py`,
+`sesatlasPlayer.play(url, label)`, `browse(sourceId)`, `playUploaded(token)`). Yerel
+`<audio controls>` öğesiyle çalışır; alttan kayan çubuk sesi oynatır, seçici penceresi
+veri kaynağındaki dosyaları kişiye göre gruplayıp tek tıkla dinletir. Yüklü seslerin
+sonuç ekranında yeniden dinlenebilmesi için tekil işlem uçları (`/v1/identify`,
+`/v1/verify`, `/v1/process`, `/v1/emotion`, `/v1/transcribe`, `/v1/diarize`) yanıta
+`playbackToken` ekler; dosya `api.playback_ttl_seconds` süresince `/v1/playback/{token}`
+üzerinden sunulur. Veri Kaynakları ekranındaki "Dinle" düğmesi ve Ses İşlemleri
+sonuçlarındaki "Orijinal sesi dinle" düğmesi bu çaları kullanır.
 
 Benchmark raporları koşum anındaki katalog anlık görüntüsünü (`report.catalog`: model,
 kayıtlı kişiler, `coverage.expectedCount/enrolledOverlap/missingFromCatalog`) ve teşhis
@@ -172,6 +188,8 @@ köklerini sınırlar; varsayılan yalnız `data/` dizinidir. Kaynak ekleme, env
 ve benchmark veri seti yolları bu köklerin dışına çıkamaz. `api.allow_local_file_dialog`
 varsayılan açıktır; Veri Kaynakları ekranındaki "Dosya yöneticisi" düğmesi sistem penceresinden
 yol seçtirir. Uygulamayı güvenilmeyen bir ağa açacaksanız bu anahtarı kapatın.
+`api.playback_ttl_seconds` (varsayılan 1800), sonuç ekranlarında yeniden dinlenebilmesi için
+yüklenen sesin geçici saklanma süresini belirler.
 Her iki ayar da Ayarlar ekranından düzenlenip "Uygula"/"Kaydet" ile anında geçerli olur;
 beyaz liste bir işlem sınırıdır ve yönetimi diğer yapılandırma alanları kadar güvenilir
 istemsaydına (reverse proxy/özel ağ) bağlıdır.
