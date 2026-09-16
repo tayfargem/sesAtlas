@@ -57,4 +57,5 @@ api:
   expose_embeddings: false
   allow_local_file_dialog: true
   allowed_data_roots: [data]
+  playback_ttl_seconds: 1800
 logging: {save_intermediate_results: false, save_embeddings: false}

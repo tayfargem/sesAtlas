@@ -343,6 +343,7 @@ class ApiConfig(StrictModel):
     expose_embeddings: bool = False
     allow_local_file_dialog: bool = True
     allowed_data_roots: list[Path] = Field(default_factory=lambda: [Path("data")])
+    playback_ttl_seconds: int = Field(1800, gt=0)
 
 
 class LoggingConfig(StrictModel):

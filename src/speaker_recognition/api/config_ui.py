@@ -216,6 +216,7 @@ const groups = [
     ['api.expose_embeddings','Embedding döndür','boolean','Ham vektörlerin API’den alınmasına izin verir; gizlilik riski taşır.'],
     ['api.allow_local_file_dialog','Dosya yöneticisi (Gözat)','boolean','Veri Kaynakları ekranındaki “Dosya yöneticisi” düğmesiyle sistem penceresinden klasör/SQLite seçimini açar. Kapalıyken Gözat 403 döndürür. Uygulamayı güvenilmeyen ağa açacaksanız kapatın.', null, null, null, null, true],
     ['api.allowed_data_roots','İzinli veri kökleri','list','Veri kaynağı olarak eklenebilecek dosya sistemi kökleri; virgülle ayırın (örn. data, D:\\sesarsiv). Dosya yöneticisinden seçilen yollar da bu köklerin içinde olmalıdır. Değişiklik “Uygula” ile anında geçerli olur.'],
+    ['api.playback_ttl_seconds','Ses çalar saklama (saniye)','number','Sonuç ekranlarında yeniden dinlenebilmesi için yüklenen sesin geçici olarak saklandığı süre; süre dolunca kayıt silinir.', null, 1, null, 1],
     ['logging.save_intermediate_results','Ara sonuçları kaydet','boolean','Teşhis çıktılarının saklanmasına izin verir.'],
     ['logging.save_embeddings','Embeddingleri kaydet','boolean','Gizlilik nedeniyle varsayılan olarak kapalıdır.', null, null, null, null, true]
   ]}
