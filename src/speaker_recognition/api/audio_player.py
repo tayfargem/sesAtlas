@@ -47,8 +47,7 @@ _PLAYER_CSS = """\
 _PLAYER_JS = """\
 <script>
 (function(){
-  const CSS_ID='sesatlas-player-css';
-  if(document.getElementById(CSS_ID)){return;}
+  if(window.sesatlasPlayer){return;}
   const root=document.createElement('div');root.id='sesatlasPlayer';
   root.innerHTML='<div class="sp-bar"><span class="sp-label" id="spLabel">Hazır</span><audio id="spAudio" controls></audio><button class="sp-close" id="spClose" type="button" title="Kapat">&#10005;</button></div>'
     +'<div class="sp-modal" id="spModal"><div class="sp-card"><div class="sp-head"><h3 id="spModalTitle">Kayıt Seç</h3><button class="sp-close" id="spModalClose" type="button" title="Kapat">&#10005;</button></div><div id="spInfo" class="sp-info"></div><div id="spList"></div></div></div>';
@@ -96,12 +95,11 @@ _PLAYER_JS = """\
 
 
 def player_snippet() -> str:
-    """Return the CSS + HTML + JS block to embed before ``</body>`` on any page."""
+    """Return the CSS + JS block to embed before ``</body>`` on any page."""
     return (
         '<style id="sesatlas-player-css">'
         + _PLAYER_CSS
         + "</style>"
-        + '<div id="sesatlasPlayer" hidden></div>'
         + _PLAYER_JS
     )
 
