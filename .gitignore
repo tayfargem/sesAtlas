@@ -33,3 +33,5 @@ models/
 reports/
 *.log
 data/data-sources.json
+data/ses_kayitlari
+config/application-gui.yaml
