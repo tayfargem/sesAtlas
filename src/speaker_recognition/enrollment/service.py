@@ -12,7 +12,11 @@ from speaker_recognition.config.models import ApplicationConfig, EmbeddingConfig
 from speaker_recognition.domain.models import AudioStream, EnrollmentResult, SpeechSegment
 from speaker_recognition.embedding.base import SpeakerEmbedder
 from speaker_recognition.embedding.windowing import embedding_windows
-from speaker_recognition.exceptions import EnrollmentValidationError, NoSpeechDetectedError
+from speaker_recognition.exceptions import (
+    AudioSkippedError,
+    EnrollmentValidationError,
+    NoSpeechDetectedError,
+)
 from speaker_recognition.persistence import SpeakerRepository
 from speaker_recognition.search.base import SpeakerSearchBackend
 from speaker_recognition.vad.base import VoiceActivityDetector
@@ -108,15 +112,19 @@ class EnrollmentService:
         stops once the total-speech budget is reached and may truncate the final sample.
         """
         spread = self.config.spread_sampling and len(files) > 1
-        cache: dict[Path, tuple[AudioStream, list[SpeechSegment]]] = {}
+        cache: dict[Path, tuple[AudioStream | None, list[SpeechSegment]]] = {}
 
         def load(
             path: Path, channel_index: int | None
-        ) -> tuple[AudioStream, list[SpeechSegment]]:
+        ) -> tuple[AudioStream | None, list[SpeechSegment]]:
             cached = cache.get(path)
             if cached is not None:
                 return cached
-            audio = self.preprocessor.preprocess(load_audio(path))
+            try:
+                audio = self.preprocessor.preprocess(load_audio(path))
+            except AudioSkippedError:
+                cache[path] = (None, [])
+                return None, []
             stream = self._stream(audio, channel_index)
             segments = self.vad.detect(stream)
             cache[path] = (stream, segments)
@@ -128,6 +136,8 @@ class EnrollmentService:
                 channel_index = channel_indexes[index] if channel_indexes is not None else None
                 recording_id = recording_ids[index] if recording_ids is not None else None
                 stream, segments = load(path, channel_index)
+                if stream is None:
+                    continue
                 yield {
                     "path": path,
                     "stream": stream,
@@ -153,6 +163,8 @@ class EnrollmentService:
             progress = False
             for path, channel_index, recording_id in pairs:
                 stream, segments = load(path, channel_index)
+                if stream is None:
+                    continue
                 w0 = window * window_seconds
                 if w0 >= stream.duration_seconds:
                     continue

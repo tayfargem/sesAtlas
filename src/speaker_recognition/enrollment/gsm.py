@@ -24,7 +24,11 @@ from speaker_recognition.domain.models import (
     GsmPhoneReport,
     GsmRecordingReport,
 )
-from speaker_recognition.exceptions import EnrollmentValidationError, SpeakerRecognitionError
+from speaker_recognition.exceptions import (
+    AudioSkippedError,
+    EnrollmentValidationError,
+    SpeakerRecognitionError,
+)
 from speaker_recognition.vad.base import VoiceActivityDetector
 
 from .batch import AUDIO_EXTENSIONS, BatchEnrollmentEntry
@@ -87,6 +91,10 @@ def _analyze_recording(
 ) -> GsmRecordingReport:
     try:
         audio = preprocessor.preprocess(load_audio(path))
+    except AudioSkippedError as exc:
+        return GsmRecordingReport(
+            phone_number, path, 0.0, 0.0, 0.0, 0.0, None, exc.code, note=str(exc)
+        )
     except SpeakerRecognitionError as exc:
         return GsmRecordingReport(
             phone_number, path, 0.0, 0.0, 0.0, 0.0, None, "ERROR", note=str(exc)
@@ -156,9 +164,11 @@ def analyze_gsm_folder(
 
     A recording is ``CROSSTALK`` when both channels are too correlated to belong
     to two different speakers, ``MONO`` when it has fewer than two channels, and
-    ``ERROR`` when it cannot be loaded or preprocessed. Every valid recording
-    votes for the side with more speech activity as the customer; the majority
-    across the folder fixes the role labels for both channels.
+    ``ERROR`` when it cannot be loaded or preprocessed. ``TOO_SHORT`` /
+    ``SMALL_FILE`` mark recordings skipped by the audio preprocessor's pre-flight
+    rules. Every valid recording votes for the side with more speech activity as
+    the customer; the majority across the folder fixes the role labels for both
+    channels.
     """
     source = _require_gsm_root(root)
     phones: list[GsmPhoneReport] = []
@@ -570,6 +580,8 @@ def gsm_inventory(
                 skipped.append(f"{phone.crosstalk_count} crosstalk")
             if phone.mono_count:
                 skipped.append(f"{phone.mono_count} mono")
+            if phone.skipped_count:
+                skipped.append(f"{phone.skipped_count} kısa/küçük atlandı")
             if phone.error_count:
                 skipped.append(f"{phone.error_count} hatalı")
             detail = ", ".join(skipped)
@@ -584,6 +596,7 @@ def gsm_inventory(
                     "validCount": phone.valid_count,
                     "crosstalkCount": phone.crosstalk_count,
                     "monoCount": phone.mono_count,
+                    "skippedCount": phone.skipped_count,
                     "errorCount": phone.error_count,
                     "leftRole": phone.assigned_left_role,
                     "rightRole": phone.assigned_right_role,

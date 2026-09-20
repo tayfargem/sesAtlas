@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from speaker_recognition.exceptions import (
+    AudioSkippedError,
     DiarizationError,
     EmbeddingDimensionMismatchError,
     EmotionAnalysisError,
@@ -26,6 +27,13 @@ def register_handlers(app: FastAPI) -> None:
     @app.exception_handler(JobBusyError)
     async def job_busy_handler(_: Request, exc: JobBusyError) -> JSONResponse:
         return JSONResponse(status_code=409, content={"error": "JOB_BUSY", "detail": str(exc)})
+
+    @app.exception_handler(AudioSkippedError)
+    async def audio_skipped_handler(_: Request, exc: AudioSkippedError) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={"error": "SKIPPED", "code": exc.code, "detail": str(exc)},
+        )
 
     @app.exception_handler(SpeakerRecognitionError)
     async def domain_error_handler(_: Request, exc: SpeakerRecognitionError) -> JSONResponse:

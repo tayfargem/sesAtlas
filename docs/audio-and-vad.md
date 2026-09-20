@@ -9,17 +9,26 @@
 - sonlu olmayan değerler ve boş ses reddedilir
 - kaynak örnekleme oranı korunarak `AudioData` oluşturulur
 
-Preprocessor önce süre politikasını uygular. `reject` uzun dosyayı hata ile durdurur;
-`truncate` yalnız orijinal zaman çizgisinin başından keser. Ardından
-`scipy.signal.resample_poly` ile hedef örnekleme oranına, varsayılan olarak 16 kHz'e geçilir.
+Preprocessor önce ön eleme kurallarını uygular. `min_file_duration_seconds` ve
+`min_file_size_bytes` eşiklerinden birinin altındaki dosyalar `skip_policy`'e göre atlanır
+(`skip` → `AudioSkippedError`, `error` → `InvalidAudioError`). Ardından süre politikası
+uygulanır: `reject` uzun dosyayı hata ile durdurur; `truncate` yalnız orijinal zaman
+çizgisinin başından keser. `analysis_window_origin` değeri `head`/`tail` ise süre kısıtından
+sonra yalnızca ilk/son `analysis_window_seconds` kadarlık pencere korunur (çağrı merkezi
+profilinde çağrı başındaki robotu elemek için kuyruk kullanılır). Bu pencere resampling'den
+önce uygulanır. Son olarak `scipy.signal.resample_poly` ile hedef örnekleme oranına,
+varsayılan olarak 16 kHz'e geçilir.
 
 ## Kanal kararı
 
 | `channel_mode` | Davranış |
 |---|---|
-| `mono` | Bütün kanalların örnek bazlı ortalaması alınır. |
+| `mono` | Tüm kanallar `mono_merge` yöntemine göre birleştirilir (`mean` örnek bazlı ortalama; `energy_select` her `merge_window_seconds` penceresinde daha parlak kanalı seçer). |
 | `split_channels` | Her kanal bağımsız `AudioStream` olur. |
 | `auto` | Tam iki kanal ve `prefer_channel_separation=true` ise kanalları ayırır; aksi halde mono yapar. |
+
+`energy_select` birleştirmede kanallardan biri sessiz/kesintili olsa bile diğerinin konuşması
+korunur; çapraz konuşma (crosstalk) kanal ayrımına güvenmeden tek akışta kalır.
 
 Stereo ayrımı yapıldığında diarization atlanır; kanal zaten fiziksel bir konuşmacı ayrımı olarak
 kabul edilir. Enrollment, embed, identify ve verify tek akış beklediği için çok kanallı sonuçta

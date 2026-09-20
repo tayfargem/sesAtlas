@@ -6,6 +6,14 @@ class InvalidAudioError(SpeakerRecognitionError):
     pass
 
 
+class AudioSkippedError(SpeakerRecognitionError):
+    """Raised when preprocessing deliberately skips a file (e.g. too short/small)."""
+
+    def __init__(self, message: str, code: str = "SKIPPED") -> None:
+        super().__init__(message)
+        self.code = code
+
+
 class NoSpeechDetectedError(SpeakerRecognitionError):
     def __init__(self, message: str, diagnostics: dict | None = None):
         super().__init__(message)

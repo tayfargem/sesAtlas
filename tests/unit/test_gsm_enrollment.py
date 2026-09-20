@@ -200,6 +200,22 @@ def test_empty_and_missing_roots_raise_validation_error(tmp_path, preprocessor):
         analyze_gsm_folder(empty, preprocessor=preprocessor, vad=PassThroughVad())
 
 
+def test_gsm_analysis_reports_too_short_as_skip(tmp_path):
+    directory = tmp_path / "05550009988"
+    directory.mkdir()
+    write_call(directory / "short.wav", duration=0.2)
+    strict = AudioPreprocessor(
+        AudioConfig(target_sample_rate=SAMPLE_RATE, min_file_duration_seconds=0.5)
+    )
+
+    report = analyze_gsm_folder(tmp_path, preprocessor=strict, vad=PassThroughVad())
+
+    statuses = {item.file_path.name: item.status for item in report.phones[0].recordings}
+    assert statuses == {"short.wav": "TOO_SHORT"}
+    assert report.phones[0].skipped_count == 1
+    assert report.valid_recordings == 0
+
+
 def test_csv_report_columns_rows_and_roles(tmp_path, preprocessor):
     directory = tmp_path / "05550001122"
     directory.mkdir()

@@ -95,7 +95,14 @@ const groups = [
     ['audio.channel_mode','Kanal modu','select','Auto karar verir; mono downmix yapar; split_channels her kanalı ayrı işler.', ['auto','mono','split_channels']],
     ['audio.prefer_channel_separation','Stereo ayrımını tercih et','boolean','Auto modunda iki kanalı bağımsız konuşmacı akışları olarak işler.'],
     ['audio.max_duration_seconds','Maksimum süre (sn)','number','Daha uzun dosyaya aşağıdaki politika uygulanır.', null, 0.1, null, 0.1],
-    ['audio.over_duration_policy','Uzun dosya politikası','select','Reject reddeder; truncate yalnız başlangıçtan keser.', ['reject','truncate']]
+    ['audio.over_duration_policy','Uzun dosya politikası','select','Reject reddeder; truncate yalnız başlangıçtan keser.', ['reject','truncate']],
+    ['audio.analysis_window_origin','Analiz penceresi','select','full tüm kaydı; tail son kısmı, head başlangıcı işler (çağrı merkezi robotunu elemek için).', ['full','head','tail']],
+    ['audio.analysis_window_seconds','Analiz penceresi (sn)','number','Origin full değilse yalnızca bu süre işlenir.', null, 0, null, 1],
+    ['audio.mono_merge','Mono birleştirme','select','mean ortalama; energy_select her pencerede daha parlak kanalı seçer.', ['mean','energy_select']],
+    ['audio.merge_window_seconds','Mono birleştirme penceresi (sn)','number','energy_select seçim penceresi uzunluğu.', null, 0.1, null, 0.1],
+    ['audio.min_file_duration_seconds','Minimum süre (sn)','number','0 kapalı; daha kısa dosyalar atlanır.', null, 0, null, 1],
+    ['audio.min_file_size_bytes','Minimum dosya boyutu (byte)','number','0 kapalı; daha küçük dosyalar atlanır.', null, 0, null, 1024],
+    ['audio.skip_policy','Kısa/küçük dosya politikası','select','skip dosyayı atlar; error kuralı hata sayar.', ['skip','error']]
   ]},
   {title:'VAD — konuşma algılama', fields:[
     ['vad.enabled','VAD etkin','boolean','Sessiz bölümleri embedding işleminden çıkarır.'],

@@ -1,11 +1,12 @@
 from math import gcd
+from pathlib import Path
 
 import numpy as np
 from scipy.signal import resample_poly
 
 from speaker_recognition.config.models import AudioConfig
 from speaker_recognition.domain.models import AudioData, AudioStream
-from speaker_recognition.exceptions import InvalidAudioError
+from speaker_recognition.exceptions import AudioSkippedError, InvalidAudioError
 
 
 class AudioPreprocessor:
@@ -13,6 +14,7 @@ class AudioPreprocessor:
         self.config = config
 
     def preprocess(self, audio: AudioData) -> AudioData:
+        self._raise_if_skipped(audio)
         max_samples = int(audio.sample_rate * self.config.max_duration_seconds)
         samples = audio.samples
         if samples.shape[1] > max_samples:
@@ -22,6 +24,7 @@ class AudioPreprocessor:
                     f"the configured limit {self.config.max_duration_seconds:.3f}s"
                 )
             samples = samples[:, :max_samples]
+        samples = self._apply_analysis_window(samples, audio.sample_rate)
         if audio.sample_rate != self.config.target_sample_rate:
             common = gcd(audio.sample_rate, self.config.target_sample_rate)
             up = self.config.target_sample_rate // common
@@ -57,5 +60,70 @@ class AudioPreprocessor:
                 )
                 for channel in range(audio.channels)
             ]
-        mono = np.mean(audio.samples, axis=0, dtype=np.float32)
+        mono: np.ndarray
+        if self.config.mono_merge == "energy_select" and audio.channels > 1:
+            mono = self._energy_select_merge(audio.samples, audio.sample_rate)
+        else:
+            mono = np.ascontiguousarray(
+                np.mean(audio.samples, axis=0, dtype=np.float32)
+            )
         return [AudioStream("SPEAKER_00", np.ascontiguousarray(mono), audio.sample_rate)]
+
+    def _energy_select_merge(
+        self, samples: np.ndarray, sample_rate: int
+    ) -> np.ndarray:
+        channels = samples.shape[0]
+        total = samples.shape[1]
+        if channels <= 1:
+            return np.ascontiguousarray(samples[0], dtype=np.float32)
+        step = max(1, int(sample_rate * self.config.merge_window_seconds))
+        padded = ((total + step - 1) // step) * step
+        buffer = np.zeros((channels, padded), dtype=np.float32)
+        buffer[:, :total] = samples
+        frames = buffer.reshape(channels, -1, step)
+        energy = np.mean(frames * frames, axis=2)
+        best = np.argmax(energy, axis=0)
+        selected = frames[best, np.arange(len(best)), :].reshape(-1)[:total]
+        return np.ascontiguousarray(selected, dtype=np.float32)
+
+    def _apply_analysis_window(
+        self, samples: np.ndarray, sample_rate: int
+    ) -> np.ndarray:
+        origin = self.config.analysis_window_origin
+        seconds = self.config.analysis_window_seconds
+        if origin == "full" or seconds <= 0:
+            return samples
+        limit = int(sample_rate * seconds)
+        if samples.shape[1] <= limit:
+            return samples
+        return samples[:, -limit:] if origin == "tail" else samples[:, :limit]
+
+    def _raise_if_skipped(self, audio: AudioData) -> None:
+        if (
+            self.config.min_file_duration_seconds > 0
+            and audio.duration_seconds < self.config.min_file_duration_seconds
+        ):
+            self._skip(
+                "TOO_SHORT",
+                f"Audio duration {audio.duration_seconds:.3f}s is below the "
+                f"minimum {self.config.min_file_duration_seconds:.3f}s",
+            )
+        if self.config.min_file_size_bytes > 0 and audio.source is not None:
+            self._raise_if_small_file(audio.source)
+
+    def _raise_if_small_file(self, source: Path) -> None:
+        try:
+            path = Path(source)
+            if path.is_file() and path.stat().st_size < self.config.min_file_size_bytes:
+                self._skip(
+                    "SMALL_FILE",
+                    f"Audio file is below the minimum size "
+                    f"{self.config.min_file_size_bytes} bytes",
+                )
+        except OSError:
+            pass
+
+    def _skip(self, code: str, message: str) -> None:
+        if self.config.skip_policy == "error":
+            raise InvalidAudioError(message)
+        raise AudioSkippedError(message, code=code)

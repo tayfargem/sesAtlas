@@ -10,7 +10,11 @@ from speaker_recognition.config.models import ApplicationConfig
 
 
 def test_all_shipped_configs_validate():
-    for path in ("config/base.yaml", "config/application-docker.yaml"):
+    for path in (
+        "config/base.yaml",
+        "config/application-docker.yaml",
+        "config/application-callcenter.yaml",
+    ):
         assert load_config(path).audio.target_sample_rate == 16000
     # former profiles via overrides
     overrides = [
@@ -20,6 +24,39 @@ def test_all_shipped_configs_validate():
         "audio.prefer_channel_separation=false",
     ]
     assert load_config("config/base.yaml", overrides).audio.target_sample_rate == 16000
+
+
+def test_audio_model_defaults_are_conservative():
+    config = ApplicationConfig()
+    assert config.audio.analysis_window_origin == "full"
+    assert config.audio.analysis_window_seconds == 0.0
+    assert config.audio.mono_merge == "mean"
+    assert config.audio.min_file_duration_seconds == 0.0
+    assert config.audio.min_file_size_bytes == 0
+
+
+def test_base_yaml_ships_callcenter_skip_defaults():
+    config = load_config("config/base.yaml")
+    assert config.audio.min_file_duration_seconds == 60.0
+    assert config.audio.min_file_size_bytes == 3145728
+    assert config.audio.skip_policy == "skip"
+    assert config.audio.analysis_window_origin == "full"
+
+
+def test_callcenter_profile_activates_tail_window_and_diarization():
+    config = load_config("config/application-callcenter.yaml")
+    assert config.audio.channel_mode == "mono"
+    assert config.audio.prefer_channel_separation is False
+    assert config.audio.analysis_window_origin == "tail"
+    assert config.audio.analysis_window_seconds == 180.0
+    assert config.audio.mono_merge == "energy_select"
+    assert config.audio.max_duration_seconds == 1800.0
+    assert config.audio.over_duration_policy == "truncate"
+    assert config.audio.min_file_duration_seconds == 60.0
+    assert config.audio.min_file_size_bytes == 3145728
+    assert config.diarization.enabled is True
+    assert config.diarization.min_speakers == 2
+    assert config.diarization.max_speakers == 6
 
 
 def test_default_configuration_uses_campplus_with_automatic_device_selection():

@@ -54,6 +54,13 @@ speaker stream olarak işler ve diarization'ı atlar. Ayrı mikrofon/telefon tar
 doğru yazıldığı kayıtlarda bu yöntem clustering'den daha güvenilirdir. Karışık stereo müzik veya
 aynı ortam mikrofonlarında bu varsayım geçersiz olabilir.
 
+Çağrı merkezi kayıtları için önerilen yol bunun tersidir: `config/application-callcenter.yaml`
+kanal ayrımını kapatır (`channel_mode: mono`, `prefer_channel_separation: false`), stereo'yu
+pencere bazlı enerji seçimiyle (`mono_merge: energy_select`) tek akışa indirir ve konuşmacıları
+`min_speakers: 2`, `max_speakers: 6` ile diyarlamaya bırakır. Böylece kanalların transfer
+sırasında yer değiştirmesi veya bir kanalda birden çok kişinin (ör. robot + operatör) konuşması
+kimlik kararını bozmaz.
+
 ## Alternatifler
 
 | Alternatif | Yaklaşım | Ne zaman düşünülür? |

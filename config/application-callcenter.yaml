@@ -1,0 +1,20 @@
+# Call-center telephony profile: a robot/IVR answers (or starts) each call, stereo
+# channels may swap or mix during transfers, and a single channel can carry several
+# speakers. Analyze the tail window only, downmix with per-window energy selection,
+# and let diarization separate the speakers.
+extends: base.yaml
+audio:
+  channel_mode: mono
+  prefer_channel_separation: false
+  analysis_window_origin: tail
+  analysis_window_seconds: 180.0
+  mono_merge: energy_select
+  max_duration_seconds: 1800
+  over_duration_policy: truncate
+diarization:
+  enabled: true
+  provider: sherpa_onnx
+  min_speakers: 2
+  max_speakers: 6
+  overlap_detection: false
+  clustering_threshold: 0.5
