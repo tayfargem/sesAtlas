@@ -58,7 +58,9 @@ Etiketsiz/mono/okunamaz dosyalar `SKIPPED_UNKNOWN` / `MONO_SKIP` / `ERROR` olara
 Sol/sağ kanallar klasör genelinde çoğunluk oylamasıyla ayrılır; geçerli kayıtlar
 `{telefon}_left_{rol}` ve `{telefon}_right_{rol}` konuşmacılarına toplanır. `|korelasyon| >=`
 `gsm_max_correlation` kayıtlar `CROSSTALK`, iki veya daha az kanallı dosyalar `MONO`,
-okunamayanlar `ERROR` sayılır.
+okunamayanlar `ERROR` sayılır. `audio.min_file_duration_seconds` / `audio.min_file_size_bytes`
+ön eleme kuralları geçerliyse, atlanan kayıtlar `TOO_SHORT` / `SMALL_FILE` durumuyla rapora
+işlenir (hata değil, atlama).
 
 CSV raporu sütunları: `phone_number,file,direction,left_energy,right_energy,left_speech_seconds,
 right_speech_seconds,correlation,status,vote,left_role,right_role,note` (`direction`: gelen/giden).

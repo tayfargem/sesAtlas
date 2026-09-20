@@ -19,6 +19,8 @@ def demo_config(tmp_path: Path):
             "paths.index=data/indexes/demo.faiss",
             "audio.prefer_channel_separation=false",
             "audio.max_duration_seconds=25",
+            "audio.min_file_duration_seconds=0",
+            "audio.min_file_size_bytes=0",
             "vad.enabled=false",
             "embedding.provider=fake",
             "embedding.model=deterministic",

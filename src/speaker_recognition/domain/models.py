@@ -222,6 +222,10 @@ class GsmPhoneReport:
         return sum(item.status == "MONO" for item in self.recordings)
 
     @property
+    def skipped_count(self) -> int:
+        return sum(item.status in ("TOO_SHORT", "SMALL_FILE") for item in self.recordings)
+
+    @property
     def error_count(self) -> int:
         return sum(item.status == "ERROR" for item in self.recordings)
 

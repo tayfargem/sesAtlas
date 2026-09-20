@@ -68,6 +68,7 @@ from speaker_recognition.enrollment import (
     write_gsm_csv_report,
 )
 from speaker_recognition.exceptions import (
+    AudioSkippedError,
     DiarizationError,
     EmbeddingDimensionMismatchError,
     EmotionAnalysisError,
@@ -1187,6 +1188,13 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         return JSONResponse(
             status_code=409,
             content={"error": "JOB_BUSY", "detail": str(exc)},
+        )
+
+    @application.exception_handler(AudioSkippedError)
+    async def audio_skipped_handler(_: Request, exc: AudioSkippedError):
+        return JSONResponse(
+            status_code=422,
+            content={"error": "SKIPPED", "code": exc.code, "detail": str(exc)},
         )
 
     @application.exception_handler(SpeakerRecognitionError)

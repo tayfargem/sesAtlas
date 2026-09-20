@@ -1,9 +1,8 @@
-# Configuration Profiles (1.0 – two-file layout)
+# Configuration Profiles (shipped yaml layout)
 
-> **Shipped files:** `config/base.yaml` (full schema) and `config/application-docker.yaml`
-> (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`).
-> All former `application-*.yaml` profiles are now **CLI override sets against `base.yaml`**.
-> Zero duplication: YAML holds the canonical defaults, launch scripts declare intentional deltas.
+> **Shipped files:** `config/base.yaml` (full schema), `config/application-docker.yaml`
+> (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`)
+> and `config/application-callcenter.yaml` (robust call-center telephony).
 
 ## Override syntax
 
@@ -24,6 +23,27 @@ All wrappers (`speaker-recognition`, `scripts/rebuild_index.py`, `scripts/calibr
 `scripts/prepare_dataset.py`) accept `--set` / sugar plus `--config` (default `config/base.yaml`).
 `SPEAKER_CONFIG` still selects a file; `.gui-local.json` (UI “Save and apply”) is auto-preferred
 unless `SPEAKER_CONFIG` is set (`loader.py: _resolve_default_config`).
+
+## Çağrı merkezi (call-center) profili
+
+`config/application-callcenter.yaml`, `base.yaml` üzerine şu farkları uygular:
+
+- `audio.channel_mode: mono` + `audio.prefer_channel_separation: false` — kanal ayrımına güvenilmez;
+  kayıt tek akışa indirilir.
+- `audio.mono_merge: energy_select` — stereo kanallardan her pencerede daha parlak olanı seçilir;
+  kanal sınırları değişse bile çapraz konuşma kaybolmaz.
+- `audio.analysis_window_origin: tail` + `audio.analysis_window_seconds: 180` — çağrı başındaki
+  robot/IVR eleme amacıyla yalnız son 3 dakika işlenir.
+- `audio.max_duration_seconds: 1800` + `over_duration_policy: truncate` — 30 dakikaya kadar kayıt,
+  kesme politikası son çare olarak kalır.
+- `diarization.enabled: true`, `min_speakers: 2`, `max_speakers: 6` — her kayıttaki konuşmacılar
+  diyarlama ile ayrıştırılır; kanal bazlı kimlik varsayımı yoktur.
+
+Eşdeğer tek satır:
+
+```bash
+speaker-recognition --config config/application-callcenter.yaml identify sample.wav
+```
 
 ## One-line launch equivalents
 

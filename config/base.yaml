@@ -1,7 +1,19 @@
 # Complete shared schema. Profile files override only intentional differences.
 app: {mode: identify, device: auto}
 paths: {database: data/database/speakers.db, index: data/indexes/speakers.faiss, models: models, enrollment: data/enrollment, calibration: data/calibration/matching.json}
-audio: {target_sample_rate: 16000, channel_mode: mono, prefer_channel_separation: true, max_duration_seconds: 300, over_duration_policy: reject}
+audio:
+  target_sample_rate: 16000
+  channel_mode: mono
+  prefer_channel_separation: true
+  max_duration_seconds: 300
+  over_duration_policy: reject
+  analysis_window_origin: full
+  analysis_window_seconds: 0
+  mono_merge: mean
+  merge_window_seconds: 1.0
+  min_file_duration_seconds: 60.0
+  min_file_size_bytes: 3145728
+  skip_policy: skip
 vad:
   enabled: true
   provider: silero

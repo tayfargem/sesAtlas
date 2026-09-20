@@ -25,6 +25,36 @@ def test_extract_extraction_config_covers_critical_parameters():
     }
 
 
+def test_extract_extraction_config_includes_active_audio_series():
+    config = ApplicationConfig()
+    config.audio.analysis_window_origin = "tail"
+    config.audio.analysis_window_seconds = 120.0
+    config.audio.mono_merge = "energy_select"
+    config.audio.merge_window_seconds = 0.5
+
+    extracted = extract_extraction_config(config)
+
+    assert extracted["analysis_window_origin"] == "tail"
+    assert extracted["analysis_window_seconds"] == 120.0
+    assert extracted["mono_merge"] == "energy_select"
+    assert extracted["merge_window_seconds"] == 0.5
+
+
+def test_extract_extraction_config_omits_storage_only_skip_rules():
+    config = ApplicationConfig()
+    config.audio.min_file_duration_seconds = 60.0
+    config.audio.min_file_size_bytes = 3145728
+    config.audio.mono_merge = "mean"
+    config.audio.analysis_window_origin = "full"
+
+    extracted = extract_extraction_config(config)
+
+    assert "min_file_duration_seconds" not in extracted
+    assert "min_file_size_bytes" not in extracted
+    assert "mono_merge" not in extracted
+    assert "analysis_window_origin" not in extracted
+
+
 def test_fingerprint_is_stable_and_order_independent():
     base = {"a": 1, "b": [2, 3], "c": "x"}
     reordered = {"c": "x", "b": [2, 3], "a": 1}

@@ -41,6 +41,13 @@ class AudioConfig(StrictModel):
     prefer_channel_separation: bool = True
     max_duration_seconds: float = Field(25.0, gt=0)
     over_duration_policy: Literal["reject", "truncate"] = "reject"
+    analysis_window_origin: Literal["full", "head", "tail"] = "full"
+    analysis_window_seconds: float = Field(0.0, ge=0)
+    mono_merge: Literal["mean", "energy_select"] = "mean"
+    merge_window_seconds: float = Field(1.0, gt=0)
+    min_file_duration_seconds: float = Field(0.0, ge=0)
+    min_file_size_bytes: int = Field(0, ge=0)
+    skip_policy: Literal["skip", "error"] = "skip"
 
 
 class VadRobustnessConfig(StrictModel):

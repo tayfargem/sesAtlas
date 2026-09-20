@@ -3,8 +3,8 @@ import pytest
 
 from speaker_recognition.audio import AudioPreprocessor, load_audio, vad_levelled_copy
 from speaker_recognition.config.models import AudioConfig, VadRobustnessConfig
-from speaker_recognition.domain.models import AudioStream
-from speaker_recognition.exceptions import InvalidAudioError
+from speaker_recognition.domain.models import AudioData, AudioStream
+from speaker_recognition.exceptions import AudioSkippedError, InvalidAudioError
 
 
 def test_resampling_and_canonical_shape(tone_factory):
@@ -60,3 +60,89 @@ def test_duration_truncate(tone_factory):
         AudioConfig(max_duration_seconds=0.1, over_duration_policy="truncate")
     ).preprocess(audio)
     assert result.duration_seconds == pytest.approx(0.1)
+
+
+def test_analysis_window_keeps_last_seconds(tone_factory):
+    audio = load_audio(tone_factory("tone.wav", 440, duration=0.5))
+    processed = AudioPreprocessor(
+        AudioConfig(analysis_window_origin="tail", analysis_window_seconds=0.1)
+    ).preprocess(audio)
+    assert processed.duration_seconds == pytest.approx(0.1)
+    assert np.array_equal(processed.samples, audio.samples[:, -1600:])
+
+
+def test_analysis_window_keeps_first_seconds(tone_factory):
+    audio = load_audio(tone_factory("tone.wav", 440, duration=0.5))
+    processed = AudioPreprocessor(
+        AudioConfig(analysis_window_origin="head", analysis_window_seconds=0.1)
+    ).preprocess(audio)
+    assert processed.duration_seconds == pytest.approx(0.1)
+    assert np.array_equal(processed.samples, audio.samples[:, :1600])
+
+
+def test_analysis_window_full_and_short_audio_are_noops(tone_factory):
+    audio = load_audio(tone_factory("tone.wav", 440, duration=0.5))
+    full = AudioPreprocessor(AudioConfig()).preprocess(audio)
+    assert full.duration_seconds == pytest.approx(0.5)
+    short = AudioPreprocessor(
+        AudioConfig(analysis_window_origin="tail", analysis_window_seconds=5.0)
+    ).preprocess(audio)
+    assert short.duration_seconds == pytest.approx(0.5)
+
+
+def test_energy_select_merge_picks_louder_channel_per_window():
+    sample_rate = 16_000
+    window = int(sample_rate * 1.0)
+    left = np.zeros((2, window), dtype=np.float32)
+    right = np.zeros((2, window), dtype=np.float32)
+    left[0] = 0.5  # first window louder on channel 0
+    right[1] = 0.9  # second window louder on channel 1
+    samples = np.concatenate((left, right), axis=1)
+    audio = AudioData(samples, sample_rate, None)
+
+    stream = AudioPreprocessor(
+        AudioConfig(
+            channel_mode="mono", mono_merge="energy_select", merge_window_seconds=1.0
+        )
+    ).streams(audio)[0]
+
+    expected = np.concatenate((left[0], right[1]))
+    assert np.allclose(stream.samples, expected)
+
+
+def test_energy_select_merge_defers_to_mean_when_mono(tone_factory):
+    audio = load_audio(tone_factory("mono.wav", 440))
+    stream = AudioPreprocessor(
+        AudioConfig(mono_merge="energy_select", merge_window_seconds=1.0)
+    ).streams(audio)[0]
+    mean = np.mean(audio.samples, axis=0, dtype=np.float32)
+    assert np.allclose(stream.samples, np.ascontiguousarray(mean))
+
+
+def test_skip_policy_skips_too_short_files(tone_factory):
+    audio = load_audio(tone_factory("short.wav", 440, duration=0.5))
+    with pytest.raises(AudioSkippedError) as excinfo:
+        AudioPreprocessor(AudioConfig(min_file_duration_seconds=1.0)).preprocess(audio)
+    assert excinfo.value.code == "TOO_SHORT"
+
+
+def test_skip_policy_error_raises_invalid_audio(tone_factory):
+    audio = load_audio(tone_factory("short.wav", 440, duration=0.5))
+    with pytest.raises(InvalidAudioError):
+        AudioPreprocessor(
+            AudioConfig(min_file_duration_seconds=1.0, skip_policy="error")
+        ).preprocess(audio)
+
+
+def test_skip_policy_skips_small_files(tone_factory):
+    path = tone_factory("tiny.wav", 440)
+    audio = load_audio(path)
+    with pytest.raises(AudioSkippedError) as excinfo:
+        AudioPreprocessor(AudioConfig(min_file_size_bytes=1_000_000)).preprocess(audio)
+    assert excinfo.value.code == "SMALL_FILE"
+
+
+def test_skip_policy_ignores_missing_size_source():
+    audio = AudioData(np.zeros((1, 16_000), dtype=np.float32), 16_000, None)
+    processed = AudioPreprocessor(AudioConfig(min_file_size_bytes=1_000_000)).preprocess(audio)
+    assert processed.duration_seconds == pytest.approx(1.0)

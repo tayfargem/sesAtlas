@@ -10,7 +10,7 @@ from speaker_recognition.config.models import ApplicationConfig
 
 def extract_extraction_config(config: ApplicationConfig) -> dict[str, Any]:
     """Extract critical parameters that directly affect embedding output."""
-    return {
+    extracted: dict[str, Any] = {
         "window_seconds": config.embedding.window_seconds,
         "window_hop_seconds": config.embedding.window_hop_seconds,
         "max_query_windows": config.embedding.max_query_windows,
@@ -21,6 +21,15 @@ def extract_extraction_config(config: ApplicationConfig) -> dict[str, Any]:
         "vad_min_speech_duration_ms": config.vad.min_speech_duration_ms,
         "vad_min_silence_duration_ms": config.vad.min_silence_duration_ms,
     }
+    # Only embedding-affecting audio options; defaults (full/mean) are omitted so
+    # profiles enrolled under the previous behavior do not mismatch spuriously.
+    if config.audio.analysis_window_origin != "full":
+        extracted["analysis_window_origin"] = config.audio.analysis_window_origin
+        extracted["analysis_window_seconds"] = config.audio.analysis_window_seconds
+    if config.audio.mono_merge != "mean":
+        extracted["mono_merge"] = config.audio.mono_merge
+        extracted["merge_window_seconds"] = config.audio.merge_window_seconds
+    return extracted
 
 
 def compute_fingerprint(config_dict: dict[str, Any]) -> str:
