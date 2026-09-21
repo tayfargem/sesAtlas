@@ -29,7 +29,7 @@ def test_all_shipped_configs_validate():
 def test_audio_model_defaults_are_conservative():
     config = ApplicationConfig()
     assert config.audio.analysis_window_origin == "full"
-    assert config.audio.analysis_window_seconds == 0.0
+    assert config.audio.analysis_window_seconds is None
     assert config.audio.mono_merge == "mean"
     assert config.audio.min_file_duration_seconds == 0.0
     assert config.audio.min_file_size_bytes == 0

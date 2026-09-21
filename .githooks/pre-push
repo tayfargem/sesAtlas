@@ -1,33 +1,86 @@
 #!/bin/sh
+# pre-push hook: run fast quality gates and credential checks before push.
+#
+# Bypass once with:   git push --no-verify
+# Skip credential check only:  SKIP_CREDENTIAL_CHECK=1 git push
+
 set -eu
+
+remote_name=${1-}
+remote_url=${2-}
 
 repository_root=$(git rev-parse --show-toplevel)
 
-# 1. Dynamically locate the correct Python executable
-if [ -x "$repository_root/.venv/Scripts/python.exe" ]; then
-    python_command="$repository_root/.venv/Scripts/python.exe"
-elif [ -x "$repository_root/.venv/bin/python" ]; then
-    python_command="$repository_root/.venv/bin/python"
-elif command -v python >/dev/null 2>&1; then
-    python_command=python
-elif command -v python3 >/dev/null 2>&1; then
-    python_command=python3
-else
-    echo "Python is required for the quality gate and credential checks" >&2
+find_python() {
+    if [ -n "${PYTHON-}" ]; then
+        if command -v "$PYTHON" >/dev/null 2>&1; then
+            printf '%s\n' "$PYTHON"
+            return 0
+        fi
+        echo "pre-push: PYTHON is set but not executable: $PYTHON" >&2
+        return 1
+    fi
+    for candidate in \
+        "$repository_root/.venv/Scripts/python.exe" \
+        "$repository_root/.venv/bin/python" \
+        "$repository_root/.venv/bin/python3"
+    do
+        if [ -x "$candidate" ]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    for candidate in python3 python; do
+        if command -v "$candidate" >/dev/null 2>&1; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+if ! python_command=$(find_python); then
+    echo "pre-push: Python 3 is required for the quality gate" >&2
     exit 1
 fi
 
-echo "⚙️ Running local quality gates before push..."
+# Read refs from stdin so git does not block on a closed pipe later.
+# Format: <local-ref> <local-sha> <remote-ref> <remote-sha>
+pushing_something=0
+while read -r _local_ref _local_sha _remote_ref _remote_sha; do
+    # All-zero local sha means the ref is being deleted; nothing to validate.
+    case "$_local_sha" in
+        0000000000000000000000000000000000000000) continue ;;
+    esac
+    pushing_something=1
+done
 
-# 2. Run Ruff Linting Check
-echo "-> [1/2] Checking style issues with Ruff..."
+if [ "$pushing_something" -eq 0 ]; then
+    echo "pre-push: only deletions detected, skipping quality gate."
+    exit 0
+fi
+
+echo "-> Running local quality gates before push..."
+
+echo "-> [1/3] Ruff lint..."
 "$python_command" -m ruff check .
 
-# 3. Run Mypy Static Type Analysis
-echo "-> [2/2] Validating types with Mypy..."
+echo "-> [2/3] Ruff format check..."
+"$python_command" -m ruff format --check .
+
+echo "-> [3/3] Mypy type check..."
 "$python_command" -m mypy
 
-echo "✅ Quality gate passed. Running credential verification..."
+if [ "${SKIP_CREDENTIAL_CHECK-}" = "1" ]; then
+    echo "-> credential check skipped (SKIP_CREDENTIAL_CHECK=1)"
+    exit 0
+fi
 
-# 4. Hand off to your existing credential checker script
-exec "$python_command" "$repository_root/scripts/check_git_credentials.py" "$@"
+echo "-> Credential verification..."
+if [ ! -f "$repository_root/scripts/check_git_credentials.py" ]; then
+    echo "pre-push: credential checker not found" >&2
+    exit 1
+fi
+
+exec "$python_command" "$repository_root/scripts/check_git_credentials.py" \
+    "$remote_name" "$remote_url"

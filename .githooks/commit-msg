@@ -1,19 +1,69 @@
 #!/bin/sh
+# commit-msg hook: validate the commit message before it is accepted.
+#
+# Install one of:
+#   git config core.hooksPath .githooks
+#   ln -sf ../../.githooks/commit-msg .git/hooks/commit-msg
+
 set -eu
 
-repository_root=$(git rev-parse --show-toplevel)
-
-if [ -x "$repository_root/.venv/Scripts/python.exe" ]; then
-    python_command="$repository_root/.venv/Scripts/python.exe"
-elif [ -x "$repository_root/.venv/bin/python" ]; then
-    python_command="$repository_root/.venv/bin/python"
-elif command -v python >/dev/null 2>&1; then
-    python_command=python
-elif command -v python3 >/dev/null 2>&1; then
-    python_command=python3
-else
-    echo "Python is required for commit message validation" >&2
+commit_msg_file=${1-}
+if [ -z "$commit_msg_file" ]; then
+    echo "commit-msg: missing commit message file argument" >&2
     exit 1
 fi
 
-exec "$python_command" "$repository_root/scripts/validate_commit_message.py" "$1"
+if [ ! -f "$commit_msg_file" ]; then
+    echo "commit-msg: commit message file not found: $commit_msg_file" >&2
+    exit 1
+fi
+
+repository_root=$(git rev-parse --show-toplevel)
+validator="$repository_root/scripts/validate_commit_message.py"
+
+if [ ! -f "$validator" ]; then
+    echo "commit-msg: validator not found: $validator" >&2
+    exit 1
+fi
+
+# Print the path of a usable Python 3 interpreter, or fail.
+find_python() {
+    # 1) Explicit override: PYTHON=/path/to/python git commit ...
+    if [ -n "${PYTHON-}" ]; then
+        if command -v "$PYTHON" >/dev/null 2>&1; then
+            printf '%s\n' "$PYTHON"
+            return 0
+        fi
+        echo "commit-msg: PYTHON is set but not executable: $PYTHON" >&2
+        return 1
+    fi
+
+    # 2) Project virtualenv, Windows first, then POSIX.
+    for candidate in \
+        "$repository_root/.venv/Scripts/python.exe" \
+        "$repository_root/.venv/bin/python" \
+        "$repository_root/.venv/bin/python3"
+    do
+        if [ -x "$candidate" ]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+
+    # 3) System interpreters, prefer python3.
+    for candidate in python3 python; do
+        if command -v "$candidate" >/dev/null 2>&1; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+if ! python_command=$(find_python); then
+    echo "commit-msg: Python 3 is required for commit message validation" >&2
+    exit 1
+fi
+
+exec "$python_command" "$validator" "$commit_msg_file"

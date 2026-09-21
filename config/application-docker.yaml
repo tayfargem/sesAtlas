@@ -1,3 +1,6 @@
+# Container deployment profile: paths under /data and /models, all inference
+# on CPU. Semantic behavior (models, thresholds, diarization) is inherited
+# from base.yaml and must not be overridden here.
 extends: base.yaml
 app: {device: cpu}
 paths:
@@ -7,5 +10,5 @@ paths:
   enrollment: ${SPEAKER_DATA_DIR:-/data}/enrollment
   calibration: ${SPEAKER_DATA_DIR:-/data}/calibration/matching.json
 audio: {channel_mode: auto}
-embedding: {provider: redimnet2, model: b2, device: cpu}
+embedding: {device: cpu}
 emotion: {device: cpu}
