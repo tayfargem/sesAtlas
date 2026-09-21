@@ -14,87 +14,75 @@ concurrency:
   group: quality-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHON_VERSION: "3.12"
+
 jobs:
-  unit_tests:
-    name: unit-tests (Python ${{ matrix.python-version }})
+  tests:
+    name: tests
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12"]
+    timeout-minutes: 20
+    env:
+      PYTEST_TARGETS: >-
+        tests/unit
+        tests/integration/test_api.py
+        tests/integration/test_pipeline.py
+        tests/integration/test_benchmark.py
+        tests/integration/test_faiss_parity.py
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
+          cache-dependency-path: pyproject.toml
       - name: Install test dependencies
         run: python -m pip install -e ".[dev]"
-      - name: Run unit tests with coverage
-        if: matrix.python-version == '3.11'
+      - name: Run tests with coverage
         run: >-
-          python -m pytest tests/unit
-          tests/integration/test_api.py
-          tests/integration/test_pipeline.py
-          tests/integration/test_benchmark.py
-          tests/integration/test_faiss_parity.py
+          python -m pytest $PYTEST_TARGETS
           --cov=speaker_recognition
           --cov-report=term-missing
           --cov-report=xml
-      - name: Run unit tests
-        if: matrix.python-version != '3.11'
-        run: >-
-          python -m pytest tests/unit
-          tests/integration/test_api.py
-          tests/integration/test_pipeline.py
-          tests/integration/test_benchmark.py
-          tests/integration/test_faiss_parity.py
       - name: Upload coverage report
-        if: matrix.python-version == '3.11'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v4
         with:
-          name: coverage-python-3.11
+          name: coverage
           path: coverage.xml
           if-no-files-found: error
 
-  lint:
-    name: Ruff
+  static_checks:
+    name: static-checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-      - name: Install lint dependencies
+          cache-dependency-path: pyproject.toml
+      - name: Install dev dependencies
         run: python -m pip install -e ".[dev]"
       - name: Run Ruff
         run: python -m ruff check .
-
-  type_check:
-    name: mypy
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.11"
-          cache: pip
-      - name: Install type-check dependencies
-        run: python -m pip install -e ".[dev]"
+      - name: Check formatting
+        run: python -m ruff format --check .
       - name: Run mypy
         run: python -m mypy
 
   version_policy:
     name: version-policy
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ env.PYTHON_VERSION }}
       - name: Validate MAJOR.MINOR.PATCH format
         run: python scripts/bump_version.py check
       - name: Require a version increase for main pull requests
@@ -106,12 +94,14 @@ jobs:
   quality_gate:
     name: quality-gate
     if: always()
-    needs: [unit_tests, lint, type_check, version_policy]
+    needs: [tests, static_checks, version_policy]
     runs-on: ubuntu-latest
     steps:
       - name: Require every quality job to pass
         run: |
-          test "${{ needs.unit_tests.result }}" = "success"
-          test "${{ needs.lint.result }}" = "success"
-          test "${{ needs.type_check.result }}" = "success"
+          echo "tests=${{ needs.tests.result }}"
+          echo "static_checks=${{ needs.static_checks.result }}"
+          echo "version_policy=${{ needs.version_policy.result }}"
+          test "${{ needs.tests.result }}" = "success"
+          test "${{ needs.static_checks.result }}" = "success"
           test "${{ needs.version_policy.result }}" = "success"

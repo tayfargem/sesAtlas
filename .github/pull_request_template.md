@@ -1,19 +1,33 @@
-## Degisiklik ozeti
+## Özet
 
-<!-- Ne degisti ve neden? -->
+<!-- Ne değişti ve neden? -->
 
-## Test kaniti
+Closes #
 
-- [ ] `make test` (unit + deterministic API/pipeline/benchmark tests)
+## Nasıl test edilir
+
+<!-- Reviewer'ın tekrar üretebileceği adımlar veya komut. -->
+
+## Test kanıtı
+
+- [ ] `make test` (unit + deterministic API/pipeline/benchmark)
 - [ ] `python -m ruff check .`
+- [ ] `python -m ruff format --check .`
 - [ ] `python -m mypy`
 - [ ] `python scripts/bump_version.py check`
 
 ## Risk ve uyumluluk
 
 - [ ] Geriye uyumluluk etkisini kontrol ettim.
-- [ ] Yeni veya degisen davranis icin test ekledim ya da neden gerekmedigini acikladim.
-- [ ] Hassas ses, embedding veya kullanici verisi eklemedim.
-- [ ] `major`, `minor` veya `patch` surum artisini otomatik commit komutuyla uyguladim.
+- [ ] Yeni veya değişen davranış için test ekledim ya da neden gerekmediğini açıkladım.
+- [ ] Hassas ses, embedding veya kullanıcı verisi eklemedim.
+- [ ] `major`, `minor` veya `patch` sürüm artışını `bump_version` ile uyguladım.
+- [ ] Dokümantasyon veya changelog güncellemesi gerekiyorsa yaptım.
 
-<!-- Bilinen riskler, migration ihtiyaci veya takip isi varsa yazin. -->
+## Kırıcı değişiklikler / migration
+
+<!-- Yoksa "Yok" yazın. Varsa: neyin değiştiği, kimin etkilendiği, migration adımı. -->
+
+## Bilinen riskler / takip işleri
+
+<!-- Yoksa "Yok" yazın. -->

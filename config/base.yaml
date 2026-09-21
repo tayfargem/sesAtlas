@@ -3,12 +3,16 @@ app: {mode: identify, device: auto}
 paths: {database: data/database/speakers.db, index: data/indexes/speakers.faiss, models: models, enrollment: data/enrollment, calibration: data/calibration/matching.json}
 audio:
   target_sample_rate: 16000
-  channel_mode: mono
+  # mono + prefer_channel_separation=true is contradictory; auto lets the loader
+  # decide per file. Profiles that need to force a mode set it explicitly.
+  channel_mode: auto
   prefer_channel_separation: true
   max_duration_seconds: 300
   over_duration_policy: reject
   analysis_window_origin: full
-  analysis_window_seconds: 0
+  # null = whole file. Replaces the old 0 sentinel, which was indistinguishable
+  # from "unset" or "disabled".
+  analysis_window_seconds: null
   mono_merge: mean
   merge_window_seconds: 1.0
   min_file_duration_seconds: 60.0
@@ -21,7 +25,16 @@ vad:
   min_speech_duration_ms: 250
   min_silence_duration_ms: 100
   robustness: {enabled: true, target_frame_rms_dbfs: -23.0, max_gain_db: 20.0, peak_ceiling_dbfs: -1.0, frame_duration_ms: 20, frame_percentile: 95.0, silence_threshold_dbfs: -60.0, retry_thresholds: [0.40, 0.30]}
-diarization: {enabled: false, provider: sherpa_onnx, expected_speakers: null, min_speakers: 1, max_speakers: 4, overlap_detection: false, clustering_threshold: 0.5}
+diarization:
+  enabled: false
+  provider: sherpa_onnx
+  # When expected_speakers is non-null it overrides min_speakers / max_speakers.
+  # Do not set all three; pick one strategy.
+  expected_speakers: null
+  min_speakers: 1
+  max_speakers: 4
+  overlap_detection: false
+  clustering_threshold: 0.5
 embedding: {provider: campplus, model: campplus_cn_common, device: auto, l2_normalize: true, batch_size: 8, min_segment_seconds: 1.0, segment_aggregation: duration_weighted_centroid, window_seconds: 3.0, window_hop_seconds: 1.5, max_query_windows: 6}
 emotion: {enabled: true, provider: emotion2vec, model: emotion2vec_plus_base, device: auto, window_seconds: 10, hop_seconds: 5, min_speech_seconds: 1}
 stt: {enabled: false, provider: faster_whisper, model: ogulcanakca/faster-whisper-small-tr, device: auto, compute_type: int8, output_directory: data/transcripts}

@@ -91,7 +91,7 @@ class AudioPreprocessor:
     ) -> np.ndarray:
         origin = self.config.analysis_window_origin
         seconds = self.config.analysis_window_seconds
-        if origin == "full" or seconds <= 0:
+        if origin == "full" or seconds is None or seconds <= 0:
             return samples
         limit = int(sample_rate * seconds)
         if samples.shape[1] <= limit:
