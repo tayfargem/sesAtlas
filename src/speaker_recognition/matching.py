@@ -107,9 +107,7 @@ def _aggregate_matrix(
     top_indices = np.argpartition(matrix, n_refs - count, axis=1)[:, -count:]
     top_scores = np.take_along_axis(matrix, top_indices, axis=1)
     if reference_weights is not None and reference_weights.size == n_refs:
-        top_ref_weights = np.take_along_axis(
-            reference_weights[None, :], top_indices, axis=1
-        )
+        top_ref_weights = np.take_along_axis(reference_weights[None, :], top_indices, axis=1)
         weight_sums = top_ref_weights.sum(axis=1, keepdims=True)
         weight_sums = np.maximum(weight_sums, 1e-10)
         per_query = (top_scores * top_ref_weights).sum(axis=1) / weight_sums.ravel()
@@ -146,16 +144,10 @@ def score_speaker(
         sub_matrix = np.stack(
             [np.asarray(vector, dtype=np.float32).reshape(-1) for vector in sub_centers]
         )
-        _, sub_matrices = metric_scores(
-            query.centroid.reshape(1, -1), sub_matrix, metric, config
-        )
-        centroid_values = {
-            name: float(np.max(sub_matrices[name])) for name in sub_matrices
-        }
+        _, sub_matrices = metric_scores(query.centroid.reshape(1, -1), sub_matrix, metric, config)
+        centroid_values = {name: float(np.max(sub_matrices[name])) for name in sub_matrices}
     else:
-        centroid_values = {
-            name: float(centroid_matrices[name][0, 0]) for name in centroid_matrices
-        }
+        centroid_values = {name: float(centroid_matrices[name][0, 0]) for name in centroid_matrices}
     ref_quality = np.array(
         [
             ref.quality_score
@@ -179,9 +171,7 @@ def score_speaker(
     final = calibrate_score(final, config.score_calibration)
     component_values: dict[str, float] = {}
     for name, matrix in matrices.items():
-        reference_value = _aggregate_matrix(
-            matrix, query.weights, config.rerank_top_m, ref_quality
-        )
+        reference_value = _aggregate_matrix(matrix, query.weights, config.rerank_top_m, ref_quality)
         centroid_value = centroid_values[name]
         component_values[name] = calibrate_score(
             config.reference_evidence_weight * reference_value
@@ -209,9 +199,8 @@ def hybrid_retrieval_score(
     the available metric is mapped to a comparable scale as a fallback.
     """
     if cosine_mean is not None and hamming_mean is not None:
-        return (
-            cosine_weight * ((float(cosine_mean) + 1.0) / 2.0)
-            + hamming_weight * float(hamming_mean)
+        return cosine_weight * ((float(cosine_mean) + 1.0) / 2.0) + hamming_weight * float(
+            hamming_mean
         )
     if cosine_mean is not None:
         return (float(cosine_mean) + 1.0) / 2.0
@@ -229,12 +218,8 @@ def merge_candidate_terms(
     """Blend retrieval-level reference and centroid terms with evidence weights."""
     if reference_term is None and centroid_term is None:
         return None
-    reference_part = (
-        reference_weight * reference_term if reference_term is not None else 0.0
-    )
-    centroid_part = (
-        centroid_weight * centroid_term if centroid_term is not None else 0.0
-    )
+    reference_part = reference_weight * reference_term if reference_term is not None else 0.0
+    centroid_part = centroid_weight * centroid_term if centroid_term is not None else 0.0
     return reference_part + centroid_part
 
 

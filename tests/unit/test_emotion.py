@@ -47,9 +47,7 @@ def test_emotion_windowing_includes_short_audio_and_final_tail():
 
 def test_emotion_config_rejects_invalid_window_relationships():
     with pytest.raises(ValueError, match="hop_seconds"):
-        ApplicationConfig.model_validate(
-            {"emotion": {"window_seconds": 5, "hop_seconds": 6}}
-        )
+        ApplicationConfig.model_validate({"emotion": {"window_seconds": 5, "hop_seconds": 6}})
 
 
 def test_fake_emotion_service_analyzes_stereo_tracks(demo_config, tone_factory):

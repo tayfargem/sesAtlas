@@ -96,12 +96,7 @@ _PLAYER_JS = """\
 
 def player_snippet() -> str:
     """Return the CSS + JS block to embed before ``</body>`` on any page."""
-    return (
-        '<style id="sesatlas-player-css">'
-        + _PLAYER_CSS
-        + "</style>"
-        + _PLAYER_JS
-    )
+    return '<style id="sesatlas-player-css">' + _PLAYER_CSS + "</style>" + _PLAYER_JS
 
 
 def inject_player(html: str) -> str:

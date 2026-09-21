@@ -50,9 +50,7 @@ def test_explicit_model_switch_rebuilds_previous_model_index(tmp_path):
         }
     )
     try:
-        FaissSearchBackend(index_path, "old_model", 2).rebuild(
-            [], repository.catalog_revision
-        )
+        FaissSearchBackend(index_path, "old_model", 2).rebuild([], repository.catalog_revision)
 
         with pytest.raises(SearchIndexMismatchError, match="model_key"):
             create_search_backend(config, repository, "new_model", 3)
@@ -169,9 +167,7 @@ def test_fail_mismatch_error_is_actionable(tmp_path):
         )
         create_search_backend(config, repository, "m", 2)
         with repository.db.connection as connection:
-            connection.execute(
-                "UPDATE metadata SET value='999' WHERE key='catalog_revision'"
-            )
+            connection.execute("UPDATE metadata SET value='999' WHERE key='catalog_revision'")
 
         with pytest.raises(ValueError, match="search.on_mismatch=rebuild"):
             create_search_backend(config, repository, "m", 2)
@@ -287,8 +283,22 @@ def test_numpy_faiss_parity_with_sub_centers(tmp_path):
 
     def ref(ident, speaker_id, internal, vector):
         return SpeakerReference(
-            ident, internal, speaker_id, None, np.asarray(vector, dtype=np.float32),
-            "m", dimension, f"sha-{ident}", f"{ident}.wav", None, 0, 5.0, 1.0, 0.0, 1.0, True,
+            ident,
+            internal,
+            speaker_id,
+            None,
+            np.asarray(vector, dtype=np.float32),
+            "m",
+            dimension,
+            f"sha-{ident}",
+            f"{ident}.wav",
+            None,
+            0,
+            5.0,
+            1.0,
+            0.0,
+            1.0,
+            True,
         )
 
     references = [
@@ -297,7 +307,10 @@ def test_numpy_faiss_parity_with_sub_centers(tmp_path):
         ref(21, "B", 2, [0, 1, 0, 0]),
     ]
     config = SearchConfig(
-        metric="cosine", top_k=2, reference_top_k=10, centroid_top_k=10,
+        metric="cosine",
+        top_k=2,
+        reference_top_k=10,
+        centroid_top_k=10,
         max_candidate_speakers=10,
     )
     numpy_backend = NumPySearchBackend("m", dimension, config)

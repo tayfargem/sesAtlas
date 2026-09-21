@@ -58,9 +58,7 @@ class FaissSearchBackend(CandidateSearchBackend):
         return self.faiss.IndexIDMap2(self.faiss.IndexFlatIP(self.dimension))
 
     def _new_binary_index(self):
-        return self.faiss.IndexBinaryIDMap2(
-            self.faiss.IndexBinaryFlat(self.config.simhash_bits)
-        )
+        return self.faiss.IndexBinaryIDMap2(self.faiss.IndexBinaryFlat(self.config.simhash_bits))
 
     @staticmethod
     def _float_similarity(score: float, metric: str, l2_transform: str = "linear") -> float:
@@ -332,9 +330,7 @@ class FaissSearchBackend(CandidateSearchBackend):
                 ids = np.asarray([item.internal_id for item in selected_profiles], dtype=np.int64)
                 self._centroid_index.add_with_ids(centroids, ids)
                 self._centroid_binary_index.add_with_ids(
-                    simhash_codes(
-                        centroids, self.config.simhash_bits, self.config.simhash_seed
-                    ),
+                    simhash_codes(centroids, self.config.simhash_bits, self.config.simhash_seed),
                     ids,
                 )
                 sub_vectors: list[np.ndarray] = []
@@ -483,9 +479,7 @@ class FaissSearchBackend(CandidateSearchBackend):
         self._index = self.faiss.read_index(str(self.path))
         self._centroid_index = self.faiss.read_index(str(self.centroid_path))
         self._binary_index = self.faiss.read_index_binary(str(self.binary_path))
-        self._centroid_binary_index = self.faiss.read_index_binary(
-            str(self.centroid_binary_path)
-        )
+        self._centroid_binary_index = self.faiss.read_index_binary(str(self.centroid_binary_path))
         profile_count = int(metadata.get("profile_count", 0))
         sub_center_count = int(metadata.get("sub_center_count", 0))
         if (
@@ -499,9 +493,7 @@ class FaissSearchBackend(CandidateSearchBackend):
         }
         sub_centers_by_speaker: dict[str, list[np.ndarray]] = {}
         for identifier, speaker_id in self._sub_center_by_id.items():
-            vector = np.asarray(
-                self._centroid_index.reconstruct(identifier), dtype=np.float32
-            )
+            vector = np.asarray(self._centroid_index.reconstruct(identifier), dtype=np.float32)
             sub_centers_by_speaker.setdefault(speaker_id, []).append(vector)
         profiles: list[SpeakerProfile] = []
         for identifier, item in metadata["profiles"].items():

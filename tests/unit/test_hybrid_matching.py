@@ -291,9 +291,7 @@ def _scoring_reference(identifier, speaker_id, vector):
 def _expanded_query():
     return QueryEmbeddingSet(
         centroid=np.array([1.0, 0.0], dtype=np.float32),
-        windows=np.array(
-            [[1.0, 0.0], [0.9, 0.44], [-0.9, 0.44]], dtype=np.float32
-        ),
+        windows=np.array([[1.0, 0.0], [0.9, 0.44], [-0.9, 0.44]], dtype=np.float32),
         weights=np.ones(3, dtype=np.float32),
     )
 

@@ -101,9 +101,7 @@ def test_energy_select_merge_picks_louder_channel_per_window():
     audio = AudioData(samples, sample_rate, None)
 
     stream = AudioPreprocessor(
-        AudioConfig(
-            channel_mode="mono", mono_merge="energy_select", merge_window_seconds=1.0
-        )
+        AudioConfig(channel_mode="mono", mono_merge="energy_select", merge_window_seconds=1.0)
     ).streams(audio)[0]
 
     expected = np.concatenate((left[0], right[1]))

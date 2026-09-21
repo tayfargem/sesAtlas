@@ -31,7 +31,7 @@ def test_version_requires_exact_major_minor_patch(value):
 
 
 def test_project_version_only_reads_project_section():
-    content = '''
+    content = """
 [build-system]
 version = "9.9.9"
 
@@ -41,20 +41,20 @@ version = "1.2.3"
 
 [tool.example]
 version = "8.8.8"
-'''
+"""
 
     assert project_version(content) == Version(1, 2, 3)
 
 
 def test_replace_project_version_preserves_other_version_fields():
-    content = '''
+    content = """
 [project]
 name = "sesatlas"
 version = "1.2.3"
 
 [tool.example]
 version = "8.8.8"
-'''
+"""
 
     updated = replace_project_version(content, Version(2, 0, 0))
 

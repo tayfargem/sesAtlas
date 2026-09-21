@@ -27,7 +27,7 @@ def main() -> None:
             else:
                 if index + 1 >= len(unknown) or unknown[index + 1].startswith("--"):
                     raise SystemExit(f"Override {token} requires a value")
-                overrides.append(f"{token[2:]}={unknown[index+1]}")
+                overrides.append(f"{token[2:]}={unknown[index + 1]}")
                 index += 2
         else:
             parser.error(f"unrecognized arguments: {' '.join(unknown[index:])}")

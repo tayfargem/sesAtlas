@@ -162,9 +162,7 @@ def test_entries_group_files_with_channel_indexes_and_recording_ids(tmp_path, pr
     assert left_entry.display_name == left_entry.speaker_id
     assert len(left_entry.files) == 2
     assert all(path.name.startswith("call_") for path in left_entry.files)
-    assert left_entry.recording_ids == [
-        f"05550001122/{path.name}" for path in left_entry.files
-    ]
+    assert left_entry.recording_ids == [f"05550001122/{path.name}" for path in left_entry.files]
     assert len(left_entry.recording_ids) == len(left_entry.channel_indexes)
 
 
@@ -279,9 +277,7 @@ def test_filter_entries_by_phones_keeps_selected_prefixes(tmp_path, preprocessor
     assert filter_entries_by_phones(entries, set()) == entries
 
 
-def test_gsm_inventory_summarizes_phones_and_warns_on_skipped_folders(
-    tmp_path, preprocessor
-):
+def test_gsm_inventory_summarizes_phones_and_warns_on_skipped_folders(tmp_path, preprocessor):
     good = tmp_path / "05550001122"
     good.mkdir()
     write_call(good / "a.wav", left_amplitude=0.8, right_amplitude=0.02)
@@ -421,9 +417,7 @@ def test_named_gsm_default_extracts_customer_from_gelen_and_giden(tmp_path, prep
     _write_named_call(directory, "2026-01-01_10-00-00_gelen_1_1.wav")
     _write_named_call(directory, "2026-01-02_11-00-00_giden_2_2.wav")
 
-    entries = entries_from_gsm_directory(
-        tmp_path, preprocessor=preprocessor, vad=PassThroughVad()
-    )
+    entries = entries_from_gsm_directory(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
 
     assert [entry.speaker_id for entry in entries] == ["05550001122_customer"]
     entry = entries[0]
@@ -461,9 +455,7 @@ def test_named_gsm_skips_unknown_and_unlabeled_files(tmp_path, preprocessor):
     _write_named_call(directory, "2026-01-02_11-00-00_bilinmiyor_2_2.wav")
     _write_named_call(directory, "plain_call.wav")
 
-    entries = entries_from_gsm_directory(
-        tmp_path, preprocessor=preprocessor, vad=PassThroughVad()
-    )
+    entries = entries_from_gsm_directory(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
 
     assert [entry.speaker_id for entry in entries] == ["05550001122_customer"]
     assert len(entries[0].files) == 1
@@ -477,9 +469,7 @@ def test_named_gsm_skips_mono_labeled_file(tmp_path, preprocessor):
     sf.write(directory / "2026-01-01_10-00-00_gelen_1_1.wav", tone, SAMPLE_RATE)  # mono
     _write_named_call(directory, "2026-01-02_11-00-00_gelen_2_2.wav")
 
-    entries = entries_from_gsm_directory(
-        tmp_path, preprocessor=preprocessor, vad=PassThroughVad()
-    )
+    entries = entries_from_gsm_directory(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
 
     assert len(entries) == 1
     assert len(entries[0].files) == 1
@@ -492,9 +482,7 @@ def test_named_gsm_inventory_reports_directions_and_roles(tmp_path, preprocessor
     _write_named_call(directory, "b_giden_y.wav")
     _write_named_call(directory, "c_bilinmiyor_z.wav")
 
-    phones, warnings = gsm_inventory(
-        tmp_path, preprocessor=preprocessor, vad=PassThroughVad()
-    )
+    phones, warnings = gsm_inventory(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
 
     phone = phones[0]
     assert phone["gelenCount"] == 1

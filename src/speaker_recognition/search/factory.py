@@ -56,9 +56,7 @@ def create_search_backend(
             or "scoring_version" in str(exc)
             or "profile mode differs" in str(exc)
         )
-        stale_over_empty = (
-            catalog_empty and "catalog revision or vector count differs" in str(exc)
-        )
+        stale_over_empty = catalog_empty and "catalog revision or vector count differs" in str(exc)
         if (
             config.search.on_mismatch == "fail"
             and not rebuild_on_mismatch

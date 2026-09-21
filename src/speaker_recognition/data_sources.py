@@ -238,9 +238,10 @@ def _audio_stats(
     files: list[Path] = []
     for path in candidates:
         relative = path.relative_to(root)
-        if len(relative.parts) > 1 and resolve_speaker_id(
-            relative.parts[0], speaker_pattern
-        ) is None:
+        if (
+            len(relative.parts) > 1
+            and resolve_speaker_id(relative.parts[0], speaker_pattern) is None
+        ):
             continue
         files.append(path)
     duration = 0.0
@@ -369,9 +370,7 @@ def database_inventory(path: Path) -> list[dict[str, Any]]:
         if "speakers" not in tables:
             return []
         has_profiles = "speaker_profiles" in tables
-        profile_join = (
-            "LEFT JOIN speaker_profiles p ON p.speaker_id=s.id" if has_profiles else ""
-        )
+        profile_join = "LEFT JOIN speaker_profiles p ON p.speaker_id=s.id" if has_profiles else ""
         profile_count = "COUNT(p.id)" if has_profiles else "0"
         rows = connection.execute(
             f"""SELECT s.external_id, s.display_name, {profile_count} AS profile_count
@@ -416,9 +415,7 @@ class DataSourceRegistry:
                     value = {"schemaVersion": REGISTRY_SCHEMA_VERSION, "sources": value}
                 catalog = DataSourceCatalog.model_validate(value)
                 if catalog.schemaVersion != REGISTRY_SCHEMA_VERSION:
-                    raise ValueError(
-                        f"unsupported schemaVersion {catalog.schemaVersion}"
-                    )
+                    raise ValueError(f"unsupported schemaVersion {catalog.schemaVersion}")
             except (OSError, json.JSONDecodeError, ValidationError, ValueError) as exc:
                 self._quarantine(str(exc))
                 return []
@@ -482,9 +479,7 @@ class DataSourceRegistry:
                 layout = "flat"
         else:
             layout = None
-        inspected = inspect_source(
-            path, source_type, compiled, layout if layout == "gsm" else None
-        )
+        inspected = inspect_source(path, source_type, compiled, layout if layout == "gsm" else None)
         with self._lock:
             sources = self.list()
             duplicate = next(
@@ -573,9 +568,7 @@ class DataSourceRegistry:
                     None,
                 )
                 if duplicate is not None:
-                    raise ValueError(
-                        f"Data source path is already registered: {inspected['path']}"
-                    )
+                    raise ValueError(f"Data source path is already registered: {inspected['path']}")
                 source.update(inspected)
                 source["folderLayout"] = resolved_layout
             if name is not None:

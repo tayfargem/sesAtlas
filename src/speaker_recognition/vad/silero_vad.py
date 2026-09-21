@@ -70,7 +70,9 @@ class SileroVoiceActivityDetector(VoiceActivityDetector):
             "reason_code": (
                 "SILENT_INPUT"
                 if level.is_silent
-                else "NO_SPEECH_AFTER_RETRIES" if not segments else "SPEECH_DETECTED"
+                else "NO_SPEECH_AFTER_RETRIES"
+                if not segments
+                else "SPEECH_DETECTED"
             ),
         }
         return VadDetectionResult(segments, diagnostics)

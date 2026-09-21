@@ -34,6 +34,7 @@ class SherpaOnnxDiarizer(SpeakerDiarizer):
     def _process(self, audio: AudioStream, num_clusters: int) -> list[DiarizedSegment]:
         self.warm_up()
         import sherpa_onnx
+
         config = sherpa_onnx.OfflineSpeakerDiarizationConfig(
             segmentation=sherpa_onnx.OfflineSpeakerSegmentationModelConfig(
                 pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(
@@ -87,9 +88,7 @@ class SherpaOnnxDiarizer(SpeakerDiarizer):
             label = sorted(active, key=lambda value: (-totals[value], value))[0]
             if resolved and resolved[-1].speaker_label == label:
                 previous = resolved[-1]
-                resolved[-1] = DiarizedSegment(
-                    previous.start_seconds, end, previous.speaker_label
-                )
+                resolved[-1] = DiarizedSegment(previous.start_seconds, end, previous.speaker_label)
             else:
                 resolved.append(DiarizedSegment(start, end, label))
         return resolved

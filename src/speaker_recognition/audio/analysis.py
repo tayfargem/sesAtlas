@@ -38,9 +38,7 @@ def analyze_audio_level(audio: AudioStream, config: VadRobustnessConfig) -> Audi
         if samples[index : index + frame_size].size
     ]
     frame_rms_dbfs = (
-        _dbfs(float(np.percentile(frame_rms, config.frame_percentile)))
-        if frame_rms
-        else _dbfs(0.0)
+        _dbfs(float(np.percentile(frame_rms, config.frame_percentile))) if frame_rms else _dbfs(0.0)
     )
     return AudioLevelDiagnostics(
         peak=peak,

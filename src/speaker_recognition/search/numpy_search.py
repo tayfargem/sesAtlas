@@ -62,7 +62,9 @@ class NumPySearchBackend(CandidateSearchBackend):
             if self._profile_matrix.size:
                 for retrieval_metric in metrics:
                     scores, _ = metric_scores(
-                        query.centroid.reshape(1, -1), self._profile_matrix, retrieval_metric,
+                        query.centroid.reshape(1, -1),
+                        self._profile_matrix,
+                        retrieval_metric,
                         self.config,
                     )
                     for column, speaker_id in enumerate(self._profile_speakers):
@@ -71,8 +73,10 @@ class NumPySearchBackend(CandidateSearchBackend):
             if self._sub_center_matrix.size:
                 for retrieval_metric in metrics:
                     scores, _ = metric_scores(
-                        query.centroid.reshape(1, -1), self._sub_center_matrix,
-                        retrieval_metric, self.config,
+                        query.centroid.reshape(1, -1),
+                        self._sub_center_matrix,
+                        retrieval_metric,
+                        self.config,
                     )
                     for column, speaker_id in enumerate(self._sub_center_speakers):
                         if (
@@ -190,9 +194,7 @@ class NumPySearchBackend(CandidateSearchBackend):
             )
             self._profile_speakers = [item.speaker_id for item in selected_profiles]
             sub_vectors = [
-                vector
-                for profile in selected_profiles
-                for vector in profile.sub_centers
+                vector for profile in selected_profiles for vector in profile.sub_centers
             ]
             self._sub_center_matrix = (
                 np.ascontiguousarray(np.stack(sub_vectors), dtype=np.float32)
@@ -200,9 +202,7 @@ class NumPySearchBackend(CandidateSearchBackend):
                 else np.empty((0, self.dimension), dtype=np.float32)
             )
             self._sub_center_speakers = [
-                profile.speaker_id
-                for profile in selected_profiles
-                for _ in profile.sub_centers
+                profile.speaker_id for profile in selected_profiles for _ in profile.sub_centers
             ]
             self.revision = revision
 

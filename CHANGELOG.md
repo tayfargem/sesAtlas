@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.9.3] - 2026-09-21
+
+- maint: apply ruff formatting across the codebase. Normalize all Python sources, tests, and the tracked plan document to the ruff formatter so the pre-push and CI format gate passes.
+
 ## [0.9.2] - 2026-09-21
 
 - maint: harden git hooks and quality workflow, consolidate default config. commit-msg and pre-push hooks share robust Python discovery; pre-push reads refs from stdin, skips on ref deletion, and lets SKIP_CREDENTIAL_CHECK bypass the credential gate. The quality workflow targets Python 3.12 and adds a ruff format check; the PR template and README are refreshed. base.yaml fixes the contradictory mono + prefer_channel_separation default (channel_mode auto now), replaces the 0 analysis-window sentinel with a null/whole-file semantic (config schema and preprocessor updated to match), and the callcenter/docker profiles drop overrides that duplicate base.

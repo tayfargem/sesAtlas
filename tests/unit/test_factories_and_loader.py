@@ -84,8 +84,6 @@ def test_search_duration_saturation_follows_enrollment_setting(demo_config):
     services = create_services(demo_config)
     try:
         assert services.config.search.duration_saturation_seconds == pytest.approx(6.5)
-        assert (
-            services.search.config.duration_saturation_seconds == pytest.approx(6.5)
-        )
+        assert services.search.config.duration_saturation_seconds == pytest.approx(6.5)
     finally:
         services.close()

@@ -281,7 +281,7 @@ class SpeakerRepository:
         rows = self.db.connection.execute(
             f"""SELECT r.*, s.external_id, s.display_name
                 FROM speaker_references r JOIN speakers s ON s.id=r.speaker_id
-                WHERE {' AND '.join(clauses)} ORDER BY r.id""",  # noqa: S608
+                WHERE {" AND ".join(clauses)} ORDER BY r.id""",  # noqa: S608
             values,
         ).fetchall()
         return [self._row_to_reference(row) for row in rows]
@@ -416,9 +416,7 @@ class SpeakerRepository:
             ]
             if existing == hashes:
                 return False
-            connection.execute(
-                "DELETE FROM speaker_sub_centers WHERE profile_id=?", (profile_id,)
-            )
+            connection.execute("DELETE FROM speaker_sub_centers WHERE profile_id=?", (profile_id,))
             connection.executemany(
                 """INSERT INTO speaker_sub_centers(
                    profile_id, sub_index, dimension, embedding, embedding_sha256
@@ -481,12 +479,9 @@ class SpeakerRepository:
             """,
             (model_key,),
         ).fetchall()
-        sub_centers = self._load_sub_centers(
-            model_key, [int(row["profile_id"]) for row in rows]
-        )
+        sub_centers = self._load_sub_centers(model_key, [int(row["profile_id"]) for row in rows])
         return [
-            self._row_to_profile(row, sub_centers.get(int(row["profile_id"]), []))
-            for row in rows
+            self._row_to_profile(row, sub_centers.get(int(row["profile_id"]), [])) for row in rows
         ]
 
     def list_speakers(self, include_inactive: bool = False) -> list[dict]:

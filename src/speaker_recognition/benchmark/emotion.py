@@ -113,8 +113,7 @@ def run_emotion_benchmark(
     elapsed = perf_counter() - started
     by_condition = {}
     for condition, condition_rows in sorted(
-        (key, list(value))
-        for key, value in _group_by(rows, "condition").items()
+        (key, list(value)) for key, value in _group_by(rows, "condition").items()
     ):
         by_condition[condition] = _classification(condition_rows, "expected", "predicted")
     clean_accuracy = by_condition.get("clean", {}).get("accuracy")

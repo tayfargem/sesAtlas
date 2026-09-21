@@ -77,13 +77,9 @@ def replace_project_version(text: str, version: Version) -> str:
     if len(matches) != 1:
         raise VersioningError("[project] must contain exactly one version field")
     version_match = matches[0]
-    replacement = (
-        f'{version_match.group("prefix")}{version}{version_match.group("suffix")}'
-    )
+    replacement = f"{version_match.group('prefix')}{version}{version_match.group('suffix')}"
     updated_section = (
-        section[: version_match.start()]
-        + replacement
-        + section[version_match.end() :]
+        section[: version_match.start()] + replacement + section[version_match.end() :]
     )
     return text[: project_match.start()] + updated_section + text[project_match.end() :]
 
@@ -100,7 +96,7 @@ def replace_package_version(text: str, version: Version) -> str:
     if len(matches) != 1:
         raise VersioningError("package __init__.py must contain exactly one __version__ field")
     match = matches[0]
-    replacement = f'{match.group("prefix")}{version}{match.group("suffix")}'
+    replacement = f"{match.group('prefix')}{version}{match.group('suffix')}"
     return text[: match.start()] + replacement + text[match.end() :]
 
 
@@ -229,9 +225,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "bump":
-            version = bump_and_commit(
-                args.level, args.commit_type, args.description, args.details
-            )
+            version = bump_and_commit(args.level, args.commit_type, args.description, args.details)
             print(f"Version bumped and committed: {version}")
         else:
             version = check_version(args.greater_than)

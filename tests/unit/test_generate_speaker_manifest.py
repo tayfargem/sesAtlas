@@ -36,9 +36,7 @@ def test_collect_speakers_groups_unique_speakers_and_reports_ignored(tmp_path):
     root = tmp_path / "dataset"
     _make_dataset(root)
 
-    groups, ignored = collect_speakers(
-        root, compile_speaker_pattern(r"^([^-]+)-\d{8}-[^-]+$")
-    )
+    groups, ignored = collect_speakers(root, compile_speaker_pattern(r"^([^-]+)-\d{8}-[^-]+$"))
 
     assert ignored == ["TR-x-20170211-ccr"]
     assert sorted(groups) == ["aliperk"]
@@ -48,9 +46,7 @@ def test_collect_speakers_groups_unique_speakers_and_reports_ignored(tmp_path):
 def test_load_prompt_texts_maps_lowercase_stems(tmp_path):
     session = tmp_path / "session"
     (session / "etc").mkdir(parents=True)
-    (session / "etc" / "prompts-original").write_text(
-        "TR-0007 Büyük TEST.\n", encoding="utf-8"
-    )
+    (session / "etc" / "prompts-original").write_text("TR-0007 Büyük TEST.\n", encoding="utf-8")
 
     assert load_prompt_texts(session) == {"tr-0007": "Büyük TEST."}
     assert load_prompt_texts(tmp_path / "missing") == {}

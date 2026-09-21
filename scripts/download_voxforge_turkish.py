@@ -124,9 +124,7 @@ def main() -> None:
     }
     manifest_path = root / "download-manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    print(
-        f"Prepared {len(speakers)} speakers and {total_wavs} WAV files under {speakers_root}"
-    )
+    print(f"Prepared {len(speakers)} speakers and {total_wavs} WAV files under {speakers_root}")
     print(f"Wrote source URLs and SHA-256 values to {manifest_path}")
 
 

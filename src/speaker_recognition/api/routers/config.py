@@ -14,7 +14,9 @@ def _validated_config(payload: dict[str, Any]) -> ApplicationConfig:
     try:
         return ApplicationConfig.model_validate(payload)
     except ValidationError as exc:
-        raise HTTPException(status_code=422, detail=exc.errors(include_url=False, include_context=False)) from exc  # noqa: E501
+        raise HTTPException(
+            status_code=422, detail=exc.errors(include_url=False, include_context=False)
+        ) from exc  # noqa: E501
 
 
 @router.get("/config")
@@ -71,7 +73,13 @@ def save_configuration(payload: Annotated[dict[str, Any], Body()], request: Requ
     try:
         temporary.replace(destination)
     except OSError as exc:
-        raise HTTPException(status_code=500, detail={"message": str(exc), "transaction": {"runtime": "COMMITTED", "configurationFile": "FAILED"}}) from exc  # noqa: E501
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "message": str(exc),
+                "transaction": {"runtime": "COMMITTED", "configurationFile": "FAILED"},
+            },
+        ) from exc  # noqa: E501
     return {
         "status": "SAVED_AND_APPLIED",
         "transaction": {"runtime": "COMMITTED", "configurationFile": "COMMITTED"},

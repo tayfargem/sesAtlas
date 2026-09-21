@@ -146,16 +146,12 @@ def entries_from_external_mapping(
     with recordings_path.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         if not {"recording_id", "path"}.issubset(set(reader.fieldnames or [])):
-            raise EnrollmentValidationError(
-                "Recordings CSV requires recording_id and path columns"
-            )
+            raise EnrollmentValidationError("Recordings CSV requires recording_id and path columns")
         for row in reader:
             recording_id = (row.get("recording_id") or "").strip()
             path_value = (row.get("path") or "").strip()
             if not recording_id or not path_value:
-                raise EnrollmentValidationError(
-                    "Recordings CSV rows require recording_id and path"
-                )
+                raise EnrollmentValidationError("Recordings CSV rows require recording_id and path")
             audio_path = Path(path_value)
             if not audio_path.is_absolute():
                 audio_path = recordings_path.parent / audio_path
