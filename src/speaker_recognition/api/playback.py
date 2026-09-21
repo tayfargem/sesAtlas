@@ -44,9 +44,7 @@ class PlaybackStore:
 
     def __init__(self, ttl_seconds: int = DEFAULT_TTL_SECONDS):
         self.ttl_seconds = int(ttl_seconds)
-        self._root = Path(
-            tempfile.mkdtemp(prefix="sesatlas-playback-")
-        )
+        self._root = Path(tempfile.mkdtemp(prefix="sesatlas-playback-"))
         self._lock = threading.RLock()
         self._entries: dict[str, tuple[Path, float]] = {}
 

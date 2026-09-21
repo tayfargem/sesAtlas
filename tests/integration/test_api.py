@@ -64,9 +64,7 @@ def test_health_ready_and_routes(demo_config, tone_factory):
         assert response.json()["emotion"]["emotionModel"] == "fake_emotion_deterministic"
 
 
-def test_speaker_catalog_rename_delete_restore_and_references(
-    demo_config, tone_factory
-):
+def test_speaker_catalog_rename_delete_restore_and_references(demo_config, tone_factory):
     demo_config.enrollment.aggregation = "multi_reference"
     first = tone_factory("cat-a1.wav", 300)
     second = tone_factory("cat-a2.wav", 420)
@@ -84,15 +82,11 @@ def test_speaker_catalog_rename_delete_restore_and_references(
         references = client.get("/v1/speakers/CAT_A/references").json()["references"]
         assert len(references) == 2
 
-        renamed = client.patch(
-            "/v1/speakers/CAT_A", json={"displayName": "Yeni Ad"}
-        )
+        renamed = client.patch("/v1/speakers/CAT_A", json={"displayName": "Yeni Ad"})
         assert renamed.status_code == 200, renamed.text
         assert renamed.json()["speaker"]["displayName"] == "Yeni Ad"
         assert client.get("/v1/speakers").json()["speakers"][0]["displayName"] == "Yeni Ad"
-        assert (
-            client.patch("/v1/speakers/CAT_A", json={}).status_code == 422
-        )
+        assert client.patch("/v1/speakers/CAT_A", json={}).status_code == 422
         assert client.patch("/v1/speakers/NOPE", json={"displayName": "x"}).status_code == 404
 
         reference_id = references[0]["id"]
@@ -159,10 +153,13 @@ def test_configuration_ui_and_validation(demo_config):
         assert logo.headers["content-type"] == "image/jpeg"
         assert logo.content.startswith(b"\xff\xd8\xff")
         assert "Konuşmayı Metne Çevir" in response.text
-        assert client.post(
-            "/v1/transcribe",
-            files={"audio_file": ("a.wav", b"audio", "audio/wav")},
-        ).status_code == 503
+        assert (
+            client.post(
+                "/v1/transcribe",
+                files={"audio_file": ("a.wav", b"audio", "audio/wav")},
+            ).status_code
+            == 503
+        )
 
         version = client.get("/v1/version")
         assert version.status_code == 200
@@ -225,6 +222,7 @@ def test_transcription_endpoint_returns_and_persists_result(demo_config, tone_fa
     transcripts = list((tmp_path / "transcripts").glob("*/*/transcript.txt"))
     assert len(transcripts) == 1
     assert transcripts[0].read_text(encoding="utf-8") == "Deneme metni.\n"
+
 
 def test_save_configuration_applies_to_session_and_persists(monkeypatch, tmp_path, demo_config):
     monkeypatch.chdir(tmp_path)
@@ -632,15 +630,11 @@ def test_data_source_files_listing_and_audio_streaming(
 
         missing_source = client.get("/v1/data-sources/nope/files")
         assert missing_source.status_code == 404
-        missing_audio = client.get(
-            "/v1/data-sources/nope/audio", params={"path": "x.wav"}
-        )
+        missing_audio = client.get("/v1/data-sources/nope/audio", params={"path": "x.wav"})
         assert missing_audio.status_code == 404
 
 
-def test_upload_playback_retain_serve_and_expiry(
-    tmp_path, demo_config, tone_factory
-):
+def test_upload_playback_retain_serve_and_expiry(tmp_path, demo_config, tone_factory):
     audio = tone_factory("retained.wav", 300)
     app = create_app(demo_config)
 
@@ -693,9 +687,7 @@ def test_identify_and_process_return_playback_token(demo_config, tone_factory):
         assert processed.json()["playbackToken"]
 
 
-def test_data_source_picker_and_moved_path_update(
-    monkeypatch, tmp_path, demo_config, tone_factory
-):
+def test_data_source_picker_and_moved_path_update(monkeypatch, tmp_path, demo_config, tone_factory):
     monkeypatch.chdir(tmp_path)
     original = tmp_path / "original-source"
     moved = tmp_path / "moved-source"
@@ -706,9 +698,7 @@ def test_data_source_picker_and_moved_path_update(
     monkeypatch.setattr(api_module, "select_local_path", lambda *_: original)
 
     with TestClient(app) as client:
-        picked = client.post(
-            "/v1/data-sources/select-path", json={"sourceType": "folder"}
-        )
+        picked = client.post("/v1/data-sources/select-path", json={"sourceType": "folder"})
         assert picked.json() == {"status": "SELECTED", "path": str(original)}
         source = client.post(
             "/v1/data-sources",
@@ -730,9 +720,7 @@ def test_data_source_paths_are_guarded_by_configuration(tmp_path, demo_config):
     app = create_app(demo_config)
 
     with TestClient(app) as client:
-        picker = client.post(
-            "/v1/data-sources/select-path", json={"sourceType": "folder"}
-        )
+        picker = client.post("/v1/data-sources/select-path", json={"sourceType": "folder"})
         assert picker.status_code == 403
         rejected = client.post(
             "/v1/data-sources",
@@ -1043,9 +1031,7 @@ def test_bulk_delete_and_restore_speakers(demo_config, tone_factory):
         assert sorted(item["externalId"] for item in active) == ["BULK_0", "BULK_2"]
 
 
-def test_merge_speakers_moves_references_and_recomputes_centroid(
-    demo_config, tone_factory
-):
+def test_merge_speakers_moves_references_and_recomputes_centroid(demo_config, tone_factory):
     demo_config.enrollment.aggregation = "multi_reference"
     source_tones = [tone_factory("mrg-s1.wav", 300), tone_factory("mrg-s2.wav", 330)]
     target_tone = tone_factory("mrg-t1.wav", 620)
@@ -1141,9 +1127,7 @@ def test_sub_center_enrollment_persists_and_migrates(demo_config, tone_factory):
 
     with sqlite3.connect(demo_config.paths.database) as connection:
         connection.row_factory = sqlite3.Row
-        count = connection.execute(
-            "SELECT COUNT(*) FROM speaker_sub_centers"
-        ).fetchone()[0]
+        count = connection.execute("SELECT COUNT(*) FROM speaker_sub_centers").fetchone()[0]
     assert count >= 1
 
 
@@ -1169,7 +1153,5 @@ def test_switching_to_centroid_clears_persisted_sub_centers(demo_config, tone_fa
     import sqlite3
 
     with sqlite3.connect(demo_config.paths.database) as connection:
-        count = connection.execute(
-            "SELECT COUNT(*) FROM speaker_sub_centers"
-        ).fetchone()[0]
+        count = connection.execute("SELECT COUNT(*) FROM speaker_sub_centers").fetchone()[0]
     assert count == 0

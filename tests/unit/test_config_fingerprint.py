@@ -70,9 +70,7 @@ def test_compare_configs_reports_mismatched_parameter_names():
     assert match
     assert mismatched == []
 
-    match, mismatched = compare_configs(
-        {"window_seconds": 5.0, "vad_threshold": 0.7}, current
-    )
+    match, mismatched = compare_configs({"window_seconds": 5.0, "vad_threshold": 0.7}, current)
     assert not match
     assert set(mismatched) == {"window_seconds", "vad_threshold"}
 

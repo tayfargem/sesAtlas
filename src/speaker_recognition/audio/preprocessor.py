@@ -64,14 +64,10 @@ class AudioPreprocessor:
         if self.config.mono_merge == "energy_select" and audio.channels > 1:
             mono = self._energy_select_merge(audio.samples, audio.sample_rate)
         else:
-            mono = np.ascontiguousarray(
-                np.mean(audio.samples, axis=0, dtype=np.float32)
-            )
+            mono = np.ascontiguousarray(np.mean(audio.samples, axis=0, dtype=np.float32))
         return [AudioStream("SPEAKER_00", np.ascontiguousarray(mono), audio.sample_rate)]
 
-    def _energy_select_merge(
-        self, samples: np.ndarray, sample_rate: int
-    ) -> np.ndarray:
+    def _energy_select_merge(self, samples: np.ndarray, sample_rate: int) -> np.ndarray:
         channels = samples.shape[0]
         total = samples.shape[1]
         if channels <= 1:
@@ -86,9 +82,7 @@ class AudioPreprocessor:
         selected = frames[best, np.arange(len(best)), :].reshape(-1)[:total]
         return np.ascontiguousarray(selected, dtype=np.float32)
 
-    def _apply_analysis_window(
-        self, samples: np.ndarray, sample_rate: int
-    ) -> np.ndarray:
+    def _apply_analysis_window(self, samples: np.ndarray, sample_rate: int) -> np.ndarray:
         origin = self.config.analysis_window_origin
         seconds = self.config.analysis_window_seconds
         if origin == "full" or seconds is None or seconds <= 0:
@@ -117,8 +111,7 @@ class AudioPreprocessor:
             if path.is_file() and path.stat().st_size < self.config.min_file_size_bytes:
                 self._skip(
                     "SMALL_FILE",
-                    f"Audio file is below the minimum size "
-                    f"{self.config.min_file_size_bytes} bytes",
+                    f"Audio file is below the minimum size {self.config.min_file_size_bytes} bytes",
                 )
         except OSError:
             pass

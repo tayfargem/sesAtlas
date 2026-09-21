@@ -59,9 +59,7 @@ def test_split_threshold_gates_splitting():
     below = generate_sub_centers(
         refs, [1.0, 1.0], max_sub_centers=2, split_threshold=distance + 0.01
     )
-    at = generate_sub_centers(
-        refs, [1.0, 1.0], max_sub_centers=2, split_threshold=distance
-    )
+    at = generate_sub_centers(refs, [1.0, 1.0], max_sub_centers=2, split_threshold=distance)
     assert len(below) == 1
     assert len(at) == 2
 

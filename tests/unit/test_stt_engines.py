@@ -99,9 +99,7 @@ def test_wav2vec_adapter_resamples_and_decodes(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "torchaudio", fake_audio)
     monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
 
-    result = Wav2VecTurkishEngine("wav-tr", "cpu", "int8").transcribe(
-        tmp_path / "audio.wav"
-    )
+    result = Wav2VecTurkishEngine("wav-tr", "cpu", "int8").transcribe(tmp_path / "audio.wav")
 
     assert result.text == "MERHABA"
     assert result.segments[0].end_seconds == 1.0

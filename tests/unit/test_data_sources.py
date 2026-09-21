@@ -41,7 +41,6 @@ def test_folder_statistics_count_first_level_folders_as_speakers(tmp_path, tone_
 def test_speaker_pattern_merges_session_folders_into_unique_speakers(tmp_path, tone_factory):
     import pytest
 
-
     root = tmp_path / "voxforge"
     for name in ("aliperk-20150308-yyz", "aliperk-20150309-aab", "TR-x-20170211-ccr"):
         session = root / name
@@ -58,9 +57,7 @@ def test_speaker_pattern_merges_session_folders_into_unique_speakers(tmp_path, t
     inventory = registry.inventory(source["id"])
     assert [item["speakerId"] for item in inventory] == ["aliperk"]
 
-    updated = registry.update(
-        source["id"], speaker_id_pattern=None, pattern_changed=True
-    )
+    updated = registry.update(source["id"], speaker_id_pattern=None, pattern_changed=True)
     assert updated["speakerIdPattern"] is None
     assert updated["stats"]["speakerCount"] == 3
     assert updated["stats"]["fileCount"] == 3
@@ -185,9 +182,7 @@ def test_detect_folder_layout_recommends_gsm_for_stereo_phone_folders(tmp_path):
     assert result["examples"]
 
 
-def test_detect_folder_layout_recommends_flat_for_mono_speaker_folders(
-    tmp_path, tone_factory
-):
+def test_detect_folder_layout_recommends_flat_for_mono_speaker_folders(tmp_path, tone_factory):
     from speaker_recognition.data_sources import detect_folder_layout
 
     root = tmp_path / "speakers"
@@ -235,9 +230,7 @@ def test_registry_add_resolves_auto_layout_and_persists_gsm_stats(tmp_path):
     assert flat_source["folderLayout"] == "flat"
 
 
-def test_registry_update_changes_folder_layout_and_refreshes_stats(
-    tmp_path, tone_factory
-):
+def test_registry_update_changes_folder_layout_and_refreshes_stats(tmp_path, tone_factory):
     from speaker_recognition.data_sources import DataSourceRegistry
 
     root = make_gsm_root(tmp_path / "mixed")

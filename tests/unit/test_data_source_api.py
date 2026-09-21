@@ -90,9 +90,7 @@ def test_preview_flat_layout_keeps_speaker_folders(demo_config, tmp_path):
     assert [item["speakerId"] for item in payload["speakers"]] == ["ali"]
 
 
-def test_add_source_persists_folder_layout_and_gsm_inventory_exposes_phones(
-    demo_config, tmp_path
-):
+def test_add_source_persists_folder_layout_and_gsm_inventory_exposes_phones(demo_config, tmp_path):
     root = make_gsm_root(tmp_path / "gsm")
     demo_config.enrollment.gsm_use_channel_sides = True
     client = make_client(demo_config)
@@ -121,9 +119,7 @@ def test_add_source_persists_folder_layout_and_gsm_inventory_exposes_phones(
     return source
 
 
-def test_enroll_from_gsm_source_enrolls_both_sides_of_selected_phone(
-    demo_config, tmp_path
-):
+def test_enroll_from_gsm_source_enrolls_both_sides_of_selected_phone(demo_config, tmp_path):
     source = test_add_source_persists_folder_layout_and_gsm_inventory_exposes_phones(
         demo_config, tmp_path
     )
@@ -154,9 +150,7 @@ def test_patch_can_switch_flat_source_to_gsm_layout(demo_config, tmp_path):
     source_id = added.json()["source"]["id"]
     assert added.json()["source"]["folderLayout"] == "flat"
 
-    patched = client.patch(
-        f"/v1/data-sources/{source_id}", json={"folderLayout": "gsm"}
-    )
+    patched = client.patch(f"/v1/data-sources/{source_id}", json={"folderLayout": "gsm"})
 
     assert patched.status_code == 200
     updated = patched.json()["source"]
@@ -208,9 +202,7 @@ def test_enroll_from_named_gsm_source_enrolls_customer_only(demo_config, tmp_pat
     )
     source_id = added.json()["source"]["id"]
 
-    response = client.post(
-        f"/v1/data-sources/{source_id}/enroll", json={"selection": "all"}
-    )
+    response = client.post(f"/v1/data-sources/{source_id}/enroll", json={"selection": "all"})
 
     assert response.status_code == 200
     payload = response.json()

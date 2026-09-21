@@ -145,18 +145,14 @@ def test_ensure_profile_sub_centers_migrates_existing_catalog(tmp_path):
         _enroll(repository, "B", [np.array([0.7, 0.7])])
         assert repository.get_profile("A", "model").sub_centers == []
 
-        ensure_profile_sub_centers(
-            repository, "model", max_sub_centers=3, split_threshold=0.15
-        )
+        ensure_profile_sub_centers(repository, "model", max_sub_centers=3, split_threshold=0.15)
 
         profile_a = repository.get_profile("A", "model")
         profile_b = repository.get_profile("B", "model")
         assert len(profile_a.sub_centers) == 2
         assert len(profile_b.sub_centers) == 1
         revision = repository.catalog_revision
-        ensure_profile_sub_centers(
-            repository, "model", max_sub_centers=3, split_threshold=0.15
-        )
+        ensure_profile_sub_centers(repository, "model", max_sub_centers=3, split_threshold=0.15)
         assert repository.catalog_revision == revision
     finally:
         repository.close()

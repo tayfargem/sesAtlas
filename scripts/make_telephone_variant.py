@@ -17,9 +17,7 @@ def make_telephone_variant(input_path: str | Path, output_path: str | Path, code
 
         pcm = (np.clip(telephone, -1, 1) * 32767).astype("<i2").tobytes()
         encoded = audioop.lin2alaw(pcm, 2) if codec == "alaw" else audioop.lin2ulaw(pcm, 2)
-        decoded = (
-            audioop.alaw2lin(encoded, 2) if codec == "alaw" else audioop.ulaw2lin(encoded, 2)
-        )
+        decoded = audioop.alaw2lin(encoded, 2) if codec == "alaw" else audioop.ulaw2lin(encoded, 2)
         telephone = np.frombuffer(decoded, dtype="<i2").astype(np.float32) / 32768
     restored = resample_poly(telephone, 2, 1).astype(np.float32)
     output = Path(output_path)

@@ -351,9 +351,7 @@ def entries_from_gsm_directory(
                         grouped[speaker_id] = entry
                     entry.files.append(recording.file_path)
                     entry.channel_indexes.append(channel_index)
-                    entry.recording_ids.append(
-                        f"{phone.phone_number}/{recording.file_path.name}"
-                    )
+                    entry.recording_ids.append(f"{phone.phone_number}/{recording.file_path.name}")
         entries = list(grouped.values())
         if not entries:
             raise EnrollmentValidationError(
@@ -608,14 +606,10 @@ def gsm_inventory(
     extract = set(extract_roles) if extract_roles else {"customer"}
     for phone in report.phones:
         gelen = sum(
-            1
-            for r in phone.recordings
-            if r.status == "NAMED" and r.direction == GSM_CUSTOMER_TERM
+            1 for r in phone.recordings if r.status == "NAMED" and r.direction == GSM_CUSTOMER_TERM
         )
         giden = sum(
-            1
-            for r in phone.recordings
-            if r.status == "NAMED" and r.direction == GSM_AGENT_TERM
+            1 for r in phone.recordings if r.status == "NAMED" and r.direction == GSM_AGENT_TERM
         )
         named_total = gelen + giden
         skipped_recordings = [r for r in phone.recordings if r.status != "NAMED"]

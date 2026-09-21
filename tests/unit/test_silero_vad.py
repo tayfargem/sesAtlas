@@ -29,6 +29,7 @@ def test_empty_primary_vad_retries_lower_thresholds_after_leveling(monkeypatch):
 def test_silent_input_does_not_retry(monkeypatch):
     detector = SileroVoiceActivityDetector(VadConfig())
     calls: list[float] = []
+
     def timestamps(_audio, threshold):
         calls.append(threshold)
         return []

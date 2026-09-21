@@ -58,6 +58,7 @@ UPDATE metadata SET value='3' WHERE key='schema_version';
 
 ```python
 """Configuration fingerprinting for embedding provenance."""
+
 import json
 from hashlib import sha256
 from typing import Any
@@ -65,7 +66,7 @@ from typing import Any
 # Critical parameters that directly affect embedding output
 CRITICAL_PARAMS = {
     "embedding.window_seconds",
-    "embedding.window_hop_seconds", 
+    "embedding.window_hop_seconds",
     "embedding.max_query_windows",
     "embedding.min_segment_seconds",
     "audio.target_sample_rate",
@@ -74,6 +75,7 @@ CRITICAL_PARAMS = {
     "vad.min_speech_duration_ms",
     "vad.min_silence_duration_ms",
 }
+
 
 def extract_extraction_config(config: ApplicationConfig) -> dict[str, Any]:
     """Extract critical parameters into a JSON-serializable dict."""
@@ -89,15 +91,14 @@ def extract_extraction_config(config: ApplicationConfig) -> dict[str, Any]:
         "vad_min_silence_duration_ms": config.vad.min_silence_duration_ms,
     }
 
+
 def compute_fingerprint(config_dict: dict[str, Any]) -> str:
     """Compute SHA-256 fingerprint from config dict."""
     serialized = json.dumps(config_dict, sort_keys=True, ensure_ascii=False)
     return sha256(serialized.encode()).hexdigest()[:16]  # First 16 chars
 
-def compare_fingerprints(
-    stored: str | None, 
-    current: str
-) -> tuple[bool, list[str]]:
+
+def compare_fingerprints(stored: str | None, current: str) -> tuple[bool, list[str]]:
     """Compare stored fingerprint with current. Returns (match, mismatched_params)."""
     if stored is None:
         return True, []  # No stored config = assume compatible
@@ -245,28 +246,24 @@ def list_speakers(
     includeInactive: Annotated[bool, Query()] = False,
 ):
     # ... existing code ...
-    current_fingerprint = compute_fingerprint(
-        extract_extraction_config(services().config)
-    )
-    
+    current_fingerprint = compute_fingerprint(extract_extraction_config(services().config))
+
     for row in rows:
         item = serialize(row)
         # ... existing models code ...
-        
+
         # NEW: Check for config mismatch
         speaker_fingerprints = set()
         for ref in services().repository.list_references(
-            services().embedder.model_key, 
-            row["external_id"], 
-            active_only=True
+            services().embedder.model_key, row["external_id"], active_only=True
         ):
             if ref.config_fingerprint:
                 speaker_fingerprints.add(ref.config_fingerprint)
-        
+
         item["configMismatch"] = bool(speaker_fingerprints - {current_fingerprint})
         item["currentFingerprint"] = current_fingerprint
         speakers.append(item)
-    
+
     return {"speakers": speakers}
 ```
 
@@ -279,17 +276,15 @@ def config_status():
     runtime = services()
     current_config = extract_extraction_config(runtime.config)
     current_fingerprint = compute_fingerprint(current_config)
-    
+
     # Count speakers with mismatches
-    all_refs = runtime.repository.list_references(
-        runtime.embedder.model_key, active_only=True
-    )
-    
+    all_refs = runtime.repository.list_references(runtime.embedder.model_key, active_only=True)
+
     mismatched_speakers = set()
     for ref in all_refs:
         if ref.config_fingerprint and ref.config_fingerprint != current_fingerprint:
             mismatched_speakers.add(ref.speaker_id)
-    
+
     return {
         "currentConfig": current_config,
         "currentFingerprint": current_fingerprint,

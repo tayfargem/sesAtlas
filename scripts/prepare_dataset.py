@@ -67,12 +67,12 @@ def main() -> None:
         token = unknown[idx]
         if token.startswith("--") and "." in token:
             if "=" in token:
-                extra_overrides.append(f"{token[2:].split('=',1)[0]}={token.split('=',1)[1]}")
+                extra_overrides.append(f"{token[2:].split('=', 1)[0]}={token.split('=', 1)[1]}")
                 idx += 1
             else:
                 if idx + 1 >= len(unknown) or unknown[idx + 1].startswith("--"):
                     raise SystemExit(f"Override {token} requires a value")
-                extra_overrides.append(f"{token[2:]}={unknown[idx+1]}")
+                extra_overrides.append(f"{token[2:]}={unknown[idx + 1]}")
                 idx += 2
         else:
             parser.error(f"unrecognized arguments: {' '.join(unknown[idx:])}")

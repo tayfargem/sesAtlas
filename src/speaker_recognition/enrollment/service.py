@@ -210,9 +210,7 @@ class EnrollmentService:
                 break
             window += 1
 
-    def _quality(
-        self, stream: AudioStream, speech_seconds: float
-    ) -> tuple[float, float, float]:
+    def _quality(self, stream: AudioStream, speech_seconds: float) -> tuple[float, float, float]:
         activity_ratio = min(1.0, speech_seconds / max(stream.duration_seconds, 1e-6))
         clipping_ratio = float(np.mean(np.abs(stream.samples) >= 0.999))
         duration_score = min(1.0, speech_seconds / self.config.duration_saturation_seconds)
@@ -373,9 +371,9 @@ class EnrollmentService:
             )
 
         added = duplicates = 0
-        if (
-            isinstance(self.repository, SpeakerRepository)
-            and self.config.aggregation in ("multi_reference", "sub_center")
+        if isinstance(self.repository, SpeakerRepository) and self.config.aggregation in (
+            "multi_reference",
+            "sub_center",
         ):
             for item in processed:
                 _, inserted = self.repository.add_reference(

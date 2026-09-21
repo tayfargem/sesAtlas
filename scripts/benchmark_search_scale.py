@@ -31,8 +31,7 @@ def main() -> None:
     owners = np.arange(args.references, dtype=np.int64) % args.speakers
     reference_vectors = normalize_l2_batch(
         centroids[owners]
-        + 0.12
-        * rng.standard_normal((args.references, args.dimension), dtype=np.float32)
+        + 0.12 * rng.standard_normal((args.references, args.dimension), dtype=np.float32)
     )
     profiles = [
         SpeakerProfile(

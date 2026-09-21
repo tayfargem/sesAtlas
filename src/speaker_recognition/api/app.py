@@ -179,9 +179,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     data_sources = DataSourceRegistry(selected.paths.data_sources)
     job_manager = JobManager()
     playback = PlaybackStore(selected.api.playback_ttl_seconds)
-    request_lease: ContextVar[dict[str, Any] | None] = ContextVar(
-        "request_lease", default=None
-    )
+    request_lease: ContextVar[dict[str, Any] | None] = ContextVar("request_lease", default=None)
 
     def ensure_allowed_data_path(path: str | Path) -> Path:
         from .helpers import ensure_allowed_data_path as _helpers_ensure
@@ -387,9 +385,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             candidate.diarization.enabled = False
             candidate.emotion.enabled = False
             candidate.search.backend = "numpy"
-            candidate.search.metric = cast(
-                MatchingMetric, str(options.get("metric", "cosine"))
-            )
+            candidate.search.metric = cast(MatchingMetric, str(options.get("metric", "cosine")))
             candidate.search.on_mismatch = "rebuild"
             profile = candidate.identification.profile_for(candidate.search.metric)
             profile.similarity_threshold = float(options.get("similarityThreshold", 0.7))
@@ -467,18 +463,14 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     profile = candidate.identification.profile_for(candidate.search.metric)
                     profile.similarity_threshold = float(options["similarityThreshold"])
                     if candidate.search.metric == "cosine":
-                        candidate.identification.similarity_threshold = (
-                            profile.similarity_threshold
-                        )
+                        candidate.identification.similarity_threshold = profile.similarity_threshold
                     else:
                         candidate.identification.metric_profiles[candidate.search.metric] = profile
                 if "margin" in options:
                     profile = candidate.identification.profile_for(candidate.search.metric)
                     profile.min_top1_top2_margin = float(options["margin"])
                     if candidate.search.metric == "cosine":
-                        candidate.identification.min_top1_top2_margin = (
-                            profile.min_top1_top2_margin
-                        )
+                        candidate.identification.min_top1_top2_margin = profile.min_top1_top2_margin
                     else:
                         candidate.identification.metric_profiles[candidate.search.metric] = profile
                 # Every manifest row runs exactly once; test_runs/warmup_runs are legacy
@@ -580,9 +572,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             )
         ]
         database = state.config.paths.database
-        already_registered = any(
-            Path(item["path"]) == database.resolve() for item in sources
-        )
+        already_registered = any(Path(item["path"]) == database.resolve() for item in sources)
         if database.is_file() and not already_registered:
             active = inspect_source(database, "database")
             sources.insert(
@@ -740,9 +730,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 )
 
             runtime = services()
-            connection = sqlite3.connect(
-                f"file:{Path(source['path']).resolve()}?mode=ro", uri=True
-            )
+            connection = sqlite3.connect(f"file:{Path(source['path']).resolve()}?mode=ro", uri=True)
             connection.row_factory = sqlite3.Row
             imported: list[dict[str, Any]] = []
             try:
@@ -782,20 +770,18 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 "items": imported,
             }
         except (
-                KeyError,
-                OSError,
-                SpeakerRecognitionError,
-                ValueError,
-                sqlite3.DatabaseError,
-            ) as exc:
-                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            KeyError,
+            OSError,
+            SpeakerRecognitionError,
+            ValueError,
+            sqlite3.DatabaseError,
+        ) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         finally:
             job_manager.finish()
 
     @application.post("/v1/data-sources/{source_id}/process")
-    def process_data_source_audio(
-        source_id: str, payload: Annotated[dict[str, Any], Body()]
-    ):
+    def process_data_source_audio(source_id: str, payload: Annotated[dict[str, Any], Body()]):
         try:
             source = data_sources.get(source_id)
             ensure_allowed_data_path(source["path"])
@@ -1067,25 +1053,19 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             if raw_path is not None and not str(raw_path).strip():
                 raise ValueError("path cannot be empty")
             allowed_path = (
-                ensure_allowed_data_path(str(raw_path).strip())
-                if raw_path is not None
-                else None
+                ensure_allowed_data_path(str(raw_path).strip()) if raw_path is not None else None
             )
             raw_pattern = payload.get("speakerIdPattern")
             pattern_changed = "speakerIdPattern" in payload
             source = data_sources.update(
                 source_id,
                 name=payload.get("name"),
-                path=(
-                    allowed_path
-                ),
+                path=(allowed_path),
                 source_type=payload.get("sourceType"),
                 enabled=payload.get("enabled"),
                 refresh=bool(payload.get("refresh", False)),
                 speaker_id_pattern=(
-                    str(raw_pattern).strip() or None
-                    if raw_pattern is not None
-                    else None
+                    str(raw_pattern).strip() or None if raw_pattern is not None else None
                 ),
                 pattern_changed=pattern_changed,
                 folder_layout=payload.get("folderLayout"),
@@ -1267,18 +1247,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             },
             "devices": {
                 "app": resolved(current.app.device),
-                "embedding": component_device(
-                    runtime.embedder, current.embedding.device
-                ),
-                "vad": (
-                    f"{current.vad.provider} (cpu)"
-                    if current.vad.enabled
-                    else "disabled"
-                ),
+                "embedding": component_device(runtime.embedder, current.embedding.device),
+                "vad": (f"{current.vad.provider} (cpu)" if current.vad.enabled else "disabled"),
                 "diarization": (
-                    current.diarization.provider
-                    if current.diarization.enabled
-                    else "disabled"
+                    current.diarization.provider if current.diarization.enabled else "disabled"
                 ),
                 "emotion": optional_device(
                     current.emotion.enabled, runtime.emotion, current.emotion.device
@@ -1361,9 +1333,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         runtime = services()
         current_config = extract_extraction_config(runtime.config)
         current_fingerprint = compute_fingerprint(current_config)
-        all_refs = runtime.repository.list_references(
-            runtime.embedder.model_key, active_only=True
-        )
+        all_refs = runtime.repository.list_references(runtime.embedder.model_key, active_only=True)
         mismatched_speakers = set()
         for ref in all_refs:
             if ref.config_fingerprint and ref.config_fingerprint != current_fingerprint:
@@ -1424,12 +1394,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     target_id,
                     model_key,
                     limit=runtime.enrollment.config.max_active_references,
-                    quality_weight=(
-                        runtime.enrollment.config.quality_selection_weight
-                    ),
-                    diversity_weight=(
-                        runtime.enrollment.config.diversity_selection_weight
-                    ),
+                    quality_weight=(runtime.enrollment.config.quality_selection_weight),
+                    diversity_weight=(runtime.enrollment.config.diversity_selection_weight),
                 )
         except SpeakerNotFoundError:
             pass
@@ -1517,9 +1483,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.post("/v1/enrollment/batch")
     async def enroll_batch_endpoint(
-        source_type: Annotated[
-            Literal["directory", "manifest", "external_mapping"], Form()
-        ],
+        source_type: Annotated[Literal["directory", "manifest", "external_mapping"], Form()],
         audio_files: Annotated[list[UploadFile], File()],
         relative_paths: Annotated[list[str], Form()],
         manifest_file: Annotated[UploadFile | None, File()] = None,
@@ -1675,9 +1639,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 customer_label=enrollment_config.gsm_customer_label,
                 cc_label=enrollment_config.gsm_cc_label,
             )
-            selected_phones = {
-                str(item) for item in payload.get("phoneNumbers", []) if str(item)
-            }
+            selected_phones = {str(item) for item in payload.get("phoneNumbers", []) if str(item)}
             entries = filter_entries_by_phones(entries, selected_phones)
             if not entries:
                 raise ValueError("No phone number selection matches enrollable speakers")
@@ -1732,9 +1694,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     async def verify(
         speaker_id: Annotated[str, Form()],
         audio_file: Annotated[UploadFile, File()],
-        metric: Annotated[
-            Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()
-        ] = None,
+        metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
     ):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
             return with_playback(
@@ -1744,17 +1704,13 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     @application.post("/v1/identify")
     async def identify(
         audio_file: Annotated[UploadFile, File()],
-        metric: Annotated[
-            Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()
-        ] = None,
+        metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
         all_metrics: Annotated[bool, Form()] = False,
     ):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
             pipeline = services().pipeline
             if all_metrics:
-                results = pipeline.identify_metrics(
-                    path, ["hybrid", "cosine", "l2", "hamming"]
-                )
+                results = pipeline.identify_metrics(path, ["hybrid", "cosine", "l2", "hamming"])
                 return with_playback({"results": serialize(results)}, path)
             result = pipeline.process(path, metric)
             if len(result.speakers) != 1:
@@ -1766,16 +1722,12 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     @application.post("/v1/diarize")
     async def diarize(audio_file: Annotated[UploadFile, File()]):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            return with_playback(
-                {"segments": serialize(services().pipeline.diarize(path))}, path
-            )
+            return with_playback({"segments": serialize(services().pipeline.diarize(path))}, path)
 
     @application.post("/v1/process")
     async def process(
         audio_file: Annotated[UploadFile, File()],
-        metric: Annotated[
-            Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()
-        ] = None,
+        metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
     ):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
             runtime = services()

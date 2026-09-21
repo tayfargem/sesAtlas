@@ -218,8 +218,7 @@ def run_scaling_benchmark(runtime: ApplicationServices, manifest: Path, scales: 
     runtime.config.benchmark.warmup_runs = 0
     try:
         remaining = [
-            run_benchmark(runtime, manifest, file_count=size, record=False)
-            for size in scales[1:]
+            run_benchmark(runtime, manifest, file_count=size, record=False) for size in scales[1:]
         ]
     finally:
         runtime.config.benchmark.warmup_runs = original_warmups

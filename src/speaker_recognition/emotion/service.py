@@ -64,9 +64,7 @@ def window_bounds(duration: float, window: float, hop: float) -> list[tuple[floa
     return [(value, min(duration, value + window)) for value in starts]
 
 
-def _intersections(
-    segments: list[SpeechSegment], start: float, end: float
-) -> list[SpeechSegment]:
+def _intersections(segments: list[SpeechSegment], start: float, end: float) -> list[SpeechSegment]:
     output = []
     for segment in segments:
         left = max(start, segment.start_seconds)
@@ -84,9 +82,7 @@ def _waveform(stream: AudioStream, segments: list[SpeechSegment]) -> np.ndarray:
         if end > start:
             chunks.append(stream.samples[start:end])
     return (
-        np.concatenate(chunks).astype(np.float32, copy=False)
-        if chunks
-        else np.empty(0, np.float32)
+        np.concatenate(chunks).astype(np.float32, copy=False) if chunks else np.empty(0, np.float32)
     )
 
 

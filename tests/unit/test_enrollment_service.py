@@ -254,4 +254,3 @@ def test_spread_sampling_disabled_uses_whole_files_in_order(tmp_path, monkeypatc
 
     assert result.reference_count == 5
     assert result.speech_duration_seconds == pytest.approx(25.0, abs=1e-6)
-

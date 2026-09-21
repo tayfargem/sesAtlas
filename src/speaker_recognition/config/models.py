@@ -123,9 +123,7 @@ class EmbeddingConfig(StrictModel):
 class EmotionConfig(StrictModel):
     enabled: bool = False
     provider: Literal["emotion2vec", "fake"] = "emotion2vec"
-    model: Literal["emotion2vec_plus_base", "emotion2vec_plus_large"] = (
-        "emotion2vec_plus_base"
-    )
+    model: Literal["emotion2vec_plus_base", "emotion2vec_plus_large"] = "emotion2vec_plus_base"
     device: DevicePreference = "auto"
     window_seconds: float = Field(10.0, gt=0)
     hop_seconds: float = Field(5.0, gt=0)
@@ -191,9 +189,7 @@ class SearchConfig(StrictModel):
     simhash_seed: int = 1701
     require_calibration: bool = False
     hybrid: HybridMetricConfig = Field(default_factory=HybridMetricConfig)
-    score_calibration: ScoreCalibrationConfig = Field(
-        default_factory=ScoreCalibrationConfig
-    )
+    score_calibration: ScoreCalibrationConfig = Field(default_factory=ScoreCalibrationConfig)
     duration_saturation_seconds: float = Field(
         10.0,
         gt=0,
@@ -220,18 +216,12 @@ class IdentificationMetricProfile(StrictModel):
 
 def _identification_profiles() -> dict[str, IdentificationMetricProfile]:
     return {
-        "cosine": IdentificationMetricProfile(
-            similarity_threshold=0.70, min_top1_top2_margin=0.05
-        ),
-        "l2": IdentificationMetricProfile(
-            similarity_threshold=0.613, min_top1_top2_margin=0.03
-        ),
+        "cosine": IdentificationMetricProfile(similarity_threshold=0.70, min_top1_top2_margin=0.05),
+        "l2": IdentificationMetricProfile(similarity_threshold=0.613, min_top1_top2_margin=0.03),
         "hamming": IdentificationMetricProfile(
             similarity_threshold=0.70, min_top1_top2_margin=0.05
         ),
-        "hybrid": IdentificationMetricProfile(
-            similarity_threshold=0.82, min_top1_top2_margin=0.03
-        ),
+        "hybrid": IdentificationMetricProfile(similarity_threshold=0.82, min_top1_top2_margin=0.03),
     }
 
 
@@ -380,7 +370,8 @@ class ApplicationConfig(StrictModel):
         if (
             self.vad.enabled
             and self.vad.provider == "silero"
-            and self.audio.target_sample_rate not in {
+            and self.audio.target_sample_rate
+            not in {
                 8_000,
                 16_000,
             }

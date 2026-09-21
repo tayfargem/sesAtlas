@@ -49,15 +49,13 @@ def main() -> None:
             else:
                 if index + 1 >= len(unknown) or unknown[index + 1].startswith("--"):
                     raise SystemExit(f"Override {token} requires a value")
-                overrides.append(f"{token[2:]}={unknown[index+1]}")
+                overrides.append(f"{token[2:]}={unknown[index + 1]}")
                 index += 2
         else:
             parser.error(f"unrecognized arguments: {' '.join(unknown[index:])}")
     config = load_config(args.config, overrides if overrides else None)
     runtime = create_services(config)
-    distributions = {
-        metric: {"same": [], "different": []} for metric in METRICS
-    }
+    distributions = {metric: {"same": [], "different": []} for metric in METRICS}
     try:
         with Path(args.manifest).open("r", encoding="utf-8", newline="") as handle:
             for row in csv.DictReader(handle):
@@ -91,9 +89,7 @@ def main() -> None:
             "targetFarThreshold": target_threshold,
             "farAtTarget": far,
             "frrAtTarget": frr,
-            "minTop1Top2Margin": config.identification.profile_for(
-                metric
-            ).min_top1_top2_margin,
+            "minTop1Top2Margin": config.identification.profile_for(metric).min_top1_top2_margin,
         }
     report = {
         "fingerprint": calibration_fingerprint(config, runtime.embedder.model_key),
