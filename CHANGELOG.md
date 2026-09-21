@@ -1,0 +1,167 @@
+# Changelog
+
+All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
+
+## [0.9.1] - 2026-09-21
+- maint: reorganize repository layout, add MIT LICENSE and CHANGELOG, track the model manifest, and drop platform-specific cache-clean scripts in favor of `make clean`.
+
+## [1.0.2]
+- fix: wire helpers and use temp_upload_file
+
+## [1.0.1]
+- fix: deduplicate API and UI code
+
+## [1.0.0]
+- release: consolidate config to base+docker with CLI overrides
+
+## [0.21.0]
+- feat: GSM filename direction detection is now the default
+
+## [0.20.0]
+- feat: spread sampling for multi-file GSM enrollment and system requirements
+
+## [0.19.0]
+- fix: move .hidden CSS rule to end of stylesheet to fix enrollment modal
+- feat: integrate GSM folder layout into data sources with auto-detect and enroll UI
+
+## [0.18.0]
+- feat: add GSM stereo folder channel analysis and enrollment
+
+## [0.17.0]
+- feat: store embedding extraction config and warn on profile mismatch
+
+## [0.16.1]
+- maint: align mypy check target with runtime Python 3.12
+- fix: fix mypy Optional narrowing errors in hybrid candidate scoring
+- maint: pre-push on local
+
+## [0.16.0]
+- feat: overhaul speaker management with bulk actions, merge and model provenance
+
+## [0.15.1]
+- fix: repair dashboard benchmark trigger and progress reporting
+
+## [0.15.0]
+- feat: add benchmark run delete/restore with undo in dashboard
+
+## [0.14.0]
+- feat: unify hybrid candidate scoring across search backends
+
+## [0.13.0]
+- feat: improve search matching accuracy with hybrid scoring, weighted aggregation, and score calibration
+
+## [0.12.0]
+- feat: report resolved per-component devices in version endpoint
+
+## [0.11.1]
+- fix: cover slow job phases and idle waits in progress reporting
+
+## [0.11.0]
+- feat: add live job progress tracking for heavy operations
+
+## [0.10.1]
+- fix: rebuild stale FAISS index over empty catalog automatically
+
+## [0.10.0]
+- feat: add speaker catalog management screen and reference controls
+
+## [0.9.0]
+- feat: add call-center robustness options
+- feat: add one-click speaker pattern examples to data sources UI
+
+## [0.8.1]
+- fix: fix player guard so sesatlasPlayer initializes on UI pages
+
+## [0.8.0]
+- feat: add reusable audio player and record playback in GUI
+- feat: add speaker id patterns for session-style folders
+
+## [0.7.1]
+- test: fix stereo diarization regression test
+- fix: workflow version_policy
+
+## [0.7.0]
+- feat: add selectable sub-center speaker profiles
+- feat: add benchmark run details page and failure diagnostics
+
+## [0.6.3]
+- test: add repeatable coverage reporting
+
+## [0.6.2]
+- docs: update gitignore
+- docs: document index mismatch recovery
+- docs: todo update
+
+## [0.6.1]
+- fix: satisfy serializer style gate
+- fix: modernize serializer isinstance check
+
+## [0.6.0]
+- feat: harden VAD level handling
+- feat: add data source browser and settings-managed API security
+
+## [0.5.2]
+- fix: publish expert review fixes
+
+## [0.5.1]
+- fix: resolve expert review findings
+- fix: stabilize Ruff package classification
+- test: make version assertion release-safe
+- fix: finalize direct src CI compatibility
+
+## [0.5.0]
+- fix: repair direct src packaging and CI typing
+- feat: expose synchronized runtime versions
+
+## [0.4.2]
+- fix: unify light and dark UI surfaces
+
+## [0.4.1]
+- test: expand deterministic coverage
+
+## [0.4.0]
+- feat: add optional Turkish transcription
+
+## [0.3.0]
+- feat: display official project logo
+
+## [0.2.1]
+- docs: add repository agent guidance
+
+## Earlier development
+- Merge remote-tracking branch 'origin/dev' into dev
+- Merge branch 'main' into dev
+- speaker_recognition fodler removed
+- logo added
+- agentic, STT, test coverage, GUI fix
+- fix: align quality workflow with pyproject dependencies
+- refactor: use pyproject as dependency source
+- refactor: introduce hierarchical configuration profiles
+- feat: edit and browse data source paths
+- fix: apply engineering review findings
+- refine config, refine dependecy
+- feat: unify voice data source workflows
+- quality check added
+- veri kaynakları revize
+- feat: expand dashboard data management and matching UI
+- new task; data source, config refinement, bugfix
+- docs: add quick install and upgrade guide
+- feat: add hybrid speaker matching and emotion analysis
+- build: bootstrap dependencies and offline models
+- duygu analizi ekleme görevi
+- feat: add live audio architecture and benchmark dashboard
+- sistem diagramı todo'ya eklendi
+- Release SesAtlas 0.2.0 (#3)
+- feat: add bulk enrollment to web UI
+- feat: check GitHub credentials before push
+- docs: document dev synchronization after squash
+- Merge remote-tracking branch 'origin/main' into dev
+- docs: document semantic version workflow
+- Expand enrollment workflows and runtime compatibility (#2)
+- chore(release): bump version to 0.2.0
+- feat: add automated semantic versioning
+- Add SesAtlas development quality gate (#1)
+- feat: expand enrollment and runtime compatibility
+- Add SesAtlas development quality gate
+- todo list added
+- Initial modular speaker recognition PoC

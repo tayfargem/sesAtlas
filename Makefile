@@ -7,7 +7,7 @@ DETAILS ?= Keep project and package version metadata synchronized.
 MODELS ?= default
 INSTALL_MODELS ?= false
 
-.PHONY: hooks install install-models test test-integration coverage lint type-check quality version-bump run run-demo benchmark benchmark-turkish rebuild-index docker-build demo
+.PHONY: hooks install install-models test test-integration coverage lint type-check quality version-bump run run-demo benchmark benchmark-turkish rebuild-index docker-build demo clean
 hooks:
 	git config core.hooksPath .githooks
 install:
@@ -39,6 +39,10 @@ demo:
 	$(PYTHON) -m speaker_recognition.cli.main --config config/base.yaml --set app.device=cpu --set vad.enabled=false --set embedding.provider=fake --set embedding.device=cpu --set embedding.min_segment_seconds=0.1 --set search.backend=numpy --set search.metric=cosine identify
 rebuild-index:
 	$(PYTHON) scripts/rebuild_index.py --config $(CONFIG)
+clean:
+	find . -type d \( -name __pycache__ -o -name '*.egg-info' \) -prune -exec rm -rf {} +
+	rm -rf .pytest_cache .ruff_cache .mypy_cache .coverage coverage.xml htmlcov build dist
+	rm -rf reports
 # Profile one-liners (see docs/configuration-profiles.md):
 # benchmark: --set app.mode=benchmark --set app.device=cpu --set embedding.provider=redimnet2 --set search.backend=numpy --set search.metric=cosine
 # full: --set app.mode=full --set app.device=cuda --set diarization.enabled=true --set embedding.device=cuda
