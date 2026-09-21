@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT_FILE = ROOT / "pyproject.toml"
 PACKAGE_VERSION_FILE = ROOT / "src" / "speaker_recognition" / "__init__.py"
+CHANGELOG_FILE = ROOT / "CHANGELOG.md"
 VALID_TYPES = ("fix", "feat", "release", "docs", "test", "maint")
 LEVEL_TYPES = {
     "major": ("release",),
@@ -140,6 +141,27 @@ def validate_commit_type(level: str, commit_type: str) -> None:
         raise VersioningError(f"A {level} bump requires one of these types: {allowed}")
 
 
+def prepend_changelog_entry(
+    version: Version, commit_type: str, description: str, details: str
+) -> None:
+    """Insert a dated release entry for `version` at the top of the CHANGELOG."""
+    from datetime import date
+
+    entry = (
+        f"## [{version}] - {date.today().isoformat()}\n"
+        f"\n"
+        f"- {commit_type}: {description.strip()}. {details.strip()}\n\n"
+    )
+    text = CHANGELOG_FILE.read_text(encoding="utf-8") if CHANGELOG_FILE.exists() else ""
+    marker = "## ["
+    position = text.find(marker)
+    if position == -1:
+        text = f"# Changelog\n\n{entry}{text}"
+    else:
+        text = text[:position] + entry + text[position:]
+    CHANGELOG_FILE.write_text(text, encoding="utf-8")
+
+
 def bump_and_commit(level: str, commit_type: str, description: str, details: str) -> Version:
     validate_commit_type(level, commit_type)
     if not description.strip() or not details.strip():
@@ -155,8 +177,9 @@ def bump_and_commit(level: str, commit_type: str, description: str, details: str
     PACKAGE_VERSION_FILE.write_text(
         replace_package_version(package_text, updated), encoding="utf-8"
     )
+    prepend_changelog_entry(updated, commit_type, description, details)
     try:
-        _git("add", "--", str(PROJECT_FILE), str(PACKAGE_VERSION_FILE))
+        _git("add", "--", str(PROJECT_FILE), str(PACKAGE_VERSION_FILE), str(CHANGELOG_FILE))
         _git(
             "commit",
             "-m",

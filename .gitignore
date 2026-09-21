@@ -29,7 +29,8 @@ data/enrollment/*
 !data/enrollment/.gitkeep
 data/transcripts/
 data/ser-smoke/
-models/
+models/*
+!models/model-manifest.json
 reports/
 *.log
 data/data-sources.json

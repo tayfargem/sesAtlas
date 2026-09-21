@@ -41,7 +41,7 @@ Use Semantic Versioning:
 
 Allowed commit types are `fix`, `feat`, `release`, `docs`, `test`, and `maint`.
 Use `{type}(sesatlas {version}): {summary}` and add a short body explaining the main change.
-Every completed task should be removed from `tasks/todo.list` immediately before its commit.
+Every completed task should be removed from `todo.list` immediately before its commit.
 Use `scripts/bump_version.py bump` for future automated bumps; it enforces major/release,
 minor/feat, and patch/fix|docs|test|maint pairings.
 
@@ -56,4 +56,4 @@ Run checks from the repository root with the project virtual environment when av
 - Integration tests: `.venv\\Scripts\\python -m pytest tests/integration` only when their
   optional dependencies and model assets are installed.
 
-Read and apply `PRECOMMIT_CHECKLIST.md` before every commit.
+Read and apply the pre-commit checklist in `CONTRIBUTING.md` before every commit.

@@ -100,6 +100,26 @@ ground-truth speaker identification veya verification metriği üretilemez.
 
 Kaynak revision ve arşiv hashleri [artifacts.md](artifacts.md) dosyasındadır.
 
+## Dış veri klasörlerini bağlama
+
+Makineye özel mutlak yollar ve repo dışına taşan yollar Git'e yazılmaz. Büyük ses veri setleri
+repo içine girmez; her geliştirici kendi makinesinde aşağıdaki symlink'leri kurar (yol kendi
+makinesine göre ayarlanır):
+
+```bash
+ln -s /kendi/yolu/ses_kayitlari data/ses_kayitlari
+ln -s /kendi/yolu/Voxforge\ Turkish/voxforge_a48 data/voxforge_a48
+```
+
+- `data/ses_kayitlari` → çağrı/GSM kayıtlarının bulunduğu dış kök. Bu isim uygulama kodunda
+  sabit bir yolda okunmaz; kullanıcı arayüzünde veri kaynağı olarak eklenir.
+- `data/voxforge_a48` → VoxForge Turkish `a48` arşiv açılımı. `scripts/generate_speaker_manifest.py`
+  varsayılan `--root data/voxforge_a48` ile çalışır.
+
+İki isim de `.gitignore` içindedir; yeni bir makinede repo açıldığında bu symlink'ler yoktur,
+eksik klasör kullanılmaya çalışıldığında anlaşılır biçimde bildirilir (örneğin manifest
+üretici `Root does not exist` ile çıkar).
+
 ## Doğru veri bölünmesi
 
 - Aynı ses dosyası enrollment ve testte bulunmamalı.
