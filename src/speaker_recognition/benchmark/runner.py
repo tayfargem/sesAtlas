@@ -3,7 +3,11 @@ from collections.abc import Callable
 from pathlib import Path
 from time import perf_counter
 
-from speaker_recognition.exceptions import InvalidAudioError, NoSpeechDetectedError
+from speaker_recognition.exceptions import (
+    AudioSkippedError,
+    InvalidAudioError,
+    NoSpeechDetectedError,
+)
 from speaker_recognition.pipeline.factory import ApplicationServices
 
 from .metrics import latency_percentiles
@@ -66,7 +70,7 @@ def _run_rows(
         start = perf_counter()
         try:
             result = runtime.pipeline.process(row["path"])
-        except (InvalidAudioError, NoSpeechDetectedError) as exc:
+        except (InvalidAudioError, NoSpeechDetectedError, AudioSkippedError) as exc:
             processing_errors += 1
             latencies.append((perf_counter() - start) * 1000)
             if len(failed_files) < FAILED_FILES_LIMIT:

@@ -38,7 +38,7 @@ def _profile() -> SpeakerProfile:
 
 def _build_service(tmp_path, config, streams, segments):
     preprocessor = MagicMock()
-    preprocessor.preprocess.side_effect = lambda audio: audio
+    preprocessor.preprocess.side_effect = lambda audio, **kwargs: audio
     preprocessor.streams.return_value = streams
     vad = MagicMock()
     vad.detect.return_value = segments

@@ -98,7 +98,7 @@ class SpeakerPipeline:
         audio = load_audio(path)
         timing.audio_load_ms = (perf_counter() - start) * 1000
         start = perf_counter()
-        audio = self.preprocessor.preprocess(audio)
+        audio = self.preprocessor.preprocess(audio, scope="inference")
         streams = self.preprocessor.streams(audio)
         timing.preprocessing_ms = (perf_counter() - start) * 1000
         return audio, streams

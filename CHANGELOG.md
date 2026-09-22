@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.9.4] - 2026-09-22
+
+- fix: scope audio file limits to speaker registration. Skip rules (`min_file_duration_seconds`, `min_file_size_bytes`, `skip_policy`), the over-duration policy (`max_duration_seconds`/`over_duration_policy`), and the analysis-window crop (`analysis_window_origin`/`analysis_window_seconds`) now apply only when a speaker is enrolled. Benchmark, single inference, and emotion analysis process the full file without these gates, so a short, oversized, or silent record can no longer abort a benchmark run or fail an inference request. Channel handling stays shared.
+
 ## [0.9.3] - 2026-09-21
 
 - maint: apply ruff formatting across the codebase. Normalize all Python sources, tests, and the tracked plan document to the ruff formatter so the pre-push and CI format gate passes.

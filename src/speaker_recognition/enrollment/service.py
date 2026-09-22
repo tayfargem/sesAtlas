@@ -121,7 +121,10 @@ class EnrollmentService:
             if cached is not None:
                 return cached
             try:
-                audio = self.preprocessor.preprocess(load_audio(path))
+                audio = self.preprocessor.preprocess(
+                    load_audio(path),
+                    scope="enrollment",
+                )
             except AudioSkippedError:
                 cache[path] = (None, [])
                 return None, []

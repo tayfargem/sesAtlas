@@ -139,7 +139,10 @@ class EmotionAnalysisService:
             preprocessor = AudioPreprocessor(
                 self.preprocessor.config.model_copy(update={"channel_mode": channel_mode})
             )
-        audio = preprocessor.preprocess(load_audio(path))
+        audio = preprocessor.preprocess(
+            load_audio(path),
+            scope="inference",
+        )
         streams = preprocessor.streams(audio)
         tracks = []
         for stream, label, speech in self._tracks(streams):

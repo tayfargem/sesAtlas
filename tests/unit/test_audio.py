@@ -144,3 +144,38 @@ def test_skip_policy_ignores_missing_size_source():
     audio = AudioData(np.zeros((1, 16_000), dtype=np.float32), 16_000, None)
     processed = AudioPreprocessor(AudioConfig(min_file_size_bytes=1_000_000)).preprocess(audio)
     assert processed.duration_seconds == pytest.approx(1.0)
+
+
+def test_inference_scope_ignores_skip_rules(tone_factory):
+    audio = load_audio(tone_factory("short.wav", 440, duration=0.5))
+    processed = AudioPreprocessor(
+        AudioConfig(min_file_duration_seconds=1.0, min_file_size_bytes=1_000_000)
+    ).preprocess(audio, scope="inference")
+    assert processed.duration_seconds == pytest.approx(0.5)
+
+
+def test_inference_scope_ignores_max_duration_reject(tone_factory):
+    audio = load_audio(tone_factory("long.wav", 440, duration=0.5))
+    processed = AudioPreprocessor(
+        AudioConfig(max_duration_seconds=0.1, over_duration_policy="reject")
+    ).preprocess(audio, scope="inference")
+    assert processed.duration_seconds == pytest.approx(0.5)
+
+
+def test_inference_scope_ignores_analysis_window(tone_factory):
+    audio = load_audio(tone_factory("tone.wav", 440, duration=0.5))
+    processed = AudioPreprocessor(
+        AudioConfig(analysis_window_origin="tail", analysis_window_seconds=0.1)
+    ).preprocess(audio, scope="inference")
+    assert processed.duration_seconds == pytest.approx(0.5)
+    np.testing.assert_array_equal(processed.samples, audio.samples)
+
+
+def test_enrollment_scope_is_the_default_enforcing_limits(tone_factory):
+    audio = load_audio(tone_factory("short.wav", 440, duration=0.5))
+    with pytest.raises(AudioSkippedError):
+        AudioPreprocessor(AudioConfig(min_file_duration_seconds=1.0)).preprocess(audio)
+    with pytest.raises(AudioSkippedError):
+        AudioPreprocessor(AudioConfig(min_file_duration_seconds=1.0)).preprocess(
+            audio, scope="enrollment"
+        )
