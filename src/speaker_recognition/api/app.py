@@ -89,11 +89,12 @@ from speaker_recognition.versions import ALGORITHM_VERSIONS
 
 from .exception_handlers import register_handlers
 from .helpers import temp_upload_file
+from .inference_executor import InferenceRequest, create_inference_executor
 from .jobs import JobBusyError, JobManager
 from .local_path_picker import select_local_path
 from .playback import PlaybackStore, audio_media_type
 from .routers.ui import router as ui_router
-from .serializers import processing_payload, serialize, serialize_reference, transcription_payload
+from .serializers import processing_payload, serialize, serialize_reference
 
 logger = logging.getLogger("speaker_recognition.api")
 
@@ -236,6 +237,21 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             runtime = manager.__enter__()
             holder.update(manager=manager, runtime=runtime)
         return runtime
+
+    def _run_inference(request: InferenceRequest) -> dict[str, Any]:
+        """Run one analysis request outside the API process when configured.
+
+        Heavy native inference (sherpa-onnx / onnxruntime / ctranslate2) executes
+        in a supervised child process by default so a segfault or CUDA abort can
+        never take this API worker down mid-request. The single-slot JobManager
+        also serializes analysis against bulk enrollment.
+        """
+        job_manager.begin("analysis", 0, "Ses analizi çalışıyor…")
+        try:
+            executor = create_inference_executor(state.config, services=services)
+            return executor.run(request, config=state.config)
+        finally:
+            job_manager.finish()
 
     def validated_config(payload: dict[str, Any]) -> ApplicationConfig:
         try:
@@ -786,39 +802,26 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             source = data_sources.get(source_id)
             ensure_allowed_data_path(source["path"])
             path = data_sources.resolve_audio(source_id, str(payload.get("relativePath", "")))
-            operation = str(payload.get("operation", "identify"))
-            runtime = services()
-            if operation == "identify":
-                return {
-                    "results": serialize(
-                        runtime.pipeline.identify_metrics(
-                            path, ["hybrid", "cosine", "l2", "hamming"]
-                        )
-                    )
-                }
-            if operation == "verify":
-                speaker_id = str(payload.get("speakerId", "")).strip()
-                if not speaker_id:
-                    raise ValueError("speakerId is required for verification")
-                return serialize(runtime.pipeline.verify(path, speaker_id, payload.get("metric")))
-            if operation == "process":
-                result = runtime.pipeline.process(path, payload.get("metric"))
-                emotion = runtime.emotion.analyze_audio(path) if runtime.emotion else None
-                return processing_payload(result, emotion)
-            if operation == "emotion":
-                if runtime.emotion is None:
-                    raise ModelUnavailableError("Emotion analysis is disabled")
-                return serialize(runtime.emotion.analyze_audio(path))
-            if operation == "transcribe":
-                if runtime.transcription is None:
-                    raise ModelUnavailableError("Speech-to-text is disabled")
-                stt_result, artifacts = runtime.transcription.transcribe(path, path.name)
-                return transcription_payload(stt_result, artifacts)
-            raise ValueError("Unsupported operation")
         except (KeyError, OSError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        finally:
-            job_manager.finish()
+        operation = str(payload.get("operation", "identify"))
+        worker_operations = {
+            "identify": "identify_metrics",
+            "verify": "verify",
+            "process": "process",
+            "emotion": "emotion",
+            "transcribe": "transcribe",
+        }
+        if operation not in worker_operations:
+            raise HTTPException(status_code=422, detail="Unsupported operation")
+        request = InferenceRequest(
+            operation=worker_operations[operation],
+            path=str(path),
+            metric=payload.get("metric"),
+            speaker_id=str(payload.get("speakerId", "")).strip() or None,
+            filename=path.name,
+        )
+        return _run_inference(request)
 
     @application.get("/v1/data-sources/{source_id}/files")
     def list_data_source_files(source_id: str):
@@ -1673,20 +1676,18 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         audio_file: Annotated[UploadFile, File()],
         include_embedding: Annotated[bool, Query()] = False,
     ):
+        if include_embedding and not state.config.api.expose_embeddings:
+            raise HTTPException(
+                status_code=403, detail="Embedding responses are disabled by configuration"
+            )
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            vector = services().pipeline.embed_file(path)
-            result: dict[str, Any] = {
-                "embeddingModel": services().embedder.model_key,
-                "dimension": int(vector.size),
-                "normalized": True,
-            }
-            if include_embedding:
-                if not state.config.api.expose_embeddings:
-                    raise HTTPException(
-                        status_code=403, detail="Embedding responses are disabled by configuration"
-                    )
-                result["embedding"] = vector.tolist()
-            return result
+            return _run_inference(
+                InferenceRequest(
+                    operation="embed",
+                    path=str(path),
+                    include_embedding=include_embedding,
+                )
+            )
 
     @application.post("/v1/verify")
     async def verify(
@@ -1695,9 +1696,15 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
     ):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            return with_playback(
-                serialize(services().pipeline.verify(path, speaker_id, metric)), path
+            payload = _run_inference(
+                InferenceRequest(
+                    operation="verify",
+                    path=str(path),
+                    speaker_id=speaker_id,
+                    metric=metric,
+                )
             )
+            return with_playback(payload, path)
 
     @application.post("/v1/identify")
     async def identify(
@@ -1706,21 +1713,20 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         all_metrics: Annotated[bool, Form()] = False,
     ):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            pipeline = services().pipeline
-            if all_metrics:
-                results = pipeline.identify_metrics(path, ["hybrid", "cosine", "l2", "hamming"])
-                return with_playback({"results": serialize(results)}, path)
-            result = pipeline.process(path, metric)
-            if len(result.speakers) != 1:
-                raise InvalidAudioError(
-                    "Identify expects one speaker stream; use /v1/process for multi-speaker audio"
+            payload = _run_inference(
+                InferenceRequest(
+                    operation="identify_metrics" if all_metrics else "identify",
+                    path=str(path),
+                    metric=metric,
                 )
-            return with_playback(serialize(result.speakers[0]), path)
+            )
+            return with_playback(payload, path)
 
     @application.post("/v1/diarize")
     async def diarize(audio_file: Annotated[UploadFile, File()]):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            return with_playback({"segments": serialize(services().pipeline.diarize(path))}, path)
+            payload = _run_inference(InferenceRequest(operation="diarize", path=str(path)))
+            return with_playback(payload, path)
 
     @application.post("/v1/process")
     async def process(
@@ -1728,29 +1734,28 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
     ):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            runtime = services()
-            result = runtime.pipeline.process(path, metric)
-            emotion_result = runtime.emotion.analyze_audio(path) if runtime.emotion else None
-            return with_playback(processing_payload(result, emotion_result), path)
+            payload = _run_inference(
+                InferenceRequest(operation="process", path=str(path), metric=metric)
+            )
+            return with_playback(payload, path)
 
     @application.post("/v1/emotion")
     async def analyze_emotion(audio_file: Annotated[UploadFile, File()]):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            runtime = services()
-            if runtime.emotion is None:
-                raise ModelUnavailableError("Emotion analysis is disabled by configuration")
-            return with_playback(serialize(runtime.emotion.analyze_audio(path)), path)
+            payload = _run_inference(InferenceRequest(operation="emotion", path=str(path)))
+            return with_playback(payload, path)
 
     @application.post("/v1/transcribe")
     async def transcribe(audio_file: Annotated[UploadFile, File()]):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            runtime = services()
-            if runtime.transcription is None:
-                raise ModelUnavailableError("Speech-to-text is disabled by configuration")
-            result, artifacts = runtime.transcription.transcribe(
-                path, audio_file.filename or "audio"
+            payload = _run_inference(
+                InferenceRequest(
+                    operation="transcribe",
+                    path=str(path),
+                    filename=audio_file.filename or "audio",
+                )
             )
-            return with_playback(transcription_payload(result, artifacts), path)
+            return with_playback(payload, path)
 
     @application.websocket("/v1/stream")
     async def live_stream(websocket: WebSocket, emotion: bool = False):

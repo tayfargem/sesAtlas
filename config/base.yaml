@@ -35,6 +35,7 @@ diarization:
   max_speakers: 4
   overlap_detection: false
   clustering_threshold: 0.5
+  max_stream_seconds: 0
 embedding: {provider: campplus, model: campplus_cn_common, device: auto, l2_normalize: true, batch_size: 8, min_segment_seconds: 1.0, segment_aggregation: duration_weighted_centroid, window_seconds: 3.0, window_hop_seconds: 1.5, max_query_windows: 6}
 emotion: {enabled: true, provider: emotion2vec, model: emotion2vec_plus_base, device: auto, window_seconds: 10, hop_seconds: 5, min_speech_seconds: 1}
 stt: {enabled: false, provider: faster_whisper, model: ogulcanakca/faster-whisper-small-tr, device: auto, compute_type: int8, output_directory: data/transcripts}
@@ -83,4 +84,6 @@ api:
   allow_local_file_dialog: true
   allowed_data_roots: [data]
   playback_ttl_seconds: 1800
+  inference_executor: subprocess
+  inference_timeout_seconds: 600
 logging: {save_intermediate_results: false, save_embeddings: false}

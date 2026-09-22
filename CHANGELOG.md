@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.10.1] - 2026-09-22
+
+- fix: isolate native inference in a supervised subprocess so a segfault/CUDA abort in the native stack (sherpa-onnx, onnxruntime, ctranslate2) can never terminate the API worker mid-request (`net::ERR_EMPTY_RESPONSE`). Analysis endpoints (`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/diarize`, `/v1/emotion`, `/v1/transcribe`, `/v1/embed`, data-source `/process`) now run through an `InferenceExecutor` — `SubprocessExecutor` (default, config `api.inference_executor=subprocess`) spawns `api/inference_worker.py` with a config snapshot and maps outcome: result, known domain errors (422/503), hard crash (`503 INFERENCE_CRASH`) and timeout (`504 INFERENCE_TIMEOUT`, `api.inference_timeout_seconds`, default 600), correlated via `X-Request-ID`; deterministic tests and environments that cannot spawn children keep `inline` mode (demo profile). Analysis is serialized through the single-slot `JobManager` like enrollment. Add `diarization.max_stream_seconds` (default 0 = unlimited) so streams longer than the cap skip full-file diarization and fall back to VAD segments with a note in `processing.warnings`; `ProcessingResult` and `/v1/process` payload gain `warnings`. `api/__init__.py` now loads `app` lazily so the worker never constructs the FastAPI app.
+
 ## [0.10.0] - 2026-09-22
 
 - feat: gate fake providers behind a demo profile. Add config/demo.yaml (extends base.yaml) that switches VAD, diarization, embedding and emotion to their deterministic fake providers so the whole pipeline runs without model weights; remove the fake option from the config settings page selects and model-defaults map while keeping it valid in typed config validation for tests and the demo profile; document config/demo.yaml in README and docs/configuration-profiles.md.

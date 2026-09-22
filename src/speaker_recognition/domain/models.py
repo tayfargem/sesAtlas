@@ -106,6 +106,9 @@ class ProcessingResult:
     search_backend: str
     speakers: list[SpeakerResult]
     timing: StageTiming
+    # Non-fatal notes surfaced to callers, e.g. "diarization skipped for a stream
+    # longer than diarization.max_stream_seconds".
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)

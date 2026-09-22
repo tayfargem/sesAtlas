@@ -17,3 +17,14 @@ worker güvenliği sağlamaz.
 
 İki fiziksel kanal iki konuşmacı demek değildir. Otomatik ayırma enerji ve kanal korelasyonu gibi
 korumalar kullanmalı, kesin kanal ayrımı ise kullanıcının açık seçimi olmalıdır.
+
+## Yerel inference asla API sürecinde çalışmamalı
+
+`net::ERR_EMPTY_RESPONSE` tarzı sessiz çökmeler — uvicorn worker'ının yanıt üretemeden ölmesi —
+genellikle doğrudan uç içinde çalışan native model kodundan (sherpa-onnx, onnxruntime,
+ctranslate2) gelir: bir segfault veya CUDA abort Python tarafında yakalanamaz ve worker'ı
+götürür. Çözüm "daha iyi hata yönetimi" değil kapsüllemedir: ağır inference'ı denetlenen bir alt
+sürece taşı (varsayılan `api.inference_executor=subprocess`), sonucu makul bir bütçeyle
+zamanlayıp eşle; ölen çocuk yalnızca o isteği kaybettirir. Yanıtı hataları bir `X-Request-ID`
+korrelasyon kimliğiyle raporla. Sınırsız "tüm dosyada çalışan" adımları (tam dosya diarization)
+yalnız alt süreçle değil, bir tavan parametresiyle (`diarization.max_stream_seconds`) de sınırla.

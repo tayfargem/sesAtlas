@@ -202,3 +202,49 @@ def test_pipeline_load_preprocesses_with_inference_scope(demo_config, monkeypatc
     pipeline._load("file.wav", StageTiming())
 
     assert calls == [{"scope": "inference"}]
+
+
+def test_diarization_cap_falls_back_to_vad_and_warns(demo_config, monkeypatch):
+    demo_config.diarization.enabled = True
+    demo_config.diarization.max_stream_seconds = 0.5
+    demo_config.embedding.min_segment_seconds = 0.01
+    samples = np.ones((1, 16000), dtype=np.float32)
+    monkeypatch.setattr(
+        pipeline_module, "load_audio", lambda path: AudioData(samples=samples, sample_rate=16000)
+    )
+    diarizer = _Diarizer()
+    pipeline = _pipeline(
+        demo_config,
+        _Vad([SpeechSegment(0.1, 0.4), SpeechSegment(0.5, 0.9)]),
+        diarizer,
+    )
+
+    result = pipeline.process("cap.wav")
+
+    assert diarizer.calls == 0
+    assert result.diarization_enabled is True
+    assert result.warnings
+    assert "exceeds diarization.max_stream_seconds" in result.warnings[0]
+    assert [speaker.speaker_label for speaker in result.speakers] == ["CHANNEL_0"]
+
+
+def test_diarization_runs_when_stream_within_cap(demo_config, monkeypatch):
+    demo_config.diarization.enabled = True
+    demo_config.diarization.max_stream_seconds = 5.0
+    demo_config.embedding.min_segment_seconds = 0.01
+    samples = np.ones((1, 16000), dtype=np.float32)
+    monkeypatch.setattr(
+        pipeline_module, "load_audio", lambda path: AudioData(samples=samples, sample_rate=16000)
+    )
+    diarizer = _Diarizer()
+    pipeline = _pipeline(
+        demo_config,
+        _Vad([SpeechSegment(0.0, 0.9)]),
+        diarizer,
+    )
+
+    result = pipeline.process("within.wav")
+
+    assert diarizer.calls == 1
+    assert result.warnings == []
+    assert [speaker.speaker_label for speaker in result.speakers] == ["DIARIZED"]

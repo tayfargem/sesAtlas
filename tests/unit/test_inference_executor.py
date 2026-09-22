@@ -1,0 +1,250 @@
+"""Unit tests for the inference executor and its outcome mapping.
+
+The SubprocessExecutor mapping is exercised with injected ``-c`` scripts so the
+tests stay fast and deterministic (no real worker spawn with model weights).
+"""
+
+from __future__ import annotations
+
+import sys
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from speaker_recognition.api.inference_executor import (
+    InferenceCrashError,
+    InferenceRequest,
+    InferenceTimeoutError,
+    InlineExecutor,
+    SubprocessExecutor,
+    create_inference_executor,
+)
+from speaker_recognition.api.inference_worker import run_operation
+from speaker_recognition.config.models import ApplicationConfig
+from speaker_recognition.domain.models import (
+    DiarizedSegment,
+    EmotionSummary,
+    ProcessingResult,
+    SpeakerResult,
+    StageTiming,
+)
+from speaker_recognition.exceptions import (
+    InvalidAudioError,
+    ModelUnavailableError,
+    NoSpeechDetectedError,
+)
+
+
+def _request(**overrides) -> InferenceRequest:
+    fields = {"operation": "diarize", "path": "/tmp/unused.wav"}
+    fields.update(overrides)
+    return InferenceRequest(**fields)
+
+
+def _script(body: str) -> list[str]:
+    return [sys.executable, "-c", body]
+
+
+def _run(worker_command: list[str], timeout: float = 30, request: InferenceRequest | None = None):
+    executor = SubprocessExecutor(timeout_seconds=timeout, worker_command=worker_command)
+    return executor.run(request or _request(), config=ApplicationConfig())
+
+
+def test_subprocess_success_payload_passthrough():
+    script = (
+        "import json,sys; "
+        "json.dump({'ok': True, 'payload': {'identity': 'A'}}, open(sys.argv[-1], 'w'))"
+    )
+    payload = _run(_script(script))
+    assert payload == {"identity": "A"}
+
+
+def test_subprocess_domain_error_reraised():
+    with pytest.raises(InvalidAudioError, match="bad audio"):
+        _run(
+            _script(
+                "import json,sys; "
+                "json.dump({'ok': False, 'error': {'type': 'InvalidAudioError', "
+                "'message': 'bad audio'}}, open(sys.argv[-1], 'w'))"
+            )
+        )
+
+
+def test_subprocess_nospeech_diagnostics_preserved():
+    with pytest.raises(NoSpeechDetectedError) as caught:
+        _run(
+            _script(
+                "import json,sys; "
+                "json.dump({'ok': False, 'error': {'type': 'NoSpeechDetectedError', "
+                "'message': 'silence', 'diagnostics': {'energy': 0.1}}}, open(sys.argv[-1], 'w'))"
+            )
+        )
+    assert caught.value.diagnostics == {"energy": 0.1}
+
+
+def test_subprocess_unknown_error_treated_as_crash():
+    with pytest.raises(InferenceCrashError, match="RuntimeError"):
+        _run(
+            _script(
+                "import json,sys; "
+                "json.dump({'ok': False, 'error': {'type': 'RuntimeError', "
+                "'message': 'boom'}}, open(sys.argv[-1], 'w'))"
+            )
+        )
+
+
+def test_subprocess_hard_crash_without_output():
+    with pytest.raises(InferenceCrashError):
+        _run(_script("import os; os._exit(3)"))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals only")
+def test_subprocess_signal_death_described():
+    with pytest.raises(InferenceCrashError, match="SIGSEGV"):
+        _run(_script("import os; os.kill(os.getpid(), 11)"))
+
+
+def test_subprocess_timeout_kills_child():
+    with pytest.raises(InferenceTimeoutError, match="0.3s timeout"):
+        _run(_script("import time; time.sleep(30)"), timeout=0.3)
+
+
+def test_selector_honors_config():
+    inline_config = ApplicationConfig()
+    inline_config.api.inference_executor = "inline"
+    inline = create_inference_executor(inline_config, services=lambda: None)
+    assert isinstance(inline, InlineExecutor)
+    default = ApplicationConfig()
+    subprocess_executor = create_inference_executor(default, services=lambda: None)
+    assert isinstance(subprocess_executor, SubprocessExecutor)
+    assert subprocess_executor.timeout_seconds == default.api.inference_timeout_seconds
+
+
+# ---------------------------------------------------------------------------
+# Worker dispatch table (shared by inline mode and the subprocess worker).
+# ---------------------------------------------------------------------------
+
+
+class _StubPipeline:
+    def __init__(self, speakers: list[SpeakerResult]):
+        self._speakers = speakers
+
+    def identify_metrics(self, path, metrics):  # type: ignore[no-untyped-def]
+        return [SpeakerResult("A", "A", "accepted", 0.9, 0.5, metric=metric) for metric in metrics]
+
+    def process(self, path, metric=None):  # type: ignore[no-untyped-def]
+        return ProcessingResult(
+            file="x.wav",
+            sample_rate=16000,
+            channel_mode="mono",
+            vad_enabled=True,
+            diarization_enabled=False,
+            embedding_model="fake",
+            search_backend="numpy",
+            speakers=self._speakers,
+            timing=StageTiming(),
+        )
+
+    def verify(self, path, speaker_id, metric=None):  # type: ignore[no-untyped-def]
+        return SpeakerResult(speaker_id, speaker_id, "accepted", 0.9, 0.5, metric=metric)
+
+    def diarize(self, path):  # type: ignore[no-untyped-def]
+        return [DiarizedSegment(0.0, 1.0, "A")]
+
+    def embed_file(self, path):  # type: ignore[no-untyped-def]
+        return np.ones(4, dtype=np.float32)
+
+
+class _StubRuntime:
+    def __init__(
+        self,
+        speakers=None,
+        emotion=None,
+        transcription=None,  # type: ignore[no-untyped-def]
+    ):
+        self.pipeline = _StubPipeline(speakers or [_speaker()])
+        self.embedder = SimpleNamespace(model_key="fake_model")
+        self.emotion = emotion
+        self.transcription = transcription
+
+
+def _speaker() -> SpeakerResult:
+    return SpeakerResult("A", "A", "accepted", 0.9, 0.5)
+
+
+def test_dispatch_identify_metrics():
+    payload = run_operation("identify_metrics", _StubRuntime(), "a.wav")
+    assert [item["metric"] for item in payload["results"]] == [
+        "hybrid",
+        "cosine",
+        "l2",
+        "hamming",
+    ]
+
+
+def test_dispatch_identify_single_speaker():
+    payload = run_operation("identify", _StubRuntime(), "a.wav")
+    assert payload["identity"] == "A"
+
+
+def test_dispatch_identify_rejects_multiple_speakers():
+    runtime = _StubRuntime(speakers=[_speaker(), _speaker()])
+    with pytest.raises(InvalidAudioError):
+        run_operation("identify", runtime, "a.wav")
+
+
+def test_dispatch_verify_requires_speaker_id():
+    with pytest.raises(ValueError, match="speakerId"):
+        run_operation("verify", _StubRuntime(), "a.wav")
+    payload = run_operation("verify", _StubRuntime(), "a.wav", speaker_id="A")
+    assert payload["identity"] == "A"
+
+
+def test_dispatch_emotion_and_transcribe_unavailable():
+    with pytest.raises(ModelUnavailableError, match="disabled"):
+        run_operation("emotion", _StubRuntime(), "a.wav")
+    with pytest.raises(ModelUnavailableError, match="disabled"):
+        run_operation("transcribe", _StubRuntime(), "a.wav")
+
+
+def test_dispatch_emotion_enabled():
+    emotion = SimpleNamespace(
+        analyze_audio=lambda path: EmotionSummary(
+            dominant_emotion="neutral",
+            dominant_emotion_score=0.5,
+            emotion_scores={},
+            dominant_sentiment="neutral",
+            sentiment_scores={},
+        )
+    )
+    payload = run_operation("emotion", _StubRuntime(emotion=emotion), "a.wav")
+    assert payload["dominantEmotion"] == "neutral"
+
+
+def test_dispatch_process_includes_emotion_when_available():
+    emotion = SimpleNamespace(
+        analyze_audio=lambda path: EmotionSummary(
+            dominant_emotion="happy",
+            dominant_emotion_score=0.6,
+            emotion_scores={"happy": 0.6},
+            dominant_sentiment="positive",
+            sentiment_scores={},
+        )
+    )
+    payload = run_operation("process", _StubRuntime(emotion=emotion), "a.wav")
+    assert payload["emotion"]["dominantEmotion"] == "happy"
+    assert payload["warnings"] == []
+
+
+def test_dispatch_diarize_and_embed():
+    payload = run_operation("diarize", _StubRuntime(), "a.wav")
+    assert payload["segments"][0]["speakerLabel"] == "A"
+    embedded = run_operation("embed", _StubRuntime(), "a.wav", include_embedding=True)
+    assert embedded["dimension"] == 4
+    assert isinstance(embedded["embedding"], list)
+
+
+def test_dispatch_unsupported_operation():
+    with pytest.raises(ValueError, match="Unsupported operation"):
+        run_operation("nope", _StubRuntime(), "a.wav")

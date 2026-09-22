@@ -42,6 +42,37 @@ ApplicationConfig
 Web ayar ekranındaki **Uygula** işlemi yeni servis ağacını önce tamamen oluşturur. Başarılı
 olursa eski servisle atomik olarak yer değiştirir; oluşturma başarısızsa çalışan servis korunur.
 
+## Inference izolasyonu (subprocess)
+
+Analiz uçları (`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/diarize`, `/v1/emotion`,
+`/v1/transcribe`, `/v1/embed` ve veri kaynağı `/process`) ağır yerel model kodunu
+(native onnxruntime / sherpa-onnx / ctranslate2) **varsayılan olarak API sürecinde
+çalıştırmaz**. `api.inference_executor=subprocess` olduğunda her analiz isteği şöyle akar:
+
+1. API süreci yalnızca `data_sources` güvenlik doğrulaması, geçici yükleme ve `JobManager`
+   sıralamasını yapar.
+2. `SubprocessExecutor`, mevcut yapılandırmanın JSON anlık görüntüsünü ve istek parametrelerini
+   bir request dosyasına yazar ve `speaker_recognition.api.inference_worker` modülünü ayrı bir
+   süreçte başlatır (`PYTHONPATH`, paketin fiziksel konumunu içerecek şekilde ayarlanır).
+3. Alt süreç `create_services` ile kendi servis ağacını kurar, `run_operation` dağıtımını
+   çalıştırır ve sonucu/hatayı bir çıktı JSON dosyasına yazar.
+4. Ana süreç `api.inference_timeout_seconds` (varsayılan 600 sn) boyunca bekler ve sonucu eşler:
+   - başarılı çıktı → yanıt; tanınan domain hataları → ilgili durum kodu (422/503);
+   - sinyal/kötü çıkış → `503 INFERENCE_CRASH`; zaman aşımı → `504 INFERENCE_TIMEOUT`;
+   - tüm hatalar yanıt `X-Request-ID` başlığıyla ilişkilendirilir.
+
+Bir segfault veya CUDA abort yalnızca alt süreci öldürebilir; API worker'ı ayakta kalır ve
+sonraki istekleri normal şekilde servis eder (`ERR_EMPTY_RESPONSE` senaryosunun kökü bu
+izolasyonla kapanır). `api.inference_executor=inline` (testler ve çocuk süreç
+başlatamayan ortamlar için demo profilinde aktif) tarihsel süreç-içi davranışı korur ve
+`create_services` yerine mevcut `ServiceState` servis ağacını kullanır; iki mod aynı
+`run_operation` dağıtımını paylaştığı için yanıtlar birebir aynıdır.
+
+Bilinçli kapsam: eğitim (`/v1/enrollment`, toplu kayıt) ve canlı `WS /v1/stream` duygu kolları
+gerçek zamanlı/küçük pencere işleri oldukları için süreç içinde kalır; takip konusudur.
+Diarization'ı tüm dosyada sınırsız çalıştıran tek aşama olduğundan `diarization.max_stream_seconds`
+ile tavanlanır (bkz. `docs/diarization.md`).
+
 ## Ortak veri kaynağı akışı
 
 `DataSourceRegistry`, uygulama veritabanından ayrı bir kontrol düzlemi olarak

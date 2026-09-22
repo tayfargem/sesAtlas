@@ -86,6 +86,10 @@ class DiarizationConfig(StrictModel):
     max_speakers: int = Field(4, ge=1)
     overlap_detection: bool = False
     clustering_threshold: float = Field(0.5, gt=0, lt=1)
+    # 0 = unlimited. Streams longer than this bound fall back to VAD-only
+    # segmentation (no diarization) so an unbounded full-file diarization pass
+    # (the heaviest native step) can be capped.
+    max_stream_seconds: float = Field(0, ge=0)
 
     @model_validator(mode="after")
     def validate_speaker_range(self) -> "DiarizationConfig":
@@ -341,6 +345,14 @@ class ApiConfig(StrictModel):
     allow_local_file_dialog: bool = True
     allowed_data_roots: list[Path] = Field(default_factory=lambda: [Path("data")])
     playback_ttl_seconds: int = Field(1800, gt=0)
+    # Where native inference runs. "subprocess" isolates every analysis call in
+    # a supervised child process so a segfault / CUDA abort in the native stack
+    # can never take the API worker down; "inline" runs in-process (tests, or an
+    # explicit opt-out for environments that cannot spawn children).
+    inference_executor: Literal["subprocess", "inline"] = "subprocess"
+    # Wall-clock budget for one isolated inference call before the child is
+    # killed and the request answered with 504.
+    inference_timeout_seconds: float = Field(600, gt=0)
 
 
 class LoggingConfig(StrictModel):

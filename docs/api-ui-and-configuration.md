@@ -89,6 +89,17 @@ dosya/kişi sayısı, geçen süre ve son ilerleme yaşı bilgisini alabilir. Ay
 iş çalışır; meşgulken başlatılan istek `409 JOB_BUSY` döner. Arayüzler bu yoklamayı
 otomatik yapar ve 4 saniyeden uzun süre ilerlemeyen işleri "son ilerleme X sn önce"
 notuyla işaretler.
+
+Analiz uçları (`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/diarize`, `/v1/emotion`,
+`/v1/transcribe`, `/v1/embed`, veri kaynağı `/process`) ağır yerel model kodunu varsayılan
+olarak **ayrı bir alt süreçte** çalıştırır (`api.inference_executor=subprocess`): bir segfault
+veya CUDA abort API worker'ını öldüremez. Alt süreç `api.inference_timeout_seconds` (varsayılan
+600 s) içinde bitmezse `504 INFERENCE_TIMEOUT`, sinyal/kötü çıkışla ölürse
+`503 INFERENCE_CRASH` döner; yanıtlar `X-Request-ID` ile ilişkilendirilir. Alt süreç
+başlatamayan ortamlar (ve deterministik testler) `api.inference_executor=inline` ile süreç içi
+modu kullanır — yanıtlar iki modda da aynıdır. Eğitim ve canlı `WS /v1/stream` bu izolasyonun
+kapsamı dışındadır (takip konusu).
+
 | `GET /v1/benchmarks/{id}` | Tek koşumun tam kaydını döndürür; detay sayfası bunu kullanır. |
 | `DELETE /v1/benchmarks/{id}` | Koşum kaydını geçmiş klasörü altındaki `trash/` dizinine taşır (listelerden düşer). |
 | `POST /v1/benchmarks/{id}/undelete` | Çöp kutusundaki koşum kaydını geri yükler. |
