@@ -12,7 +12,7 @@ dokümanlardaki **mevcut uygulama** ve **alternatif tasarım** ifadeleri özelli
 | Ses yükleme, kanal ve VAD | [audio-and-vad.md](audio-and-vad.md) | `audio/`, `vad/` |
 | Konuşmacı özellikleri ve embedding modelleri | [speaker-embeddings.md](speaker-embeddings.md) | `embedding/`, `enrollment/aggregation.py` |
 | Cosine similarity ve vektör arama | [similarity-and-search.md](similarity-and-search.md) | `search/`, `utils/normalization.py` |
-| Eski veya eksik FAISS indeksinden kurtarma | [faiss-index-recovery.md](faiss-index-recovery.md) | `search/factory.py`, `api/state.py` |
+| Eski veya eksik FAISS indeksinden kurtarma | [faiss-index-recovery.md](faiss-index-recovery.md) | `search/factory.py` |
 | Identification ve verification kararları | [identification-and-verification.md](identification-and-verification.md) | `identification/` |
 | Çoklu konuşmacı ve diarization | [diarization.md](diarization.md) | `diarization/`, `pipeline/speaker_pipeline.py` |
 | Akustik duygu analizi ve SER benchmark | [speech-emotion-recognition.md](speech-emotion-recognition.md) | `emotion/`, `benchmark/emotion.py` |

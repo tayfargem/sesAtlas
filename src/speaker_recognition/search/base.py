@@ -81,7 +81,7 @@ class CandidateSearchBackend(SpeakerSearchBackend):
             for item in profiles
         ]
 
-    def _set_catalog(
+    def set_catalog(
         self,
         profiles: Sequence[SpeakerProfile],
         references: Sequence[SpeakerReference] | None,

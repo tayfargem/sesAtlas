@@ -31,25 +31,22 @@ def create_search_backend(
     catalog_empty = not profiles and not references
     try:
         faiss_backend.load()
-        metadata_ok = faiss_backend.revision == repository.catalog_revision
+        counts = faiss_backend.index_counts()
         expected_references = len(references) if references else len(profiles)
+        metadata_ok = counts["revision"] == repository.catalog_revision
         count_ok = (
-            faiss_backend._index.ntotal == expected_references
-            and faiss_backend._centroid_index.ntotal
-            == len(profiles) + len(faiss_backend._sub_center_by_id)
+            counts["reference_count"] == expected_references
+            and counts["centroid_count"] == len(profiles) + counts["sub_center_count"]
         )
         if not metadata_ok or not count_ok:
             raise ValueError(
                 "catalog revision or vector count differs between database "
                 f"(revision {repository.catalog_revision}, {len(profiles)} profiles, "
                 f"{len(references)} references) and index files "
-                f"(revision {faiss_backend.revision}, {faiss_backend._index.ntotal} vectors, "
-                f"{faiss_backend._centroid_index.ntotal} centroids)"
+                f"(revision {counts['revision']}, {counts['reference_count']} vectors, "
+                f"{counts['centroid_count']} centroids)"
             )
-        faiss_backend._set_catalog(
-            profiles,
-            references or faiss_backend._synthetic_references(profiles),
-        )
+        faiss_backend.set_catalog(profiles, references or None)
     except Exception as exc:
         format_upgrade = (
             "hybrid index files are missing" in str(exc)

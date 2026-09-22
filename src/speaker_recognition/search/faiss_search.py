@@ -307,7 +307,7 @@ class FaissSearchBackend(CandidateSearchBackend):
                     "Profile or reference is incompatible with the FAISS index"
                 )
         with self._lock:
-            selected_references = self._set_catalog(selected_profiles, selected_references)
+            selected_references = self.set_catalog(selected_profiles, selected_references)
             self._index = self._new_float_index()
             self._centroid_index = self._new_float_index()
             self._binary_index = self._new_binary_index()
@@ -385,6 +385,20 @@ class FaissSearchBackend(CandidateSearchBackend):
             if item.speaker_internal_id != internal_id
         ]
         self.rebuild(profiles, self.revision, references)
+
+    def index_counts(self) -> dict[str, int]:
+        """Return the currently loaded index counts for consistency checks.
+
+        Exposes the state needed by ``search/factory.py`` without reaching into
+        private index attributes.
+        """
+        with self._lock:
+            return {
+                "revision": self.revision,
+                "reference_count": int(self._index.ntotal),
+                "centroid_count": int(self._centroid_index.ntotal),
+                "sub_center_count": len(self._sub_center_by_id),
+            }
 
     def _metadata(self) -> dict:
         return {
@@ -536,5 +550,5 @@ class FaissSearchBackend(CandidateSearchBackend):
                     active=True,
                 )
             )
-        self._set_catalog(profiles, references)
+        self.set_catalog(profiles, references)
         self.revision = int(metadata.get("catalog_revision", 0))

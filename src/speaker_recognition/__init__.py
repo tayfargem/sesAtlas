@@ -1,3 +1,3 @@
 """Modular speaker recognition proof of concept."""
 
-__version__ = "0.9.9"
+__version__ = "0.9.10"

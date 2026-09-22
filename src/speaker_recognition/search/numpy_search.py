@@ -174,7 +174,7 @@ class NumPySearchBackend(CandidateSearchBackend):
                     "Reference is incompatible with the NumPy index"
                 )
         with self._lock:
-            selected_references = self._set_catalog(selected_profiles, selected_references)
+            selected_references = self.set_catalog(selected_profiles, selected_references)
             self._reference_matrix = (
                 np.ascontiguousarray(
                     np.stack([item.embedding for item in selected_references]), dtype=np.float32

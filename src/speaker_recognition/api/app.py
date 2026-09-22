@@ -1617,8 +1617,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             )
         except (OSError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        finally:
-            job_manager.finish()
 
     @application.post("/v1/enrollment/gsm-enroll")
     def gsm_enroll_endpoint(payload: Annotated[dict[str, Any], Body()]):
