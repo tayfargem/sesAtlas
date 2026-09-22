@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.9.9] - 2026-09-22
+
+- test: canonicalize logo asset and enforce packaging in install test. Document that the packaged _assets/sesAtlas.jpeg is the web-optimized rendition of the canonical assets/logo/sesAtlas.jpeg (the wheel build deliberately uses no force-include) and extend the install test to require the packaged copy to stay no larger than the canonical source.
+
 ## [0.9.8] - 2026-09-22
 
 - fix: settings page could not be saved — a missing comma between the `enrollment.store_reference_audio` and `enrollment.gsm_use_channel_sides` field specs made the browser treat the following spec as an index, leaving a bare string spec that rendered a stray input with `data-path="H"`; `readForm()` then sent `{"H": ""}` and `POST /v1/config/save` failed with `extra_forbidden` at `loc: ["H"]`. The comma is restored, `render()` skips non-array specs, `readForm()` only writes dotted config paths, and regression tests assert the settings script stays well-formed and every rendered field maps to a real `ApplicationConfig` leaf.

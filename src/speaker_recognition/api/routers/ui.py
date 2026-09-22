@@ -14,6 +14,9 @@ from ..speakers_ui import SPEAKERS_UI_HTML
 from ..theme import THEME_CSS, THEME_JS
 from ..user_ui import USER_UI_HTML
 
+# Web-optimized rendition of the canonical assets/logo/sesAtlas.jpeg. The wheel
+# build intentionally uses no force-include, so the packaged copy must live
+# inside the package; keep it in sync with the canonical source.
 PROJECT_LOGO = Path(str(files("speaker_recognition").joinpath("_assets", "sesAtlas.jpeg")))
 
 router = APIRouter(include_in_schema=False)
