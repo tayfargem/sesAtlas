@@ -10,7 +10,7 @@ enroll each side as its own speaker through the regular batch pipeline.
 """
 
 import csv
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +23,7 @@ from speaker_recognition.domain.models import (
     GsmFolderReport,
     GsmPhoneReport,
     GsmRecordingReport,
+    RecordingEnrollmentResult,
 )
 from speaker_recognition.exceptions import (
     AudioSkippedError,
@@ -32,6 +33,7 @@ from speaker_recognition.exceptions import (
 from speaker_recognition.vad.base import VoiceActivityDetector
 
 from .batch import AUDIO_EXTENSIONS, BatchEnrollmentEntry
+from .service import EnrollmentService
 
 # Filename direction terms that select which stereo channel carries the customer.
 GSM_CUSTOMER_TERM = "gelen"  # left (ch 0) = customer, right (ch 1) = call center
@@ -635,3 +637,41 @@ def gsm_inventory(
             }
         )
     return phones, warnings
+
+
+def register_gsm_recordings_split(
+    root: str | Path,
+    service: EnrollmentService,
+    *,
+    selected_phones: set[str] | None = None,
+    rebuild_index: bool = True,
+    progress_cb: "Callable[[int, int, str], None] | None" = None,
+) -> list[RecordingEnrollmentResult]:
+    """Register every diarized speaker of each GSM recording via multi-speaker registration.
+
+    Unlike the channel/naming modes — which split each recording by stereo side
+    and enroll one speaker per phone-number folder — this mode feeds each raw
+    recording to :meth:`EnrollmentService.enroll_recording`, so authorities
+    come from diarization instead of channel geometry. Persona ids are derived
+    deterministically per recording (``544111_s1``, ``544111_s2`` ...).
+    ``selected_phones`` restricts the phone-number subdirectories to process.
+    """
+    source = _require_gsm_root(root)
+    directories = sorted(item for item in source.iterdir() if item.is_dir())
+    if selected_phones:
+        directories = [item for item in directories if item.name in selected_phones]
+    if not directories:
+        raise EnrollmentValidationError("No phone numbers selected for split registration")
+    files = [path for item in directories for path in _audio_files(item)]
+    if not files:
+        raise EnrollmentValidationError(f"GSM directory has no audio files: {source}")
+
+    reports: list[RecordingEnrollmentResult] = []
+    for index, path in enumerate(files):
+        if progress_cb is not None:
+            progress_cb(index, len(files), path.name)
+        recording_id = f"{path.parent.name}_{path.stem}"
+        reports.append(service.enroll_recording(recording_id, path, rebuild_index=False))
+    if rebuild_index and reports:
+        service.rebuild_search_index()
+    return reports

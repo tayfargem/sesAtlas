@@ -115,6 +115,7 @@ USER_UI_HTML = r"""<!doctype html>
       <button class="mode active" type="button" data-mode="identify"><strong>Kişiyi Tanı</strong><span>Sesin kayıtlı kişilerden kime ait olduğunu bulur.</span></button>
       <button class="mode" type="button" data-mode="enroll"><strong>Konuşmacı Kaydet</strong><span>Bir kişiyi referans sesleriyle sisteme ekler.</span></button>
       <button class="mode" type="button" data-mode="bulk"><strong>Toplu Kayıt</strong><span>Klasör yapısı veya CSV ile birden fazla kişiyi ekler.</span></button>
+      <button class="mode" type="button" data-mode="register"><strong>Kaydı Kaydet</strong><span>Tek kaydı diyarlaşıp her konuşmacıyı ayrı ayrı kaydeder.</span></button>
       <button class="mode" type="button" data-mode="verify"><strong>Kimlik Doğrula</strong><span>Sesin belirtilen kişiye ait olup olmadığını sınar.</span></button>
       <button class="mode" type="button" data-mode="process"><strong>Çoklu Konuşmacı</strong><span>Ses içindeki konuşmacıları ve bölümleri analiz eder.</span></button>
       <button class="mode" type="button" data-mode="emotion"><strong>Duygu Analizi</strong><span>Akustik duygu ve türetilmiş sentiment skorlarını gösterir.</span></button>
@@ -167,6 +168,7 @@ USER_UI_HTML = r"""<!doctype html>
 const modeInfo={
   identify:{title:'Kişiyi tanı',hint:'Tek konuşmacı içeren bir ses dosyası yükleyin.',button:'Sesi Tanı',multiple:false,needsId:false},
   enroll:{title:'Konuşmacı kaydet',hint:'Tek veya birden fazla dosyada toplam 20 saniye–5 dakika gerçek konuşma sağlayın.',button:'Konuşmacıyı Kaydet',multiple:true,needsId:true},
+  register:{title:'Kaydı kaydet',hint:'Tek bir ses kaydı diyarlaşır; her konuşmacı kayıt türevli kimliklerle (`544111_s1`, ...) kaydedilir. Tek konuşmacı çıkarsa düz kimlik kullanılır.',button:'Kaydı Kaydet',multiple:false,needsId:false},
   bulk:{title:'Toplu konuşmacı kaydı',hint:'Kullanıcı klasörlerini veya CSV ile eşleşen ses klasörünü seçin.',button:'Toplu Kaydı Başlat',multiple:true,needsId:false},
   verify:{title:'Kimlik doğrula',hint:'Sesin belirttiğiniz kayıtlı konuşmacıya ait olup olmadığını kontrol edin.',button:'Kimliği Doğrula',multiple:false,needsId:true},
   process:{title:'Çoklu konuşmacı analizi',hint:'Kanal ayrımı veya diarization ayarlarına göre tüm konuşmacıları analiz edin.',button:'Sesi Analiz Et',multiple:false,needsId:false},
@@ -181,9 +183,9 @@ function setMode(value){
   document.querySelector('.workspace').classList.toggle('identify-layout',mode==='identify');
   document.querySelectorAll('.mode').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));
   $('formTitle').textContent=info.title; $('formHint').textContent=info.hint; $('submit').textContent=info.button;
-  $('identityFields').hidden=!info.needsId; $('displayField').hidden=mode!=='enroll';
+  $('identityFields').hidden=!info.needsId; $('displayField').hidden=!['enroll','register'].includes(mode);
   $('bulkFields').hidden=mode!=='bulk';
-  $('sourceAudioFields').hidden=mode==='bulk'||mode==='enroll';
+  $('sourceAudioFields').hidden=['bulk','enroll','register'].includes(mode);
   $('metricField').hidden=!['verify','process'].includes(mode);
   $('audioFiles').multiple=info.multiple; selectedFiles=[]; $('audioFiles').value=''; renderFiles(); clearMessage();
   if(mode==='bulk'){$('audioFiles').setAttribute('webkitdirectory','');$('audioFiles').setAttribute('directory','');}
@@ -245,6 +247,7 @@ function renderResult(data){
   else if(mode==='verify'){const accepted=data.decision==='ACCEPT';html=`${stateBadge(accepted?'DOĞRULANDI':'REDDEDİLDİ',accepted?'':'bad')}<div class="identity">${escapeHtml(data.speakerId)}</div>${scoreVisual(data.similarity)}<div class="metric"><span>Metrik</span><strong>${escapeHtml(data.metric||'cosine')}</strong></div><div class="metric"><span>Reference kanıtı</span><strong>${score(data.referenceEvidence)}</strong></div><div class="metric"><span>Centroid kanıtı</span><strong>${score(data.centroidEvidence)}</strong></div><div class="metric"><span>Karar eşiği (ham skor)</span><strong>${score(data.threshold)}</strong></div>`;}
   else if(mode==='emotion'){const tracks=data.tracks||[];html=`${stateBadge(`${tracks.length} AKIŞ`)}${tracks.length?tracks.map(emotionBlock).join(''):'<div class="empty">Analiz edilebilir konuşma bulunamadı.</div>'}`;}
   else if(mode==='transcribe'){const t=data.transcript||{},segments=t.segments||[];html=`${stateBadge('METNE ÇEVRİLDİ')}<div class="identity">${escapeHtml(t.text||'Metin üretilemedi')}</div><div class="metric"><span>Model</span><strong>${escapeHtml(t.modelName||'—')}</strong></div><div class="metric"><span>İşlem süresi</span><strong>${Number(t.processingTimeSeconds||0).toFixed(3)} sn</strong></div><div class="metric"><span>Segment</span><strong>${segments.length}</strong></div><div class="hint">Çıktı: ${escapeHtml(data.artifacts?.textPath||'—')}</div>`;}
+  else if(mode==='register'){const items=data.personas||[],enrolled=items.filter(i=>i.status==='ENROLLED').length;html=`${stateBadge(data.splitApplied?'KONUŞMACILARA BÖLÜNDÜ':'TEK KONUŞMACI',data.warnings?.length?'warn':'')}<div class="identity">${escapeHtml(data.recordingId)}</div><div class="metric"><span>Tespit edilen konuşmacı</span><strong>${data.detectedSpeakerCount}</strong></div><div class="metric"><span>Kaydedilen</span><strong>${enrolled} / ${items.length||data.detectedSpeakerCount}</strong></div><div class="metric"><span>Toplam konuşma</span><strong>${Number(data.totalSpeechSeconds).toFixed(2)} sn</strong></div>${items.map(item=>`<div class="speaker-result">${stateBadge(item.status,item.status==='SKIPPED'?'warn':'')}<div class="identity">${escapeHtml(item.speakerId||`Konuşmacı ${item.personaIndex}`)}</div><div class="metric"><span>Konuşma süresi</span><strong>${Number(item.speechDurationSeconds).toFixed(2)} sn</strong></div>${(item.warnings||[]).map(w=>`<div class="hint">${escapeHtml(w)}</div>`).join('')}</div>`).join('')}${(data.warnings||[]).map(w=>`<div class="hint">${escapeHtml(w)}</div>`).join('')}`;}
   else {const list=data.speakers||[];html=`${stateBadge(`${list.length} KONUŞMACI`)}${list.length?list.map(speakerBlock).join(''):'<div class="empty">Konuşmacı bulunamadı.</div>'}`;}
   $('result').innerHTML=originalPlayButton()+html+technical(data);
 }
@@ -274,7 +277,7 @@ $('drop').addEventListener('drop',event=>setFiles(event.dataTransfer.files));
 $('workForm').onsubmit=async event=>{
   event.preventDefault();clearMessage();const info=modeInfo[mode];const speakerId=$('speakerId').value.trim();
   const registeredBulk=mode==='bulk'&&$('batchOrigin').value==='source';
-  const registeredAudio=!['bulk','enroll'].includes(mode)&&$('audioOrigin').value==='source';
+  const registeredAudio=!['bulk','enroll','register'].includes(mode)&&$('audioOrigin').value==='source';
   if(!registeredBulk&&!registeredAudio&&!selectedFiles.length){showMessage(mode==='bulk'?'Lütfen ses ana klasörünü seçin.':'Lütfen önce bir ses dosyası seçin.');return;}
   if(info.needsId&&!speakerId){showMessage('Lütfen konuşmacı kimliğini girin.');return;}
   if(mode==='bulk'&&!registeredBulk&&$('batchSource').value==='manifest'&&!$('batchManifest').files.length){showMessage('Lütfen CSV manifestini seçin.');return;}
@@ -282,6 +285,7 @@ $('workForm').onsubmit=async event=>{
   if(registeredAudio&&(!$('audioDataSource').value||!$('sourceAudioFile').value)){showMessage('Lütfen veri kaynağı ve ses dosyası seçin.');return;}
   const form=new FormData();let endpoint;
   if(mode==='enroll'){endpoint='/v1/enrollment';const knownId=speakers.some(s=>s.externalId===speakerId);form.append('speaker_id',speakerId);if(!knownId)form.append('mode','newPerson');if($('displayName').value.trim())form.append('display_name',$('displayName').value.trim());selectedFiles.forEach(file=>form.append('audio_files',file));}
+  else if(mode==='register'){endpoint='/v1/enrollment/recording';if($('displayName').value.trim())form.append('display_name',$('displayName').value.trim());form.append('audio_file',selectedFiles[0]);}
   else if(mode==='bulk'){endpoint='/v1/enrollment/batch';form.append('source_type',$('batchSource').value);if($('batchSource').value==='manifest')form.append('manifest_file',$('batchManifest').files[0]);selectedFiles.forEach(file=>{const parts=(file.webkitRelativePath||file.name).replaceAll('\\','/').split('/').filter(Boolean);const relativePath=parts.length>1?parts.slice(1).join('/'):parts[0];form.append('audio_files',file,file.name);form.append('relative_paths',relativePath);});}
   else {endpoint=mode==='identify'?'/v1/identify':mode==='verify'?'/v1/verify':mode==='emotion'?'/v1/emotion':mode==='transcribe'?'/v1/transcribe':'/v1/process';if(mode==='verify')form.append('speaker_id',speakerId);if(mode==='identify')form.append('all_metrics','true');else if(['verify','process'].includes(mode)&&$('matchingMetric').value)form.append('metric',$('matchingMetric').value);form.append('audio_file',selectedFiles[0]);}
   $('submit').disabled=true;$('submit').textContent='İşleniyor…';$('result').innerHTML='<div class="empty">Ses analiz ediliyor. İlk model yüklemesi biraz sürebilir…</div>';
@@ -289,7 +293,7 @@ $('workForm').onsubmit=async event=>{
   if(registeredBulk){const selection=$('batchSelection').value;responsePromise=fetch(`/v1/data-sources/${$('batchDataSource').value}/enroll`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({selection,limit:Number($('batchLimit').value),speakerIds:[...$('batchSpeakers').selectedOptions].map(x=>x.value)})});}
   else if(registeredAudio){responsePromise=fetch(`/v1/data-sources/${$('audioDataSource').value}/process`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:mode,relativePath:$('sourceAudioFile').value,speakerId,metric:$('matchingMetric').value||null})});}
   else{responsePromise=fetch(endpoint,{method:'POST',body:form});}
-  const settleWork=async()=>{try{const response=await responsePromise;const data=await parseResponse(response);lastSourceRef=registeredAudio?{id:$('audioDataSource').value,path:$('sourceAudioFile').value}:null;lastPlaybackToken=(!registeredAudio&&data&&data.playbackToken)?data.playbackToken:null;renderResult(data);if(mode==='enroll'||mode==='bulk')await loadSpeakers();}
+  const settleWork=async()=>{try{const response=await responsePromise;const data=await parseResponse(response);lastSourceRef=registeredAudio?{id:$('audioDataSource').value,path:$('sourceAudioFile').value}:null;lastPlaybackToken=(!registeredAudio&&data&&data.playbackToken)?data.playbackToken:null;renderResult(data);if(mode==='enroll'||mode==='bulk'||mode==='register')await loadSpeakers();}
   catch(error){showMessage(error.message);$('result').innerHTML=`<div class="empty">İşlem tamamlanamadı.<br>${escapeHtml(error.message)}</div>`;}
   finally{$('submit').disabled=false;$('submit').textContent=info.button;}};
   if(mode==='bulk'){sesatlasRunWithProgress(responsePromise.then(r=>r.ok),job=>{$('result').innerHTML=`${window.sesatlasJobBar(job)}<div class="empty">Konuşmacılar kaydediliyor; bu sekmeyi kapatmayın…</div>`},settleWork)}

@@ -185,6 +185,31 @@ class BatchEnrollmentResult:
 
 
 @dataclass(slots=True)
+class PersonaEnrollmentItem:
+    """Outcome for one diarized speaker of a single recording registration."""
+
+    speaker_id: str
+    persona_index: int
+    status: str  # ENROLLED or SKIPPED
+    speech_duration_seconds: float
+    reference_count: int
+    warnings: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class RecordingEnrollmentResult:
+    """Result of registering every diarized speaker of one recording."""
+
+    recording_id: str
+    source_path: str
+    detected_speaker_count: int
+    split_applied: bool
+    personas: list[PersonaEnrollmentItem]
+    total_speech_seconds: float
+    warnings: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
 class GsmRecordingReport:
     """Analysis outcome for one stereo recording inside a GSM phone-number folder."""
 

@@ -322,6 +322,19 @@ class EnrollmentConfig(StrictModel):
     hard_filtering: bool = False
     hard_filter_min_seconds: float = Field(120.0, gt=0)
     hard_filter_tail_seconds: float = Field(60.0, gt=0)
+    # Multi-speaker registration: when on, a single recording is diarized and
+    # every detected speaker is enrolled under a recording-derived id
+    # (``544111`` alone for one speaker, ``544111_s1``, ``544111_s2`` ... for
+    # several). ``registration_split_analysis`` decides the analysis window
+    # independently of the master ``hard_filtering`` toggle: ``tail`` reuses the
+    # skip-short/tail-only window (tele-secretary-safe), ``full`` analyzes the
+    # whole recording. Existing persona ids are reused (references appended)
+    # when they were created for this recording.
+    register_recordings_split: bool = False
+    registration_split_analysis: Literal["tail", "full"] = "tail"
+    registration_max_personas: int = Field(4, ge=1)
+    registration_min_persona_speech_seconds: float = Field(2.0, gt=0)
+    registration_id_suffix: str = "_s"
 
     @model_validator(mode="after")
     def validate_speech_duration_range(self) -> "EnrollmentConfig":
@@ -335,6 +348,8 @@ class EnrollmentConfig(StrictModel):
             raise ValueError(
                 "enrollment.hard_filter_min_seconds cannot be below hard_filter_tail_seconds"
             )
+        if not self.registration_id_suffix:
+            raise ValueError("enrollment.registration_id_suffix cannot be empty")
         return self
 
     def effective_audio_config(self, audio: AudioConfig) -> AudioConfig:
@@ -345,6 +360,27 @@ class EnrollmentConfig(StrictModel):
         behavior without mutating the analysis-side configuration.
         """
         if not self.hard_filtering:
+            return audio
+        return audio.model_copy(
+            update={
+                "min_file_duration_seconds": max(
+                    audio.min_file_duration_seconds, self.hard_filter_min_seconds
+                ),
+                "analysis_window_origin": "tail",
+                "analysis_window_seconds": self.hard_filter_tail_seconds,
+            }
+        )
+
+    def registration_audio_config(self, audio: AudioConfig) -> AudioConfig:
+        """Return the :class:`AudioConfig` for multi-speaker recording registration.
+
+        ``registration_split_analysis='tail'`` enforces the same skip-short /
+        read-the-tail window as hard filtering (independently of the master
+        ``hard_filtering`` toggle), so tele-secretary announcements opening a
+        call are excluded; ``'full'`` analyzes the entire recording under the
+        base audio pre-flight rules.
+        """
+        if self.registration_split_analysis == "full":
             return audio
         return audio.model_copy(
             update={

@@ -64,6 +64,7 @@ from speaker_recognition.enrollment import (
     entries_from_manifest,
     filter_entries_by_phones,
     gsm_inventory,
+    register_gsm_recordings_split,
     serialize_gsm_report,
     write_gsm_csv_report,
 )
@@ -684,6 +685,19 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             runtime = services()
             if source["sourceType"] == "folder" and source.get("folderLayout") == "gsm":
                 enrollment_config = state.config.enrollment
+                if str(payload.get("gsmMode", "roles")) == "split":
+                    selected_phones = {
+                        str(item) for item in payload.get("speakerIds", []) if str(item)
+                    }
+                    reports = register_gsm_recordings_split(
+                        Path(source["path"]),
+                        runtime.enrollment,
+                        selected_phones=selected_phones or None,
+                        progress_cb=lambda done, total, current: handle.update(
+                            total=total, current=current, done=done
+                        ),
+                    )
+                    return serialize(reports)
                 phones, _warnings = gsm_inventory(
                     Path(source["path"]),
                     preprocessor=runtime.enrollment.preprocessor,
@@ -1588,6 +1602,34 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 )
             )
 
+    @application.post("/v1/enrollment/recording")
+    async def enroll_recording_endpoint(
+        audio_file: Annotated[UploadFile, File()],
+        recording_id: Annotated[str | None, Form()] = None,
+        display_name: Annotated[str | None, Form()] = None,
+    ):
+        """Register every diarized speaker of one recording under recording-derived ids.
+
+        Splitting is controlled by ``enrollment.register_recordings_split``;
+        a multi-speaker recording registers ``544111_s1``, ``544111_s2`` ...,
+        a single-speaker recording registers as ``544111``.
+        """
+        handle = job_manager.begin("enroll", 1, "Kayıt işleniyor…")
+        try:
+            async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
+                effective_id = (recording_id or "").strip() or Path(audio_file.filename or "").stem
+                if not effective_id:
+                    raise HTTPException(status_code=422, detail="recording_id is required")
+                result = services().enrollment.enroll_recording(
+                    effective_id, path, display_name=display_name
+                )
+                return serialize(result)
+        except (EnrollmentValidationError, SpeakerRecognitionError) as exc:
+            handle.fail(str(exc))
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        finally:
+            job_manager.finish()
+
     @application.post("/v1/enrollment/gsm-analyze")
     def gsm_analyze_endpoint(payload: Annotated[dict[str, Any], Body()]):
         """Categorize GSM recordings (channel sides or filename direction terms)."""
@@ -1623,12 +1665,24 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.post("/v1/enrollment/gsm-enroll")
     def gsm_enroll_endpoint(payload: Annotated[dict[str, Any], Body()]):
-        """Enroll customer and call-center speakers from a GSM phone-number folder."""
+        """Enroll customer/call-center or diarized speakers from a GSM folder."""
         handle = job_manager.begin("enroll", 0, "GSM klasörü taranıyor…")
         try:
             directory = ensure_allowed_data_path(str(payload.get("directory", "")))
             enrollment_config = state.config.enrollment
             runtime = services()
+            split = bool(payload.get("split", False))
+            selected_phones = {str(item) for item in payload.get("phoneNumbers", []) if str(item)}
+            if split:
+                reports = register_gsm_recordings_split(
+                    directory,
+                    runtime.enrollment,
+                    selected_phones=selected_phones or None,
+                    progress_cb=lambda done, total, current: handle.update(
+                        total=total, current=current, done=done
+                    ),
+                )
+                return serialize(reports)
             entries = entries_from_gsm_directory(
                 directory,
                 preprocessor=runtime.enrollment.preprocessor,
@@ -1640,7 +1694,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 customer_label=enrollment_config.gsm_customer_label,
                 cc_label=enrollment_config.gsm_cc_label,
             )
-            selected_phones = {str(item) for item in payload.get("phoneNumbers", []) if str(item)}
             entries = filter_entries_by_phones(entries, selected_phones)
             if not entries:
                 raise ValueError("No phone number selection matches enrollable speakers")

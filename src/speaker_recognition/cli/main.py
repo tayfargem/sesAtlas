@@ -1,6 +1,7 @@
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -17,9 +18,11 @@ from speaker_recognition.enrollment import (
     entries_from_external_mapping,
     entries_from_gsm_directory,
     entries_from_manifest,
+    register_gsm_recordings_split,
     serialize_gsm_report,
     write_gsm_csv_report,
 )
+from speaker_recognition.enrollment.batch import AUDIO_EXTENSIONS
 from speaker_recognition.pipeline import create_services
 
 
@@ -66,6 +69,21 @@ def build_parser() -> argparse.ArgumentParser:
         default="reports/enrollment-batch.json",
         help="JSON result report path",
     )
+    register_recording = sub.add_parser(
+        "register-recording",
+        help="Register every diarized speaker of a recording (or a folder of recordings)",
+    )
+    register_recording.add_argument(
+        "--recording-id",
+        help="Override the recording id used for a single file (default: file stem)",
+    )
+    register_recording.add_argument("--display-name")
+    register_recording.add_argument(
+        "--output",
+        default="reports/registration.json",
+        help="JSON result report path",
+    )
+    register_recording.add_argument("files", nargs="+")
     analyze_gsm = sub.add_parser(
         "analyze-gsm",
         help="Categorize GSM recordings (channel sides or filename direction terms)",
@@ -108,6 +126,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--extract-roles",
         default=None,
         help="Comma-separated roles to enroll (default: customer; add cc for call center)",
+    )
+    enroll_gsm.add_argument(
+        "--split",
+        action="store_true",
+        help="Register each recording's diarized speakers instead of stereo-side roles",
     )
     for command in ("identify", "diarize", "process", "emotion"):
         item = sub.add_parser(command)
@@ -206,6 +229,50 @@ def main(argv: list[str] | None = None) -> int:
             )
             _print(batch_report)
             return 2 if batch_report.failed_count else 0
+        elif args.command == "register-recording":
+            reports: list[dict[str, Any]] = []
+            for item in args.files:
+                source = Path(item)
+                if source.is_dir():
+                    audio_files = sorted(
+                        path
+                        for path in source.rglob("*")
+                        if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS
+                    )
+                    if not audio_files:
+                        print(
+                            f"warning: no audio files under {source}",
+                            file=_sys.stderr,
+                        )
+                        continue
+                    for audio_path in audio_files:
+                        reports.append(
+                            serialize(
+                                runtime.enrollment.enroll_recording(
+                                    audio_path.stem,
+                                    audio_path,
+                                    rebuild_index=False,
+                                )
+                            )
+                        )
+                else:
+                    recording_id = (args.recording_id or "").strip() or source.stem
+                    reports.append(
+                        serialize(
+                            runtime.enrollment.enroll_recording(
+                                recording_id,
+                                source,
+                                display_name=args.display_name,
+                                rebuild_index=False,
+                            )
+                        )
+                    )
+            if reports:
+                runtime.enrollment.rebuild_search_index()
+            output = Path(args.output)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(json.dumps(reports, indent=2, ensure_ascii=False), encoding="utf-8")
+            _print(reports)
         elif args.command == "analyze-gsm":
             enrollment_config = config.enrollment
             use_channel_sides = args.use_channel_sides or enrollment_config.gsm_use_channel_sides
@@ -223,6 +290,16 @@ def main(argv: list[str] | None = None) -> int:
             csv_output = write_gsm_csv_report(gsm_report, args.output)
             _print({**serialize_gsm_report(gsm_report), "csvOutput": str(csv_output)})
         elif args.command == "enroll-gsm":
+            if args.split:
+                split_reports = register_gsm_recordings_split(args.directory, runtime.enrollment)
+                output = Path(args.output)
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text(
+                    json.dumps(serialize(split_reports), indent=2, ensure_ascii=False),
+                    encoding="utf-8",
+                )
+                _print(split_reports)
+                return 0
             enrollment_config = config.enrollment
             use_channel_sides = args.use_channel_sides or enrollment_config.gsm_use_channel_sides
             extract_roles = (

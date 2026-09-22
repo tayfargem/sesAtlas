@@ -68,3 +68,20 @@ def generate_unique_speaker_id(
         suffix = rng() if rng is not None else uuid4().hex[:_SUFFIX_LENGTH]
         candidate = f"{base}-{suffix[:_SUFFIX_LENGTH]}"
     return candidate
+
+
+def recording_persona_ids(
+    recording_id: str,
+    count: int,
+    suffix: str = "_s",
+) -> list[str]:
+    """Return deterministic registration ids for ``count`` speakers of a recording.
+
+    A single speaker keeps the plain recording id (``544111``); several get
+    the ``s1``, ``s2`` ... sequence ordered by speech duration
+    (``544111_s1``). Callers must still verify each id is free or owned by
+    the recording and fall back to a unique suffix on collision.
+    """
+    if count <= 1:
+        return [recording_id]
+    return [f"{recording_id}{suffix}{index}" for index in range(1, count + 1)]
