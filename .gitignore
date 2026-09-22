@@ -1,38 +1,158 @@
-arsiv/
-arsiv/*
+# ============================================================
+# SesAtlas .gitignore
+# ============================================================
+# Order matters: to re-include a file (e.g. *.example.csv), its
+# parent directory must not already be excluded by a broader rule.
+# Keep `!pattern` lines immediately after the pattern they undo.
+# ============================================================
+
+
+# --- OS / system -------------------------------------------------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+
+# --- Editors / IDEs ----------------------------------------------
+.idea/
+.vscode/
+*.swp
+*.swo
+*.sublime-workspace
+*.sublime-project
+*~
+\#*\#
+.#*
+
+
+# --- Python core -------------------------------------------------
 __pycache__/
-.pytest-tmp/
 *.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+*.egg
+pip-wheel-metadata/
+MANIFEST
+
+
+# --- Virtual environments ----------------------------------------
+.venv/
+.venv*/
+venv/
+env/
+ENV/
+
+
+# --- Testing / coverage ------------------------------------------
 .pytest_cache/
+.pytest-tmp/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+coverage.json
+htmlcov/
+.hypothesis/
+junit.xml
+nosetests.xml
+
+
+# --- Lint / type-check caches ------------------------------------
 .ruff_cache/
 .mypy_cache/
-.coverage
-coverage.xml
-htmlcov/
-.venv*/
-dist/
-build/
-*.egg-info/
+.dmypy.json
+dmypy.json
+.pytype/
+.pyright/
+.cache/
+
+
+# --- Secrets / environment ---------------------------------------
 .env
-.idea/
+.env.*
+!.env.example
+*.pem
+*.key
+
+
+# --- Local-only config -------------------------------------------
+config/application-gui.yaml
 .gui-local.json
-data/voxforge_a48
+local_settings.py
+
+
+# --- Data: runtime outputs ---------------------------------------
+data/data-sources.json
 data/raw/
 data/local/
-data/manifests/*.csv
-!data/manifests/*.example.csv
+data/ser-smoke/
+data/transcripts/
+data/bulk-enrollment/
 data/*.npy
-data/database/*.db*
+data/*.npz
+
+
+# --- Data: SQLite databases --------------------------------------
+data/database/*.db
+data/database/*.db-*
+data/database/*.sqlite
+data/database/*.sqlite3
+
+
+# --- Data: FAISS indexes -----------------------------------------
 data/indexes/*
 !data/indexes/.gitkeep
+
+
+# --- Data: enrollment audio --------------------------------------
 data/enrollment/*
 !data/enrollment/.gitkeep
-data/transcripts/
-data/ser-smoke/
+
+
+# --- Data: manifests (examples tracked) --------------------------
+data/manifests/*.csv
+data/manifests/*.json
+!data/manifests/*.example.csv
+!data/manifests/*.example.json
+
+
+# --- Data: external symlinks / mounted corpora -------------------
+data/ses_kayitlari
+data/voxforge_a48
+
+
+# --- Models (weights are large; manifest tracked) ----------------
 models/*
 !models/model-manifest.json
+!models/.gitkeep
+
+
+# --- Reports / logs / scratch ------------------------------------
 reports/
 *.log
-data/data-sources.json
-data/ses_kayitlari
-config/application-gui.yaml
+pip-log.txt
+*.tmp
+*.bak
+*.orig
+*.rej
+
+
+# --- Notebooks ---------------------------------------------------
+.ipynb_checkpoints/
+
+
+# --- Legacy / scratch --------------------------------------------
+arsiv/
+tasks/arsiv/
+arsiv/*
