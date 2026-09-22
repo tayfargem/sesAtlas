@@ -1,3 +1,4 @@
+import logging
 import shutil
 from collections.abc import Iterator, Sequence
 from hashlib import sha256
@@ -15,7 +16,7 @@ from speaker_recognition.embedding.windowing import embedding_windows
 from speaker_recognition.exceptions import (
     AudioSkippedError,
     EnrollmentValidationError,
-    NoSpeechDetectedError,
+    InvalidAudioError,
 )
 from speaker_recognition.persistence import SpeakerRepository
 from speaker_recognition.search.base import SpeakerSearchBackend
@@ -23,6 +24,8 @@ from speaker_recognition.vad.base import VoiceActivityDetector
 
 from .aggregation import aggregate_embeddings
 from .sub_centers import generate_sub_centers
+
+logger = logging.getLogger("speaker_recognition.enrollment")
 
 
 def ensure_profile_sub_centers(
@@ -116,29 +119,43 @@ class EnrollmentService:
 
         def load(
             path: Path, channel_index: int | None
-        ) -> tuple[AudioStream | None, list[SpeechSegment]]:
+        ) -> tuple[AudioStream | None, list[SpeechSegment], dict[str, Any] | None]:
             cached = cache.get(path)
             if cached is not None:
-                return cached
+                return cached[0], cached[1], None
             try:
                 audio = self.preprocessor.preprocess(
                     load_audio(path),
                     scope="enrollment",
                 )
-            except AudioSkippedError:
+            except (AudioSkippedError, InvalidAudioError) as exc:
                 cache[path] = (None, [])
-                return None, []
+                skip: dict[str, Any] = {
+                    "code": exc.code if isinstance(exc, AudioSkippedError) else "INVALID_AUDIO",
+                    "reason": str(exc),
+                }
+                return None, [], skip
             stream = self._stream(audio, channel_index)
             segments = self.vad.detect(stream)
             cache[path] = (stream, segments)
-            return stream, segments
+            return stream, segments, None
 
         if not spread:
             for index, path_like in enumerate(files):
                 path = Path(path_like)
                 channel_index = channel_indexes[index] if channel_indexes is not None else None
                 recording_id = recording_ids[index] if recording_ids is not None else None
-                stream, segments = load(path, channel_index)
+                stream, segments, skip = load(path, channel_index)
+                if skip is not None:
+                    yield {
+                        "skipped": True,
+                        "path": path,
+                        "code": skip["code"],
+                        "reason": skip["reason"],
+                        "channel_index": channel_index,
+                        "recording_id": recording_id,
+                    }
+                    continue
                 if stream is None:
                     continue
                 yield {
@@ -161,11 +178,24 @@ class EnrollmentService:
             )
             for i, item in enumerate(files)
         ]
+        reported_skips: set[Path] = set()
         window = 0
         while True:
             progress = False
             for path, channel_index, recording_id in pairs:
-                stream, segments = load(path, channel_index)
+                stream, segments, skip = load(path, channel_index)
+                if skip is not None:
+                    if path not in reported_skips:
+                        reported_skips.add(path)
+                        yield {
+                            "skipped": True,
+                            "path": path,
+                            "code": skip["code"],
+                            "reason": skip["reason"],
+                            "channel_index": channel_index,
+                            "recording_id": recording_id,
+                        }
+                    continue
                 if stream is None:
                     continue
                 w0 = window * window_seconds
@@ -281,12 +311,22 @@ class EnrollmentService:
             self.config.min_reference_speech_seconds,
             self.config.min_total_speech_seconds / len(files),
         )
-        below_minimum: list[tuple[str, float]] = []
+        warnings: list[str] = []
         for sample in self._iter_enrollment_samples(files, channel_indexes, recording_ids):
+            path = sample["path"]
+            if sample.get("skipped"):
+                warnings.append(f"{path.name}: {sample['reason']}")
+                logger.warning(
+                    "enrollment_skip speaker=%s file=%s code=%s reason=%s",
+                    speaker_id,
+                    path.name,
+                    sample.get("code", "SKIPPED"),
+                    sample["reason"],
+                )
+                continue
             remaining = self.config.max_total_speech_seconds - total_speech_seconds
             if remaining <= 0:
                 break
-            path = sample["path"]
             stream = sample["stream"]
             segments = sample["segments"]
             speech_seconds = sample["speech_seconds"]
@@ -311,19 +351,39 @@ class EnrollmentService:
                 truncated = True
             quality, activity_ratio, clipping_ratio = self._quality(stream, speech_seconds)
             if speech_seconds < effective_minimum:
-                below_minimum.append((path.name, speech_seconds))
+                warnings.append(
+                    f"{path.name}: {speech_seconds:.3f}s speech is below the "
+                    f"{effective_minimum:.3f}s per-record minimum — skipped"
+                )
+                logger.warning(
+                    "enrollment_skip speaker=%s file=%s reason=below_minimum "
+                    "speech_seconds=%.3f effective_minimum=%.3f truncated=%s",
+                    speaker_id,
+                    path.name,
+                    speech_seconds,
+                    effective_minimum,
+                    truncated,
+                )
                 if truncated:
                     break
-                total_speech_seconds += speech_seconds
                 continue
             if (
                 isinstance(self.repository, SpeakerRepository)
                 and clipping_ratio > self.config.max_clipping_ratio
             ):
-                raise EnrollmentValidationError(
-                    f"Reference '{path.name}' clipping ratio {clipping_ratio:.4f} exceeds "
-                    f"{self.config.max_clipping_ratio:.4f}"
+                warnings.append(
+                    f"{path.name}: clipping ratio {clipping_ratio:.4f} exceeds "
+                    f"{self.config.max_clipping_ratio:.4f} — skipped"
                 )
+                logger.warning(
+                    "enrollment_skip speaker=%s file=%s reason=clipping_ratio=%.4f",
+                    speaker_id,
+                    path.name,
+                    clipping_ratio,
+                )
+                if truncated:
+                    break
+                continue
             try:
                 query = embedding_windows(
                     stream,
@@ -337,7 +397,16 @@ class EnrollmentService:
                     ),
                 )
             except ValueError as exc:
-                raise NoSpeechDetectedError(f"No usable speech in '{path.name}'") from exc
+                warnings.append(f"{path.name}: no usable speech for embedding — skipped")
+                logger.warning(
+                    "enrollment_skip speaker=%s file=%s reason=no_usable_speech detail=%s",
+                    speaker_id,
+                    path.name,
+                    exc,
+                )
+                if truncated:
+                    break
+                continue
             audio_hash = sha256(path.read_bytes()).hexdigest()
             processed.append(
                 {
@@ -356,6 +425,11 @@ class EnrollmentService:
             if truncated:
                 break
 
+        if not processed:
+            raise EnrollmentValidationError(
+                "No usable speech in any of the provided file(s); "
+                "at least one record must pass the audio checks"
+            )
         if not (
             self.config.min_total_speech_seconds
             <= total_speech_seconds
@@ -365,12 +439,6 @@ class EnrollmentService:
                 f"Enrollment has {total_speech_seconds:.3f}s total speech; required range is "
                 f"{self.config.min_total_speech_seconds:.3f}-"
                 f"{self.config.max_total_speech_seconds:.3f}s"
-            )
-        if below_minimum:
-            name, duration = below_minimum[0]
-            raise EnrollmentValidationError(
-                f"Reference '{name}' has {duration:.3f}s speech; "
-                f"minimum is {effective_minimum:.3f}s"
             )
 
         added = duplicates = 0
@@ -457,4 +525,5 @@ class EnrollmentService:
             added_reference_count=added,
             duplicate_reference_count=duplicates,
             active_reference_count=profile.reference_count,
+            warnings=warnings,
         )

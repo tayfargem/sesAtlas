@@ -216,6 +216,7 @@ def enroll_batch(
                     status="ENROLLED",
                     file_count=result.reference_count,
                     speech_duration_seconds=result.speech_duration_seconds,
+                    warnings=result.warnings,
                 )
             )
         except SpeakerRecognitionError as exc:

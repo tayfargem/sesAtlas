@@ -106,7 +106,7 @@ def test_enrollment_rejects_speech_below_configured_minimum(demo_config, tone_fa
     demo_config.enrollment.max_total_speech_seconds = 1.0
     runtime = create_services(demo_config)
     try:
-        with pytest.raises(EnrollmentValidationError, match="total speech"):
+        with pytest.raises(EnrollmentValidationError, match="total speech|No usable speech"):
             runtime.enrollment.enroll(
                 "A",
                 [tone_factory("below-range.wav", 300, duration=0.5)],
