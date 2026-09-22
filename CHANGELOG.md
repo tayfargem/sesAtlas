@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.9.5] - 2026-09-22
+
+- fix: registration skips and reports individual records that fail audio conditions instead of failing the whole speaker. Unreadable, too-short, oversized, clipped, or no-speech files are logged and surfaced as warnings on the enrollment result (`EnrollmentResult.warnings`), and the run continues with the remaining records. The whole-run guards (usable speech present, total speech within `min_total_speech_seconds`/`max_total_speech_seconds`) still apply.
+
 ## [0.9.4] - 2026-09-22
 
 - fix: scope audio file limits to speaker registration. Skip rules (`min_file_duration_seconds`, `min_file_size_bytes`, `skip_policy`), the over-duration policy (`max_duration_seconds`/`over_duration_policy`), and the analysis-window crop (`analysis_window_origin`/`analysis_window_seconds`) now apply only when a speaker is enrolled. Benchmark, single inference, and emotion analysis process the full file without these gates, so a short, oversized, or silent record can no longer abort a benchmark run or fail an inference request. Channel handling stays shared.

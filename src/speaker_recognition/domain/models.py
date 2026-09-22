@@ -157,6 +157,7 @@ class EnrollmentResult:
     added_reference_count: int = 0
     duplicate_reference_count: int = 0
     active_reference_count: int = 0
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -167,6 +168,7 @@ class BatchEnrollmentItemResult:
     display_name: str | None = None
     speech_duration_seconds: float | None = None
     error: str | None = None
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)

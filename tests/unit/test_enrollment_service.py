@@ -1,3 +1,4 @@
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -12,7 +13,11 @@ from speaker_recognition.domain.models import (
     SpeechSegment,
 )
 from speaker_recognition.enrollment.service import EnrollmentService
-from speaker_recognition.exceptions import EnrollmentValidationError
+from speaker_recognition.exceptions import (
+    AudioSkippedError,
+    EnrollmentValidationError,
+    InvalidAudioError,
+)
 from speaker_recognition.vad.base import VoiceActivityDetector
 
 
@@ -254,3 +259,122 @@ def test_spread_sampling_disabled_uses_whole_files_in_order(tmp_path, monkeypatc
 
     assert result.reference_count == 5
     assert result.speech_duration_seconds == pytest.approx(25.0, abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    "bad_file_error",
+    [
+        InvalidAudioError("malformed or oversized file"),
+        AudioSkippedError("recording is too short", code="DURATION"),
+    ],
+)
+def test_enrollment_skips_failed_preprocessing_and_continues(tmp_path, monkeypatch, bad_file_error):
+    audio = AudioData(np.ones((1, 8000), dtype=np.float32), 16000)
+    stream = AudioStream("mono", audio.samples[0], 16000)
+    service, repository, search = _build_service(
+        tmp_path,
+        _enrollment_config(),
+        [stream],
+        [SpeechSegment(0.0, 0.5)],
+    )
+    bad = tmp_path / "bad.wav"
+    good = tmp_path / "good.wav"
+    bad.write_bytes(b"bad-file")
+    good.write_bytes(b"good-file")
+
+    def fake_load(path):
+        if Path(path).name == "bad.wav":
+            raise bad_file_error
+        return audio
+
+    monkeypatch.setattr(service_module, "load_audio", fake_load)
+
+    result = service.enroll("CUSTOMER_001", [bad, good])
+
+    assert result.status == "ENROLLED"
+    assert result.reference_count == 1
+    assert result.speech_duration_seconds == pytest.approx(0.5)
+    assert any("bad.wav" in warning for warning in result.warnings)
+    repository.upsert_profile.assert_called_once()
+    search.add_or_update.assert_called_once()
+
+
+def test_enrollment_skips_below_minimum_record_and_continues(tmp_path, monkeypatch):
+    audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
+    stream = AudioStream("mono", audio.samples[0], 16000)
+    service, repository, search = _build_service(
+        tmp_path,
+        _enrollment_config(minimum=1.0, maximum=10.0, spread_sampling=False),
+        [stream],
+        [],
+    )
+    files = [tmp_path / f"rec-{index}.wav" for index in range(3)]
+    for source in files:
+        source.write_bytes(b"audio")
+    # 0.3s and 0.4s fall either side of the 0.333s per-record minimum; the third
+    # record pushes total speech to exactly the configured global minimum.
+    service.vad.detect.side_effect = [
+        [SpeechSegment(0.0, 0.3)],
+        [SpeechSegment(0.0, 0.4)],
+        [SpeechSegment(0.0, 0.6)],
+    ]
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll("CUSTOMER_001", files)
+
+    assert result.status == "ENROLLED"
+    assert result.reference_count == 2
+    assert result.speech_duration_seconds == pytest.approx(1.0)
+    assert any("rec-0.wav" in warning for warning in result.warnings)
+    assert len(result.warnings) == 1
+    repository.upsert_profile.assert_called_once()
+
+
+def test_enrollment_skips_record_with_no_usable_speech_for_embedding(tmp_path, monkeypatch):
+    audio = AudioData(np.ones((1, 8000), dtype=np.float32), 16000)
+    stream = AudioStream("mono", audio.samples[0], 16000)
+    service, repository, search = _build_service(
+        tmp_path,
+        _enrollment_config(),
+        [stream],
+        [SpeechSegment(0.0, 0.5)],
+    )
+    silent = tmp_path / "silent.wav"
+    voiced = tmp_path / "voiced.wav"
+    silent.write_bytes(b"silent-file")
+    voiced.write_bytes(b"voiced-file")
+    service.embedder.embed.side_effect = [
+        ValueError("no embeddable windows"),
+        np.array([1.0, 0.0], dtype=np.float32),
+    ]
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll("CUSTOMER_001", [silent, voiced])
+
+    assert result.status == "ENROLLED"
+    assert result.reference_count == 1
+    assert result.speech_duration_seconds == pytest.approx(0.5)
+    assert any("silent.wav" in warning for warning in result.warnings)
+
+
+def test_enrollment_all_records_skipped_raises(tmp_path, monkeypatch):
+    audio = AudioData(np.ones((1, 8000), dtype=np.float32), 16000)
+    stream = AudioStream("mono", audio.samples[0], 16000)
+    service, repository, search = _build_service(
+        tmp_path,
+        _enrollment_config(),
+        [stream],
+        [SpeechSegment(0.0, 0.5)],
+    )
+    bad = tmp_path / "bad.wav"
+    bad.write_bytes(b"bad-file")
+
+    def fake_load(path):
+        raise InvalidAudioError(f"unreadable: {path}")
+
+    monkeypatch.setattr(service_module, "load_audio", fake_load)
+
+    with pytest.raises(EnrollmentValidationError, match="No usable speech"):
+        service.enroll("CUSTOMER_001", [bad])
+
+    repository.upsert_profile.assert_not_called()
