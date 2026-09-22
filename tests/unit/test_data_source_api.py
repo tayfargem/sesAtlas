@@ -90,7 +90,7 @@ def test_preview_flat_layout_keeps_speaker_folders(demo_config, tmp_path):
     assert [item["speakerId"] for item in payload["speakers"]] == ["ali"]
 
 
-def test_add_source_persists_folder_layout_and_gsm_inventory_exposes_phones(demo_config, tmp_path):
+def _add_source_with_gsm_inventory(demo_config, tmp_path):
     root = make_gsm_root(tmp_path / "gsm")
     demo_config.enrollment.gsm_use_channel_sides = True
     client = make_client(demo_config)
@@ -120,9 +120,7 @@ def test_add_source_persists_folder_layout_and_gsm_inventory_exposes_phones(demo
 
 
 def test_enroll_from_gsm_source_enrolls_both_sides_of_selected_phone(demo_config, tmp_path):
-    source = test_add_source_persists_folder_layout_and_gsm_inventory_exposes_phones(
-        demo_config, tmp_path
-    )
+    source = _add_source_with_gsm_inventory(demo_config, tmp_path)
     client = make_client(demo_config)
 
     response = client.post(

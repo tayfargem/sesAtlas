@@ -1,8 +1,8 @@
-"""Shared API helpers: uploads, job wrapper, data-source guards, speaker selection."""
+"""Shared API helpers: uploads, data-source guards, speaker selection."""
 
 import tempfile
-from collections.abc import AsyncGenerator, Generator
-from contextlib import asynccontextmanager, contextmanager, suppress
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -59,10 +59,6 @@ def selected_speaker_ids(payload: dict[str, Any], available: list[str]) -> list[
     raise ValueError("selection must be all, count, or selected")
 
 
-def format_gsm_speaker_id(phone: str, side: str, role: str) -> str:
-    return f"{phone}_{side}_{role}"
-
-
 @asynccontextmanager
 async def temp_upload_file(upload: UploadFile, max_upload_bytes: int) -> AsyncGenerator[Path, None]:
     payload = await upload.read(max_upload_bytes + 1)
@@ -76,35 +72,3 @@ async def temp_upload_file(upload: UploadFile, max_upload_bytes: int) -> AsyncGe
         yield path
     finally:
         path.unlink(missing_ok=True)
-
-
-@asynccontextmanager
-async def temp_batch_upload(
-    upload: UploadFile, root: Path, relative_path: str, max_upload_bytes: int
-) -> AsyncGenerator[Path, None]:
-    destination = batch_upload_destination(root, relative_path)
-    payload = await upload.read()
-    if len(payload) > max_upload_bytes:
-        raise HTTPException(status_code=413, detail="Uploaded audio exceeds max_upload_bytes")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_bytes(payload)
-    yield destination
-
-
-@contextmanager
-def job_context(  # noqa: E501
-    job_manager: Any, kind: str, total: int, message: str
-) -> Generator[Any, None, None]:
-    handle = job_manager.begin(kind, total, message)
-    try:
-        yield handle
-    except Exception as exc:
-        with suppress(Exception):
-            handle.fail(str(exc))
-        raise
-    finally:
-        job_manager.finish()
-
-
-def rebuild_search_index(runtime: Any) -> None:
-    runtime.enrollment.rebuild_search_index()

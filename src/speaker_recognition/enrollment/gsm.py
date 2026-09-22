@@ -523,18 +523,6 @@ def analyze_named_gsm_folder(root: str | Path) -> GsmFolderReport:
     return GsmFolderReport(root=source, phones=phones)
 
 
-def gsm_analysis_options(config: object) -> dict[str, object]:
-    """Extract GSM analysis kwargs from an ``EnrollmentConfig``-like object."""
-    return {
-        "max_correlation": getattr(config, "gsm_max_correlation", 0.95),
-        "min_energy": getattr(config, "gsm_min_channel_energy", 1e-8),
-        "customer_label": getattr(config, "gsm_customer_label", "customer"),
-        "cc_label": getattr(config, "gsm_cc_label", "cc"),
-        "use_channel_sides": getattr(config, "gsm_use_channel_sides", False),
-        "extract_roles": getattr(config, "gsm_extract_roles", None),
-    }
-
-
 def filter_entries_by_phones(
     entries: Sequence[BatchEnrollmentEntry], selected: set[str]
 ) -> list[BatchEnrollmentEntry]:

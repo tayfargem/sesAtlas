@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.9.10] - 2026-09-22
+
+- maint: remove dead code and fix gsm job-manager leftover. Delete unwired modules (api/state.py, api/routers/config.py, api/ui_common.py, utils/timing.py), unused helpers (format_gsm_speaker_id, temp_batch_upload, job_context, rebuild_search_index) and gsm_analysis_options; drop the stray job_manager.finish() from the gsm-analyze endpoint; expose FaissSearchBackend.index_counts() and a public set_catalog so search/factory.py stops touching private index state; and rename the data-source test helper that returned a dict so pytest no longer warns.
+
 ## [0.9.9] - 2026-09-22
 
 - test: canonicalize logo asset and enforce packaging in install test. Document that the packaged _assets/sesAtlas.jpeg is the web-optimized rendition of the canonical assets/logo/sesAtlas.jpeg (the wheel build deliberately uses no force-include) and extend the install test to require the packaged copy to stay no larger than the canonical source.

@@ -1,6 +1,4 @@
 import json
-from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 
@@ -16,7 +14,6 @@ from speaker_recognition.calibration import (
 )
 from speaker_recognition.config.models import ApplicationConfig
 from speaker_recognition.exceptions import SearchIndexMismatchError
-from speaker_recognition.utils.timing import measure
 
 
 def test_benchmark_metrics_cover_empty_and_populated_inputs():
@@ -28,17 +25,6 @@ def test_benchmark_metrics_cover_empty_and_populated_inputs():
     assert verification_rates([], [], 0.5) == (0.0, 0.0)
     assert equal_error_rate([], []) == (0.0, 0.0)
     assert equal_error_rate([0.9, 0.7], [0.4, 0.2]) == (0.0, 0.7)
-
-
-def test_measure_sets_elapsed_milliseconds_even_when_body_fails():
-    target = SimpleNamespace(elapsed_ms=0.0)
-    with (
-        patch("speaker_recognition.utils.timing.perf_counter", side_effect=[1.0, 1.25]),
-        pytest.raises(RuntimeError, match="failure"),
-        measure(target, "elapsed_ms"),
-    ):
-        raise RuntimeError("failure")
-    assert target.elapsed_ms == 250.0
 
 
 def test_calibration_missing_and_mismatched_artifact_policies(tmp_path):
