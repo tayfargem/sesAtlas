@@ -39,6 +39,11 @@ unless `SPEAKER_CONFIG` is set (`loader.py: _resolve_default_config`).
 - `diarization.enabled: true`, `min_speakers: 2`, `max_speakers: 6` — her kayıttaki konuşmacılar
   diyarlama ile ayrıştırılır; kanal bazlı kimlik varsayımı yoktur.
 
+Bu profildeki `analysis_window_*`, `max_duration_seconds`/`over_duration_policy` ve
+`min_file_duration_seconds`/`min_file_size_bytes`/`skip_policy` değerleri yalnız **konuşmacı
+kaydı** sırasında uygulanır; benchmark, tek dosya inference ve duygu analizi dosyanın tamamını
+bu kurallar olmadan işler.
+
 Eşdeğer tek satır:
 
 ```bash

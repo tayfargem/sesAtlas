@@ -42,12 +42,16 @@ Gerçek çağrı merkezi stereo kayıtlarında üç temel sorun gözlenir:
   `base.yaml`'e konur (repo kuralı: model 25 sn vs base 300 sn).
 - `AudioPreprocessor.preprocess`: gate (TOO_SHORT / SMALL_FILE), süre politikası sonrası ama
   resample öncesi analiz penceresi crop'u. `streams`: mono dalında `energy_select` merge.
+  Bu kurallar `scope="enrollment"` kapsamında çalışır; benchmark, tek dosya inference ve duygu
+  analizi `scope="inference"` ile bu kuralları atlar ve dosyanın tamamını işler.
 - `AudioSkippedError(SpeakerRecognitionError)` (code attr). `skip_policy: error` → `InvalidAudioError`.
   API: `AudioSkippedError` → 422, `{error: "SKIPPED", code, detail}`.
 - GSM analiz (`_analyze_recording`): `AudioSkippedError` → rapor durumu `exc.code`
   (TOO_SHORT / SMALL_FILE); `GsmPhoneReport.skipped_count` ve `gsm_inventory` uyarı detayı.
-- Kayıt (`EnrollmentService`): skip lenen dosyalar sessizce atlanır; tümü atlanırsa mevcut
-  toplam-konuşma eşiği hatası yine de tetiklenir.
+- Kayıt (`EnrollmentService`): kurallara takılan ya da konuşmadığı için embed edilemeyen
+  dosyalar `EnrollmentResult.warnings` içine uyarı olarak eklenir, loglanır ve atlanır;
+  geri kalan kayıtlar işlenmeye devam eder. Tümü atlanırsa "kullanılabilir ses yok" hatası;
+  aksi halde toplam-konuşma eşiği kontrolü her zamanki gibi uygulanır.
 - `extract_extraction_config`: embedding'i etkileyen `mono_merge` / `analysis_window_*`
   yalnız varsayılandan farklıysa fingerprint'e eklenir (eski profillere yanlış uyarı yok).
 - `application-callcenter.yaml` profili: tail 180 sn, energy_select, mono, diyarlama 2–6 kişi.

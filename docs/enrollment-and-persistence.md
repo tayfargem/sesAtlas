@@ -5,17 +5,23 @@
 `EnrollmentService` her istek için:
 
 1. En az bir ses dosyası bulunduğunu doğrular; sabit bir dosya sayısı şartı uygulamaz.
-2. Her dosyayı ortak audio preprocessor'dan geçirir.
+2. Her dosyayı audio preprocessor'dan `enrollment` kapsamıyla geçirir (ön eleme, süre
+   politikası ve analiz penceresi yalnız bu adımda uygulanır).
 3. Tek stream şartını kontrol eder.
 4. VAD ile her dosyadaki gerçek konuşma süresini hesaplar.
-5. Toplam konuşmanın alt sınırı (`min_total_speech_seconds`) karşılanmalı; üst sınır
+5. Koşulu sağlamayan bir dosyayı uyarı olarak ekler, loglar ve atlar; diğer dosyalarla devam
+   eder (kayıt hatalı tek dosya yüzünden durmaz).
+6. Toplam konuşmanın alt sınırı (`min_total_speech_seconds`) karşılanmalı; üst sınır
    (`max_total_speech_seconds`) aşılırsa yalnızca ilk `max_total_speech_seconds` kadar konuşma
    kullanılır (kayıt hatası yerine kısıtlama).
-6. Konuşma segmentlerini ayrı embed eder.
-7. Dosya adı, SHA-256 ve konuşma süresini metadata olarak kaydeder.
+7. Konuşma segmentlerini ayrı embed eder.
+8. Dosya adı, SHA-256 ve konuşma süresini metadata olarak kaydeder.
 
 Varsayılan toplam konuşma aralığı 20–180 saniyedir. Tek bir dosya yeterli olabilir; birden fazla
-dosya yüklenirse süreler toplanır. Sessizlik süre koşuluna dahil edilmez.
+dosya yüklenirse süreler toplanır. Sessizlik süre koşuluna dahil edilmez. Kayıt sırasında
+atlanan dosyalar (kısa/küçük dosya, süre sınırı, clipping, konuşma içermeyen embed) `EnrollmentResult.warnings`
+listesinde `{dosya_adı}: {neden}` biçiminde döner; tüm dosyalar atlanırsa kayıt "kullanılabilir
+ses yok" hatasıyla reddedilir.
 
 ## Toplu enrollment
 

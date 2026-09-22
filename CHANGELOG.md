@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.9.6] - 2026-09-22
+
+- docs: document that audio file limits (`min_file_duration_seconds`/`min_file_size_bytes`/`skip_policy`, `max_duration_seconds`/`over_duration_policy`, `analysis_window_origin`/`analysis_window_seconds`) are registration-only and describe the per-record warning + skip + continue enrollment flow in the audio, enrollment, call-center design, and configuration-profile docs; update the config UI audio field hints accordingly. Bump to 0.9.6.
+
 ## [0.9.5] - 2026-09-22
 
 - fix: registration skips and reports individual records that fail audio conditions instead of failing the whole speaker. Unreadable, too-short, oversized, clipped, or no-speech files are logged and surfaced as warnings on the enrollment result (`EnrollmentResult.warnings`), and the run continues with the remaining records. The whole-run guards (usable speech present, total speech within `min_total_speech_seconds`/`max_total_speech_seconds`) still apply.
