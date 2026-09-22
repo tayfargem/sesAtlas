@@ -207,7 +207,7 @@ const groups = [
     ['enrollment.max_active_references','Aktif reference kotası','number','Kişi başına indekslenecek en kaliteli ve çeşitli kayıt sayısı.', null, 1, null, 1],
     ['enrollment.quality_selection_weight','Kalite seçim ağırlığı','number','Aktif reference seçiminde kalite payı.', null, 0, 1, 0.01],
     ['enrollment.diversity_selection_weight','Çeşitlilik seçim ağırlığı','number','Aktif reference seçiminde embedding çeşitliliği payı.', null, 0, 1, 0.01],
-    ['enrollment.store_reference_audio','Ham referansı sakla','boolean','Gizlilik nedeniyle varsayılan olarak kapalıdır.']
+    ['enrollment.store_reference_audio','Ham referansı sakla','boolean','Gizlilik nedeniyle varsayılan olarak kapalıdır.'],
     ['enrollment.gsm_use_channel_sides','GSM kanal ayrımı (sol/sağ)','boolean','Açıkken GSM stereo kayıtlarında sol/sağ kanallar çoğunluk oylamasıyla ayrılır; kapalıyken (önerilen) dosya adındaki gelen/giden etiketi kullanılır.', null, 0, 1, 1],
     ['enrollment.gsm_extract_roles','GSM çıkarılacak roller','list','Virgülle ayırın: customer, cc. Varsayılan yalnız müşteri; çağrı merkezi tarafı için cc ekleyin.', null, null, null, null, true]
   ]},
@@ -248,6 +248,7 @@ function render(){
   groups.filter(group=>categories[activeCategory].includes(group.title)).forEach(group=>{
     const section=document.createElement('section'); section.innerHTML=`<h2>${group.title}</h2>`;
     group.fields.forEach(spec=>{
+      if(!Array.isArray(spec)) return;
       const [path,label,type,help,options,min,max,step]=spec;
       const row=document.createElement('div'); row.className='field';
       const danger=dangerousPaths.has(path)?' class="danger-note"':'';
@@ -280,6 +281,7 @@ function render(){
 }
 function readForm(){
   document.querySelectorAll('[data-path]').forEach(input=>{
+    if(!/^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)+$/.test(input.dataset.path||'')) return;
     const type=input.dataset.type; let value;
     if(type==='boolean') value=input.checked;
     else if(type==='number') value=Number(input.value);

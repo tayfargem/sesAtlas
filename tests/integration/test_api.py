@@ -186,6 +186,10 @@ def test_configuration_ui_and_validation(demo_config):
         response = client.get("/ui/settings")
         assert response.status_code == 200
         assert "Model ve ses işleme yapılandırmasını yönetin." in response.text
+        assert "enrollment.gsm_use_channel_sides" in response.text
+        assert "enrollment.gsm_extract_roles" in response.text
+        assert "if(!Array.isArray(spec)) return;" in response.text
+        assert "input.dataset.path||''" in response.text
 
         response = client.get("/v1/config")
         assert response.status_code == 200
@@ -200,6 +204,15 @@ def test_configuration_ui_and_validation(demo_config):
         payload["diarization"]["max_speakers"] = 2
         response = client.post("/v1/config/validate", json=payload)
         assert response.status_code == 422
+
+        # Regression: the settings UI once sent a stray top-level "H" key
+        # (missing comma in the groups literal); strict validation must keep
+        # rejecting it while a clean round-trip stays valid.
+        fresh = client.get("/v1/config").json()["config"]
+        stray = dict(fresh, H="")
+        response = client.post("/v1/config/validate", json=stray)
+        assert response.status_code == 422
+        assert any(error.get("loc") == ["H"] for error in response.json()["detail"])
 
 
 def test_transcription_endpoint_returns_and_persists_result(demo_config, tone_factory, tmp_path):
