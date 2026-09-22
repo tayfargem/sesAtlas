@@ -31,6 +31,15 @@ Uygulama `min_duration_on=0.3`, `min_duration_off=0.5` ve YAML'daki clustering t
 
 Bu sınırlar kalite garantisi değil, iş alanı bilgisini clustering'e yansıtan guardrail'lerdir.
 
+## Uzun kayıt tavanı
+
+`diarization.max_stream_seconds` (varsayılan `0` = sınırsız) tek bir akışın diarization'a
+girebileceği en uzun süreyi belirler. Tüm dosyada çalışan sherpa offline diarization en ağır
+yerel adım olduğundan, bu tavan aşılan bir akış diarization atlayıp VAD konuşma aralıklarıyla
+(akış etiketi altında) segmentlenir; işlem kırılmaz, sonuca
+`processing.warnings` içinde bir not eklenir. Özellikle sabit diskten okunan uzun GSM kayıtları
+için değerlidir.
+
 ## VAD ve zaman çizgisi
 
 Diarizer tam mono dalga biçimini alır. VAD açıksa diarization sonucu daha sonra VAD konuşma

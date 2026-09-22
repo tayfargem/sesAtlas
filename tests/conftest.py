@@ -38,6 +38,7 @@ def demo_config(tmp_path: Path):
             "benchmark.test_runs=5",
             "benchmark.models=fake_deterministic",
             "api.expose_embeddings=true",
+            "api.inference_executor=inline",
         ],
     ).model_copy(deep=True)
     config.paths.database = tmp_path / "speakers.db"

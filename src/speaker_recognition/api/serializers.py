@@ -54,6 +54,7 @@ def processing_payload(result: Any, emotion: Any | None = None) -> dict[str, Any
         },
         "speakers": serialize(result.speakers),
         "timing": serialize(result.timing),
+        "warnings": list(getattr(result, "warnings", [])),
     }
     if emotion is not None:
         payload["emotion"] = serialize(emotion)

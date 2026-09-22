@@ -103,7 +103,13 @@ class SpeakerPipeline:
         timing.preprocessing_ms = (perf_counter() - start) * 1000
         return audio, streams
 
-    def _segments(self, stream: AudioStream, allow_diarization: bool, timing: StageTiming):
+    def _segments(
+        self,
+        stream: AudioStream,
+        allow_diarization: bool,
+        timing: StageTiming,
+        warnings: list[str] | None = None,
+    ):
         start = perf_counter()
         detect_with_diagnostics = getattr(self.vad, "detect_with_diagnostics", None)
         if detect_with_diagnostics is None:
@@ -123,15 +129,31 @@ class SpeakerPipeline:
             )
             raise NoSpeechDetectedError("No speech was detected", diagnostics)
         if allow_diarization and self.config.diarization.enabled:
-            start = perf_counter()
-            diarized = self.diarizer.diarize(stream)
-            timing.diarization_ms += (perf_counter() - start) * 1000
-            diarized = (
-                _intersect_diarization(diarized, speech) if self.config.vad.enabled else diarized
+            capped = (
+                self.config.diarization.max_stream_seconds > 0
+                and stream.duration_seconds > self.config.diarization.max_stream_seconds
             )
-            if not self.config.diarization.overlap_detection:
-                diarized = _resolve_overlaps(diarized)
-            return diarized
+            if capped:
+                message = (
+                    f"Diarization skipped for stream '{stream.label}': "
+                    f"{stream.duration_seconds:.1f}s exceeds diarization.max_stream_seconds "
+                    f"({self.config.diarization.max_stream_seconds:.0f}s)"
+                )
+                logger.warning("diarization_cap %s", message)
+                if warnings is not None:
+                    warnings.append(message)
+            else:
+                start = perf_counter()
+                diarized = self.diarizer.diarize(stream)
+                timing.diarization_ms += (perf_counter() - start) * 1000
+                diarized = (
+                    _intersect_diarization(diarized, speech)
+                    if self.config.vad.enabled
+                    else diarized
+                )
+                if not self.config.diarization.overlap_detection:
+                    diarized = _resolve_overlaps(diarized)
+                return diarized
         return [
             DiarizedSegment(item.start_seconds, item.end_seconds, stream.label) for item in speech
         ]
@@ -162,11 +184,12 @@ class SpeakerPipeline:
     def process(self, path: str | Path, metric: str | None = None) -> ProcessingResult:
         total_start = perf_counter()
         timing = StageTiming()
+        warnings: list[str] = []
         audio, streams = self._load(path, timing)
         results = []
         diarization_used = self.config.diarization.enabled and len(streams) == 1
         for stream in streams:
-            segments = self._segments(stream, diarization_used, timing)
+            segments = self._segments(stream, diarization_used, timing, warnings)
             groups: dict[str, list[DiarizedSegment]] = defaultdict(list)
             for item in segments:
                 groups[item.speaker_label].append(item)
@@ -201,6 +224,7 @@ class SpeakerPipeline:
             search_backend=self.config.search.backend,
             speakers=results,
             timing=timing,
+            warnings=warnings,
         )
 
     def identify_metrics(self, path: str | Path, metrics: list[str]) -> list[SpeakerResult]:

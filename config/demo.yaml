@@ -7,3 +7,7 @@ vad: {provider: fake}
 diarization: {provider: fake}
 embedding: {provider: fake}
 emotion: {provider: fake}
+# Deterministic tests run every analysis inline (no child processes) so the
+# suite stays fast and hermetic; production profiles keep the default
+# subprocess isolation (config/base.yaml).
+api: {inference_executor: inline}

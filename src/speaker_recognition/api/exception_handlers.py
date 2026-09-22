@@ -20,10 +20,25 @@ from speaker_recognition.exceptions import (
     TranscriptionError,
 )
 
+from .inference_executor import InferenceCrashError, InferenceTimeoutError
 from .jobs import JobBusyError
 
 
 def register_handlers(app: FastAPI) -> None:
+    @app.exception_handler(InferenceCrashError)
+    async def inference_crash_handler(_: Request, exc: InferenceCrashError) -> JSONResponse:
+        return JSONResponse(
+            status_code=503,
+            content={"error": "INFERENCE_CRASH", "detail": str(exc)},
+        )
+
+    @app.exception_handler(InferenceTimeoutError)
+    async def inference_timeout_handler(_: Request, exc: InferenceTimeoutError) -> JSONResponse:
+        return JSONResponse(
+            status_code=504,
+            content={"error": "INFERENCE_TIMEOUT", "detail": str(exc)},
+        )
+
     @app.exception_handler(JobBusyError)
     async def job_busy_handler(_: Request, exc: JobBusyError) -> JSONResponse:
         return JSONResponse(status_code=409, content={"error": "JOB_BUSY", "detail": str(exc)})

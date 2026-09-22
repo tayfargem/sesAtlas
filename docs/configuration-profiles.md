@@ -106,7 +106,10 @@ speaker-recognition --config config/base.yaml \
 
 `config/demo.yaml` swaps VAD, diarization, embedding and emotion for their
 deterministic fake providers, so the whole pipeline runs without any model
-weights or optional runtimes. The provider values accept `fake` in validation
+weights or optional runtimes. It also sets `api.inference_executor: inline` so
+every analysis runs in-process — deterministic tests stay fast and hermetic,
+without spawning child processes; production profiles (base/application-*) keep
+the default `subprocess` isolation. The provider values accept `fake` in validation
 only; the settings page deliberately no longer lists them — the demo profile is
 the supported way to get a fake run. For a fast weight-free run, keep only the
 operational switches:
