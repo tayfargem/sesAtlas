@@ -80,7 +80,13 @@ def test_optional_stt_type_imports_do_not_require_model_extras():
 
     assert wheel["packages"] == ["src/speaker_recognition"]
     assert "force-include" not in wheel
-    assert (ROOT / "src" / "speaker_recognition" / "_assets" / "sesAtlas.jpeg").is_file()
+    packaged_logo = ROOT / "src" / "speaker_recognition" / "_assets" / "sesAtlas.jpeg"
+    canonical_logo = ROOT / "assets" / "logo" / "sesAtlas.jpeg"
+    assert packaged_logo.is_file(), "wheel-shipped logo missing from the package assets"
+    assert canonical_logo.is_file(), "canonical logo missing from assets/logo"
+    assert packaged_logo.stat().st_size <= canonical_logo.stat().st_size, (
+        "packaged logo must stay a web-optimized rendition of assets/logo/sesAtlas.jpeg"
+    )
     assert first_party == ["speaker_recognition"]
     assert "faster_whisper.*" in ignored_modules
     assert "torch.*" in ignored_modules
