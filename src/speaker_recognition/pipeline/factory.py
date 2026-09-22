@@ -38,6 +38,9 @@ def create_services(
     config: ApplicationConfig, *, rebuild_search_index_on_mismatch: bool = False
 ) -> ApplicationServices:
     preprocessor = AudioPreprocessor(config.audio)
+    enrollment_preprocessor = AudioPreprocessor(
+        config.enrollment.effective_audio_config(config.audio)
+    )
     repository = SpeakerRepository(config.paths.database)
     try:
         embedder = create_embedder(config.embedding, config.paths.models)
@@ -81,7 +84,7 @@ def create_services(
         )
         enrollment = EnrollmentService(
             config.enrollment,
-            preprocessor,
+            enrollment_preprocessor,
             vad,
             embedder,
             repository,

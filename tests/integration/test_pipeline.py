@@ -128,3 +128,34 @@ def test_enrollment_truncates_speech_beyond_configured_maximum(demo_config, tone
         assert result.speech_duration_seconds == pytest.approx(0.4, abs=1e-6)
     finally:
         runtime.close()
+
+
+def test_hard_filtering_skips_short_records_and_reads_the_tail(demo_config, tone_factory):
+    demo_config.enrollment.hard_filtering = True
+    demo_config.enrollment.hard_filter_min_seconds = 1.0
+    demo_config.enrollment.hard_filter_tail_seconds = 1.0
+    runtime = create_services(demo_config)
+    try:
+        short = tone_factory("short.wav", 300, duration=0.5)
+        long = tone_factory("long.wav", 600, duration=3.0)
+        result = runtime.enrollment.enroll("A", [short, long])
+
+        assert any(
+            "short.wav" in warning and "below the minimum" in warning for warning in result.warnings
+        ), result.warnings
+        # Only the surviving recording contributes, and only its last second.
+        assert result.reference_count == 1
+        assert result.speech_duration_seconds == pytest.approx(1.0)
+    finally:
+        runtime.close()
+
+
+def test_hard_filtering_off_leaves_short_records_enrolled(demo_config, tone_factory):
+    runtime = create_services(demo_config)
+    try:
+        result = runtime.enrollment.enroll("A", [tone_factory("short.wav", 300, duration=0.5)])
+        assert result.reference_count == 1
+        assert result.speech_duration_seconds == pytest.approx(0.5)
+        assert result.warnings == []
+    finally:
+        runtime.close()

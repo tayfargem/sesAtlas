@@ -22,16 +22,22 @@ class AudioPreprocessor:
     def preprocess(self, audio: AudioData, *, scope: ProcessingScope = "enrollment") -> AudioData:
         if scope == "enrollment":
             self._raise_if_skipped(audio)
-            max_samples = int(audio.sample_rate * self.config.max_duration_seconds)
             samples = audio.samples
-            if samples.shape[1] > max_samples:
-                if self.config.over_duration_policy == "reject":
-                    raise InvalidAudioError(
-                        f"Audio duration {audio.duration_seconds:.3f}s exceeds "
-                        f"the configured limit {self.config.max_duration_seconds:.3f}s"
-                    )
-                samples = samples[:, :max_samples]
-            samples = self._apply_analysis_window(samples, audio.sample_rate)
+            if self._active_window():
+                # An explicit head/tail window is an explicit crop request and
+                # takes precedence over the generic max-duration policy: "keep
+                # the last N seconds" must read the true end of a long recording
+                # instead of rejecting it (or truncating from the start first).
+                samples = self._apply_analysis_window(samples, audio.sample_rate)
+            else:
+                max_samples = int(audio.sample_rate * self.config.max_duration_seconds)
+                if samples.shape[1] > max_samples:
+                    if self.config.over_duration_policy == "reject":
+                        raise InvalidAudioError(
+                            f"Audio duration {audio.duration_seconds:.3f}s exceeds "
+                            f"the configured limit {self.config.max_duration_seconds:.3f}s"
+                        )
+                    samples = samples[:, :max_samples]
         else:
             samples = audio.samples
         if audio.sample_rate != self.config.target_sample_rate:
@@ -100,6 +106,13 @@ class AudioPreprocessor:
         if samples.shape[1] <= limit:
             return samples
         return samples[:, -limit:] if origin == "tail" else samples[:, :limit]
+
+    def _active_window(self) -> bool:
+        return (
+            self.config.analysis_window_origin != "full"
+            and self.config.analysis_window_seconds is not None
+            and self.config.analysis_window_seconds > 0
+        )
 
     def _raise_if_skipped(self, audio: AudioData) -> None:
         if (

@@ -90,6 +90,34 @@ def test_analysis_window_full_and_short_audio_are_noops(tone_factory):
     assert short.duration_seconds == pytest.approx(0.5)
 
 
+def test_tail_window_overrides_max_duration_reject(tone_factory):
+    audio = load_audio(tone_factory("long.wav", 440, duration=0.5))
+    processed = AudioPreprocessor(
+        AudioConfig(
+            max_duration_seconds=0.1,
+            over_duration_policy="reject",
+            analysis_window_origin="tail",
+            analysis_window_seconds=0.1,
+        )
+    ).preprocess(audio)
+    assert processed.duration_seconds == pytest.approx(0.1)
+    assert np.array_equal(processed.samples, audio.samples[:, -1600:])
+
+
+def test_head_window_overrides_max_duration_truncate(tone_factory):
+    audio = load_audio(tone_factory("long.wav", 440, duration=0.5))
+    processed = AudioPreprocessor(
+        AudioConfig(
+            max_duration_seconds=0.2,
+            over_duration_policy="truncate",
+            analysis_window_origin="head",
+            analysis_window_seconds=0.1,
+        )
+    ).preprocess(audio)
+    assert processed.duration_seconds == pytest.approx(0.1)
+    assert np.array_equal(processed.samples, audio.samples[:, :1600])
+
+
 def test_energy_select_merge_picks_louder_channel_per_window():
     sample_rate = 16_000
     window = int(sample_rate * 1.0)

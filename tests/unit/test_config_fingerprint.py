@@ -55,6 +55,29 @@ def test_extract_extraction_config_omits_storage_only_skip_rules():
     assert "analysis_window_origin" not in extracted
 
 
+def test_extract_extraction_config_reflects_hard_filtering_tail_window():
+    config = ApplicationConfig()
+    config.enrollment.hard_filtering = True
+    config.enrollment.hard_filter_tail_seconds = 90.0
+
+    extracted = extract_extraction_config(config)
+
+    assert extracted["analysis_window_origin"] == "tail"
+    assert extracted["analysis_window_seconds"] == 90.0
+
+
+def test_extract_extraction_config_hard_filtering_wins_over_audio_window():
+    config = ApplicationConfig()
+    config.audio.analysis_window_origin = "head"
+    config.audio.analysis_window_seconds = 30.0
+    config.enrollment.hard_filtering = True
+
+    extracted = extract_extraction_config(config)
+
+    assert extracted["analysis_window_origin"] == "tail"
+    assert extracted["analysis_window_seconds"] == 60.0
+
+
 def test_fingerprint_is_stable_and_order_independent():
     base = {"a": 1, "b": [2, 3], "c": "x"}
     reordered = {"c": "x", "b": [2, 3], "a": 1}

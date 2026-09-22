@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 
 from speaker_recognition import __version__
@@ -62,6 +63,29 @@ def test_health_ready_and_routes(demo_config, tone_factory):
         assert response.status_code == 200
         assert response.json()["processing"]["embeddingModel"] == "fake_deterministic"
         assert response.json()["emotion"]["emotionModel"] == "fake_emotion_deterministic"
+
+
+def test_enrollment_hard_filtering_skips_short_records_with_warnings(demo_config, tone_factory):
+    demo_config.enrollment.hard_filtering = True
+    demo_config.enrollment.hard_filter_min_seconds = 1.0
+    demo_config.enrollment.hard_filter_tail_seconds = 1.0
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        short = tone_factory("short.wav", 300, duration=0.5)
+        long = tone_factory("long.wav", 440, duration=3.0)
+        files = [
+            ("audio_files", (short.name, short.read_bytes(), "audio/wav")),
+            ("audio_files", (long.name, long.read_bytes(), "audio/wav")),
+        ]
+        response = client.post("/v1/enrollment", data={"speaker_id": "A"}, files=files)
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["status"] == "ENROLLED"
+        assert payload["referenceCount"] == 1
+        assert payload["speechDurationSeconds"] == pytest.approx(1.0)
+        assert any("below the minimum" in warning for warning in payload["warnings"]), payload[
+            "warnings"
+        ]
 
 
 def test_speaker_catalog_rename_delete_restore_and_references(demo_config, tone_factory):
