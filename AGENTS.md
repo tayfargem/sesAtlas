@@ -45,6 +45,17 @@ Every completed task should be removed from `todo.list` immediately before its c
 Use `scripts/bump_version.py bump` for future automated bumps; it enforces major/release,
 minor/feat, and patch/fix|docs|test|maint pairings.
 
+Version numbers increment once per commit: each commit carries a version that has not been
+used before on this branch (e.g. `fix(sesatlas 0.9.4)` → `fix(sesatlas 0.9.5)` →
+`docs(sesatlas 0.9.6)`), never a repeat of the current version. Bump the version files
+(`pyproject.toml`, package `__init__`, CHANGELOG entry) inside the first commit that uses the
+new version.
+
+Preserve unrelated working-tree changes (for example a user's `.gitignore` edit) and never
+fold them into a commit. When rewriting unpushed history with `rebase`/`amend`
+(`--autostash` especially), review the rewritten commits with `git show --stat` for leaked
+unrelated files and restore them to the working tree.
+
 ## Verification
 
 Run checks from the repository root with the project virtual environment when available:

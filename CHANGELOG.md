@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.9.7] - 2026-09-22
+
+- maint: record the one-version-per-commit rule (each commit increments instead of reusing the current version) and the unrelated working-tree preservation rule in AGENTS.md, and adopt the reorganized .gitignore. Bump to 0.9.7.
+
 ## [0.9.6] - 2026-09-22
 
 - docs: document that audio file limits (`min_file_duration_seconds`/`min_file_size_bytes`/`skip_policy`, `max_duration_seconds`/`over_duration_policy`, `analysis_window_origin`/`analysis_window_seconds`) are registration-only and describe the per-record warning + skip + continue enrollment flow in the audio, enrollment, call-center design, and configuration-profile docs; update the config UI audio field hints accordingly. Bump to 0.9.6.
