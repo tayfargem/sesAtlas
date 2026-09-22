@@ -226,6 +226,24 @@ ve FAISS indeks `profile_mode` uyuşmazlığında otomatik yeniden kurulur. Geç
 (`centroid` + limit dışı alt merkez parametreleri) Pydantic validation'da reddedilir; API
 yanıtları aktif `aggregation` ve parametreleri döndürür.
 
+## Yinelenen konuşmacı tespiti ve birleştirme ayarları
+
+Konuşmacılar ekranındaki "Yinelenenleri bul…" aracının eşikleri `speaker_management` bölümünde
+ayarlanır (Ayarlar → Operasyon → Konuşmacı yönetimi):
+
+```yaml
+speaker_management:
+  dedup_enabled: true              # kopya tespitini açar/kapar
+  duplicate_score_threshold: 0.95   # üzerindeki çiftler otomatik birleştirme grubu (0–1)
+  suggestion_score_threshold: 0.80  # bu ile duplicate eşiği arası manuel öneri (0–1)
+  dedup_metric: auto               # auto | cosine | l2 | hamming | hybrid
+  dedup_top_k: 20                  # kişi başına taranan en yakın aday sayısı
+```
+
+`duplicate_score_threshold` en az `suggestion_score_threshold` olmalıdır. Tarama mevcut arama
+backend'ini (dolayısıyla aynı `search.metric` ölçeğini) kullanır; skorlar ham benzerliktir,
+calibrasyon kapalıyken olasılık değildir.
+
 ## Migration notes (1.0 breaking)
 
 * `config/application.yaml`, `application-benchmark*.yaml`, `application-demo.yaml`,

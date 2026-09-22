@@ -14,6 +14,8 @@ from speaker_recognition.matching import query_from_vector, score_speaker
 
 
 class SpeakerSearchBackend(ABC):
+    config: SearchConfig
+
     @abstractmethod
     def search(
         self, query: np.ndarray | QueryEmbeddingSet, top_k: int, metric: str | None = None

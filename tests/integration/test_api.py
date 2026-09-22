@@ -148,6 +148,75 @@ def test_enrollment_recording_without_split_uses_plain_id(demo_config, tone_fact
         assert [item["speakerId"] for item in payload["personas"]] == ["PLAIN"]
 
 
+def test_speaker_duplicates_detect_and_auto_merge(demo_config, tone_factory):
+    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config.enrollment.min_total_speech_seconds = 0.1
+    app = create_app(demo_config)
+
+    def enroll(speaker_id: str, wav) -> None:
+        response = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": speaker_id, "display_name": speaker_id},
+            files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+        )
+        assert response.status_code == 200, response.text
+
+    with TestClient(app) as client:
+        same_a = tone_factory("dup-a.wav", 300, duration=1.0)
+        same_b = tone_factory("dup-b.wav", 300, duration=1.0)
+        other = tone_factory("other.wav", 990, duration=1.0)
+        enroll("DUP_A", same_a)
+        enroll("DUP_B", same_b)
+        enroll("SOLO", other)
+
+        detected = client.get("/v1/speakers/duplicates")
+        assert detected.status_code == 200, detected.text
+        payload = detected.json()
+        assert payload["enabled"] is True
+        assert payload["catalogSize"] == 3
+        assert payload["metric"] == "cosine"  # auto -> search.metric
+        assert len(payload["autoMergeCandidates"]) == 1
+        cluster = payload["autoMergeCandidates"][0]
+        assert cluster["memberIds"] == ["DUP_A", "DUP_B"]
+        assert cluster["canonicalId"] == "DUP_A"  # tied references -> lexicographic
+        assert cluster["componentScore"] >= 0.95
+        assert cluster["scores"][0]["score"] >= 0.95
+
+        merged = client.post("/v1/speakers/duplicates/auto-merge", json={})
+        assert merged.status_code == 200, merged.text
+        merged_body = merged.json()
+        assert merged_body["status"] == "MERGED"
+        assert merged_body["clusterCount"] == 1
+        merged_cluster = merged_body["mergedClusters"][0]
+        assert merged_cluster["canonicalId"] == "DUP_A"
+        assert merged_cluster["mergedIds"] == ["DUP_B"]
+        # identical enrollment audio is de-duplicated, not duplicated, on merge
+        assert merged_cluster["droppedDuplicateCount"] == 1
+
+        active = client.get("/v1/speakers").json()["speakers"]
+        assert {item["externalId"] for item in active} == {"DUP_A", "SOLO"}
+        remaining_refs = client.get("/v1/speakers/DUP_A/references").json()["references"]
+        assert len(remaining_refs) == 1
+        assert not client.get("/v1/speakers/duplicates").json()["autoMergeCandidates"]
+
+        filtered = client.post(
+            "/v1/speakers/duplicates/auto-merge", json={"canonicalIds": ["NOPE"]}
+        )
+        assert filtered.status_code == 200, filtered.text
+        assert filtered.json()["status"] == "NO_DUPLICATES"
+
+
+def test_speaker_duplicates_disabled_when_dedup_toggled_off(demo_config, tone_factory):
+    demo_config.speaker_management.dedup_enabled = False
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        payload = client.get("/v1/speakers/duplicates").json()
+        assert payload["enabled"] is False
+        assert payload["autoMergeCandidates"] == []
+        assert payload["suggestions"] == []
+        assert client.post("/v1/speakers/duplicates/auto-merge", json={}).status_code == 503
+
+
 def test_speaker_catalog_rename_delete_restore_and_references(demo_config, tone_factory):
     demo_config.enrollment.aggregation = "multi_reference"
     first = tone_factory("cat-a1.wav", 300)

@@ -219,6 +219,13 @@ const groups = [
     ['enrollment.gsm_use_channel_sides','GSM kanal ayrımı (sol/sağ)','boolean','Açıkken GSM stereo kayıtlarında sol/sağ kanallar çoğunluk oylamasıyla ayrılır; kapalıyken (önerilen) dosya adındaki gelen/giden etiketi kullanılır.', null, 0, 1, 1],
     ['enrollment.gsm_extract_roles','GSM çıkarılacak roller','list','Virgülle ayırın: customer, cc. Varsayılan yalnız müşteri; çağrı merkezi tarafı için cc ekleyin.', null, null, null, null, true]
   ]},
+  {title:'Konuşmacı yönetimi', fields:[
+    ['speaker_management.dedup_enabled','Kopya tespiti','boolean','Açıkken katalogdaki aktif konuşmacılar birbirleriyle karşılaştırılır; yüksek benzerlik çiftleri Konuşmacılar ekranındaki “Yinelenenleri bul…” aracıyla gruplanır ve mevcut birleştirme akışına beslenir.', null, 0, 1, 1],
+    ['speaker_management.duplicate_score_threshold','Otomatik birleştirme eşiği','number','Bu benzerliğin (0–1) üzerindeki çiftler aynı kişi kabul edilir ve tek tıkla tüm gruba otomatik olarak birleştirilebilir (varsayılan 0.95).', null, 0, 1, 0.01],
+    ['speaker_management.suggestion_score_threshold','Öneri eşiği','number','Bu benzerlik ile otomatik birleştirme eşiği arasındaki çiftler manuel birleştirme önerisi olarak listelenir (varsayılan 0.80). Otomatik eşiği geçemez.', null, 0, 1, 0.01],
+    ['speaker_management.dedup_metric','Benzerlik metriği','select','`auto` arama ayarındaki metriği (`search.metric`) kullanır; isterseniz kosinüs, L2, hamming veya hibriti sabitleyin.', ['auto','cosine','l2','hamming','hybrid']],
+    ['speaker_management.dedup_top_k','Aday sayısı (top-k)','number','Her konuşmacı için kopya adayı taramasında döndürülen en yakın aday sayısı. Daha büyük değer daha iyi kapsama, daha yavaş tarama demektir.', null, 1, null, 1]
+  ]},
   {title:'Benchmark', fields:[
     ['benchmark.enabled','Benchmark etkin','boolean','Çok-model karşılaştırma komutlarını etkinleştirir.'],
     ['benchmark.warmup_runs','Isınma çalıştırması','number','Ölçüm öncesi model ısınma sayısı.', null, 0, null, 1],
@@ -244,7 +251,7 @@ const categories={
   'Modeller':['Embedding modeli','Akustik duygu analizi','Konuşmayı metne çevirme'],
   'Eşleştirme':['Arama','Kimlik kararı'],
   'Kayıt':['Enrollment'],
-  'Operasyon':['Benchmark','API, güvenlik ve günlükleme']
+  'Operasyon':['Konuşmacı yönetimi','Benchmark','API, güvenlik ve günlükleme']
 };
 const byPath = (obj,path) => path.split('.').reduce((v,k)=>v?.[k],obj);
 const dangerousPaths = new Set(['api.allow_local_file_dialog','api.expose_embeddings','logging.save_embeddings']);
