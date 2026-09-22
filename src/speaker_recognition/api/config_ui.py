@@ -208,6 +208,9 @@ const groups = [
     ['enrollment.quality_selection_weight','Kalite seçim ağırlığı','number','Aktif reference seçiminde kalite payı.', null, 0, 1, 0.01],
     ['enrollment.diversity_selection_weight','Çeşitlilik seçim ağırlığı','number','Aktif reference seçiminde embedding çeşitliliği payı.', null, 0, 1, 0.01],
     ['enrollment.store_reference_audio','Ham referansı sakla','boolean','Gizlilik nedeniyle varsayılan olarak kapalıdır.'],
+    ['enrollment.hard_filtering','Sert kayıt filtreleme','boolean','Açıkken kayıt öncesi sert filtre uygulanır: `enrollment.hard_filter_min_seconds` altındaki kayıtlar atlanır ve kalan her kaydın yalnız son `enrollment.hard_filter_tail_seconds` bölümü analiz edilir. Böylece çağrı başındaki telesekreter/robot anonsları elenir ve gerçek insan sesi hedeflenir. Yalnız konuşmacı kaydında etkindir; analiz/tekil işlemler etkilenmez.', null, 0, 1, 1],
+    ['enrollment.hard_filter_min_seconds','Min. kayıt süresi (sn)','number','Sert filtrelemede bu sürenin altındaki kayıtlar atlanır (varsayılan 120 = 2 dk).', null, 1, null, 5],
+    ['enrollment.hard_filter_tail_seconds','Son bölüm (sn)','number','Sert filtrelemede her kaydın yalnızca son bu süresi analiz edilir (varsayılan 60).', null, 1, null, 5],
     ['enrollment.gsm_use_channel_sides','GSM kanal ayrımı (sol/sağ)','boolean','Açıkken GSM stereo kayıtlarında sol/sağ kanallar çoğunluk oylamasıyla ayrılır; kapalıyken (önerilen) dosya adındaki gelen/giden etiketi kullanılır.', null, 0, 1, 1],
     ['enrollment.gsm_extract_roles','GSM çıkarılacak roller','list','Virgülle ayırın: customer, cc. Varsayılan yalnız müşteri; çağrı merkezi tarafı için cc ekleyin.', null, null, null, null, true]
   ]},

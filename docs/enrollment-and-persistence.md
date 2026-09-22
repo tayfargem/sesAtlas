@@ -23,6 +23,32 @@ atlanan dosyalar (kısa/küçük dosya, süre sınırı, clipping, konuşma içe
 listesinde `{dosya_adı}: {neden}` biçiminde döner; tüm dosyalar atlanırsa kayıt "kullanılabilir
 ses yok" hatasıyla reddedilir.
 
+## Sert kayıt filtreleme (hard filtering)
+
+`enrollment.hard_filtering` (varsayılan `false`) tek bir anahtarla kayıt öncesi filtrelemeyi
+sertleştirir ve telefon çağrı arşivlerindeki **telesekreter/robot anonslarını** elemek için
+tasarlanmıştır:
+
+- `enrollment.hard_filter_min_seconds` (varsayılan `120`) altında süren kayıtlar atlanır
+  (`TOO_SHORT` uyarısıyla `EnrollmentResult.warnings` içinde raporlanır); kısa anons veya boş
+  kayıtlar profil alımını boşa harcamaz.
+- Kalan her kaydın yalnız son `enrollment.hard_filter_tail_seconds` (varsayılan `60`) bölümü
+  analiz edilir; çağrının başındaki robot konuşması yerine gerçek insan sesi hedeflenir.
+
+Anahtar açıkken kayıt hattı ses işleme ayarlarından bağımsız bir etkin pencere kullanır:
+`min_file_duration_seconds = max(audio.min_file_duration_seconds, hard_filter_min_seconds)`,
+`analysis_window_origin = tail`, `analysis_window_seconds = hard_filter_tail_seconds`.
+Bu etkin pencere `enrollment.preprocessor` üzerinden, ses işleme ayarlarının kendileri
+değiştirilmeden uygulanır; ana analiz hattı (identify/verify/process) hiç etkilenmez — filtre
+yalnız **konuşmacı kaydında** çalışır. GSM klasörleri, veri kaynakları, toplu enrollment ve
+tekil yükleme dahil tüm kayıt yolları aynı enrollment preprocessor'ını kullandığı için kuralı
+birlikte devralır. Kapalıyken ses işleme ayarları aynen kullanılır (davranış değişmez).
+
+Geçerli bir kombinasyon için `hard_filter_min_seconds >= hard_filter_tail_seconds` olmalıdır;
+aksi halde yapılandırma reddedilir. Sert filtre etkinken embedding provenance parmak izi etkin
+kuyruk penceresini yansıtır; bu ayarın değiştirilmesi mevcut kayıtlarda uyumsuzluk rozeti
+gösterir (yeniden enrollment gerekir).
+
 ## Toplu enrollment
 
 Toplu enrollment üç giriş biçimini destekler:

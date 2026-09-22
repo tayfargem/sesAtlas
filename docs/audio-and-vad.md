@@ -11,13 +11,14 @@
 
 Preprocessor önce ön eleme kurallarını uygular. `min_file_duration_seconds` ve
 `min_file_size_bytes` eşiklerinden birinin altındaki dosyalar `skip_policy`'e göre atlanır
-(`skip` → `AudioSkippedError`, `error` → `InvalidAudioError`). Ardından süre politikası
-uygulanır: `reject` uzun dosyayı hata ile durdurur; `truncate` yalnız orijinal zaman
-çizgisinin başından keser. `analysis_window_origin` değeri `head`/`tail` ise süre kısıtından
-sonra yalnızca ilk/son `analysis_window_seconds` kadarlık pencere korunur (çağrı merkezi
-profilinde çağrı başındaki robotu elemek için kuyruk kullanılır). Bu pencere resampling'den
-önce uygulanır. Son olarak `scipy.signal.resample_poly` ile hedef örnekleme oranına,
-varsayılan olarak 16 kHz'e geçilir.
+(`skip` → `AudioSkippedError`, `error` → `InvalidAudioError`). Ardından — açık bir analiz
+penceresi yoksa — süre politikası uygulanır: `reject` uzun dosyayı hata ile durdurur;
+`truncate` yalnız orijinal zaman çizgisinin başından keser. `analysis_window_origin` değeri
+`head`/`tail` iken açık pencere süre kısıtının önüne geçer: kaydın yalnız ilk/son
+`analysis_window_seconds` kadarlık bölümü korunur ve uzun dosya reddedilmek yerine kuyruğundan
+işlenir (çağrı merkezi profilinde çağrı başındaki robotu elemek için kuyruk kullanılır). Bu
+pencere resampling'den önce uygulanır. Son olarak `scipy.signal.resample_poly` ile hedef
+örnekleme oranına, varsayılan olarak 16 kHz'e geçilir.
 
 Bu ön eleme, süre politikası ve analiz penceresi yalnızca **konuşmacı kaydında**
 (`enrollment` kapsamı) uygulanır; tek dosya kimliklendirme/doğrulama, duygu analizi ve
@@ -26,6 +27,12 @@ uygulamaz ve dosyanın tamamını işler. Kayıt sırasında kurala takılan bir
 durdurmaz: dosya `EnrollmentResult.warnings` listesine bir uyarı olarak eklenir ve atlanır.
 Kanal kararı (`channel_mode`, `prefer_channel_separation`, `mono_merge`, `energy_select`,
 `merge_window_seconds`) her iki kapsamda da ortaktır.
+
+`enrollment.hard_filtering` etkinleştirildiğinde kayıt öncesi kurallar tek anahtarla sertleşir:
+süresi `enrollment.hard_filter_min_seconds` (varsayılan 120 sn) altındaki kayıtlar atlanır ve
+kalan her kaydın yalnız son `enrollment.hard_filter_tail_seconds` (varsayılan 60 sn) bölümü
+işlenir. Böylece telefon çağrılarının başındaki telesekreter/robot anonsları elenir ve gerçek
+insan sesi hedeflenir (bkz. `enrollment-and-persistence.md`).
 
 ## Kanal kararı
 

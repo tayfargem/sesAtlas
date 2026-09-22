@@ -32,6 +32,9 @@ _REQUIRED_ENROLLMENT_PATHS = {
     "enrollment.store_reference_audio",
     "enrollment.gsm_use_channel_sides",
     "enrollment.gsm_extract_roles",
+    "enrollment.hard_filtering",
+    "enrollment.hard_filter_min_seconds",
+    "enrollment.hard_filter_tail_seconds",
 }
 
 

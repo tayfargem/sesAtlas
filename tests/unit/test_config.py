@@ -261,6 +261,51 @@ def test_sub_center_limits_are_validated():
         ApplicationConfig.model_validate({"enrollment": {"sub_center_split_threshold": 1.5}})
 
 
+def test_hard_filtering_defaults_are_off():
+    config = ApplicationConfig()
+    assert config.enrollment.hard_filtering is False
+    assert config.enrollment.hard_filter_min_seconds == 120.0
+    assert config.enrollment.hard_filter_tail_seconds == 60.0
+
+
+def test_hard_filtering_rejects_min_below_tail():
+    with pytest.raises(ValidationError, match="hard_filter_min_seconds"):
+        ApplicationConfig.model_validate(
+            {"enrollment": {"hard_filter_min_seconds": 30, "hard_filter_tail_seconds": 60}}
+        )
+
+
+def test_effective_audio_config_is_unchanged_when_hard_filtering_off():
+    config = ApplicationConfig()
+    assert config.enrollment.effective_audio_config(config.audio) is config.audio
+
+
+def test_effective_audio_config_enforces_skip_and_tail_when_hard_filtering_on():
+    config = ApplicationConfig.model_validate({"enrollment": {"hard_filtering": True}})
+    effective = config.enrollment.effective_audio_config(config.audio)
+
+    assert effective.min_file_duration_seconds == 120.0
+    assert effective.analysis_window_origin == "tail"
+    assert effective.analysis_window_seconds == 60.0
+    # The shared pipeline config is never mutated.
+    assert config.audio.min_file_duration_seconds == 0.0
+    assert config.audio.analysis_window_origin == "full"
+    assert config.audio.analysis_window_seconds is None
+
+
+def test_effective_audio_config_never_shrinks_explicit_stricter_minimum():
+    config = ApplicationConfig.model_validate(
+        {
+            "enrollment": {"hard_filtering": True, "hard_filter_min_seconds": 60.0},
+            "audio": {"min_file_duration_seconds": 180.0},
+        }
+    )
+    effective = config.enrollment.effective_audio_config(config.audio)
+    assert effective.min_file_duration_seconds == 180.0
+    assert effective.analysis_window_origin == "tail"
+    assert effective.analysis_window_seconds == 60.0
+
+
 def test_primary_yaml_ships_sub_center_defaults():
     config = load_config("config/base.yaml")
     assert config.enrollment.aggregation == "multi_reference"

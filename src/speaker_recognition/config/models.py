@@ -313,6 +313,15 @@ class EnrollmentConfig(StrictModel):
     gsm_min_channel_energy: float = Field(1e-08, gt=0)
     gsm_customer_label: str = "customer"
     gsm_cc_label: str = "cc"
+    # Hard filtering for speaker registration: when on, recordings shorter than
+    # ``hard_filter_min_seconds`` are skipped and only the last
+    # ``hard_filter_tail_seconds`` of every kept recording is analyzed, so
+    # tele-secretary / robocall announcements that open a call are eliminated
+    # and real human speech is targeted. Registration-only: analysis on full
+    # files is unaffected.
+    hard_filtering: bool = False
+    hard_filter_min_seconds: float = Field(120.0, gt=0)
+    hard_filter_tail_seconds: float = Field(60.0, gt=0)
 
     @model_validator(mode="after")
     def validate_speech_duration_range(self) -> "EnrollmentConfig":
@@ -322,7 +331,30 @@ class EnrollmentConfig(StrictModel):
             raise ValueError(
                 "enrollment quality_selection_weight and diversity_selection_weight must sum to 1"
             )
+        if self.hard_filter_min_seconds < self.hard_filter_tail_seconds:
+            raise ValueError(
+                "enrollment.hard_filter_min_seconds cannot be below hard_filter_tail_seconds"
+            )
         return self
+
+    def effective_audio_config(self, audio: AudioConfig) -> AudioConfig:
+        """Return the :class:`AudioConfig` the enrollment pipeline should use.
+
+        With hard filtering disabled the shared audio config is returned
+        unchanged; when enabled a copy enforces the skip-short-and-read-the-tail
+        behavior without mutating the analysis-side configuration.
+        """
+        if not self.hard_filtering:
+            return audio
+        return audio.model_copy(
+            update={
+                "min_file_duration_seconds": max(
+                    audio.min_file_duration_seconds, self.hard_filter_min_seconds
+                ),
+                "analysis_window_origin": "tail",
+                "analysis_window_seconds": self.hard_filter_tail_seconds,
+            }
+        )
 
 
 class BenchmarkConfig(StrictModel):

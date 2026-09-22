@@ -23,7 +23,12 @@ def extract_extraction_config(config: ApplicationConfig) -> dict[str, Any]:
     }
     # Only embedding-affecting audio options; defaults (full/mean) are omitted so
     # profiles enrolled under the previous behavior do not mismatch spuriously.
-    if config.audio.analysis_window_origin != "full":
+    # Hard filtering is registration-side but changes which audio reaches the
+    # embedder (only the tail), so it claims the window here.
+    if config.enrollment.hard_filtering:
+        extracted["analysis_window_origin"] = "tail"
+        extracted["analysis_window_seconds"] = config.enrollment.hard_filter_tail_seconds
+    elif config.audio.analysis_window_origin != "full":
         extracted["analysis_window_origin"] = config.audio.analysis_window_origin
         extracted["analysis_window_seconds"] = config.audio.analysis_window_seconds
     if config.audio.mono_merge != "mean":
