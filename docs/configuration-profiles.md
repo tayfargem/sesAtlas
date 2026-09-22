@@ -1,8 +1,9 @@
 # Configuration Profiles (shipped yaml layout)
 
 > **Shipped files:** `config/base.yaml` (full schema), `config/application-docker.yaml`
-> (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`)
-> and `config/application-callcenter.yaml` (robust call-center telephony).
+> (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`),
+> `config/application-callcenter.yaml` (robust call-center telephony) and
+> `config/demo.yaml` (deterministic fake providers — weight-free demos and tests).
 
 ## Override syntax
 
@@ -101,24 +102,28 @@ speaker-recognition --config config/base.yaml \
   benchmark --manifest data/manifests/turkish.csv
 ```
 
-### Demo (fake providers, for tests)
+### Demo (deterministic fake providers, for tests)
+
+`config/demo.yaml` swaps VAD, diarization, embedding and emotion for their
+deterministic fake providers, so the whole pipeline runs without any model
+weights or optional runtimes. The provider values accept `fake` in validation
+only; the settings page deliberately no longer lists them — the demo profile is
+the supported way to get a fake run. For a fast weight-free run, keep only the
+operational switches:
 
 ```bash
-speaker-recognition --config config/base.yaml \
+speaker-recognition --config config/demo.yaml \
   --set app.device=cpu \
   --set paths.database=data/database/demo.db --set paths.index=data/indexes/demo.faiss \
   --set audio.prefer_channel_separation=false --set audio.max_duration_seconds=25 \
-  --set vad.enabled=false \
-  --set embedding.provider=fake --set embedding.model=deterministic --set embedding.device=cpu --set embedding.min_segment_seconds=0.1 \
-  --set emotion.provider=fake --set emotion.device=cpu --set emotion.min_speech_seconds=0.1 \
   --set search.backend=numpy --set search.metric=cosine --set search.on_mismatch=rebuild \
   --set enrollment.aggregation=centroid --set enrollment.min_total_speech_seconds=0.1 \
   --set benchmark.warmup_runs=1 --set benchmark.test_runs=5 --set benchmark.models=fake_deterministic \
   --set api.expose_embeddings=true \
   identify sample.wav
 
-SPEAKER_CONFIG=config/base.yaml \
-  python -m speaker_recognition.cli.main --set vad.enabled=false --set embedding.provider=fake identify sample.wav
+SPEAKER_CONFIG=config/demo.yaml \
+  python -m speaker_recognition.cli.main identify sample.wav
 ```
 
 ### Full (diarization, CUDA, STT-ready)

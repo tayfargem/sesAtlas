@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.10.0] - 2026-09-22
+
+- feat: gate fake providers behind a demo profile. Add config/demo.yaml (extends base.yaml) that switches VAD, diarization, embedding and emotion to their deterministic fake providers so the whole pipeline runs without model weights; remove the fake option from the config settings page selects and model-defaults map while keeping it valid in typed config validation for tests and the demo profile; document config/demo.yaml in README and docs/configuration-profiles.md.
+
 ## [0.9.10] - 2026-09-22
 
 - maint: remove dead code and fix gsm job-manager leftover. Delete unwired modules (api/state.py, api/routers/config.py, api/ui_common.py, utils/timing.py), unused helpers (format_gsm_speaker_id, temp_batch_upload, job_context, rebuild_search_index) and gsm_analysis_options; drop the stray job_manager.finish() from the gsm-analyze endpoint; expose FaissSearchBackend.index_counts() and a public set_catalog so search/factory.py stops touching private index state; and rename the data-source test helper that returned a dict so pytest no longer warns.

@@ -106,7 +106,7 @@ const groups = [
   ]},
   {title:'VAD — konuşma algılama', fields:[
     ['vad.enabled','VAD etkin','boolean','Sessiz bölümleri embedding işleminden çıkarır.'],
-    ['vad.provider','VAD sağlayıcısı','select','Silero gerçek sağlayıcıdır; fake yalnız test/demo içindir.', ['silero','fake']],
+    ['vad.provider','VAD sağlayıcısı','select','Silero gerçek sağlayıcıdır; demo profili deterministik sahte sağlayıcıyı kullanır.', ['silero']],
     ['vad.threshold','Konuşma eşiği','number','Yükseldikçe konuşma kabulü daha katı olur (0–1).', null, 0, 1, 0.01],
     ['vad.min_speech_duration_ms','Minimum konuşma (ms)','number','Daha kısa ses aktiviteleri atılır.', null, 0, null, 10],
     ['vad.min_silence_duration_ms','Minimum sessizlik (ms)','number','Segmentleri ayırmak için gereken sessizlik.', null, 0, null, 10],
@@ -118,7 +118,7 @@ const groups = [
   ]},
   {title:'Diarization', fields:[
     ['diarization.enabled','Diarization etkin','boolean','Tek kayıttaki farklı konuşmacıları zaman segmentlerine ayırır.'],
-    ['diarization.provider','Sağlayıcı','select','Sherpa-ONNX gerçek sağlayıcıdır; fake test içindir.', ['sherpa_onnx','fake']],
+    ['diarization.provider','Sağlayıcı','select','Sherpa-ONNX gerçek sağlayıcıdır; demo profili deterministik sahte sağlayıcıyı kullanır.', ['sherpa_onnx']],
     ['diarization.expected_speakers','Beklenen konuşmacı','nullable-number','Biliniyorsa sabit küme sayısı; boşsa threshold kullanılır.', null, 1, null, 1],
     ['diarization.min_speakers','Minimum konuşmacı','number','Otomatik kümelemenin alt sınırı.', null, 1, null, 1],
     ['diarization.max_speakers','Maksimum konuşmacı','number','Otomatik kümelemenin üst sınırı.', null, 1, null, 1],
@@ -126,7 +126,7 @@ const groups = [
     ['diarization.clustering_threshold','Kümeleme eşiği','number','Konuşmacı kümelerini birleştirme hassasiyeti (0–1).', null, 0.01, 0.99, 0.01]
   ]},
   {title:'Embedding modeli', fields:[
-    ['embedding.provider','Sağlayıcı','select','Konuşmacı vektörünü üreten model ailesi.', ['redimnet2','campplus','ecapa','fake']],
+    ['embedding.provider','Sağlayıcı','select','Konuşmacı vektörünü üreten model ailesi; demo profili deterministik sahte sağlayıcıyı kullanır.', ['redimnet2','campplus','ecapa']],
     ['embedding.model','Model adı','text','ReDimNet2 için b2; diğer sağlayıcılar kendi sabit checkpointlerini kullanır.'],
     ['embedding.device','Model cihazı','select','Auto kullanılabilir CUDA GPU’yu seçer ve yoksa CPU’ya döner. Elle CUDA seçimi CUDA destekli PyTorch gerektirir.', ['auto','cpu','cuda']],
     ['embedding.l2_normalize','L2 normalize','boolean','Cosine araması için açık tutulmalıdır.'],
@@ -139,7 +139,7 @@ const groups = [
   ]},
   {title:'Akustik duygu analizi', fields:[
     ['emotion.enabled','Duygu analizi etkin','boolean','Emotion2Vec tabanlı akustik duygu analizini açar.'],
-    ['emotion.provider','SER sağlayıcısı','select','Emotion2Vec gerçek sağlayıcıdır; fake yalnız test/demo içindir.', ['emotion2vec','fake']],
+    ['emotion.provider','SER sağlayıcısı','select','Emotion2Vec gerçek sağlayıcıdır; demo profili deterministik sahte sağlayıcıyı kullanır.', ['emotion2vec']],
     ['emotion.model','SER modeli','select','Base CPU için dengeli, Large daha yüksek kapasitelidir.', ['emotion2vec_plus_base','emotion2vec_plus_large']],
     ['emotion.device','SER cihazı','select','Auto kullanılabilir CUDA varsa GPU, aksi halde CPU seçer.', ['auto','cpu','cuda']],
     ['emotion.window_seconds','Duygu penceresi (sn)','number','Her duygu tahmininde kullanılan kayan pencere süresi.', null, 0.1, null, 0.1],
@@ -262,7 +262,7 @@ function render(){
       input.addEventListener('change',()=>{
         readForm();
         if(path==='embedding.provider') {
-          const modelDefaults={redimnet2:'b2',campplus:'campplus_cn_common',ecapa:'speechbrain_voxceleb',fake:'deterministic'};
+          const modelDefaults={redimnet2:'b2',campplus:'campplus_cn_common',ecapa:'speechbrain_voxceleb'};
           config.embedding.model=modelDefaults[input.value];
           const modelInput=document.getElementById('embedding.model');
           if(modelInput) modelInput.value=config.embedding.model;
