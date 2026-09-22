@@ -20,7 +20,8 @@
   olmayan alt klasörler uyarıyla atlanır. Kaynak kartlarındaki "Kayıt" düğmesi envanteri çekip
   kişi/telefon seçim penceresi açar ve ilerleme çubuğuyla toplu enrollment çalıştırır
   (varsayılan modda `{telefon}_customer`, `gsm_extract_roles` içinde `cc` varsa `{telefon}_cc`
-  olarak çıkarılır).
+  olarak çıkarılır). GSM seçim penceresindeki "Kayıt biçimi" ile "Diyarlaşarak kaydet
+  (`544111_s1`, ...)" seçilirse her kayıt kendi konuşmacılarına ayrılır (`gsmMode: "split"`).
 - `/ui/speakers`: Konuşmacı kataloğu yönetimi — arama, durum filtresi (Aktif/Silinenler/Tümü),
   sıralanabilir kolonlar, sayfalama (200'er), CSV dışa aktarma, satır içi yeniden adlandırma
   (ad yanındaki kalem simgesi), çoklu seçim ile toplu silme/geri açma, kişi birleştirme;
@@ -42,7 +43,10 @@ sürümleriyle çalışan embedding, arama, VAD, diarization, duygu ve STT backe
 `GET /v1/version` üzerinden gösterir.
 
 Kullanıcı ekranı identify, tekli enrollment, klasör/CSV ile toplu enrollment, verify ve
-multi-speaker process işlemlerini tek formda sunur. Benzerlik `92.7 puan` gibi 0–100 sunum
+multi-speaker process işlemlerini tek formda sunur. "Kaydı Kaydet" modu tek bir kaydı
+`register_recordings_split` kuralıyla diyarlaşıp her konuşmacıyı `544111_s1`, `544111_s2`, …
+kimlikleriyle kaydeder; sonuç ekranı konuşmacı başına tespit edilen süre ve kayıt durumunu
+listeler. Benzerlik `92.7 puan` gibi 0–100 sunum
 ölçeğinde görselleştirilse de ham `0.9266` skorunu ve bunun olasılık olmadığını gösterir.
 Toplu kayıt, bilgisayardan klasör/CSV yüklemeye ek olarak kayıtlı klasör veya uyumlu SQLite
 kaynağından tüm, ilk N ya da açıkça seçilen kişileri alabilir. Identify, verify, process ve
@@ -69,6 +73,7 @@ kalıcı tutulur.
 | `DELETE /v1/speakers/{id}/references/{ref}` | Tekil referansı siler; aktif set ve centroid yeniden hesaplanır, indeks yenilenir. Son referans silinemez. |
 | `POST /v1/enrollment` | Çoklu referansla profil oluşturma/değiştirme. `mode=newPerson` verilirse girilen ad görünen ad olur ve benzersiz kimlik (`slug-xxxx`) otomatik üretilir; varsayılan `existing` mevcut kimliğe ekler. |
 | `POST /v1/enrollment/batch` | Klasör yapısı veya CSV eşlemesiyle çoklu profil oluşturma/değiştirme. |
+| `POST /v1/enrollment/recording` | Tek bir kaydı diyarlaşıp her konuşmacıyı ayrı persona olarak kaydeder (multipart: `audio_file`; isteğe bağlı `recording_id`, `display_name`). `enrollment.register_recordings_split` açıkken `544111_s1`, `544111_s2`, … kimlikleri üretilir; tek konuşmacı çıkarsa düz kimlik kullanılır. Yeniden kayıt aynı kimlikleri **ekler**; başka kayda ait çakışan kimlik benzersiz `-xxxx` ekine düşer. CLI karşılığı `register-recording`. |
 | `DELETE /v1/speakers/{id}` | Soft-delete ve indeks rebuild. |
 | `POST /v1/speakers/bulk` | `{action: "delete"\|"restore", speakerIds: [...]}` — tek işlemde toplu soft-delete/geri açma, tek indeks rebuild; eksik kimliklerde 404. |
 | `POST /v1/speakers/merge` | `{sourceId, targetId}` — kaynak kişinin tüm referanslarını hedefe taşır (birebir yinelenen ses kanıtlarını atar), hedefin etkilenen model centroid'lerini yeniden hesaplar, kaynak kimliğini katalogdan kaldırır. |
@@ -112,7 +117,7 @@ kapsamı dışındadır (takip konusu).
 | `GET /v1/data-sources/browse` | `api.allowed_data_roots` içinde klasör/SQLite listesi; uzak veya headless istemciler için ek ucu. |
 | `PATCH/DELETE /v1/data-sources/{id}` | Kaynağı yeniler, etkinleştirir veya envanterden kaldırır. |
 | `GET /v1/data-sources/{id}/inventory` | Kaynaktaki kişi, profil ve ses dosyalarını listeler. |
-| `POST /v1/data-sources/{id}/enroll` | Kaynaktan tüm/ilk N/seçili kişileri aktif kataloğa kaydeder. |
+| `POST /v1/data-sources/{id}/enroll` | Kaynaktan tüm/ilk N/seçili kişileri aktif kataloğa kaydeder. GSM kaynaklarında `gsmMode: "split"` kanal yerine diyarlaşarak kaydeder. |
 | `POST /v1/data-sources/{id}/process` | Klasör kaynağındaki güvenli göreli yolla tekil ses işlemi yapar. |
 | `GET /v1/data-sources/{id}/files` | Klasör kaynağındaki ses dosyalarını konuşmacıya göre gruplu listeler (çalma seçici için). |
 | `GET /v1/data-sources/{id}/audio?path=…` | Klasör kaynağındaki göreli yolu doğrulayıp sesi MIME türüyle akıtır; `Range` istekleri (arama) desteklenir. |

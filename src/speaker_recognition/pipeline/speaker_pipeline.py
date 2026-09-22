@@ -1,6 +1,5 @@
 import logging
 from collections import defaultdict
-from itertools import pairwise
 from pathlib import Path
 from time import perf_counter
 
@@ -9,6 +8,12 @@ import numpy as np
 from speaker_recognition.audio import AudioPreprocessor, load_audio
 from speaker_recognition.config.models import ApplicationConfig
 from speaker_recognition.diarization.base import SpeakerDiarizer
+from speaker_recognition.diarization.postprocess import (
+    intersect_diarization as _intersect_diarization,
+)
+from speaker_recognition.diarization.postprocess import (
+    resolve_overlaps as _resolve_overlaps,
+)
 from speaker_recognition.domain.models import (
     AudioStream,
     DiarizedSegment,
@@ -32,44 +37,6 @@ def _slice(stream: AudioStream, segment: SpeechSegment) -> np.ndarray:
     start = max(0, round(segment.start_seconds * stream.sample_rate))
     end = min(stream.samples.size, round(segment.end_seconds * stream.sample_rate))
     return stream.samples[start:end]
-
-
-def _intersect_diarization(
-    diarized: list[DiarizedSegment], speech: list[SpeechSegment]
-) -> list[DiarizedSegment]:
-    output: list[DiarizedSegment] = []
-    for item in diarized:
-        for active in speech:
-            start = max(item.start_seconds, active.start_seconds)
-            end = min(item.end_seconds, active.end_seconds)
-            if end > start:
-                output.append(DiarizedSegment(start, end, item.speaker_label))
-    return output
-
-
-def _resolve_overlaps(segments: list[DiarizedSegment]) -> list[DiarizedSegment]:
-    """Resolve overlap deterministically using total surrounding duration then label."""
-    if len(segments) < 2:
-        return segments
-    totals: dict[str, float] = defaultdict(float)
-    for item in segments:
-        totals[item.speaker_label] += item.duration_seconds
-    boundaries = sorted({v for item in segments for v in (item.start_seconds, item.end_seconds)})
-    atomic: list[DiarizedSegment] = []
-    for start, end in pairwise(boundaries):
-        active = [
-            item.speaker_label
-            for item in segments
-            if item.start_seconds < end and item.end_seconds > start
-        ]
-        if active:
-            label = sorted(set(active), key=lambda value: (-totals[value], value))[0]
-            if atomic and atomic[-1].speaker_label == label and atomic[-1].end_seconds == start:
-                previous = atomic.pop()
-                atomic.append(DiarizedSegment(previous.start_seconds, end, label))
-            else:
-                atomic.append(DiarizedSegment(start, end, label))
-    return atomic
 
 
 class SpeakerPipeline:

@@ -49,6 +49,44 @@ aksi halde yapılandırma reddedilir. Sert filtre etkinken embedding provenance 
 kuyruk penceresini yansıtır; bu ayarın değiştirilmesi mevcut kayıtlarda uyumsuzluk rozeti
 gösterir (yeniden enrollment gerekir).
 
+## Kayıt bazlı registration (diyarlaşarak)
+
+`enrollment.register_recordings_split` (varsayılan `false`) açıkken tek bir ses kaydı
+`EnrollmentService.enroll_recording` ile önce VAD·diyarizasyon kesişiminden geçirilir ve her
+tespit edilen konuşmacı ayrı bir "persona" olarak kaydedilir:
+
+- Persona kimlikleri kayıttan deterministik olarak türetilir: `544111_s1`, `544111_s2`, …
+  (`registration_id_suffix`, varsayılan `_s`). Yalnız **tek** konuşmacı çıkarsa `split_applied`
+  `false` olur ve düz kayıt kimliği (`544111`) kullanılır.
+- Personalar toplam konuşma süresine göre sıralanır; en fazla `registration_max_personas`
+  (varsayılan 4) kişi kaydedilir, fazlası atlanır ve sonuçta bir uyarı döner.
+- Toplam konuşması `registration_min_persona_speech_seconds` (varsayılan 2 sn) veya
+  `min_reference_speech_seconds` değerinin altında kalan persona `SKIPPED` olarak raporlanır
+  (yüksek belirsizlikli çok kısa anlardan profil kirletilmez).
+- Yeniden kayıt (`rerun`) aynı kayıt kimliği için mevcut persona kimliklerini **ekler**
+  (reference'lar aynı persona'ya append edilir). Kimlik başka bir kayda aitse benzersiz
+  `-xxxx` ekine düşer. Centroid birleştirmesi reference satırı saklamadığından, orada
+  deterministik kimlik kalıbının kendisi sahipliği belgeler.
+- `registration_split_analysis` (varsayılan `tail`) bölme analizinin penceresini seçer: `tail`
+  sert filtre penceresini yeniden kullanır (kısa kayıtları atlar, yalnız son bölümü okur);
+  `full` tüm kaydı analiz eder. Bu anahtar `hard_filtering`'den bağımsızdır.
+
+Registration her yerde aynı çekirdek hattı kullanır:
+
+- API: `POST /v1/enrollment/recording` (multipart: `audio_file`, isteğe bağlı
+  `recording_id` ve `display_name`).
+- CLI: `register-recording <dosya…>` (tek dosyada `--recording-id` ile kimlik verilebilir;
+  klasör verilirse içindeki tüm sesler teker teker kayıt kimliği olarak dosya adı köküyle
+  kaydedilir, indeks en sonda bir kez kurulur).
+- GSM: `enroll-gsm --split` komutu ve `POST /v1/enrollment/gsm-enroll` gövdesindeki
+  `split: true`; telefon bazlı seçim korunur ve her kayıt `{telefon}_{dosya_adı}` kimliğiyle
+  kendi konuşmacılarına ayrılır. Veri Kaynakları ekranındaki GSM envanteri aynı "kayıt
+  biçimi" seçimini sunar (`gsmMode: "split"`).
+- Kullanıcı arayüzü: "Kaydı Kaydet" modu aynı uca FormData ile gider.
+
+Diyarizasyon devre dışıysa veya `diarization.max_stream_seconds` aşılıyorsa bölme yapılmaz;
+kayıt tek konuşmacı olarak düz kimlikle kaydedilir (`split_applied` `false`).
+
 ## Toplu enrollment
 
 Toplu enrollment üç giriş biçimini destekler:
@@ -112,7 +150,8 @@ speaker-recognition enroll-gsm --directory data/gsm --use-channel-sides
 
 API: `POST /v1/enrollment/gsm-analyze` (`directory`, isteğe bağlı `csvOutput`) ve
 `POST /v1/enrollment/gsm-enroll` (`directory`, isteğe bağlı `phoneNumbers` seçimi). Her iki uç da
-`api.allowed_data_roots` kısıtına tabidir.
+`api.allowed_data_roots` kısıtına tabidir. `split: true` ile aynı uç kanal yerine diyarlaşarak
+kaydeder (bkz. "Kayıt bazlı registration"); CLI karşılığı `enroll-gsm --split`'dir.
 
 ### Veri kaynakları entegrasyonu (folderLayout)
 

@@ -88,6 +88,66 @@ def test_enrollment_hard_filtering_skips_short_records_with_warnings(demo_config
         ]
 
 
+def test_enrollment_recording_registers_diarized_personas(demo_config, tone_factory):
+    demo_config.diarization.enabled = True
+    demo_config.diarization.provider = "fake"
+    demo_config.enrollment.register_recordings_split = True
+    demo_config.enrollment.registration_split_analysis = "full"
+    demo_config.enrollment.registration_min_persona_speech_seconds = 0.1
+    demo_config.enrollment.min_reference_speech_seconds = 0.1
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        recording = tone_factory("544111.wav", 300, duration=6.0)
+        response = client.post(
+            "/v1/enrollment/recording",
+            data={"recording_id": "544111"},
+            files={"audio_file": ("544111.wav", recording.read_bytes(), "audio/wav")},
+        )
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["recordingId"] == "544111"
+        assert payload["splitApplied"] is True
+        assert payload["detectedSpeakerCount"] == 2
+        assert [item["speakerId"] for item in payload["personas"]] == [
+            "544111_s1",
+            "544111_s2",
+        ]
+        assert all(item["status"] == "ENROLLED" for item in payload["personas"])
+        speaker_ids = {item["externalId"] for item in client.get("/v1/speakers").json()["speakers"]}
+        assert {"544111_s1", "544111_s2"} <= speaker_ids
+        # re-running the same recording reuses the same persona ids
+        again = client.post(
+            "/v1/enrollment/recording",
+            data={"recording_id": "544111"},
+            files={"audio_file": ("544111b.wav", recording.read_bytes(), "audio/wav")},
+        )
+        assert again.status_code == 200, again.text
+        assert [item["speakerId"] for item in again.json()["personas"]] == [
+            "544111_s1",
+            "544111_s2",
+        ]
+
+
+def test_enrollment_recording_without_split_uses_plain_id(demo_config, tone_factory):
+    demo_config.diarization.enabled = True
+    demo_config.diarization.provider = "fake"
+    demo_config.enrollment.register_recordings_split = False
+    demo_config.enrollment.registration_min_persona_speech_seconds = 0.1
+    demo_config.enrollment.min_reference_speech_seconds = 0.1
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        recording = tone_factory("plain.wav", 300, duration=6.0)
+        response = client.post(
+            "/v1/enrollment/recording",
+            data={"recording_id": "PLAIN"},
+            files={"audio_file": ("plain.wav", recording.read_bytes(), "audio/wav")},
+        )
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["splitApplied"] is False
+        assert [item["speakerId"] for item in payload["personas"]] == ["PLAIN"]
+
+
 def test_speaker_catalog_rename_delete_restore_and_references(demo_config, tone_factory):
     demo_config.enrollment.aggregation = "multi_reference"
     first = tone_factory("cat-a1.wav", 300)

@@ -11,6 +11,7 @@ from .gsm import (
     entries_from_gsm_directory,
     filter_entries_by_phones,
     gsm_inventory,
+    register_gsm_recordings_split,
     serialize_gsm_report,
     write_gsm_csv_report,
 )
@@ -29,6 +30,7 @@ __all__ = [
     "ensure_profile_sub_centers",
     "filter_entries_by_phones",
     "gsm_inventory",
+    "register_gsm_recordings_split",
     "serialize_gsm_report",
     "write_gsm_csv_report",
 ]

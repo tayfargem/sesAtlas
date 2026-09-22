@@ -1,0 +1,365 @@
+"""Unit tests for multi-speaker recording registration (0.12.0).
+
+Covers :meth:`EnrollmentService.enroll_recording`, persona id derivation
+(``544111_s1``, ``544111_s2`` ...), append/re-use of existing persona ids,
+collision fallback, skipped personas, the persona cap, and the GSM split
+registration helper.
+"""
+
+import re
+from unittest.mock import MagicMock
+
+import numpy as np
+import pytest
+
+import speaker_recognition.enrollment.service as service_module
+from speaker_recognition.config.models import AudioConfig, EnrollmentConfig
+from speaker_recognition.domain.models import (
+    AudioData,
+    AudioStream,
+    DiarizedSegment,
+    SpeakerReference,
+    SpeechSegment,
+)
+from speaker_recognition.enrollment import EnrollmentService, register_gsm_recordings_split
+from speaker_recognition.exceptions import EnrollmentValidationError
+from speaker_recognition.persistence import SpeakerRepository
+
+
+class _StubEmbedder:
+    model_key = "unit_test"
+
+    def embed(self, samples, sample_rate):
+        return np.array([1.0, 0.0], dtype=np.float32)
+
+
+class _FullStreamVad:
+    def detect(self, stream: AudioStream) -> list[SpeechSegment]:
+        return [SpeechSegment(0.0, stream.samples.size / stream.sample_rate)]
+
+
+class _FakeDiarizer:
+    def __init__(self, segments):
+        self.segments = segments
+
+    def diarize(self, stream):
+        return self.segments
+
+
+def _audio(seconds=12.0, sample_rate=16000) -> AudioData:
+    samples = np.zeros((1, int(sample_rate * seconds)), dtype=np.float32)
+    return AudioData(samples, sample_rate)
+
+
+def _stream(audio: AudioData) -> AudioStream:
+    return AudioStream("mono", audio.samples[0], audio.sample_rate)
+
+
+def _config(
+    *,
+    register_split=True,
+    persona_minimum=1.0,
+    max_personas=4,
+    analysis="tail",
+    aggregation="multi_reference",
+) -> EnrollmentConfig:
+    return EnrollmentConfig(
+        register_recordings_split=register_split,
+        registration_split_analysis=analysis,
+        registration_max_personas=max_personas,
+        registration_min_persona_speech_seconds=persona_minimum,
+        min_reference_speech_seconds=persona_minimum,
+        aggregation=aggregation,
+    )
+
+
+def _build(
+    tmp_path,
+    *,
+    diarizer=None,
+    config=None,
+    repository=None,
+    app_config=None,
+):
+    audio = _audio()
+    preprocessor = MagicMock()
+    preprocessor.preprocess.side_effect = lambda value, **kwargs: value
+    preprocessor.streams.return_value = [_stream(audio)]
+    vad = _FullStreamVad()
+    embedder = _StubEmbedder()
+    if repository is None:
+        repository = MagicMock()
+        repository.has_speaker.return_value = False
+    search = MagicMock()
+    service = EnrollmentService(
+        config=config or _config(),
+        preprocessor=preprocessor,
+        vad=vad,
+        embedder=embedder,
+        repository=repository,
+        search=search,
+        audio_store=tmp_path / "stored",
+        diarizer=diarizer,
+        app_config=app_config,
+    )
+    source = tmp_path / "544111.wav"
+    source.write_bytes(b"recording-bytes")
+    return service, audio, source
+
+
+def _two_persona_diarizer(seconds=12.0):
+    half = seconds / 2
+    return _FakeDiarizer(
+        [
+            DiarizedSegment(0.0, half, "SPEAKER_00"),
+            DiarizedSegment(half, seconds, "SPEAKER_01"),
+        ]
+    )
+
+
+def test_split_registers_persona_ids_ordered_by_speech(tmp_path, monkeypatch):
+    service, audio, source = _build(tmp_path, diarizer=_two_persona_diarizer())
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll_recording("544111", source)
+
+    assert result.recording_id == "544111"
+    assert result.split_applied is True
+    assert result.detected_speaker_count == 2
+    assert [item.speaker_id for item in result.personas] == ["544111_s1", "544111_s2"]
+    assert all(item.status == "ENROLLED" for item in result.personas)
+    assert all(item.reference_count == 1 for item in result.personas)
+    assert result.total_speech_seconds > 0
+    assert result.warnings == []
+    # centroid aggregation path -> one profile upsert per persona
+    assert service.repository.upsert_profile.call_count == 2
+
+
+def test_single_persona_keeps_plain_recording_id(tmp_path, monkeypatch):
+    diarizer = _FakeDiarizer([DiarizedSegment(0.0, 8.0, "SPEAKER_00")])
+    service, audio, source = _build(tmp_path, diarizer=diarizer)
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll_recording("544111", source)
+
+    assert result.split_applied is False
+    assert [item.speaker_id for item in result.personas] == ["544111"]
+    assert result.personas[0].status == "ENROLLED"
+
+
+def test_split_disabled_registers_single_speaker(tmp_path, monkeypatch):
+    service, audio, source = _build(
+        tmp_path,
+        diarizer=_two_persona_diarizer(),
+        config=_config(register_split=False),
+    )
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll_recording("544111", source)
+
+    assert result.split_applied is False
+    assert [item.speaker_id for item in result.personas] == ["544111"]
+
+
+def test_without_diarizer_falls_back_to_single_speaker(tmp_path, monkeypatch):
+    service, audio, source = _build(tmp_path, diarizer=None)
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll_recording("544111", source)
+
+    assert result.split_applied is False
+    assert [item.speaker_id for item in result.personas] == ["544111"]
+
+
+def test_persona_below_minimum_is_skipped(tmp_path, monkeypatch):
+    diarizer = _FakeDiarizer(
+        [
+            DiarizedSegment(0.0, 4.0, "SPEAKER_00"),
+            DiarizedSegment(4.0, 4.5, "SPEAKER_01"),
+        ]
+    )
+    service, audio, source = _build(
+        tmp_path,
+        diarizer=diarizer,
+        config=_config(persona_minimum=2.0),
+    )
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll_recording("544111", source)
+
+    statuses = [item.status for item in result.personas]
+    assert statuses == ["ENROLLED", "SKIPPED"]
+    assert any("below" in warning for warning in result.warnings)
+    skipped = result.personas[1]
+    assert skipped.speaker_id == ""
+    assert skipped.reference_count == 0
+
+
+def test_max_personas_caps_registration(tmp_path, monkeypatch):
+    diarizer = _FakeDiarizer(
+        [
+            DiarizedSegment(0.0, 3.0, "D"),
+            DiarizedSegment(3.0, 6.0, "A"),
+            DiarizedSegment(6.0, 9.0, "E"),
+            DiarizedSegment(9.0, 12.0, "B"),
+        ]
+    )
+    service, audio, source = _build(
+        tmp_path,
+        diarizer=diarizer,
+        config=_config(max_personas=2),
+    )
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll_recording("544111", source)
+
+    assert result.detected_speaker_count == 2
+    assert [item.speaker_id for item in result.personas] == ["544111_s1", "544111_s2"]
+    assert any("most speech" in warning for warning in result.warnings)
+
+
+def test_missing_file_raises(tmp_path):
+    service, _, _ = _build(tmp_path)
+    with pytest.raises(EnrollmentValidationError, match="does not exist"):
+        service.enroll_recording("544111", tmp_path / "missing.wav")
+
+
+def test_colliding_persona_id_falls_back_to_unique_suffix(tmp_path, monkeypatch):
+    # The candidate id exists but its only reference belongs to a *different*
+    # recording -> the id is re-allocated with a random suffix.
+    foreign_reference = SpeakerReference(
+        internal_id=1,
+        speaker_internal_id=1,
+        speaker_id="544111_s1",
+        display_name=None,
+        embedding=np.array([1.0, 0.0], dtype=np.float32),
+        model_key="unit_test",
+        dimension=2,
+        audio_sha256="foreign-hash",
+        source_name="999999.wav",
+        recording_id="999999",
+        channel_index=0,
+        speech_duration_seconds=4.0,
+        vad_activity_ratio=1.0,
+        clipping_ratio=0.0,
+        quality_score=0.9,
+        active=True,
+    )
+    repository = MagicMock()
+    repository.has_speaker.side_effect = lambda candidate: candidate == "544111_s1"
+    repository.list_references.return_value = [foreign_reference]
+    service, audio, source = _build(
+        tmp_path, diarizer=_two_persona_diarizer(), repository=repository
+    )
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll_recording("544111", source)
+
+    first, second = [item.speaker_id for item in result.personas]
+    assert first != "544111_s1" and first.startswith("544111-s1-")
+    assert re.match(r"544111-s1-[0-9a-f]{4}", first)
+    assert second == "544111_s2"
+
+
+def test_centroid_mode_reuses_existing_persona_id_when_no_reference_rows(tmp_path, monkeypatch):
+    # Centroid aggregation stores no reference rows; the deterministic id
+    # pattern itself records ownership, so existing personas are reused.
+    repository = MagicMock()
+    repository.has_speaker.return_value = True
+    repository.list_references.return_value = []
+    service, audio, source = _build(
+        tmp_path,
+        diarizer=_two_persona_diarizer(),
+        repository=repository,
+        config=_config(aggregation="centroid"),
+    )
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll_recording("544111", source)
+
+    assert [item.speaker_id for item in result.personas] == ["544111_s1", "544111_s2"]
+
+
+def test_reregistration_reuses_existing_persona_ids(tmp_path, monkeypatch):
+    repository = SpeakerRepository(tmp_path / "speakers.db")
+    config = _config(persona_minimum=1.0)
+    service, audio, first_source = _build(
+        tmp_path,
+        diarizer=_two_persona_diarizer(),
+        config=config,
+        repository=repository,
+    )
+    second_source = tmp_path / "544111-second.wav"
+    second_source.write_bytes(b"different-recording-bytes")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    first = service.enroll_recording("544111", first_source, rebuild_index=False)
+    second = service.enroll_recording("544111", second_source, rebuild_index=False)
+
+    assert [item.speaker_id for item in first.personas] == ["544111_s1", "544111_s2"]
+    assert [item.speaker_id for item in second.personas] == ["544111_s1", "544111_s2"]
+    assert all(item.status == "ENROLLED" for item in second.personas)
+    # references were appended to the same persona ids
+    for speaker_id in ("544111_s1", "544111_s2"):
+        references = repository.list_references("unit_test", speaker_id, active_only=False)
+        assert len(references) == 2
+        assert {item.recording_id for item in references} == {"544111"}
+
+
+def test_register_gsm_recordings_split(tmp_path, monkeypatch):
+    root = tmp_path / "gsm"
+    phone = root / "05559112233"
+    phone.mkdir(parents=True)
+    (phone / "call1.wav").write_bytes(b"call-one")
+    (phone / "call2.wav").write_bytes(b"call-two")
+    service, audio, _ = _build(tmp_path, diarizer=_two_persona_diarizer())
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    reports = register_gsm_recordings_split(root, service)
+
+    assert [report.recording_id for report in reports] == [
+        "05559112233_call1",
+        "05559112233_call2",
+    ]
+    assert all(report.split_applied for report in reports)
+    assert {report.personas[0].speaker_id for report in reports} == {
+        "05559112233_call1_s1",
+        "05559112233_call2_s1",
+    }
+
+
+def test_register_gsm_recordings_split_honors_phone_selection(tmp_path, monkeypatch):
+    root = tmp_path / "gsm"
+    keep = root / "05559112233"
+    drop = root / "05559998877"
+    keep.mkdir(parents=True)
+    drop.mkdir(parents=True)
+    (keep / "call1.wav").write_bytes(b"keep")
+    (drop / "call2.wav").write_bytes(b"drop")
+    service, audio, _ = _build(tmp_path, diarizer=_two_persona_diarizer())
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    reports = register_gsm_recordings_split(root, service, selected_phones={"05559112233"})
+
+    assert [report.recording_id for report in reports] == ["05559112233_call1"]
+
+
+def test_registration_audio_config_tail_and_full():
+    base = AudioConfig()
+    tail = EnrollmentConfig(
+        hard_filtering=False,
+        hard_filter_min_seconds=120.0,
+        hard_filter_tail_seconds=60.0,
+        registration_split_analysis="tail",
+    ).registration_audio_config(base)
+    assert tail.analysis_window_origin == "tail"
+    assert tail.analysis_window_seconds == 60.0
+    assert tail.min_file_duration_seconds == max(base.min_file_duration_seconds, 120.0)
+    full = EnrollmentConfig(registration_split_analysis="full").registration_audio_config(base)
+    assert full is base
+    assert full.analysis_window_origin == base.analysis_window_origin
+
+
+def test_registration_config_rejects_empty_suffix():
+    with pytest.raises(ValueError, match="registration_id_suffix"):
+        EnrollmentConfig(registration_id_suffix="")

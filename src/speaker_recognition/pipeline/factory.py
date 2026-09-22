@@ -41,6 +41,11 @@ def create_services(
     enrollment_preprocessor = AudioPreprocessor(
         config.enrollment.effective_audio_config(config.audio)
     )
+    registration_preprocessor = (
+        AudioPreprocessor(config.enrollment.registration_audio_config(config.audio))
+        if config.enrollment.register_recordings_split
+        else None
+    )
     repository = SpeakerRepository(config.paths.database)
     try:
         embedder = create_embedder(config.embedding, config.paths.models)
@@ -92,6 +97,8 @@ def create_services(
             config.paths.enrollment,
             config.embedding,
             config,
+            diarizer=diarizer,
+            registration_preprocessor=registration_preprocessor,
         )
         emotion = create_emotion_service(config) if config.emotion.enabled else None
         transcription = create_transcription_service(config.stt) if config.stt.enabled else None

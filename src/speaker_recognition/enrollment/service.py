@@ -10,16 +10,26 @@ import numpy as np
 from speaker_recognition.audio import AudioPreprocessor, load_audio
 from speaker_recognition.config.fingerprint import compute_fingerprint, extract_extraction_config
 from speaker_recognition.config.models import ApplicationConfig, EmbeddingConfig, EnrollmentConfig
-from speaker_recognition.domain.models import AudioStream, EnrollmentResult, SpeechSegment
+from speaker_recognition.diarization.base import SpeakerDiarizer
+from speaker_recognition.diarization.postprocess import intersect_diarization, resolve_overlaps
+from speaker_recognition.domain.models import (
+    AudioStream,
+    EnrollmentResult,
+    PersonaEnrollmentItem,
+    RecordingEnrollmentResult,
+    SpeechSegment,
+)
 from speaker_recognition.embedding.base import SpeakerEmbedder
 from speaker_recognition.embedding.windowing import embedding_windows
 from speaker_recognition.exceptions import (
     AudioSkippedError,
     EnrollmentValidationError,
     InvalidAudioError,
+    SpeakerRecognitionError,
 )
 from speaker_recognition.persistence import SpeakerRepository
 from speaker_recognition.search.base import SpeakerSearchBackend
+from speaker_recognition.utils.speaker_ids import generate_unique_speaker_id, recording_persona_ids
 from speaker_recognition.vad.base import VoiceActivityDetector
 
 from .aggregation import aggregate_embeddings
@@ -69,6 +79,8 @@ class EnrollmentService:
         audio_store: Path,
         embedding_config: EmbeddingConfig | None = None,
         app_config: ApplicationConfig | None = None,
+        diarizer: SpeakerDiarizer | None = None,
+        registration_preprocessor: AudioPreprocessor | None = None,
     ):
         self.config = config
         self.embedding_config = embedding_config or EmbeddingConfig(provider="fake")
@@ -78,6 +90,9 @@ class EnrollmentService:
         self.repository = repository
         self.search = search
         self.audio_store = audio_store
+        self.diarizer = diarizer
+        self.registration_preprocessor = registration_preprocessor
+        self.app_config = app_config
         self.extraction_config = extract_extraction_config(app_config) if app_config else {}
         self.config_fingerprint = compute_fingerprint(self.extraction_config)
 
@@ -287,6 +302,279 @@ class EnrollmentService:
             "modelKey": model_key,
             "referenceCount": profile.reference_count,
         }
+
+    def _resolve_persona_id(self, candidate: str, recording_id: str, suffix: str) -> str:
+        """Return ``candidate`` when free or owned by this recording; else a unique id.
+
+        Re-registering the same recording reuses its existing persona ids
+        (references are appended). When reference rows exist the ownership
+        check is exact (``recording_id`` column). Without them — centroid
+        aggregation stores no reference rows — the deterministic persona id
+        pattern (``{recording_id}`` or ``{recording_id}{suffix}{n}``) itself
+        records ownership, so ids derived from this recording are reused.
+        A colliding id that is not owned by this recording gets a random
+        unique suffix instead.
+        """
+        if not self.repository.has_speaker(candidate):
+            return candidate
+        references = self.repository.list_references(
+            self.embedder.model_key, candidate, active_only=False
+        )
+        if references:
+            if any(item.recording_id == recording_id for item in references):
+                return candidate
+            return generate_unique_speaker_id(candidate, self.repository.has_speaker)
+        if candidate == recording_id or candidate.startswith(f"{recording_id}{suffix}"):
+            return candidate
+        return generate_unique_speaker_id(candidate, self.repository.has_speaker)
+
+    def _split_allowed(self, stream: AudioStream) -> bool:
+        if self.app_config is None:
+            return True
+        cap = self.app_config.diarization.max_stream_seconds
+        return not (cap > 0 and stream.duration_seconds > cap)
+
+    @property
+    def _overlap_detection_enabled(self) -> bool:
+        return bool(self.app_config and self.app_config.diarization.overlap_detection)
+
+    def enroll_recording(
+        self,
+        recording_id: str,
+        path: str | Path,
+        *,
+        display_name: str | None = None,
+        rebuild_index: bool = True,
+    ) -> RecordingEnrollmentResult:
+        """Register every diarized speaker of one recording under derived ids.
+
+        With ``config.register_recordings_split`` enabled and a diarizer
+        available, a recording with several speakers produces
+        ``544111_s1``, ``544111_s2`` ... ordered by speech duration; a single
+        speaker registers as plain ``544111``. Existing persona ids are reused
+        when they belong to this recording (append references). If splitting is
+        off, diarization fails, or the stream exceeds
+        ``diarization.max_stream_seconds``, the whole recording registers as
+        ``{recording_id}`` with a warning.
+        """
+        source = Path(path)
+        if not source.is_file():
+            raise EnrollmentValidationError(f"Recording file does not exist: {source}")
+        preprocessor = self.registration_preprocessor or self.preprocessor
+        try:
+            audio = preprocessor.preprocess(load_audio(source), scope="enrollment")
+        except (AudioSkippedError, InvalidAudioError) as exc:
+            raise EnrollmentValidationError(str(exc)) from exc
+        stream = self._stream(audio, None)
+        warnings: list[str] = []
+        personas: list[list[SpeechSegment]] = []
+        split_applied = False
+        if (
+            self.config.register_recordings_split
+            and self.diarizer is not None
+            and self._split_allowed(stream)
+        ):
+            try:
+                diarized = self.diarizer.diarize(stream)
+            except SpeakerRecognitionError as exc:
+                warnings.append(f"Diarization failed ({exc}); registering as one speaker")
+                diarized = []
+            if diarized:
+                speech = self.vad.detect(stream)
+                clipped = intersect_diarization(diarized, speech)
+                if not self._overlap_detection_enabled:
+                    clipped = resolve_overlaps(clipped)
+                groups: dict[str, list[SpeechSegment]] = {}
+                for item in clipped:
+                    groups.setdefault(item.speaker_label, []).append(item)
+                if groups:
+                    split_applied = True
+                    ranked = sorted(
+                        groups.items(),
+                        key=lambda kv: (
+                            -sum(item.duration_seconds for item in kv[1]),
+                            kv[0],
+                        ),
+                    )
+                    cap = self.config.registration_max_personas
+                    if len(ranked) > cap:
+                        warnings.append(
+                            f"{len(ranked)} speakers detected; registering the {cap} "
+                            "with the most speech"
+                        )
+                        ranked = ranked[:cap]
+                    personas = [list(items) for _, items in ranked]
+                    if len(personas) == 1:
+                        warnings.append(
+                            "One speaker detected; registering the recording as a single speaker"
+                        )
+                        split_applied = False
+        if not personas:
+            split_applied = False
+            personas = [list(self.vad.detect(stream))]
+
+        persona_minimum = min(
+            self.config.registration_min_persona_speech_seconds,
+            self.config.min_reference_speech_seconds,
+        )
+        candidates = recording_persona_ids(
+            recording_id, len(personas), self.config.registration_id_suffix
+        )
+        items: list[PersonaEnrollmentItem] = []
+        embedded: list[dict[str, Any]] = []
+        total_speech = 0.0
+        audio_hash = sha256(source.read_bytes()).hexdigest()
+        for index, (segments, candidate) in enumerate(zip(personas, candidates, strict=True)):
+            speech_seconds = sum(item.duration_seconds for item in segments)
+            if speech_seconds < persona_minimum:
+                warning = (
+                    f"{speech_seconds:.3f}s speech is below the "
+                    f"{persona_minimum:.3f}s persona minimum — skipped"
+                )
+                warnings.append(warning)
+                items.append(
+                    PersonaEnrollmentItem(
+                        speaker_id="",
+                        persona_index=index + 1,
+                        status="SKIPPED",
+                        speech_duration_seconds=speech_seconds,
+                        reference_count=0,
+                        warnings=[warning],
+                    )
+                )
+                continue
+            quality, activity_ratio, clipping_ratio = self._quality(stream, speech_seconds)
+            if clipping_ratio > self.config.max_clipping_ratio:
+                warning = f"clipping ratio {clipping_ratio:.4f} exceeds the limit — skipped"
+                warnings.append(warning)
+                items.append(
+                    PersonaEnrollmentItem(
+                        speaker_id="",
+                        persona_index=index + 1,
+                        status="SKIPPED",
+                        speech_duration_seconds=speech_seconds,
+                        reference_count=0,
+                        warnings=[warning],
+                    )
+                )
+                continue
+            try:
+                query = embedding_windows(
+                    stream,
+                    segments,
+                    self.embedder,
+                    window_seconds=self.embedding_config.window_seconds,
+                    hop_seconds=self.embedding_config.window_hop_seconds,
+                    max_windows=self.embedding_config.max_query_windows,
+                    min_segment_seconds=min(
+                        self.embedding_config.min_segment_seconds, persona_minimum
+                    ),
+                )
+            except ValueError as exc:
+                warning = f"no usable speech for embedding — skipped ({exc})"
+                warnings.append(warning)
+                items.append(
+                    PersonaEnrollmentItem(
+                        speaker_id="",
+                        persona_index=index + 1,
+                        status="SKIPPED",
+                        speech_duration_seconds=speech_seconds,
+                        reference_count=0,
+                        warnings=[warning],
+                    )
+                )
+                continue
+            speaker_id = self._resolve_persona_id(
+                candidate, recording_id, self.config.registration_id_suffix
+            )
+            single = len(personas) == 1 and not split_applied
+            persona_display = (
+                display_name or recording_id
+                if single
+                else f"{display_name or recording_id} - Konuşmacı {index + 1}"
+            )
+            embedded.append(
+                {
+                    "speaker_id": speaker_id,
+                    "display_name": persona_display,
+                    "embedding": query.centroid,
+                    "speech_seconds": speech_seconds,
+                    "quality": quality,
+                    "activity_ratio": activity_ratio,
+                    "clipping_ratio": clipping_ratio,
+                    "audio_hash": audio_hash,
+                }
+            )
+            items.append(
+                PersonaEnrollmentItem(
+                    speaker_id=speaker_id,
+                    persona_index=index + 1,
+                    status="ENROLLED",
+                    speech_duration_seconds=speech_seconds,
+                    reference_count=1,
+                )
+            )
+            total_speech += speech_seconds
+
+        if not embedded:
+            raise EnrollmentValidationError("No usable speech for any speaker of the recording")
+
+        if isinstance(self.repository, SpeakerRepository) and self.config.aggregation in (
+            "multi_reference",
+            "sub_center",
+        ):
+            inserted_any = False
+            for payload in embedded:
+                _, inserted = self.repository.add_reference(
+                    payload["speaker_id"],
+                    payload["display_name"],
+                    self.embedder.model_key,
+                    payload["embedding"],
+                    audio_sha256=payload["audio_hash"],
+                    source_name=source.name,
+                    recording_id=recording_id,
+                    channel_index=0,
+                    speech_duration_seconds=payload["speech_seconds"],
+                    vad_activity_ratio=payload["activity_ratio"],
+                    clipping_ratio=payload["clipping_ratio"],
+                    quality_score=payload["quality"],
+                    extraction_config=self.extraction_config,
+                    config_fingerprint=self.config_fingerprint,
+                )
+                inserted_any = inserted_any or inserted
+                if inserted:
+                    self.repository.select_active_references(
+                        payload["speaker_id"],
+                        self.embedder.model_key,
+                        limit=self.config.max_active_references,
+                        quality_weight=self.config.quality_selection_weight,
+                        diversity_weight=self.config.diversity_selection_weight,
+                    )
+            added_refs = inserted_any
+        else:
+            for payload in embedded:
+                self.repository.upsert_profile(
+                    payload["speaker_id"],
+                    payload["display_name"],
+                    self.embedder.model_key,
+                    payload["embedding"],
+                    1,
+                    [(source.name, payload["audio_hash"], payload["speech_seconds"])],
+                    extraction_config=self.extraction_config,
+                    config_fingerprint=self.config_fingerprint,
+                )
+            added_refs = bool(embedded)
+        if rebuild_index and added_refs:
+            self.rebuild_search_index()
+        return RecordingEnrollmentResult(
+            recording_id=recording_id,
+            source_path=str(source),
+            detected_speaker_count=len(personas),
+            split_applied=split_applied,
+            personas=items,
+            total_speech_seconds=total_speech,
+            warnings=warnings,
+        )
 
     def enroll(
         self,
