@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.9.8] - 2026-09-22
+
+- fix: settings page could not be saved — a missing comma between the `enrollment.store_reference_audio` and `enrollment.gsm_use_channel_sides` field specs made the browser treat the following spec as an index, leaving a bare string spec that rendered a stray input with `data-path="H"`; `readForm()` then sent `{"H": ""}` and `POST /v1/config/save` failed with `extra_forbidden` at `loc: ["H"]`. The comma is restored, `render()` skips non-array specs, `readForm()` only writes dotted config paths, and regression tests assert the settings script stays well-formed and every rendered field maps to a real `ApplicationConfig` leaf.
+
 ## [0.9.7] - 2026-09-22
 
 - maint: record the one-version-per-commit rule (each commit increments instead of reusing the current version) and the unrelated working-tree preservation rule in AGENTS.md, and adopt the reorganized .gitignore. Bump to 0.9.7.
