@@ -28,9 +28,14 @@
   kişi başına model rozetleri (hangi embedding modeliyle imza çıkarıldığı, referans sayısı ve
   boyut ipucuyla) ve referans listesi/tekil referans silme (aktif set + centroid otomatik
   yeniden hesaplanır). Kimlik benzersizdir; görünen adlar serbestçe tekrarlanabilir.
+  "Yinelenenleri bul…" aracı katalogdaki birbirine çok benzeyen aktif kişileri tarar:
+  otomatik birleştirme eşiğinin (varsayılan 0.95) üzerindeki çiftleri gruplar hâlinde
+  tek tıkla birleştirme sunar, eşik altı çiftleri ise satır satır manuel birleştirme önerisi
+  olarak listeler (mevcut birleştirme akışını besler).
 - `/ui/architecture`: Dinamik veri akışı, blok ayrıntıları ve opsiyonel aşama anahtarları.
 - `/ui/settings`: Model, VAD, diarization, arama, threshold, enrollment, benchmark, API güvenliği
-  (`allow_local_file_dialog`, `allowed_data_roots`) ve günlükleme ayarları.
+  (`allow_local_file_dialog`, `allowed_data_roots`), konuşmacı yönetimi (kopya tespiti ve
+  birleştirme eşikleri) ve günlükleme ayarları.
 - `/docs`: FastAPI/OpenAPI teknik ekranı.
 
 Tüm ekranlar aynı sabit ürün başlığı, ana gezinme, tema anahtarı ve yardımcı bağlantıları
@@ -77,6 +82,8 @@ kalıcı tutulur.
 | `DELETE /v1/speakers/{id}` | Soft-delete ve indeks rebuild. |
 | `POST /v1/speakers/bulk` | `{action: "delete"\|"restore", speakerIds: [...]}` — tek işlemde toplu soft-delete/geri açma, tek indeks rebuild; eksik kimliklerde 404. |
 | `POST /v1/speakers/merge` | `{sourceId, targetId}` — kaynak kişinin tüm referanslarını hedefe taşır (birebir yinelenen ses kanıtlarını atar), hedefin etkilenen model centroid'lerini yeniden hesaplar, kaynak kimliğini katalogdan kaldırır. |
+| `GET /v1/speakers/duplicates` | Katalogdaki aktif kişileri yeniden karşılaştırır (mevcut arama backend'i + `score_speaker`; her kişi `speaker_management.dedup_top_k` aday sorgular). `duplicate_score_threshold` üzerindeki çiftler bağlantılı bileşenler olarak `autoMergeCandidates` içinde, eşik ile `suggestion_score_threshold` arasındakiler `suggestions` içinde döner; `metric` (`auto` ise `search.metric`), eşikler ve `catalogSize` yanıta eklenir. `speaker_management.dedup_enabled` veya `search.enabled` kapalıysa `enabled: false`. |
+| `POST /v1/speakers/duplicates/auto-merge` | Taramayı yeniden yapıp her otomatik birleştirme grubunu kanonik (en çok referanslı) kimliğe birleştirir; isteğe bağlı `{canonicalIds: [...]}` yalnızca seçili grupları işler. Referanslar taşınır (birebir yinelenen ses atılır), centroid'ler yeniden hesaplanır ve indeks bir kez yeniden kurulur; grup başına `{canonicalId, mergedIds, movedReferenceCount, droppedDuplicateCount}` döner. Grup yoksa `status: "NO_DUPLICATES"`. |
 | `POST /v1/embed` | Tek ses embedding metadata'sı; ham vektör varsayılan kapalı. |
 | `POST /v1/identify` | Tek speaker stream araması; `all_metrics=true` dört metriği birlikte döndürür. |
 | `POST /v1/verify` | İddia edilen tek profile karşı ACCEPT/REJECT. |

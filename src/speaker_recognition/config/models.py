@@ -393,6 +393,32 @@ class EnrollmentConfig(StrictModel):
         )
 
 
+class SpeakerManagementConfig(StrictModel):
+    """Duplicate detection policy for the speaker catalog (supports merging)."""
+
+    dedup_enabled: bool = True
+    duplicate_score_threshold: float = Field(
+        0.95, ge=0, le=1, description="Auto-merge pair similarity (hard threshold)"
+    )
+    suggestion_score_threshold: float = Field(
+        0.80,
+        ge=0,
+        le=1,
+        description="Pairs at/above this similarity are shown as merge suggestions",
+    )
+    dedup_metric: Literal["auto", "cosine", "l2", "hamming", "hybrid"] = "auto"
+    dedup_top_k: int = Field(20, ge=1)
+
+    @model_validator(mode="after")
+    def validate_thresholds(self) -> "SpeakerManagementConfig":
+        if self.suggestion_score_threshold > self.duplicate_score_threshold:
+            raise ValueError(
+                "speaker_management.suggestion_score_threshold cannot exceed "
+                "duplicate_score_threshold"
+            )
+        return self
+
+
 class BenchmarkConfig(StrictModel):
     enabled: bool = False
     warmup_runs: int = Field(
@@ -441,6 +467,9 @@ class ApplicationConfig(StrictModel):
     identification: IdentificationConfig = Field(default_factory=lambda: IdentificationConfig())
     verification: VerificationConfig = Field(default_factory=lambda: VerificationConfig())
     enrollment: EnrollmentConfig = Field(default_factory=lambda: EnrollmentConfig())
+    speaker_management: SpeakerManagementConfig = Field(
+        default_factory=lambda: SpeakerManagementConfig()
+    )
     benchmark: BenchmarkConfig = Field(default_factory=lambda: BenchmarkConfig())
     api: ApiConfig = Field(default_factory=lambda: ApiConfig())
     logging: LoggingConfig = Field(default_factory=lambda: LoggingConfig())

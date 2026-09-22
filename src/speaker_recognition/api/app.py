@@ -82,6 +82,12 @@ from speaker_recognition.exceptions import (
     SpeakerRecognitionError,
     TranscriptionError,
 )
+from speaker_recognition.management.dedup import (
+    detect_duplicates,
+    merge_cluster,
+    serialize_duplicate_cluster,
+    serialize_duplicate_pair,
+)
 from speaker_recognition.pipeline import ApplicationServices, create_services
 from speaker_recognition.utils.device import resolve_device
 from speaker_recognition.utils.request_context import request_id_context
@@ -1425,6 +1431,83 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             "targetId": target_id,
             "summary": serialize(summary),
             "activeReferenceCount": profile.reference_count if profile else 0,
+        }
+
+    @application.get("/v1/speakers/duplicates")
+    def speaker_duplicates():
+        """Cross-check the catalog for near-identical speakers (merge support)."""
+        management = state.config.speaker_management
+        runtime = services()
+        if not management.dedup_enabled or not state.config.search.enabled:
+            return {
+                "enabled": False,
+                "catalogSize": 0,
+                "autoMergeCandidates": [],
+                "suggestions": [],
+            }
+        metric = (
+            management.dedup_metric
+            if management.dedup_metric != "auto"
+            else runtime.search.config.metric
+        )
+        profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
+        references = runtime.repository.list_references(runtime.embedder.model_key)
+        clusters, suggestions = detect_duplicates(profiles, references, runtime.search, management)
+        return {
+            "enabled": True,
+            "modelKey": runtime.embedder.model_key,
+            "metric": metric,
+            "duplicateThreshold": management.duplicate_score_threshold,
+            "suggestionThreshold": management.suggestion_score_threshold,
+            "catalogSize": len(profiles),
+            "autoMergeCandidates": [serialize_duplicate_cluster(c) for c in clusters],
+            "suggestions": [serialize_duplicate_pair(p) for p in suggestions],
+        }
+
+    @application.post("/v1/speakers/duplicates/auto-merge")
+    def speaker_duplicates_auto_merge(payload: Annotated[dict[str, Any], Body()]):
+        """Merge every duplicate cluster (or only the requested canonical ids)."""
+        management = state.config.speaker_management
+        runtime = services()
+        if not management.dedup_enabled or not state.config.search.enabled:
+            raise HTTPException(status_code=503, detail="Duplicate detection is disabled")
+        requested = {
+            str(item).strip() for item in payload.get("canonicalIds", []) if str(item).strip()
+        }
+        profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
+        references = runtime.repository.list_references(runtime.embedder.model_key)
+        clusters, _suggestions = detect_duplicates(profiles, references, runtime.search, management)
+        selected = [c for c in clusters if not requested or c.canonical_id in requested]
+        if not selected:
+            return {
+                "status": "NO_DUPLICATES",
+                "clusterCount": 0,
+                "movedReferenceCount": 0,
+                "mergedClusters": [],
+            }
+        merged: list[dict] = []
+        total_moved = 0
+        for cluster in selected:
+            try:
+                summary = merge_cluster(
+                    runtime.repository,
+                    cluster,
+                    max_active_references=runtime.enrollment.config.max_active_references,
+                    quality_weight=runtime.enrollment.config.quality_selection_weight,
+                    diversity_weight=runtime.enrollment.config.diversity_selection_weight,
+                )
+            except SpeakerNotFoundError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            merged.append(summary)
+            total_moved += summary["movedReferenceCount"]
+        runtime.enrollment.rebuild_search_index()
+        return {
+            "status": "MERGED",
+            "clusterCount": len(merged),
+            "movedReferenceCount": total_moved,
+            "mergedClusters": merged,
         }
 
     @application.patch("/v1/speakers/{speaker_id}")
