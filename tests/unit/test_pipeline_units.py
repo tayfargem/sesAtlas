@@ -23,7 +23,7 @@ from speaker_recognition.pipeline.speaker_pipeline import (
 
 
 class _Preprocessor:
-    def preprocess(self, audio):
+    def preprocess(self, audio, **kwargs):
         return audio
 
     def streams(self, audio):
@@ -173,3 +173,32 @@ def test_stereo_processing_bypasses_diarization(demo_config, monkeypatch):
         "CHANNEL_1",
     ]
     assert diarizer.calls == 0
+
+
+def test_pipeline_load_preprocesses_with_inference_scope(demo_config, monkeypatch):
+    calls: list[dict] = []
+
+    class _ScopedPreprocessor:
+        def preprocess(self, audio, **kwargs):
+            calls.append(kwargs)
+            return audio
+
+        def streams(self, audio):
+            return [AudioStream("SPEAKER_00", audio.samples[0], audio.sample_rate)]
+
+    audio = AudioData(np.ones((1, 1600), dtype=np.float32), 16000)
+    monkeypatch.setattr(pipeline_module, "load_audio", lambda path: audio)
+    pipeline = SpeakerPipeline(
+        config=demo_config,
+        preprocessor=_ScopedPreprocessor(),
+        vad=_Vad([SpeechSegment(0.0, 0.1)]),
+        diarizer=_Diarizer(),
+        embedder=_Embedder(),
+        identifier=_Identifier(),
+        verifier=object(),
+        repository=object(),
+    )
+
+    pipeline._load("file.wav", StageTiming())
+
+    assert calls == [{"scope": "inference"}]

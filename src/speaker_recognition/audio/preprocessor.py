@@ -1,5 +1,6 @@
 from math import gcd
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 from scipy.signal import resample_poly
@@ -8,23 +9,31 @@ from speaker_recognition.config.models import AudioConfig
 from speaker_recognition.domain.models import AudioData, AudioStream
 from speaker_recognition.exceptions import AudioSkippedError, InvalidAudioError
 
+# ``enrollment`` applies the pre-flight registration limits (skip rules, over-duration
+# policy, analysis-window crop). ``inference`` — single-input processing, emotion and
+# benchmark — never discards or rejects input; only resampling/normalization applies.
+ProcessingScope = Literal["enrollment", "inference"]
+
 
 class AudioPreprocessor:
     def __init__(self, config: AudioConfig):
         self.config = config
 
-    def preprocess(self, audio: AudioData) -> AudioData:
-        self._raise_if_skipped(audio)
-        max_samples = int(audio.sample_rate * self.config.max_duration_seconds)
-        samples = audio.samples
-        if samples.shape[1] > max_samples:
-            if self.config.over_duration_policy == "reject":
-                raise InvalidAudioError(
-                    f"Audio duration {audio.duration_seconds:.3f}s exceeds "
-                    f"the configured limit {self.config.max_duration_seconds:.3f}s"
-                )
-            samples = samples[:, :max_samples]
-        samples = self._apply_analysis_window(samples, audio.sample_rate)
+    def preprocess(self, audio: AudioData, *, scope: ProcessingScope = "enrollment") -> AudioData:
+        if scope == "enrollment":
+            self._raise_if_skipped(audio)
+            max_samples = int(audio.sample_rate * self.config.max_duration_seconds)
+            samples = audio.samples
+            if samples.shape[1] > max_samples:
+                if self.config.over_duration_policy == "reject":
+                    raise InvalidAudioError(
+                        f"Audio duration {audio.duration_seconds:.3f}s exceeds "
+                        f"the configured limit {self.config.max_duration_seconds:.3f}s"
+                    )
+                samples = samples[:, :max_samples]
+            samples = self._apply_analysis_window(samples, audio.sample_rate)
+        else:
+            samples = audio.samples
         if audio.sample_rate != self.config.target_sample_rate:
             common = gcd(audio.sample_rate, self.config.target_sample_rate)
             up = self.config.target_sample_rate // common

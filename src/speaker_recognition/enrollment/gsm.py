@@ -90,7 +90,7 @@ def _analyze_recording(
     min_energy: float,
 ) -> GsmRecordingReport:
     try:
-        audio = preprocessor.preprocess(load_audio(path))
+        audio = preprocessor.preprocess(load_audio(path), scope="enrollment")
     except AudioSkippedError as exc:
         return GsmRecordingReport(
             phone_number, path, 0.0, 0.0, 0.0, 0.0, None, exc.code, note=str(exc)
