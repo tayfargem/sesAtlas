@@ -1,0 +1,9 @@
+# Demo/test profile: swap every model provider for its deterministic fake so the
+# whole pipeline (VAD, diarization, embedding, emotion) runs without any model
+# weights or optional runtimes. Use it for UI demos, CI smoke runs, and
+# unit-scale benchmarks.
+extends: base.yaml
+vad: {provider: fake}
+diarization: {provider: fake}
+embedding: {provider: fake}
+emotion: {provider: fake}
