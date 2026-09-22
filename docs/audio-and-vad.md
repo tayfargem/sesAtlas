@@ -19,6 +19,14 @@ profilinde çağrı başındaki robotu elemek için kuyruk kullanılır). Bu pen
 önce uygulanır. Son olarak `scipy.signal.resample_poly` ile hedef örnekleme oranına,
 varsayılan olarak 16 kHz'e geçilir.
 
+Bu ön eleme, süre politikası ve analiz penceresi yalnızca **konuşmacı kaydında**
+(`enrollment` kapsamı) uygulanır; tek dosya kimliklendirme/doğrulama, duygu analizi ve
+benchmark, `AudioPreprocessor.preprocess(..., scope="inference")` ile bu kuralların hiçbirini
+uygulamaz ve dosyanın tamamını işler. Kayıt sırasında kurala takılan bir dosya kaydı
+durdurmaz: dosya `EnrollmentResult.warnings` listesine bir uyarı olarak eklenir ve atlanır.
+Kanal kararı (`channel_mode`, `prefer_channel_separation`, `mono_merge`, `energy_select`,
+`merge_window_seconds`) her iki kapsamda da ortaktır.
+
 ## Kanal kararı
 
 | `channel_mode` | Davranış |
