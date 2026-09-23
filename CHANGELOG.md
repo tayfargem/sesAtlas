@@ -2,6 +2,20 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.23.0] - 2026-09-23
+
+- maint: consolidate the GUI stylesheets and trim redundant navigation copy. The
+  Library and Tools pages no longer inline their own ~80-line layout block; they
+  link `/ui/base.css` (shared layout) plus `/ui/library.css` or `/ui/tools.css`
+  (page-specific rules) before the existing `/ui/theme.css` override layer, and
+  neither page ships an inline `<style>` block any more. A selector-set
+  comparison run during the change confirmed every rule each page used to
+  inline is still present, so no page lost styling. The Tools page's duplicate
+  three-link quickbar was removed (the shared header navigation already links
+  the Library tabs), the Library and Tools lead paragraphs were shortened, and
+  deep-linking to an unknown or disabled data source now reports it instead of
+  silently falling back to the first source.
+
 ## [0.22.0] - 2026-09-23
 
 - feat: make the GUI keyboard- and screen-reader-usable. All tab strips (Library

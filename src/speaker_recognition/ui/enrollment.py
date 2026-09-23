@@ -525,7 +525,9 @@ async function preselectSource(id){
   updateBulkControls();
   if(!dataSources.length)await loadDataSources();
   const select=$('en-batchDataSource');
-  if([...select.options].some(option=>option.value===id))select.value=id;
+  const known=[...select.options].some(option=>option.value===id);
+  if(known)select.value=id;
+  else showMessage(`"${id}" veri kaynağı bulunamadı veya etkin değil; listeden bir kaynak seçin.`);
   await loadBatchInventory();
 }
 window.sesatlasEnrollment={preselectSource};

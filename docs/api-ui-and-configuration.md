@@ -5,8 +5,8 @@
 - `/` ve `/ui`: Araçlar ekranına yönlendirir (`/ui/tools`).
 - `/ui/tools`: Analiz araçları — identify, verify, çoklu konuşmacı, duygu analizi ve transcribe
   modları tek sayfada; esas alan **Analiz aracını seçin** h1'iyle başlar. Eski tek kullanıcı
-  sayfasının analiz yarısıdır; kayıt işlemleri Kütüphane'ye taşınmıştır. Sayfa üstündeki
-  kısayol çubuğu Kütüphane sekmelerine (`?tab=register|catalog|coherence`) bağlanır.
+  sayfasının analiz yarısıdır; kayıt işlemleri Kütüphane'ye taşınmıştır. Kütüphane'ye geçiş
+  başlıktaki ortak gezinme çubuğundan yapılır (sayfada ayrı bir kısayol çubuğu yoktur).
 - `/ui/library`: Kütüphane — **Kayıt**, **Katalog** ve **Bütünlük** sekmeleri.
   `?tab=register|catalog|coherence` ile doğrudan sekme açılır; sekme verilmezse varsayılan
   **Bütünlük**'tür. `?tab=register&source=<id>` kayıt sekmesini bu veri kaynağı ön seçili açan
@@ -37,7 +37,21 @@
   ayrı bir `role=status` bölgesine bir kez yazılır, hata mesajları `role=alert` ile bildirilir.
 - İşlem bitince odak sonuç kutusuna, hata durumunda mesaj kutusuna taşınır.
 - `theme.js` içindeki paylaşılan yardımcılar: `window.sesatlasTabs` (sekme davranışı),
-  `window.sesatlasDropKeys` (klavye ile dosya seçici), `window.sesatlasJobStrip` (iş şeridi). Katalog sekmesi katalogun yönetimini taşır: arama, durum filtresi
+  `window.sesatlasDropKeys` (klavye ile dosya seçici), `window.sesatlasJobStrip` (iş şeridi).
+
+### Stil katmanları
+
+Sayfalar artık satır içi `<style>` bloğu taşımaz; üç katman linklenir:
+
+1. `/ui/base.css` — iki sayfanın da paylaştığı yerleşim (kabuk, kart, form, dosya listesi,
+   mesaj kutusu, koyu/açık tema karşılıkları).
+2. `/ui/library.css` — yalnız Kütüphane'ye ait kurallar (kayıt bileşeni, katalog, bütünlük);
+   `/ui/tools.css` — yalnız analiz ekranına ait ekler (dar kabuk, `identify` iki sütun
+   düzeni, benzerlik halkası).
+3. `/ui/theme.css` — her sayfada yüklenen, sistem temasına duyarlı son geçersiz kılma katmanı.
+
+Kural kümesi eşitliği commit sırasında betikle doğrulandı: her sayfanın önceki satır içi
+kurallarının tamamı yeni katmanlarda mevcut, kaldırılan kural yok. Katalog sekmesi katalogun yönetimini taşır: arama, durum filtresi
   (Aktif/Silinenler/Tümü), sıralanabilir kolonlar, sayfalama (200'er), CSV dışa aktarma, satır içi
   yeniden adlandırma, çoklu seçim ile toplu silme/geri açma, kişi birleştirme; kişi başına model
   rozetleri (embedding modeli, referans sayısı, boyut ipucuyla) ve referans listesi/tekil referans
