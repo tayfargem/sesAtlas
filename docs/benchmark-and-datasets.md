@@ -129,6 +129,27 @@ eksik klasör kullanılmaya çalışıldığında anlaşılır biçimde bildiril
 - Aynı kitabın/cümlenin tekrarı gibi içerik sızıntıları kontrol edilmeli.
 - Model kıyaslamasında dosya listesi ve karar parametreleri sabit tutulmalı.
 
+## Kalibrasyon ve doğrulama matrisi
+
+Cosine/L2/Hamming/Hybrid eşikleri model ve veri domainine göre kalibre edilmelidir. Türkçe
+telefon, uzak mikrofon, codec ve gürültü için ayrı same/different trial kümeleri ve hedef FAR
+raporu gerekir. Önerilen en az kapsam:
+
+| Eksen | En az alt kümeler | Ana metrik |
+|---|---|---|
+| Kanal | mono, gerçek dual-channel, crosstalk | false split / identity accuracy |
+| Codec | PCM16, G.711 A/μ-law, Opus | EER, target FAR threshold |
+| Gürültü | temiz, 10 dB, 0 dB | EER, no-speech rate |
+| Süre | 1, 3, 10, 30 sn konuşma | EER, latency/RTF |
+| Session | aynı cihaz, farklı cihaz/gün | EER |
+| Unknown | benzer cinsiyet/dil + farklı domain | FAR, unknown rejection |
+| SER | temiz/telefon/gürültü, overlap | macro-F1, calibration error |
+
+Matris speaker-disjoint calibration/test bölünmesiyle çalıştırılmalı; threshold final testten
+öğrenilmemelidir. Açık deney risklerinin tam listesi
+[known-limitations.md](known-limitations.md) ve [reviews/voice-engineering-findings.md](reviews/voice-engineering-findings.md)
+dosyalarındadır.
+
 ## Dil ve domain
 
 Speaker embeddingler metinden bağımsız olmaya çalışsa da tamamen dil/domain bağımsız değildir.

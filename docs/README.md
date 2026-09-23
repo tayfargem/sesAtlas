@@ -19,9 +19,10 @@ dokümanlardaki **mevcut uygulama** ve **alternatif tasarım** ifadeleri özelli
 | Enrollment ve SQLite | [enrollment-and-persistence.md](enrollment-and-persistence.md) | `enrollment/`, `persistence/` |
 | Benchmark ve veri setleri | [benchmark-and-datasets.md](benchmark-and-datasets.md) | `benchmark/`, `scripts/` |
 | REST API, kullanıcı ekranı ve ayarlar | [api-ui-and-configuration.md](api-ui-and-configuration.md) | `api/`, `config/` |
-| Yazılım kalite incelemesi ve iyileştirme planı | [reviews/software-quality-plan.md](reviews/software-quality-plan.md) | Uygulamanın bütünü |
-| Ses mühendisliği bulguları | [reviews/voice-engineering-findings.md](reviews/voice-engineering-findings.md) | Ses işleme hattı |
-| Uzman genel incelemesi (0.5.1) | [reviews/expert-review-findings.md](reviews/expert-review-findings.md) | Uygulamanın bütünü |
+| Bilinen sınırlar ve açık teknik borç | [known-limitations.md](known-limitations.md) | Uygulamanın bütünü |
+| Yazılım kalite incelemesi (uygulama özeti) | [reviews/software-quality-plan.md](reviews/software-quality-plan.md) | Uygulamanın bütünü |
+| Ses mühendisliği bulguları (uygulama özeti) | [reviews/voice-engineering-findings.md](reviews/voice-engineering-findings.md) | Ses işleme hattı |
+| Uzman genel incelemesi (uygulama özeti) | [reviews/expert-review-findings.md](reviews/expert-review-findings.md) | Uygulamanın bütünü |
 | İndirilmeyen büyük dosyaların envanteri | [artifacts.md](artifacts.md) | `scripts/download_models.py` |
 
 ## Uçtan uca akış

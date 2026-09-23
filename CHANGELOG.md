@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.13.3] - 2026-09-23
+
+- docs: prune stale reviews and consolidate open items. Delete the superseded folderStructure review, record the deliberate layout and non-merge decisions in architecture, add docs/known-limitations.md as the single open-item register, and move the calibration/verification matrix into the benchmark docs. Remaining review files keep only a concise implementation summary and point at the canonical documents.
+
 ## [0.13.2] - 2026-09-23
 
 - docs: update module paths in docs after source layout compaction. point docs/README.md and docs/architecture.md at the consolidated layout: pipeline.py and identification.py replace the old packages, and the web-UI assets now live in the top-level ui/ package (api stays runtime-focused). Review docs under docs/reviews/ are left as historical records.
