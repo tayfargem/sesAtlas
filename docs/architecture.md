@@ -15,11 +15,11 @@ modellerini kullanır. Model adaptörleri ihtiyaç edilene kadar import edilmez.
 5. `diarization/`: Bir kayıttaki geçici konuşmacı segmentleri.
 6. `embedding/`: Dalga biçiminden konuşmacı vektörü.
 7. `enrollment/` ve `persistence/`: Referans doğrulama, centroid ve SQLite profilleri.
-8. `search/` ve `identification/`: En yakın adaylar ile açık-küme kararı.
-9. `pipeline/`: Bütün aşamaları sıralayan uygulama servisi.
+8. `search/` ve `identification.py`: En yakın adaylar ile açık-küme kararı.
+9. `pipeline.py`: Bütün aşamaları sıralayan uygulama servisi.
 10. `emotion/`: Pencere bazlı akustik duygu ve türetilmiş sentiment analizi.
 11. `data_sources.py`: Yerel klasör/SQLite kaynak kataloğu, envanter ve güvenli dosya çözümleme.
-12. `api/`, `cli/`, `benchmark/`: Dış kullanım yüzeyleri.
+12. `api/` (REST + web arayüzü), `ui/` (web sayfa varlıkları), `cli/`, `benchmark/`: Dış kullanım yüzeyleri.
 
 ## Servis oluşturma
 

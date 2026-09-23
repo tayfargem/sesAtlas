@@ -8,13 +8,13 @@ dokümanlardaki **mevcut uygulama** ve **alternatif tasarım** ifadeleri özelli
 
 | Konu | Doküman | İlgili kod |
 |---|---|---|
-| Uçtan uca mimari | [architecture.md](architecture.md) | `pipeline/`, `domain/`, `config/` |
+| Uçtan uca mimari | [architecture.md](architecture.md) | `pipeline.py`, `domain/`, `config/` |
 | Ses yükleme, kanal ve VAD | [audio-and-vad.md](audio-and-vad.md) | `audio/`, `vad/` |
 | Konuşmacı özellikleri ve embedding modelleri | [speaker-embeddings.md](speaker-embeddings.md) | `embedding/`, `enrollment/centroids.py` |
 | Cosine similarity ve vektör arama | [similarity-and-search.md](similarity-and-search.md) | `search/`, `utils/normalization.py` |
 | Eski veya eksik FAISS indeksinden kurtarma | [faiss-index-recovery.md](faiss-index-recovery.md) | `search/factory.py` |
-| Identification ve verification kararları | [identification-and-verification.md](identification-and-verification.md) | `identification/` |
-| Çoklu konuşmacı ve diarization | [diarization.md](diarization.md) | `diarization/`, `pipeline/speaker_pipeline.py` |
+| Identification ve verification kararları | [identification-and-verification.md](identification-and-verification.md) | `identification.py` |
+| Çoklu konuşmacı ve diarization | [diarization.md](diarization.md) | `diarization/`, `pipeline.py` |
 | Akustik duygu analizi ve SER benchmark | [speech-emotion-recognition.md](speech-emotion-recognition.md) | `emotion/`, `benchmark/emotion.py` |
 | Enrollment ve SQLite | [enrollment-and-persistence.md](enrollment-and-persistence.md) | `enrollment/`, `persistence/` |
 | Benchmark ve veri setleri | [benchmark-and-datasets.md](benchmark-and-datasets.md) | `benchmark/`, `scripts/` |
