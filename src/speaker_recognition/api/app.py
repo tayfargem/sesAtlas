@@ -705,7 +705,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.post("/v1/data-sources/{source_id}/enroll")
     def enroll_from_data_source(source_id: str, payload: Annotated[dict[str, Any], Body()]):
-        handle = job_manager.begin("enroll", 0, "Envanter taranıyor…")
+        handle = job_manager.begin("enroll", 0, "Envanter taranıyor…", phase="enroll")
         try:
             source = data_sources.get(source_id)
             ensure_allowed_data_path(source["path"])
@@ -750,7 +750,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 )
                 if not entries:
                     raise ValueError("No selected phone number has enrollable recordings")
-                handle.update(total=len(entries), current="Kayıt başlatılıyor…")
+                handle.update(
+                    done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll"
+                )
                 return serialize(
                     enroll_batch(
                         runtime.enrollment,
@@ -774,7 +776,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 ]
                 if not entries:
                     raise ValueError("No selected speaker has audio files in this source")
-                handle.update(total=len(entries), current="Kayıt başlatılıyor…")
+                handle.update(
+                    done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll"
+                )
                 return serialize(
                     enroll_batch(
                         services().enrollment,
@@ -1642,7 +1646,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raise EnrollmentValidationError(
                 "audio_files and relative_paths must contain the same number of items"
             )
-        handle = job_manager.begin("enroll", len(audio_files), "Yüklemeler hazırlanıyor…")
+        handle = job_manager.begin(
+            "enroll", len(audio_files), "Yüklemeler hazırlanıyor…", phase="upload"
+        )
         try:
             return await _run_batch_enrollment(
                 source_type,
@@ -1671,7 +1677,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         with tempfile.TemporaryDirectory(prefix="speaker-batch-upload-") as temporary:
             root = Path(temporary)
             seen_paths: set[Path] = set()
-            for upload, relative_path in zip(audio_files, relative_paths, strict=True):
+            for index, (upload, relative_path) in enumerate(
+                zip(audio_files, relative_paths, strict=True), start=1
+            ):
+                handle.update(done=index - 1, current=relative_path, phase="upload")
                 destination = batch_upload_destination(root, relative_path)
                 if destination in seen_paths:
                     raise EnrollmentValidationError(
@@ -1679,6 +1688,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     )
                 seen_paths.add(destination)
                 await save_batch_upload(upload, root, relative_path)
+            handle.update(done=len(audio_files), phase="upload")
 
             if source_type == "directory":
                 entries = entries_from_directory(root, fixed_channel_index)
@@ -1723,7 +1733,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     )
                 source = manifest_file.filename or "manifest-upload"
 
-            handle.update(total=len(entries), current="Kayıt başlatılıyor…")
+            handle.update(done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll")
             runtime = services()
             result = await run_in_threadpool(
                 enroll_batch,
@@ -1746,7 +1756,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         a multi-speaker recording registers ``544111_s1``, ``544111_s2`` ...,
         a single-speaker recording registers as ``544111``.
         """
-        handle = job_manager.begin("enroll", 1, "Kayıt işleniyor…")
+        handle = job_manager.begin("enroll", 1, "Kayıt işleniyor…", phase="enroll")
         try:
             async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
                 effective_id = (recording_id or "").strip() or Path(audio_file.filename or "").stem
@@ -1798,7 +1808,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     @application.post("/v1/enrollment/gsm-enroll")
     def gsm_enroll_endpoint(payload: Annotated[dict[str, Any], Body()]):
         """Enroll customer/call-center or diarized speakers from a GSM folder."""
-        handle = job_manager.begin("enroll", 0, "GSM klasörü taranıyor…")
+        handle = job_manager.begin("enroll", 0, "GSM klasörü taranıyor…", phase="enroll")
         try:
             directory = ensure_allowed_data_path(str(payload.get("directory", "")))
             enrollment_config = state.config.enrollment
@@ -1827,7 +1837,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             entries = filter_entries_by_phones(entries, selected_phones)
             if not entries:
                 raise ValueError("No phone number selection matches enrollable speakers")
-            handle.update(total=len(entries), current="Kayıt başlatılıyor…")
+            handle.update(done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll")
             return serialize(
                 enroll_batch(
                     runtime.enrollment,

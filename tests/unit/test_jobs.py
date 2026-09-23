@@ -142,3 +142,35 @@ def test_job_manager_delegates_control_to_active_handle():
     manager.resume()
     manager.stop()
     assert manager.snapshot() is None
+
+
+def test_job_handle_phase_names_the_counted_unit():
+    handle = JobHandle("enroll", 2, "first.wav", phase="upload")
+    snapshot = handle.snapshot()
+    assert snapshot["phase"] == "upload"
+    assert snapshot["total"] == 2
+    assert snapshot["done"] == 0
+
+    handle.update(done=1, current="second.wav", phase="upload")
+    assert handle.snapshot()["done"] == 1
+
+    handle.update(done=0, total=1, current="Kayıt başlatılıyor…", phase="enroll")
+    switched = handle.snapshot()
+    assert switched["phase"] == "enroll"
+    assert switched["total"] == 1
+    assert switched["done"] == 0
+    assert switched["percent"] == 0.0
+
+
+def test_job_handle_phase_defaults_to_empty():
+    assert JobHandle("benchmark", 4).snapshot()["phase"] == ""
+
+
+def test_job_manager_begin_carries_phase():
+    manager = JobManager()
+    handle = manager.begin("enroll", 0, "Envanter taranıyor…", phase="enroll")
+
+    assert handle.snapshot()["phase"] == "enroll"
+    assert manager.snapshot() is not None
+    assert manager.snapshot()["phase"] == "enroll"
+    manager.finish()

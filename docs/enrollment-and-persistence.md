@@ -44,11 +44,14 @@ yalnız **konuşmacı kaydında** çalışır. GSM klasörleri, veri kaynakları
 tekil yükleme dahil tüm kayıt yolları aynı enrollment preprocessor'ını kullandığı için kuralı
 birlikte devralır. Kapalıyken ses işleme ayarları aynen kullanılır (davranış değişmez).
 
-Kütüphane › Kayıt sekmesi bu kuralı seçili işleme özel **Hızlı ayarlar** paneliyle sunar:
-Konuşmacı Kaydet ve Toplu Kayıt modlarında tek "Sert kayıt filtreleme" anahtarı ile düzenlenebilir
+Kütüphane › Kayıt sekmesi bu kuralı **Hızlı ayarlar** paneliyle sunar: Konuşmacı Kaydet ve
+Toplu Kayıt modlarında tek "Sert kayıt filtreleme" anahtarı ile düzenlenebilir
 `hard_filter_min_seconds` (varsayılan 120) ve `hard_filter_tail_seconds` (varsayılan 60) alanları
-görünür; değişiklikler `POST /v1/config/save` ile anında yapılandırmaya kaydedilir ve sonraki tüm
-kayıt işlemlerini etkiler.
+görünür. Bu ayar kayıt türüne özel değildir; tüm kayıt yolları için geçerli bir uygulama
+ayarıdır ve `POST /v1/config/save` ile yapılandırmaya kaydedilerek çalışan uygulamaya hemen
+uygulanır. Sistemde bir kayıt veya benchmark işi sürerken panel kilitlenir (ayar değişikliği
+işin bitmesini bekler), kayıt başarısız olursa alanlar kayıtlı değerlere geri döner ve durum
+satırında hata nedeni gösterilir.
 
 Geçerli bir kombinasyon için `hard_filter_min_seconds >= hard_filter_tail_seconds` olmalıdır;
 aksi halde yapılandırma reddedilir. Sert filtre etkinken embedding provenance parmak izi etkin
@@ -112,9 +115,12 @@ ve başarısız kullanıcı sayılarını ve her kullanıcıya ait sonucu içeri
 Büyük toplu kayıtlar durdurulabilir ve duraklatılabilir: kayıt hattı her konuşmacı arasında
 `JobHandle.checkpoint()` alır, Kütüphane › Kayıt sekmesindeki ilerleme çubuğu Duraklat/Devam/Durdur
 kontrollerini gösterir ve bunlar `/v1/jobs/pause|resume|stop` üzerinden iş kaydına uygulanır.
-Duraklatılan iş sonraki checkpoint'te bekler (yeni ağır iş başlatılamaz), durdurulan iş sonraki
-checkpoint'te `409 JOB_CANCELLED` ile kapanır; o ana kadar tamamlanan konuşmacılar katalogda
-kayıtlıdır, geri kalanlar işlenmez.
+Yükleme aşamasında bu denetimler devre dışıdır; ilk checkpoint'te etkinleşir. Duraklatılan iş
+sonraki checkpoint'te bekler (yeni ağır iş başlatılamaz), durdurulan iş sonraki checkpoint'te
+`409 JOB_CANCELLED` ile kapanır; o ana kadar tamamlanan konuşmacılar katalogda kayıtlıdır,
+geri kalanlar işlenmez. `/v1/enrollment/batch` dosya yükleme ve konuşmacı kaydı aşamalarını
+ayrı `phase` değerleriyle (`upload`, `enroll`) bildirdiğinden yüzde çubuğu iki aşama arasında
+geri sıçramaz.
 
 ## GSM stereo klasör enrollment
 

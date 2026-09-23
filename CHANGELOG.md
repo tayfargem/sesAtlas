@@ -2,6 +2,21 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.19.0] - 2026-09-23
+
+- fix: make long-running enrollment progress honest and quick settings safe.
+  Job snapshots gain a `phase` field naming the counted unit; `/v1/enrollment/batch`
+  reports `phase=upload` while files are received and switches to `phase=enroll` for
+  speakers, so the progress bar no longer jumps backwards when the unit changes. The
+  shared job bar labels each phase and stops showing the stale-progress hint while a
+  job is paused or cancelled. Pause/stop controls are disabled with an explanation
+  during the upload phase, where no checkpoint can be reached yet. The Library quick
+  settings panel now states that the hard-filter is a global application setting,
+  locks itself while a heavy job is active, reverts fields to the persisted values
+  when a save fails or the configuration cannot be loaded, exposes its status as a
+  live region, and clears success messages automatically. `JOB_BUSY` and
+  `JOB_CANCELLED` details are surfaced in Turkish.
+
 ## [0.18.0] - 2026-09-23
 
 - feat: add pause/stop controls for long-running enrollment jobs. `JobHandle` gains
