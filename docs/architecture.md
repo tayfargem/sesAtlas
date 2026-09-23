@@ -93,6 +93,28 @@ gerçek zamanlı/küçük pencere işleri oldukları için süreç içinde kalı
 Diarization'ı tüm dosyada sınırsız çalıştıran tek aşama olduğundan `diarization.max_stream_seconds`
 ile tavanlanır (bkz. `docs/diarization.md`).
 
+## Kaynak bütçesi (thread)
+
+`os.cpu_count()` konağın çekirdeğini raporlar; Docker `--cpus` / `--cpuset-cpus` sınırı yalnızca
+cgroup kotası veya CPU affinity olarak görünür. `speaker_recognition.resources` bu sinyallerden
+çekirdek bütçesini tespit eder (cgroup v2 `cpu.max` → v1 `quota/period` → affinity → `cpu_count`),
+bellek bütçesini MiB olarak raporlar ve çalıştırma komutuna makineye özgü `--workers`/thread
+argümanı verme ihtiyacını ortadan kaldırır:
+
+- `api/__init__.py` otomatik thread bütçesini (`detect_thread_budget`: konteyner çekirdeğinden
+  `headroom` çıkarılmış değer) **NumPy/OpenBLAS yüklenmeden önce** `OMP_NUM_THREADS`,
+  `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS` olarak dışa aktarır; mevcut
+  işletimci ortam değerleri ezilmez.
+- `api.thread_budget` (varsayılan `null`) açıkça verilirse her analiz alt sürecinin ortamında
+  zorlanır (`SubprocessExecutor._child_env`); alt süreç varsayılan olarak ana sürecin uyguladığı
+  bütçeyi miras alır.
+- `/v1/version` yanıtındaki `resources` alanı `cpuBudget`, `memoryBudgetMb` ve `threadBudget`
+  değerlerini raporlar.
+
+Ağır iş tek yuvalı `JobManager` üzerinde serileştirildiği için tek süreç tuşları bozmaz; amaç
+tek uvicorn süreci + bir inference alt sürecinin çekirdekleri paylaşırken API'nin yanıt vermeye
+devam etmesidir.
+
 ## Ortak veri kaynağı akışı
 
 `DataSourceRegistry`, uygulama veritabanından ayrı bir kontrol düzlemi olarak
@@ -130,7 +152,9 @@ korunarak aktarılır. Bu kol konuşmacı embeddingi ve kimlik kararından bağ�
 
 ## Bilinçli kapsam sınırları
 
-- Tek Uvicorn worker ve süreç içi `RLock`; dağıtık kilit yoktur.
+- Tek Uvicorn worker ve süreç içi `RLock`; dağıtık kilit yoktur. Uvicorn varsayılan olarak tek
+  süreç çalıştırır; yerel thread bütçeleri `resources` tespitiyle otomatik olduğundan komutta
+  `--workers`/thread argümanı gerekmez (bkz. "Kaynak bütçesi").
 - Model ağırlıkları çalışma imajına veya Git deposuna gömülmez.
 - Authentication ve encryption-at-rest PoC kapsamı dışındadır.
 - Embedding bir biyometrik veridir; ham ses saklanmasa bile hassas kabul edilmelidir.

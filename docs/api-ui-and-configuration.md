@@ -68,7 +68,7 @@ kalıcı tutulur.
 |---|---|
 | `GET /health` | Süreç canlı mı? Modeli yüklemek zorunda değildir. |
 | `GET /ready` | Seçili model, DB, VAD/diarization dosyaları kullanılabilir mi? |
-| `GET /v1/version` | Uygulama, algoritma sözleşmesi ve etkin backend sürüm/envanteri; `devices` alanında bileşen bazında çözümlenmiş cihaz (cpu/cuda) bilgisi. |
+| `GET /v1/version` | Uygulama, algoritma sözleşmesi ve etkin backend sürüm/envanteri; `devices` alanında bileşen bazında çözümlenmiş cihaz (cpu/cuda) bilgisi. `resources` alanı tespit edilen `cpuBudget`, `memoryBudgetMb` ve `threadBudget` değerlerini raporlar. |
 | `GET /v1/speakers` | Aktif konuşmacıları listeleme; `includeInactive=true` silinmişleri de döndürür. Her satır `models` alanında kişi başına `{modelKey, dimension, profileCount, referenceCount}` dökümünü içerir. Aktif referansların embedding çıkarma yapılandırması mevcut ayarlardan sapıyorsa satır `configMismatch=true` döner. |
 | `GET /v1/speakers/config-status` | Güncel kritik embedding parametrelerini (`currentConfig`), parmak izini ve aktif ayarlardan sapan konuşmacı sayısı/listesini döndürür. |
 | `GET /v1/embedding-models` | Bilinen embedding modellerinin etiket/yaklaşım metadata'sı (imza çıkarım yöntemi açıklaması). |
@@ -111,6 +111,12 @@ veya CUDA abort API worker'ını öldüremez. Alt süreç `api.inference_timeout
 başlatamayan ortamlar (ve deterministik testler) `api.inference_executor=inline` ile süreç içi
 modu kullanır — yanıtlar iki modda da aynıdır. Eğitim ve canlı `WS /v1/stream` bu izolasyonun
 kapsamı dışındadır (takip konusu).
+
+`api.thread_budget` (varsayılan `null`) yerel thread havuzlarını (OpenMP/OpenBLAS/MKL) sınırlar;
+`null` iken bütçe konteynerin cgroup/CPU affinity sınırından **otomatik** tespit edilir, böylece
+çalıştırma komutuna makineye özgü `--workers`/thread argümanı vermek gerekmez. API süreci
+otomatik bütçeyi NumPy yüklenmeden önce uygular (`api/__init__.py`); açık bir değer her analiz alt
+sürecinin ortamında zorlanır. Tespit mantığı `speaker_recognition.resources` içindedir.
 
 | `GET /v1/benchmarks/{id}` | Tek koşumun tam kaydını döndürür; detay sayfası bunu kullanır. |
 | `DELETE /v1/benchmarks/{id}` | Koşum kaydını geçmiş klasörü altındaki `trash/` dizinine taşır (listelerden düşer). |
@@ -233,7 +239,7 @@ oluşur). `SPEAKER_CONFIG` açıkça verilmişse her zaman o yol önceliklidir:
 ```powershell
 $env:SPEAKER_CONFIG="config/base.yaml"
 .\.venv\Scripts\python.exe -m uvicorn speaker_recognition.api.app:app `
-  --host 127.0.0.1 --port 8000 --workers 1
+  --host 127.0.0.1 --port 8000
 # benchmark one-liner örneği
 .\.venv\Scripts\python.exe -m speaker_recognition.cli.main --config config/base.yaml `
   --set app.mode=benchmark --set app.device=cpu --set embedding.provider=redimnet2 `

@@ -54,7 +54,7 @@ Start the API:
 ```bash
 SPEAKER_CONFIG=config/base.yaml \
   python -m uvicorn speaker_recognition.api.app:app \
-  --host 127.0.0.1 --port 8000 --workers 1
+  --host 127.0.0.1 --port 8000
 ```
 
 Or run the CLI directly:
@@ -112,7 +112,7 @@ Common commands (all accept `--config config/base.yaml`):
 - `POST /v1/config/{validate,apply,save}`, `POST /v1/index/rebuild`.
 - `WS /v1/stream` — live 8 kHz PCM16LE stereo, one speaker per channel.
 
-The API is **single-worker only** (process-local lock). Do not run multiple Uvicorn workers. See [docs/README.md](docs/README.md) for the full reference.
+The API is **single-worker only** (process-local lock) and native thread budgets are auto-detected from the container, so no `--workers`/thread argument is needed — Uvicorn runs one process by default. See [docs/README.md](docs/README.md) for the full reference.
 
 ## Docker
 

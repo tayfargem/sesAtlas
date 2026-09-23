@@ -86,4 +86,5 @@ api:
   playback_ttl_seconds: 1800
   inference_executor: subprocess
   inference_timeout_seconds: 600
+  thread_budget: null
 logging: {save_intermediate_results: false, save_embeddings: false}

@@ -35,6 +35,16 @@ def test_audio_model_defaults_are_conservative():
     assert config.audio.min_file_size_bytes == 0
 
 
+def test_thread_budget_defaults_to_auto_detection():
+    assert ApplicationConfig().api.thread_budget is None
+    config = load_config("config/base.yaml")
+    assert config.api.thread_budget is None
+    config.api.thread_budget = 4
+    assert config.api.thread_budget == 4
+    with pytest.raises(ValidationError):
+        ApplicationConfig(api={"thread_budget": 0})
+
+
 def test_base_yaml_ships_callcenter_skip_defaults():
     config = load_config("config/base.yaml")
     assert config.audio.min_file_duration_seconds == 60.0

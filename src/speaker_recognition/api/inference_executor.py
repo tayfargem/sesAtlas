@@ -44,6 +44,7 @@ from speaker_recognition.exceptions import (
     TranscriptionError,
 )
 from speaker_recognition.pipeline import ApplicationServices
+from speaker_recognition.resources import child_thread_env
 from speaker_recognition.utils.request_context import request_id_context
 
 from .inference_worker import run_operation
@@ -147,7 +148,7 @@ class SubprocessExecutor(InferenceExecutor):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
-                env=self._child_env(),
+                env=self._child_env(config),
             )
             try:
                 _, stderr = proc.communicate(timeout=self.timeout_seconds)
@@ -164,7 +165,7 @@ class SubprocessExecutor(InferenceExecutor):
             Path(request_file).unlink(missing_ok=True)
             Path(output_file).unlink(missing_ok=True)
 
-    def _child_env(self) -> dict[str, str]:
+    def _child_env(self, config: ApplicationConfig) -> dict[str, str]:
         # Prepend the directory that physically contains the speaker_recognition
         # package (src/ for editable installs, site-packages otherwise) so the
         # child resolves the worker module no matter the working directory.
@@ -172,6 +173,9 @@ class SubprocessExecutor(InferenceExecutor):
         env = os.environ.copy()
         existing = env.get("PYTHONPATH")
         env["PYTHONPATH"] = str(package_parent) + (os.pathsep + existing if existing else "")
+        # An explicit `api.thread_budget` replaces the parent's auto-detected
+        # budget; None lets the child inherit what `api/__init__.py` applied.
+        env.update(child_thread_env(config.api.thread_budget))
         return env
 
     def _map_outcome(
