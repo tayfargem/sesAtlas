@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.23.1] - 2026-09-24
+
+- fix: load helpers synchronously so GUI wiring always runs. Tab and drop-zone helpers (sesatlasTabs, sesatlasDropKeys, sesatlasEsc/Request/Request-free helpers) moved out of the deferred theme.js into a new synchronous /ui/shared.js loaded before the deferred theme.js on every page, so inline page wiring that ran during HTML parse could no longer race the deferred bundle and silently no-op under the guard. Dropped the if(window.sesatlasTabs)/if(window.sesatlasDropKeys) guards on the Tools, Library and enrollment wiring so they always attach; theme.js no longer redefines the moved helpers.
+
 ## [0.23.0] - 2026-09-23
 
 - maint: consolidate the GUI stylesheets and trim redundant navigation copy. The

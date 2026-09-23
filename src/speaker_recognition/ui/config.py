@@ -56,7 +56,7 @@ CONFIG_UI_HTML = r"""<!doctype html>
     .danger-note { color: var(--warn); }
     pre { white-space: pre-wrap; max-height: 280px; overflow: auto; background: #07101c; border: 1px solid var(--line); border-radius: 12px; padding: 14px; color: #c8ddf0; display: none; }
     @media (max-width: 620px) { header { align-items: flex-start; flex-direction: column; } .field { grid-template-columns: 1fr; } }
-  </style><link rel="stylesheet" href="/ui/theme.css"><script defer src="/ui/theme.js"></script>
+  </style><link rel="stylesheet" href="/ui/theme.css"><script src="/ui/shared.js"></script><script defer src="/ui/theme.js"></script>
 </head>
 <body>
   <header>

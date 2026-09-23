@@ -1,0 +1,1 @@
+fix 0.23.1: move shared JS helpers out of deferred /ui/theme.js into a synchronous /ui/shared.js so page wiring (mode tabs, drop keys, lib tabs, enrollment modes) always runs; drop the `if(window.sesatlasX)` guards and add load-order regression coverage

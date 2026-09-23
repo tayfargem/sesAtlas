@@ -35,42 +35,6 @@ button,.app-nav a,input,select,textarea,.mode,.node,.drop{transition:border-colo
 
 THEME_JS = r"""(()=>{const root=document.documentElement,key='sesatlas-theme';let saved=null;try{saved=localStorage.getItem(key)}catch{}const system=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';root.dataset.theme=saved||system;const favicon=document.createElement('link');favicon.rel='icon';favicon.type='image/jpeg';favicon.href='/ui/logo';document.head.appendChild(favicon);const routes=[['/ui/tools','Araçlar'],['/ui/library','Kütüphane'],['/ui/data','Veri Kaynakları'],['/ui/dashboard','Dashboard'],['/ui/architecture','Sistem'],['/ui/settings','Ayarlar']];const current=location.pathname;let header=document.querySelector('body > header');if(!header){header=document.createElement('header');document.body.prepend(header)}header.className='app-header';header.innerHTML=`<a class="app-brand" href="/ui/tools"><img class="app-logo" src="/ui/logo" alt="SesAtlas logosu"><span>SesAtlas</span></a><nav class="app-nav" aria-label="Ana menü">${routes.map(([path,label])=>`<a href="${path}" class="${current===path?'active':''}"${current===path?' aria-current="page"':''}>${label}</a>`).join('')}<button id="themeToggle" class="theme-toggle" type="button" aria-label="Temayı değiştir"></button></nav>`;let footer=document.querySelector('body > footer');if(!footer){footer=document.createElement('footer');document.body.appendChild(footer)}footer.className='app-footer';footer.innerHTML='<span>SesAtlas · Yerel ses kimliği ve analiz çalışma alanı</span><nav aria-label="Yardımcı bağlantılar"><a href="/docs">API</a><a href="/ui/architecture">Mimari</a></nav>';const button=document.getElementById('themeToggle');const paint=()=>{const light=root.dataset.theme==='light';button.textContent=light?'☀':'☾';button.title=light?'Koyu temaya geç':'Açık temaya geç'};button.onclick=()=>{root.dataset.theme=root.dataset.theme==='light'?'dark':'light';try{localStorage.setItem(key,root.dataset.theme)}catch{}paint()};paint()})();"""
 
-SHARED_JS = r"""window.sesatlasEsc=v=>String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
-window.sesatlasDollar=id=>document.getElementById(id);
-window.sesatlasRequest=async(url,options)=>{const r=await fetch(url,options);if(r.status===204)return null;let d=null;try{d=await r.json()}catch{}if(!r.ok){const detail=d&&typeof d.detail==='string'?d.detail:(d&&d.detail?JSON.stringify(d.detail):`HTTP ${r.status}`);throw new Error(detail)}return d};
-window.sesatlasStatus=(text,bad=false)=>{const e=document.getElementById('status');if(!e)return;e.textContent=text;e.className=bad?'bad':'good'};
-window.sesatlasSetStatus=(text,kind='')=>{const e=document.getElementById('status');if(!e)return;e.textContent=text;e.className=kind};
-window.sesatlasTabs=function(root,onActivate){
-  if(!root)return null;
-  const tabs=[...root.querySelectorAll('[role="tab"]')];
-  if(!tabs.length)return null;
-  function mark(tab){tabs.forEach(item=>{const selected=item===tab;item.setAttribute('aria-selected',String(selected));item.tabIndex=selected?0:-1})}
-  function select(tab,focus){mark(tab);if(focus&&tab.focus)tab.focus();if(onActivate)onActivate(tab)}
-  tabs.forEach((tab,index)=>{
-    tab.addEventListener('click',()=>select(tab,false));
-    tab.addEventListener('keydown',event=>{
-      if(event.key==='Home'||event.key==='End'){event.preventDefault();select(event.key==='Home'?tabs[0]:tabs[tabs.length-1],true);return}
-      if(event.key!=='ArrowRight'&&event.key!=='ArrowLeft')return;
-      event.preventDefault();
-      const step=event.key==='ArrowRight'?1:-1;
-      select(tabs[(index+step+tabs.length)%tabs.length],true);
-    });
-  });
-  mark(tabs.find(tab=>tab.getAttribute('aria-selected')==='true')||tabs[0]);
-  return{tabs,select};
-};
-window.sesatlasDropKeys=function(element,open){
-  if(!element)return;
-  element.addEventListener('keydown',event=>{
-    if(event.key!=='Enter'&&event.key!==' '&&event.key!=='Spacebar')return;
-    event.preventDefault();
-    open();
-  });
-};
-"""
-
-THEME_JS += SHARED_JS
-
 VERSION_JS = r"""(()=>{const footer=document.querySelector('.app-footer');if(!footer)return;const product=footer.querySelector('span');const details=document.createElement('details');details.className='version-details';details.innerHTML='<summary>Backend sürümleri</summary><div class="version-grid"><span>Sürüm bilgisi yükleniyor…</span></div>';footer.insertBefore(details,footer.querySelector('nav'));fetch('/v1/version').then(response=>{if(!response.ok)throw new Error('version unavailable');return response.json()}).then(data=>{product.textContent=`SesAtlas v${data.application} · Yerel ses kimliği ve analiz çalışma alanı`;const devices=data.devices||{};const deviceLine=Object.entries(devices).filter(([,v])=>v&&v!=='disabled').map(([k,v])=>`${k}: ${v}`).join(' · ');product.title=deviceLine?`Cihazlar — ${deviceLine}`:product.title;const grid=details.querySelector('.version-grid');grid.replaceChildren(...Object.entries(data.algorithms).map(([name,version])=>{const item=document.createElement('span');item.textContent=`${name} v${version}`;return item}),...Object.entries(data.runtime).map(([name,backend])=>{const item=document.createElement('span');item.textContent=`${name}: ${backend}`;return item}),...Object.entries(devices).map(([name,device])=>{const item=document.createElement('span');item.textContent=`⚙ ${name}: ${device}`;return item}))}).catch(()=>{details.querySelector('.version-grid').textContent='Sürüm bilgisi alınamadı.'})})();"""
 
 THEME_JS += VERSION_JS

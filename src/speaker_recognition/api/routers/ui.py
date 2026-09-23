@@ -13,6 +13,7 @@ from speaker_recognition.ui import (
     DATA_UI_HTML,
     LIBRARY_PAGE_CSS,
     LIBRARY_UI_HTML,
+    SHARED_JS,
     THEME_CSS,
     THEME_JS,
     TOOLS_CSS,
@@ -82,6 +83,11 @@ def tools_css():
 @router.get("/ui/theme.js", include_in_schema=False)
 def theme_js():
     return Response(THEME_JS, media_type="application/javascript")
+
+
+@router.get("/ui/shared.js", include_in_schema=False)
+def shared_js():
+    return Response(SHARED_JS, media_type="application/javascript")
 
 
 @router.get("/ui/logo", include_in_schema=False)

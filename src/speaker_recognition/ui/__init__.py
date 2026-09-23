@@ -14,6 +14,7 @@ from speaker_recognition.ui.dashboard import DASHBOARD_UI_HTML
 from speaker_recognition.ui.data import DATA_UI_HTML
 from speaker_recognition.ui.enrollment import ENROLLMENT_WIDGET_HTML, ENROLLMENT_WIDGET_JS
 from speaker_recognition.ui.library import LIBRARY_PAGE_CSS, LIBRARY_UI_HTML
+from speaker_recognition.ui.shared import SHARED_JS
 from speaker_recognition.ui.theme import THEME_CSS, THEME_JS
 from speaker_recognition.ui.tools import TOOLS_UI_HTML
 
@@ -28,6 +29,7 @@ __all__ = [
     "ENROLLMENT_WIDGET_JS",
     "LIBRARY_PAGE_CSS",
     "LIBRARY_UI_HTML",
+    "SHARED_JS",
     "THEME_CSS",
     "THEME_JS",
     "TOOLS_CSS",
