@@ -166,8 +166,11 @@ make version-bump BUMP=patch TYPE=fix \
   DETAILS="Use the metric-specific calibrated threshold in verification."
 ```
 
-Use `major` for breaking changes, `minor` for features, `patch` for fixes. Pull requests
-targeting `main` must include a version greater than `main`'s current version.
+SesAtlas is in active development with **no 1.0 release yet**, so MAJOR stays `0`: breaking
+changes bump MINOR (pre-1.0), features bump MINOR, fixes bump PATCH. A `1.0.0` release can
+only be set on explicit owner approval by running the bump with `SESATLAS_APPROVE_MAJOR=1`;
+`scripts/bump_version.py` refuses a `major` bump without it. Pull requests targeting `main`
+must include a version greater than `main`'s current version.
 
 ## Privacy
 

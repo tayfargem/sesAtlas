@@ -33,11 +33,13 @@ and documentation from disk. Preserve unrelated user changes.
 The project version is synchronized in `pyproject.toml` and
 `src/speaker_recognition/__init__.py`.
 The build maps the physical `src/` directory to the installed `speaker_recognition` package.
-Use Semantic Versioning:
+Use Semantic Versioning. SesAtlas has no 1.0.0 release yet, so MAJOR stays 0 during
+active development:
 
 - patch: fixes, refactors, docs, tests, or maintenance;
-- minor: backward-compatible features;
-- major: breaking changes, only with user approval.
+- minor: backward-compatible features (and breaking changes while pre-1.0);
+- major: a 1.0.0 release, only on explicit owner approval, and only via
+  `SESATLAS_APPROVE_MAJOR=1` (the tool refuses a major bump without it).
 
 Allowed commit types are `fix`, `feat`, `release`, `docs`, `test`, and `maint`.
 Use `{type}(sesatlas {version}): {summary}` and add a short body explaining the main change.

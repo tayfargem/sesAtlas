@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,6 +13,8 @@ PROJECT_FILE = ROOT / "pyproject.toml"
 PACKAGE_VERSION_FILE = ROOT / "src" / "speaker_recognition" / "__init__.py"
 CHANGELOG_FILE = ROOT / "CHANGELOG.md"
 VALID_TYPES = ("fix", "feat", "release", "docs", "test", "maint")
+MAJOR_APPROVAL_ENV = "SESATLAS_APPROVE_MAJOR"
+TRUTHY_ENV_VALUES = ("1", "true", "yes", "on")
 LEVEL_TYPES = {
     "major": ("release",),
     "minor": ("feat",),
@@ -137,6 +141,23 @@ def validate_commit_type(level: str, commit_type: str) -> None:
         raise VersioningError(f"A {level} bump requires one of these types: {allowed}")
 
 
+def ensure_major_approved(level: str, environ: Mapping[str, str] | None = None) -> None:
+    """Require explicit owner approval before a major (1.0.0) version bump.
+
+    While SesAtlas is in active development MAJOR stays 0; a major bump is reserved
+    for an owner-approved 1.0.0 release and is refused unless the caller sets
+    ``SESATLAS_APPROVE_MAJOR=1`` (or ``true``/``yes``/``on``) in the environment.
+    """
+    if level != "major":
+        return
+    env = os.environ if environ is None else environ
+    if env.get(MAJOR_APPROVAL_ENV, "").strip().lower() not in TRUTHY_ENV_VALUES:
+        raise VersioningError(
+            "Major bumps require explicit owner approval: set "
+            f"{MAJOR_APPROVAL_ENV}=1 to release a 1.0.0 version"
+        )
+
+
 def prepend_changelog_entry(
     version: Version, commit_type: str, description: str, details: str
 ) -> None:
@@ -160,6 +181,7 @@ def prepend_changelog_entry(
 
 def bump_and_commit(level: str, commit_type: str, description: str, details: str) -> Version:
     validate_commit_type(level, commit_type)
+    ensure_major_approved(level)
     if not description.strip() or not details.strip():
         raise VersioningError("Commit description and details must not be empty")
     _ensure_version_files_are_clean()
