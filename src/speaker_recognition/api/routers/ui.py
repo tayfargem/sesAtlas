@@ -6,13 +6,16 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from speaker_recognition.ui import (
     ARCHITECTURE_UI_HTML,
+    BASE_CSS,
     BENCHMARK_DETAILS_UI_HTML,
     CONFIG_UI_HTML,
     DASHBOARD_UI_HTML,
     DATA_UI_HTML,
+    LIBRARY_PAGE_CSS,
     LIBRARY_UI_HTML,
     THEME_CSS,
     THEME_JS,
+    TOOLS_CSS,
     TOOLS_UI_HTML,
 )
 from speaker_recognition.ui.audio_player import inject_player
@@ -59,6 +62,21 @@ def speakers_legacy():
 @router.get("/ui/theme.css", include_in_schema=False)
 def theme_css():
     return Response(THEME_CSS, media_type="text/css")
+
+
+@router.get("/ui/base.css", include_in_schema=False)
+def base_css():
+    return Response(BASE_CSS, media_type="text/css")
+
+
+@router.get("/ui/library.css", include_in_schema=False)
+def library_css():
+    return Response(LIBRARY_PAGE_CSS, media_type="text/css")
+
+
+@router.get("/ui/tools.css", include_in_schema=False)
+def tools_css():
+    return Response(TOOLS_CSS, media_type="text/css")
 
 
 @router.get("/ui/theme.js", include_in_schema=False)

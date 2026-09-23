@@ -349,7 +349,10 @@ def test_configuration_ui_and_validation(demo_config):
         assert "olasılık değildir" in response.text
         assert "Konuşmayı Metne Çevir" in response.text
         assert 'id="workForm"' in response.text
-        assert 'href="/ui/library?tab=register"' in response.text
+        # 0.23.0: the Library quick links moved to the shared header nav in theme.js.
+        assert 'href="/ui/library?tab=register"' not in response.text
+        assert "Kütüphane ekranındadır" in response.text
+        assert "Kütüphane" in client.get("/ui/theme.js").text
         assert 'href="/ui/theme.css"' in response.text
         assert 'src="/ui/theme.js"' in response.text
         assert client.get("/ui/theme.css").headers["content-type"].startswith("text/css")
@@ -412,6 +415,31 @@ def test_configuration_ui_and_validation(demo_config):
         assert "desteklenmeyen dosya atlandı" in library.text
         assert "Listeden seç modunda en az bir kişi seçin." in library.text
         assert "selectedOptions" not in library.text
+
+        # 0.23.0: shared stylesheet, no inline page CSS, tightened copy.
+        tools_page = client.get("/ui/tools").text
+        assert "<style>" not in library.text
+        assert '<link rel="stylesheet" href="/ui/base.css">' in library.text
+        assert '<link rel="stylesheet" href="/ui/library.css">' in library.text
+        assert "<style>" not in tools_page
+        assert '<link rel="stylesheet" href="/ui/base.css">' in tools_page
+        assert '<link rel="stylesheet" href="/ui/tools.css">' in tools_page
+        for path in ("/ui/base.css", "/ui/library.css", "/ui/tools.css"):
+            sheet = client.get(path)
+            assert sheet.status_code == 200, path
+            assert sheet.headers["content-type"].startswith("text/css"), path
+        base_sheet = client.get("/ui/base.css").text
+        assert ".shell {" in base_sheet
+        assert ".drop {" in base_sheet
+        assert ".quickbar" not in base_sheet
+        assert ".bulk-preview" in client.get("/ui/library.css").text
+        assert ".score-ring" in client.get("/ui/tools.css").text
+        # Redundant navigation copy removed: the header nav already links Library.
+        assert "Kütüphane → Kayıt" not in tools_page
+        assert 'class="quickbar"' not in tools_page
+        assert 'Veri Kaynakları ekranındaki "Kayıt" düğmesi buraya doğrudan gelir.' in library.text
+        # Deep links to an unknown/disabled source now say so instead of failing silently.
+        assert "veri kaynağı bulunamadı veya etkin değil" in library.text
 
         # 0.17.0: per-operation record-filter quick settings in the Kayıt tab.
         assert 'id="en-quickSettings"' in library.text
