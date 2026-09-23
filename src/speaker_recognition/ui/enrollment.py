@@ -10,9 +10,9 @@ calls :func:`preselectSource` for that deep link.
 """
 
 ENROLLMENT_WIDGET_HTML = r"""<div class="modes en-modes" id="en-modes" role="tablist" aria-label="Kayıt türü">
-  <button class="mode active" type="button" data-en-mode="enroll"><strong>Konuşmacı Kaydet</strong><span>Bir kişiyi referans sesleriyle sisteme ekler.</span></button>
-  <button class="mode" type="button" data-en-mode="bulk"><strong>Toplu Kayıt</strong><span>Klasör/CSV manifesti veya kayıtlı veri kaynağından çoklu ekleme.</span></button>
-  <button class="mode" type="button" data-en-mode="register"><strong>Kayıt Kaydet</strong><span>Tek ses kaydını diyarlaşıp her konuşmacıyı ayrı ayrı kaydeder.</span></button>
+  <button class="mode active" type="button" role="tab" id="en-mode-enroll" aria-controls="en-workFormPanel" aria-selected="true" tabindex="0" data-en-mode="enroll"><strong>Konuşmacı Kaydet</strong><span>Bir kişiyi referans sesleriyle sisteme ekler.</span></button>
+  <button class="mode" type="button" role="tab" id="en-mode-bulk" aria-controls="en-workFormPanel" aria-selected="false" tabindex="-1" data-en-mode="bulk"><strong>Toplu Kayıt</strong><span>Klasör/CSV manifesti veya kayıtlı veri kaynağından çoklu ekleme.</span></button>
+  <button class="mode" type="button" role="tab" id="en-mode-register" aria-controls="en-workFormPanel" aria-selected="false" tabindex="-1" data-en-mode="register"><strong>Kayıt Kaydet</strong><span>Tek ses kaydını diyarlaşıp her konuşmacıyı ayrı ayrı kaydeder.</span></button>
 </div>
 <section class="card quick-settings" id="en-quickSettings" hidden>
   <div class="card-head">
@@ -120,7 +120,7 @@ ENROLLMENT_WIDGET_HTML = r"""<div class="modes en-modes" id="en-modes" role="tab
           <div id="en-gsmList" class="choices"></div>
         </div>
       </div>
-      <label id="en-drop" class="drop" for="en-audioFiles">
+      <label id="en-drop" class="drop" for="en-audioFiles" role="button" tabindex="0" aria-label="Ses dosyalarını seçin veya buraya sürükleyin">
         <input id="en-audioFiles" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg,.m4a" hidden>
         <span>
           <span class="upload-icon">↥</span>
@@ -136,14 +136,15 @@ ENROLLMENT_WIDGET_HTML = r"""<div class="modes en-modes" id="en-modes" role="tab
       <div id="en-bulkPreview" class="bulk-preview" hidden></div>
       <div id="en-fileSummary" class="hint" hidden></div>
       <div id="en-fileList" class="file-list"></div>
-      <div id="en-message" class="message"></div>
+      <div id="en-message" class="message" role="alert" tabindex="-1"></div>
+      <span id="en-announce" class="sr-only" role="status" aria-live="polite"></span>
       <button id="en-submit" class="submit" type="submit">Konuşmacıyı Kaydet</button>
     </form>
   </section>
   <aside class="side">
-    <section class="card result" aria-live="polite">
+    <section class="card result" aria-live="off">
       <h2>Sonuç</h2>
-      <div id="en-result"><div class="empty">Kayıt sonucu burada görünecek.</div></div>
+      <div id="en-result" tabindex="-1"><div class="empty">Kayıt sonucu burada görünecek.</div></div>
     </section>
     <section class="card speakers">
       <h2>Kayıtlı konuşmacılar</h2>
@@ -170,6 +171,8 @@ function setMode(value){
   mode=value;const info=modeInfo[mode];
   $('en-formTitle').textContent=info.title;$('en-formHint').textContent=info.hint;$('en-submit').textContent=info.button;
   document.querySelectorAll('#en-modes .mode').forEach(b=>b.classList.toggle('active',b.dataset.enMode===mode));
+  const panel=document.getElementById('en-workFormPanel');
+  if(panel)panel.setAttribute('aria-labelledby',`en-mode-${mode}`);
   $('en-identityFields').hidden=!info.needsId;
   $('en-displayField').hidden=!['enroll','register'].includes(mode);
   $('en-bulkFields').hidden=mode!=='bulk';
@@ -355,6 +358,7 @@ function renderResult(data){
   if(data.total!=null)rows.push(['Toplam',data.total]);
   $('en-result').innerHTML=`<div class="result-state">${data.status?stateBadge(data.status):''}${data.jobId?`<span class="hint">${escapeHtml(data.jobId)}</span>`:''}</div>`+(speakerList.filter(Boolean).length?`<div class="metric"><span>Konuşmacılar</span><strong>${speakerList.map(id=>escapeHtml(id)).join(', ')}</strong></div>`:'')+rows.map(([k,v])=>`<div class="metric"><span>${escapeHtml(k)}</span><strong>${escapeHtml(v)}</strong></div>`).join('')+technical(data);
 }
+function announce(text){const node=$('en-announce');if(node)node.textContent=text}
 async function settleWork(responsePromise){
   try{
     const data=await parseResponse(await responsePromise);
@@ -362,10 +366,15 @@ async function settleWork(responsePromise){
     await loadSpeakers();
     if(window.sesatlasLibrary&&typeof window.sesatlasLibrary.refreshCatalog==='function')window.sesatlasLibrary.refreshCatalog();
     clearMessage();
+    const count=Array.isArray(data&&(data.speakerIds||data.speakers))?(data.speakerIds||data.speakers).length:(data&&(data.count||data.total))||0;
+    announce(count?`Kayıt tamamlandı. ${count} konuşmacı işlendi.`:'Kayıt tamamlandı.');
+    $('en-result').focus();
   }catch(error){
     const message=friendlyError(error);
     showMessage(message);
     $('en-result').innerHTML=`<div class="empty">İşlem tamamlanamadı.<br>${escapeHtml(message)}</div>`;
+    announce(`İşlem tamamlanamadı. ${message}`);
+    $('en-message').focus();
   }finally{
     $('en-submit').disabled=false;$('en-submit').textContent=modeInfo[mode].button;
   }
@@ -487,7 +496,8 @@ $('en-workForm').addEventListener('submit',async event=>{
     await settleWork(responsePromise);
   }
 });
-document.querySelectorAll('#en-modes .mode').forEach(button=>{button.onclick=()=>setMode(button.dataset.enMode)});
+if(window.sesatlasTabs)window.sesatlasTabs($('en-modes'),tab=>setMode(tab.dataset.enMode));
+if(window.sesatlasDropKeys)window.sesatlasDropKeys($('en-drop'),()=>$('en-audioFiles').click());
 $('en-audioFiles').addEventListener('change',event=>addFiles(event.target.files));
 $('en-folderPicker').addEventListener('change',event=>addFiles(event.target.files));
 $('en-fileList').addEventListener('click',event=>{const button=event.target.closest('[data-remove-file]');if(!button)return;selectedFiles.splice(Number(button.dataset.removeFile),1);renderFiles()});

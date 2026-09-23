@@ -448,6 +448,36 @@ def test_configuration_ui_and_validation(demo_config):
         assert theme_css.status_code == 200
         assert ".app-job" in theme_css.text
 
+        # 0.22.0: real tab semantics, keyboard file drop, live regions and focus.
+        assert 'id="libtab-register" aria-controls="panel-register"' in library.text
+        assert 'aria-controls="panel-coherence" aria-selected="true" tabindex="0"' in library.text
+        assert 'role="tabpanel" aria-labelledby="libtab-register"' in library.text
+        assert 'id="en-mode-enroll" aria-controls="en-workFormPanel"' in library.text
+        assert 'aria-selected="false" tabindex="-1" data-en-mode="bulk"' in library.text
+        assert 'id="en-workFormPanel" aria-labelledby="en-mode-enroll"' in library.text
+        assert 'class="drop" for="en-audioFiles" role="button" tabindex="0"' in library.text
+        assert 'id="en-message" class="message" role="alert" tabindex="-1"' in library.text
+        assert 'id="en-announce" class="sr-only" role="status"' in library.text
+        assert 'class="card result" aria-live="off"' in library.text
+        assert '<div id="en-result" tabindex="-1">' in library.text
+        assert "window.sesatlasTabs($('en-modes')" in library.text
+        assert "window.sesatlasDropKeys($('en-drop')" in library.text
+        assert "$('en-result').focus()" in library.text
+
+        tools = client.get("/ui/tools")
+        assert tools.status_code == 200
+        assert 'id="mode-identify" aria-controls="workFormPanel"' in tools.text
+        assert 'aria-selected="false" tabindex="-1" data-mode="verify"' in tools.text
+        assert 'id="workFormPanel" aria-labelledby="mode-identify"' in tools.text
+        assert 'class="drop" for="audioFiles" role="button" tabindex="0"' in tools.text
+        assert 'id="message" class="message" role="alert" tabindex="-1"' in tools.text
+        assert 'id="announce" class="sr-only" role="status"' in tools.text
+        assert 'class="card result" aria-live="off"' in tools.text
+        assert "window.sesatlasTabs(document.querySelector('.modes')" in tools.text
+        assert "window.sesatlasDropKeys($('drop')" in tools.text
+        # 0.22.0: inline validation messages were never displayed (missing .error rule).
+        assert ".message.error,.message.info{display:block}" in theme_css.text
+
         legacy = client.get("/ui/speakers")
         assert legacy.status_code == 200
         assert "Konuşmacı Kataloğu" in legacy.text

@@ -2,6 +2,25 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.22.0] - 2026-09-23
+
+- feat: make the GUI keyboard- and screen-reader-usable. All tab strips (Library
+  tabs, registration modes, analysis tools) now carry real tab semantics —
+  `role=tab/tabpanel`, `aria-selected`, `aria-controls`/`aria-labelledby`, a roving
+  `tabindex` and `ArrowLeft`/`ArrowRight`/`Home`/`End` navigation that moves focus
+  on keyboard selection — driven by a shared `window.sesatlasTabs` helper in
+  `theme.js` whose behaviour is covered by a behavioural harness. The file drop
+  zones became focusable buttons that open the file picker with `Enter`/`Space`
+  (previously keyboard users had no way to choose a file), progress panels stopped
+  being live regions so per-tick re-renders no longer spam announcements, and
+  state changes are announced once through a dedicated `role=status` region.
+  Validation errors use `role=alert`, and focus moves to the result on completion
+  or to the message on failure.
+- fix: inline validation messages were never visible. `.message` was declared
+  `display:none` with no `.error`/`.info` override in any stylesheet, so the
+  "select a file first" and similar prompts silently did nothing; the shared theme
+  now renders both variants.
+
 ## [0.21.0] - 2026-09-23
 
 - feat: make bulk registration predictable before it starts. The registration form

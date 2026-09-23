@@ -106,14 +106,14 @@ TOOLS_UI_HTML = r"""<!doctype html>
     </div>
     <div class="quickbar"><span class="muted">Konuşmacı kaydetmek veya kataloğu yönetmek için:</span><a href="/ui/library?tab=register">Kütüphane → Kayıt</a><span>·</span><a href="/ui/library?tab=catalog">Kütüphane → Katalog</a><span>·</span><a href="/ui/library?tab=coherence">Kütüphane → Bütünlük</a></div>
     <div class="modes" role="tablist" aria-label="İşlem türü">
-      <button class="mode active" type="button" data-mode="identify"><strong>Kişiyi Tanı</strong><span>Sesin kayıtlı kişilerden kime ait olduğunu bulur.</span></button>
-      <button class="mode" type="button" data-mode="verify"><strong>Kimlik Doğrula</strong><span>Sesin belirtilen kişiye ait olup olmadığını sınar.</span></button>
-      <button class="mode" type="button" data-mode="process"><strong>Çoklu Konuşmacı</strong><span>Ses içindeki konuşmacıları ve bölümleri analiz eder.</span></button>
-      <button class="mode" type="button" data-mode="emotion"><strong>Duygu Analizi</strong><span>Akustik duygu ve türetilmiş sentiment skorlarını gösterir.</span></button>
-      <button class="mode" type="button" data-mode="transcribe"><strong>Konuşmayı Metne Çevir</strong><span>Türkçe konuşmayı seçili STT modeliyle yazıya dönüştürür.</span></button>
+      <button class="mode active" type="button" role="tab" id="mode-identify" aria-controls="workFormPanel" aria-selected="true" tabindex="0" data-mode="identify"><strong>Kişiyi Tanı</strong><span>Sesin kayıtlı kişilerden kime ait olduğunu bulur.</span></button>
+      <button class="mode" type="button" role="tab" id="mode-verify" aria-controls="workFormPanel" aria-selected="false" tabindex="-1" data-mode="verify"><strong>Kimlik Doğrula</strong><span>Sesin belirtilen kişiye ait olup olmadığını sınar.</span></button>
+      <button class="mode" type="button" role="tab" id="mode-process" aria-controls="workFormPanel" aria-selected="false" tabindex="-1" data-mode="process"><strong>Çoklu Konuşmacı</strong><span>Ses içindeki konuşmacıları ve bölümleri analiz eder.</span></button>
+      <button class="mode" type="button" role="tab" id="mode-emotion" aria-controls="workFormPanel" aria-selected="false" tabindex="-1" data-mode="emotion"><strong>Duygu Analizi</strong><span>Akustik duygu ve türetilmiş sentiment skorlarını gösterir.</span></button>
+      <button class="mode" type="button" role="tab" id="mode-transcribe" aria-controls="workFormPanel" aria-selected="false" tabindex="-1" data-mode="transcribe"><strong>Konuşmayı Metne Çevir</strong><span>Türkçe konuşmayı seçili STT modeliyle yazıya dönüştürür.</span></button>
     </div>
     <div class="workspace">
-      <section class="card">
+      <section class="card" role="tabpanel" id="workFormPanel" aria-labelledby="mode-identify">
         <div class="card-head"><h2 id="formTitle">Kişiyi tanı</h2><div id="formHint" class="hint">Tek konuşmacı içeren bir ses dosyası yükleyin.</div></div>
         <form id="workForm">
           <div id="identityFields" class="fields" hidden>
@@ -129,17 +129,18 @@ TOOLS_UI_HTML = r"""<!doctype html>
             <select id="matchingMetric"><option value="">Global varsayılan</option><option value="hybrid">Hibrit (önerilen)</option><option value="cosine">Cosine</option><option value="l2">L2</option><option value="hamming">Hamming</option></select>
             <small>Bu işlem için global ayarı geçici olarak değiştirir.</small>
           </div>
-          <label id="drop" class="drop" for="audioFiles">
+          <label id="drop" class="drop" for="audioFiles" role="button" tabindex="0" aria-label="Ses dosyası seçin veya buraya sürükleyin">
             <input id="audioFiles" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg,.m4a" hidden>
             <span><span class="upload-icon">↥</span><strong id="dropTitle">Ses dosyası seçin veya buraya sürükleyin</strong><p id="dropHelp">WAV veya FLAC önerilir · En fazla 25 saniye</p></span>
           </label>
           <div id="fileList" class="file-list"></div>
-          <div id="message" class="message"></div>
+          <div id="message" class="message" role="alert" tabindex="-1"></div>
+          <span id="announce" class="sr-only" role="status" aria-live="polite"></span>
           <button id="submit" class="submit" type="submit">Sesi Tanı</button>
         </form>
       </section>
       <aside class="side">
-        <section class="card result" aria-live="polite"><h2>Sonuç</h2><div id="result"><div class="empty">İşlem sonucu burada görünecek.</div></div></section>
+        <section class="card result" aria-live="off"><h2>Sonuç</h2><div id="result" tabindex="-1"><div class="empty">İşlem sonucu burada görünecek.</div></div></section>
         <section class="card speakers"><h2>Kayıtlı konuşmacılar</h2><div id="speakerCount" class="hint">Yükleniyor…</div><div id="speakerList" class="speaker-list"></div></section>
       </aside>
     </div>
@@ -158,7 +159,8 @@ function escapeHtml(value){return String(value??'').replace(/[&<>'"]/g,c=>({'&':
 function setMode(value){
   mode=value; const info=modeInfo[mode];
   document.querySelector('.workspace').classList.toggle('identify-layout',mode==='identify');
-  document.querySelectorAll('.mode').forEach(button=>button.classList.toggle('active',button.dataset.mode===mode));
+  document.querySelectorAll('.mode').forEach(button=>{const selected=button.dataset.mode===mode;button.classList.toggle('active',selected);button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1});
+  $('workFormPanel').setAttribute('aria-labelledby',`mode-${mode}`);
   $('formTitle').textContent=info.title; $('formHint').textContent=info.hint; $('submit').textContent=info.button;
   $('identityFields').hidden=!info.needsId;
   $('metricField').hidden=!['verify','process'].includes(mode);
@@ -215,7 +217,8 @@ async function loadSpeakers(){
   try{const response=await fetch('/v1/speakers');const data=await parseResponse(response);speakers=data.speakers||[];$('speakerCount').textContent=speakers.length?`${speakers.length} kişi kayıtlı`:'Henüz konuşmacı kaydı yok';$('speakerList').innerHTML=speakers.slice(0,12).map(s=>`<span class="speaker-chip">${escapeHtml(s.displayName||s.externalId)}</span>`).join('')+(speakers.length>0?' <a href="/ui/library?tab=catalog" style="color:var(--accent);font-weight:700;text-decoration:none">Katalog →</a>':'');$('speakerOptions').innerHTML=speakers.map(s=>`<option value="${escapeHtml(s.externalId)}">${escapeHtml(s.displayName||'')}</option>`).join('');}
   catch(e){$('speakerCount').textContent='Liste alınamadı';}
 }
-document.querySelectorAll('.mode').forEach(button=>button.onclick=()=>setMode(button.dataset.mode));
+if(window.sesatlasTabs)window.sesatlasTabs(document.querySelector('.modes'),button=>setMode(button.dataset.mode));
+if(window.sesatlasDropKeys)window.sesatlasDropKeys($('drop'),()=>$('audioFiles').click());
 $('audioFiles').onchange=event=>setFiles(event.target.files);
 $('audioOrigin').onchange=updateAudioOrigin;
 $('audioDataSource').onchange=loadSourceAudioInventory;
@@ -238,8 +241,8 @@ $('workForm').onsubmit=async event=>{
   let responsePromise;
   if(registeredAudio){responsePromise=fetch(`/v1/data-sources/${$('audioDataSource').value}/process`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:mode,relativePath:$('sourceAudioFile').value,speakerId,metric:$('matchingMetric').value||null})});}
   else{responsePromise=fetch(endpoint,{method:'POST',body:form});}
-  try{const response=await responsePromise;const data=await parseResponse(response);lastSourceRef=registeredAudio?{id:$('audioDataSource').value,path:$('sourceAudioFile').value}:null;lastPlaybackToken=(!registeredAudio&&data&&data.playbackToken)?data.playbackToken:null;renderResult(data);}
-  catch(error){showMessage(error.message);$('result').innerHTML=`<div class="empty">İşlem tamamlanamadı.<br>${escapeHtml(error.message)}</div>`;}
+  try{const response=await responsePromise;const data=await parseResponse(response);lastSourceRef=registeredAudio?{id:$('audioDataSource').value,path:$('sourceAudioFile').value}:null;lastPlaybackToken=(!registeredAudio&&data&&data.playbackToken)?data.playbackToken:null;renderResult(data);$('announce').textContent='İşlem tamamlandı.';$('result').focus();}
+  catch(error){showMessage(error.message);$('result').innerHTML=`<div class="empty">İşlem tamamlanamadı.<br>${escapeHtml(error.message)}</div>`;$('announce').textContent=`İşlem tamamlanamadı. ${error.message}`;$('message').focus();}
   finally{$('submit').disabled=false;$('submit').textContent=info.button;}
 };
 setMode('identify');loadStatus();loadSpeakers();loadDataSources();
