@@ -59,9 +59,7 @@ def _seed(
 def test_empty_catalog_reports_clean(tmp_path, demo_config):
     repository = SpeakerRepository(tmp_path / "speakers.db")
     search = _backend(SearchConfig(metric="cosine"))
-    report = build_coherence_report(
-        repository, search, demo_config, model_key=MODEL_KEY
-    )
+    report = build_coherence_report(repository, search, demo_config, model_key=MODEL_KEY)
     assert report["status"] == "OK"
     assert report["catalogSize"] == 0
     assert set(report["checks"]) == set(ALL_CHECKS)
@@ -128,8 +126,11 @@ def test_duplicates_disabled_when_search_off(tmp_path, demo_config):
     _seed(repository, "DUP_B", same, 1)
 
     report = build_coherence_report(
-        repository, _backend(SearchConfig(metric="cosine")), demo_config,
-        model_key=MODEL_KEY, checks={"duplicates"},
+        repository,
+        _backend(SearchConfig(metric="cosine")),
+        demo_config,
+        model_key=MODEL_KEY,
+        checks={"duplicates"},
     )
     duplicates = report["checks"]["duplicates"]
     assert duplicates["enabled"] is False
@@ -144,8 +145,11 @@ def test_thin_speakers_and_coverage(tmp_path, demo_config):
     _seed(repository, "SKINNY", base, 1)
 
     report = build_coherence_report(
-        repository, _backend(SearchConfig(metric="cosine")), demo_config,
-        model_key=MODEL_KEY, checks={"thinSpeakers", "coverage"},
+        repository,
+        _backend(SearchConfig(metric="cosine")),
+        demo_config,
+        model_key=MODEL_KEY,
+        checks={"thinSpeakers", "coverage"},
         min_active_references=2,
     )
     thin = report["checks"]["thinSpeakers"]
@@ -164,6 +168,9 @@ def test_unknown_check_is_rejected(tmp_path, demo_config):
     repository = SpeakerRepository(tmp_path / "speakers.db")
     with pytest.raises(ValueError, match="Unknown coherence"):
         build_coherence_report(
-            repository, _backend(SearchConfig(metric="cosine")), demo_config,
-            model_key=MODEL_KEY, checks={"nope"},
+            repository,
+            _backend(SearchConfig(metric="cosine")),
+            demo_config,
+            model_key=MODEL_KEY,
+            checks={"nope"},
         )
