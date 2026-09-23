@@ -217,6 +217,75 @@ def test_speaker_duplicates_disabled_when_dedup_toggled_off(demo_config, tone_fa
         assert client.post("/v1/speakers/duplicates/auto-merge", json={}).status_code == 503
 
 
+def test_coherence_report_is_shared_across_checks(demo_config, tone_factory):
+    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config.enrollment.min_total_speech_seconds = 0.1
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        same = tone_factory("coh-a.wav", 300, duration=1.0)
+        other = tone_factory("coh-b.wav", 990, duration=1.0)
+        for speaker_id, wav in (("A", same), ("B", other)):
+            response = client.post(
+                "/v1/enrollment",
+                data={"speaker_id": speaker_id, "display_name": speaker_id},
+                files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+            )
+            assert response.status_code == 200, response.text
+
+        report = client.get("/v1/coherence")
+        assert report.status_code == 200, report.text
+        payload = report.json()
+        assert payload["catalogSize"] == 2
+        assert set(payload["checks"]) == {"config", "duplicates", "thinSpeakers", "coverage"}
+
+        config_check = payload["checks"]["config"]
+        assert config_check["count"] == 0
+        assert config_check["speakerIds"] == []
+        assert payload["checks"]["duplicates"]["enabled"] is True
+        assert payload["checks"]["duplicates"]["catalogSize"] == 2
+        assert payload["checks"]["coverage"]["perModelSpeakerCounts"]
+        assert "thinSpeakers" in payload["checks"]
+
+        # subset selection keeps an expensive search check out of the response
+        cheap = client.get("/v1/coherence?checks=config,coverage").json()
+        assert set(cheap["checks"]) == {"config", "coverage"}
+        assert "duplicates" not in cheap["checks"]
+
+        bad = client.get("/v1/coherence?checks=not-a-check")
+        assert bad.status_code == 422
+
+    # /v1/speakers/config-status reuses the shared fingerprint helpers
+    with TestClient(create_app(demo_config)) as fresh:
+        status = fresh.get("/v1/speakers/config-status")
+        assert status.status_code == 200
+        body = status.json()
+        assert body["mismatchedSpeakerCount"] == 0
+        assert body["mismatchedSpeakerIds"] == []
+
+
+def test_coherence_duplicates_issue_after_merge_action(demo_config, tone_factory):
+    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config.enrollment.min_total_speech_seconds = 0.1
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        same_a = tone_factory("coh-dup-a.wav", 300, duration=1.0)
+        same_b = tone_factory("coh-dup-b.wav", 300, duration=1.0)
+        for speaker_id, wav in (("DUP_1", same_a), ("DUP_2", same_b)):
+            response = client.post(
+                "/v1/enrollment",
+                data={"speaker_id": speaker_id, "display_name": speaker_id},
+                files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+            )
+            assert response.status_code == 200, response.text
+
+        payload = client.get("/v1/coherence?checks=duplicates").json()
+        cluster = [i for i in payload["issues"] if i["kind"] == "DUPLICATE_CLUSTER"]
+        assert len(cluster) == 1
+        assert set(cluster[0]["speakerIds"]) == {"DUP_1", "DUP_2"}
+        assert cluster[0]["action"] == "merge"
+        assert payload["status"] == "ISSUES"
+
+
 def test_speaker_catalog_rename_delete_restore_and_references(demo_config, tone_factory):
     demo_config.enrollment.aggregation = "multi_reference"
     first = tone_factory("cat-a1.wav", 300)

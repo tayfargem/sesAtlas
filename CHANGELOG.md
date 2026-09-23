@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.15.0] - 2026-09-23
+
+- feat: add a shared catalog-coherence report. A new `enrollment/coherence.py` service builds one health report — config-fingerprint mismatches, duplicate clusters/suggestions (reusing the dedup matcher), thin speakers and per-model coverage — consumed identically by the library Bütünlük tab and simple queries through `GET /v1/coherence` (`checks` and `minActiveReferences` query params select what runs). `GET /v1/speakers/config-status` and `GET /v1/speakers/duplicates` become thin wrappers over the same report so every caller sees consistent data.
+
 ## [0.14.0] - 2026-09-23
 
 - feat: auto-detect native thread budgets and drop the --workers run argument. detect the container CPU/memory budget from cgroup v2/v1 and CPU affinity (speaker_recognition.resources), apply the detected thread ceiling as OMP/OPENBLAS/MKL/NUMEXPR env before NumPy loads (api/__init__), add typed api.thread_budget for pinning inference children (SubprocessExecutor._child_env), report cpuBudget/memoryBudgetMb/threadBudget on /v1/version, remove the --workers 1 argument from all run commands (uvicorn defaults to a single process), and document the resource budgets in the architecture/API docs.

@@ -71,11 +71,15 @@ from speaker_recognition.enrollment import (
     serialize_gsm_report,
     write_gsm_csv_report,
 )
+from speaker_recognition.enrollment.coherence import (
+    ALL_CHECKS,
+    build_coherence_report,
+    current_extraction_fingerprint,
+    mismatched_speaker_ids,
+)
 from speaker_recognition.enrollment.dedup import (
     detect_duplicates,
     merge_cluster,
-    serialize_duplicate_cluster,
-    serialize_duplicate_pair,
 )
 from speaker_recognition.exceptions import (
     AudioSkippedError,
@@ -1371,19 +1375,45 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def config_status():
         """Return current extraction config and mismatch summary."""
         runtime = services()
-        current_config = extract_extraction_config(runtime.config)
-        current_fingerprint = compute_fingerprint(current_config)
-        all_refs = runtime.repository.list_references(runtime.embedder.model_key, active_only=True)
-        mismatched_speakers = set()
-        for ref in all_refs:
-            if ref.config_fingerprint and ref.config_fingerprint != current_fingerprint:
-                mismatched_speakers.add(ref.speaker_id)
+        fingerprint = current_extraction_fingerprint(runtime.config)
+        mismatched_speakers = mismatched_speaker_ids(
+            runtime.repository, runtime.embedder.model_key, fingerprint
+        )
         return {
-            "currentConfig": current_config,
-            "currentFingerprint": current_fingerprint,
+            "currentConfig": extract_extraction_config(runtime.config),
+            "currentFingerprint": fingerprint,
             "mismatchedSpeakerCount": len(mismatched_speakers),
-            "mismatchedSpeakerIds": list(mismatched_speakers),
+            "mismatchedSpeakerIds": mismatched_speakers,
         }
+
+    @application.get("/v1/coherence")
+    def coherence_report(
+        checks: Annotated[str | None, Query()] = None,
+        minActiveReferences: Annotated[int, Query(ge=1)] = 2,
+    ):
+        """Shared catalog-coherence report.
+
+        Consumed by the library management UI and by simple one-off queries,
+        so both always see the same health data.
+        """
+        runtime = services()
+        selected: set[str] | None = None
+        if checks:
+            selected = {name.strip() for name in checks.split(",") if name.strip()}
+            unknown = selected - ALL_CHECKS
+            if unknown:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Unknown coherence check(s): {', '.join(sorted(unknown))}",
+                )
+        return build_coherence_report(
+            runtime.repository,
+            runtime.search,
+            runtime.config,
+            model_key=runtime.embedder.model_key,
+            checks=selected,
+            min_active_references=minActiveReferences,
+        )
 
     @application.get("/v1/embedding-models")
     def embedding_models():
@@ -1452,34 +1482,21 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.get("/v1/speakers/duplicates")
     def speaker_duplicates():
-        """Cross-check the catalog for near-identical speakers (merge support)."""
-        management = state.config.speaker_management
+        """Cross-check the catalog for near-identical speakers (merge support).
+
+        Thin wrapper over the shared coherence report: the library Bütünlük
+        tab and simple queries consume the same duplicates check from
+        ``/v1/coherence``.
+        """
         runtime = services()
-        if not management.dedup_enabled or not state.config.search.enabled:
-            return {
-                "enabled": False,
-                "catalogSize": 0,
-                "autoMergeCandidates": [],
-                "suggestions": [],
-            }
-        metric = (
-            management.dedup_metric
-            if management.dedup_metric != "auto"
-            else runtime.search.config.metric
+        report = build_coherence_report(
+            runtime.repository,
+            runtime.search,
+            runtime.config,
+            model_key=runtime.embedder.model_key,
+            checks={"duplicates"},
         )
-        profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
-        references = runtime.repository.list_references(runtime.embedder.model_key)
-        clusters, suggestions = detect_duplicates(profiles, references, runtime.search, management)
-        return {
-            "enabled": True,
-            "modelKey": runtime.embedder.model_key,
-            "metric": metric,
-            "duplicateThreshold": management.duplicate_score_threshold,
-            "suggestionThreshold": management.suggestion_score_threshold,
-            "catalogSize": len(profiles),
-            "autoMergeCandidates": [serialize_duplicate_cluster(c) for c in clusters],
-            "suggestions": [serialize_duplicate_pair(p) for p in suggestions],
-        }
+        return report["checks"]["duplicates"]
 
     @application.post("/v1/speakers/duplicates/auto-merge")
     def speaker_duplicates_auto_merge(payload: Annotated[dict[str, Any], Body()]):
