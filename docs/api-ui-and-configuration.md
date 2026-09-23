@@ -13,7 +13,11 @@
   derin bağlantıdır (Veri Kaynakları ekranındaki "Kayıt" düğmesinden gelir). Kayıt sekmesi
   paylaşılan kayıt bileşenini (`ui/enrollment.py`) kullanır: tekli enrollment, "Kaydı Kaydet"
   (`register_recordings_split`; `544111_s1`, …), klasör/CSV ile toplu enrollment ve kayıtlı veri
-  kaynağından toplu enrollment. Katalog sekmesi katalogun yönetimini taşır: arama, durum filtresi
+  kaynağından toplu enrollment. Kayıt sekmesi seçili işlem türüne özel **Hızlı ayarlar** sunar:
+  Konuşmacı Kaydet ve Toplu Kayıt modlarında (çok kayıtlı işlemler) tek bir "Sert kayıt filtreleme"
+  anahtarı ve düzenlenebilir preset alanları (`hard_filter_min_seconds` varsayılan 120,
+  `hard_filter_tail_seconds` varsayılan 60) bulunur; değişiklikler `POST /v1/config/save` ile anında
+  yapılandırmaya yazılır. Katalog sekmesi katalogun yönetimini taşır: arama, durum filtresi
   (Aktif/Silinenler/Tümü), sıralanabilir kolonlar, sayfalama (200'er), CSV dışa aktarma, satır içi
   yeniden adlandırma, çoklu seçim ile toplu silme/geri açma, kişi birleştirme; kişi başına model
   rozetleri (embedding modeli, referans sayısı, boyut ipucuyla) ve referans listesi/tekil referans

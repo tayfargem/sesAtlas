@@ -14,6 +14,32 @@ ENROLLMENT_WIDGET_HTML = r"""<div class="modes en-modes" id="en-modes" role="tab
   <button class="mode" type="button" data-en-mode="bulk"><strong>Toplu Kayıt</strong><span>Klasör/CSV manifesti veya kayıtlı veri kaynağından çoklu ekleme.</span></button>
   <button class="mode" type="button" data-en-mode="register"><strong>Kayıt Kaydet</strong><span>Tek ses kaydını diyarlaşıp her konuşmacıyı ayrı ayrı kaydeder.</span></button>
 </div>
+<section class="card quick-settings" id="en-quickSettings" hidden>
+  <div class="card-head">
+    <h2>Hızlı ayarlar</h2>
+    <span class="hint">Seçili kayıt türüne özel kayıt filtreleri; değişiklikler anında yapılandırmaya kaydedilir.</span>
+  </div>
+  <div class="qs-body">
+    <label class="qs-toggle" for="en-hardFilter">
+      <input id="en-hardFilter" type="checkbox">
+      <span>Sert kayıt filtreleme (kurallı kayıt)</span>
+    </label>
+    <p class="hint qs-help">Açıkken min. kayıt süresinin altındaki sesler atlanır ve kalan her sesin yalnız son bölümü analiz edilir; çağrı başındaki telesekreter/robot anonsları elenir. Daha önce farklı ayarlarla kaydedilen konuşmacılar yapılandırma uyumsuzluğu uyarısı alır.</p>
+    <div class="qs-fields" id="en-hardFields" hidden>
+      <div class="field">
+        <label for="en-hardMin">Min. kayıt süresi (sn)</label>
+        <input id="en-hardMin" type="number" min="1" step="1" value="120">
+        <small>Bu sürenin altındaki kayıtlar atlanır (varsayılan 120).</small>
+      </div>
+      <div class="field">
+        <label for="en-hardTail">Son bölüm (sn)</label>
+        <input id="en-hardTail" type="number" min="1" step="1" value="60">
+        <small>Her kaydın yalnız bu son bölümü analiz edilir (varsayılan 60).</small>
+      </div>
+    </div>
+    <div id="en-quickStatus" class="hint"></div>
+  </div>
+</section>
 <div class="workspace">
   <section class="card">
     <div class="card-head">
@@ -127,7 +153,7 @@ const modeInfo={
   register:{title:'Kayıt kaydet',hint:'Tek bir ses kaydı diyarlaşır; her konuşmacı kayıt türevli kimliklerle kaydedilir.',button:'Kaydı Kaydet',multiple:false,needsId:false},
   bulk:{title:'Toplu konuşmacı kaydı',hint:'Kullanıcı klasörlerini veya CSV manifestini seçin; kayıtlı veri kaynağı da kullanılabilir.',button:'Toplu Kaydı Başlat',multiple:true,needsId:false}
 };
-let mode='enroll',selectedFiles=[],speakers=[],dataSources=[],sourceInventory=[],gsmInventory=null;
+let mode='enroll',selectedFiles=[],speakers=[],dataSources=[],sourceInventory=[],gsmInventory=null,quickConfig=null,quickSaving=0;
 const $=id=>document.getElementById(id);
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function parseResponse(response){const text=await response.text();let data=null;try{data=text?JSON.parse(text):null}catch{data=text}if(!response.ok){const detail=data&&typeof data.detail==='string'?data.detail:(data&&data.detail?JSON.stringify(data.detail):text||`HTTP ${response.status}`);throw new Error(detail)}return data}
@@ -147,6 +173,7 @@ function setMode(value){
   $('en-dropTitle').textContent=mode==='bulk'?'Kullanıcı klasörlerini içeren ana klasörü seçin':(info.multiple?'Ses dosyalarını seçin veya buraya sürükleyin':'Ses dosyası seçin veya buraya sürükleyin');
   $('en-dropHelp').textContent=mode==='bulk'?'Ana klasörün altında bir klasör = bir kullanıcı':(mode==='enroll'?'Dosya sayısı serbest · Toplam konuşma 20 saniye–5 dakika':'WAV veya FLAC önerilir');
   updateBulkControls();
+  quickVisible();
 }
 function updateBulkControls(){
   const registered=mode==='bulk'&&$('en-batchOrigin').value==='source';
@@ -260,6 +287,52 @@ function buildRegisteredBulkPayload(){
   const selection=$('en-batchSelection').value;
   return {selection,limit:Number($('en-batchLimit').value)||10,speakerIds:[...$('en-batchSpeakers').selectedOptions].map(option=>option.value)};
 }
+function quickStatus(text){const node=$('en-quickStatus');if(node)node.textContent=text}
+function quickVisible(){
+  const panel=$('en-quickSettings');
+  if(panel)panel.hidden=!['enroll','bulk'].includes(mode);
+}
+function syncQuickFields(){
+  const on=$('en-hardFilter').checked;
+  $('en-hardFields').hidden=!on;
+  $('en-hardMin').disabled=!on;
+  $('en-hardTail').disabled=!on;
+}
+async function loadQuickSettings(){
+  try{
+    const data=await parseResponse(await fetch('/v1/config'));
+    quickConfig=(data&&data.config)||null;
+    const en=quickConfig&&quickConfig.enrollment||{};
+    $('en-hardFilter').checked=Boolean(en.hard_filtering);
+    $('en-hardMin').value=en.hard_filter_min_seconds??120;
+    $('en-hardTail').value=en.hard_filter_tail_seconds??60;
+    syncQuickFields();
+  }catch(error){quickStatus(`Ayarlar alınamadı: ${error.message}`)}
+}
+async function saveQuickSettings(){
+  if(!quickConfig||quickSaving)return;
+  const min=Number($('en-hardMin').value)||0;
+  const tail=Number($('en-hardTail').value)||0;
+  if(min<tail){
+    const en=quickConfig.enrollment||{};
+    $('en-hardMin').value=en.hard_filter_min_seconds??120;
+    $('en-hardTail').value=en.hard_filter_tail_seconds??60;
+    quickStatus('Min. kayıt süresi son bölümden küçük olamaz.');
+    return;
+  }
+  const payload=JSON.parse(JSON.stringify(quickConfig));
+  if(!payload.enrollment)payload.enrollment={};
+  payload.enrollment.hard_filtering=$('en-hardFilter').checked;
+  payload.enrollment.hard_filter_min_seconds=min;
+  payload.enrollment.hard_filter_tail_seconds=tail;
+  quickSaving=1;quickStatus('Yapılandırma uygulanıyor…');
+  try{
+    const data=await parseResponse(await fetch('/v1/config/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}));
+    quickConfig=(data&&data.config)||quickConfig;
+    quickStatus(data&&data.status==='SAVED_AND_APPLIED'?'Yapılandırma kaydedildi ve uygulandı.':'Yapılandırma güncellendi.');
+  }catch(error){quickStatus(`Kaydedilemedi: ${error.message}`)}
+  finally{quickSaving=0}
+}
 $('en-workForm').addEventListener('submit',async event=>{
   event.preventDefault();clearMessage();
   const info=modeInfo[mode];
@@ -319,6 +392,9 @@ $('en-batchOrigin').addEventListener('change',updateBulkControls);
 $('en-batchSource').addEventListener('change',updateBulkControls);
 $('en-batchSelection').addEventListener('change',updateBulkControls);
 $('en-batchDataSource').addEventListener('change',loadBatchInventory);
+$('en-hardFilter').addEventListener('change',()=>{syncQuickFields();saveQuickSettings()});
+$('en-hardMin').addEventListener('change',saveQuickSettings);
+$('en-hardTail').addEventListener('change',saveQuickSettings);
 async function preselectSource(id){
   setMode('bulk');
   $('en-batchOrigin').value='source';
@@ -329,5 +405,5 @@ async function preselectSource(id){
   await loadBatchInventory();
 }
 window.sesatlasEnrollment={preselectSource};
-setMode('enroll');loadSpeakers();loadDataSources();
+setMode('enroll');loadSpeakers();loadDataSources();loadQuickSettings();
 })();"""

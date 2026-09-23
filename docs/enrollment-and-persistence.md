@@ -44,6 +44,12 @@ yalnız **konuşmacı kaydında** çalışır. GSM klasörleri, veri kaynakları
 tekil yükleme dahil tüm kayıt yolları aynı enrollment preprocessor'ını kullandığı için kuralı
 birlikte devralır. Kapalıyken ses işleme ayarları aynen kullanılır (davranış değişmez).
 
+Kütüphane › Kayıt sekmesi bu kuralı seçili işleme özel **Hızlı ayarlar** paneliyle sunar:
+Konuşmacı Kaydet ve Toplu Kayıt modlarında tek "Sert kayıt filtreleme" anahtarı ile düzenlenebilir
+`hard_filter_min_seconds` (varsayılan 120) ve `hard_filter_tail_seconds` (varsayılan 60) alanları
+görünür; değişiklikler `POST /v1/config/save` ile anında yapılandırmaya kaydedilir ve sonraki tüm
+kayıt işlemlerini etkiler.
+
 Geçerli bir kombinasyon için `hard_filter_min_seconds >= hard_filter_tail_seconds` olmalıdır;
 aksi halde yapılandırma reddedilir. Sert filtre etkinken embedding provenance parmak izi etkin
 kuyruk penceresini yansıtır; bu ayarın değiştirilmesi mevcut kayıtlarda uyumsuzluk rozeti
