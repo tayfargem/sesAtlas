@@ -106,11 +106,22 @@ Toplu enrollment üç giriş biçimini destekler:
   yolları CSV'nin bulunduğu dizine göre çözülür.
 - Kayıtlı veri kaynağı: klasör veya uyumlu SQLite kaynağından tüm, ilk N ya da kullanıcı
   tarafından seçilen konuşmacıları sunucu tarafında işler; tarayıcıya yeniden yükleme gerekmez.
+  Envanter taranırken liste "taranıyor" durumunda ve gönderim düğmesi kilitlidir; hata
+  durumunda liste üzerinden yeniden denenir.
 
 Aynı ses yolu iki farklı konuşmacıya atanamaz ve aynı konuşmacı için çelişkili `display_name`
 değerleri manifest doğrulamasında reddedilir. Enrollment hataları kullanıcı bazında raporlanır;
 bir kullanıcının hatası kalan kullanıcıların işlenmesini durdurmaz. JSON raporu toplam, başarılı
 ve başarısız kullanıcı sayılarını ve her kullanıcıya ait sonucu içerir.
+
+Kayıt başlatılmadan önce arayüz bir **ön kontrol özeti** gösterir: kaç konuşmacı ve kaç dosya
+kaydedileceği, kapsam (yüklenen klasörler / tüm kişiler / alfabetik ilk N / seçili kişiler /
+GSM telefonları) ve ilk sekiz kimlik. Toplu kayıt bu özetle birlikte onay ister; "Listeden seç"
+kipinde seçim boşken ya da envanter taranırken gönderim engellenir. Konuşmacı listesi binlerce
+kişiyi barındırabildiği için arama kutusu, "Tümünü seç" / "Seçimi kaldır" ve canlı seçim
+sayacı sunar; GSM telefon listesi aynı denetimleri kullanır. Seçilen dosyalar listesi toplam
+boyutu, konuşmacı klasörü sayısını, klasör yolunu, dosya başına çıkarma düğmesini ve
+desteklenmeyen dosyaların atlandığını gösterir.
 
 Büyük toplu kayıtlar durdurulabilir ve duraklatılabilir: kayıt hattı her konuşmacı arasında
 `JobHandle.checkpoint()` alır. Tüm sayfalarda sabit başlıktaki **iş şeridi** aşama etiketi,

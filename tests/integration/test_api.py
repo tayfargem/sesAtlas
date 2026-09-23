@@ -394,6 +394,25 @@ def test_configuration_ui_and_validation(demo_config):
         assert 'data-libtab="catalog"' in library.text
         assert 'data-libtab="coherence"' in library.text
 
+        # 0.21.0: searchable speaker picker, pre-flight summary and richer file list.
+        assert 'id="en-speakerFilter" type="search" class="filter-input"' in library.text
+        assert 'id="en-speakerAll"' in library.text
+        assert 'id="en-speakerNone"' in library.text
+        assert 'id="en-speakerCount"' in library.text
+        assert 'id="en-batchSpeakers" class="choices" aria-live="polite"' in library.text
+        assert 'id="en-gsmFilter"' in library.text
+        assert 'id="en-gsmCount"' in library.text
+        assert 'id="en-bulkPreview" class="bulk-preview" hidden' in library.text
+        assert 'id="en-fileSummary"' in library.text
+        assert "function renderBulkPreview" in library.text
+        assert "function confirmBulk" in library.text
+        assert "Envanter taranıyor" in library.text
+        assert "Yeniden dene" in library.text
+        assert "data-remove-file" in library.text
+        assert "desteklenmeyen dosya atlandı" in library.text
+        assert "Listeden seç modunda en az bir kişi seçin." in library.text
+        assert "selectedOptions" not in library.text
+
         # 0.17.0: per-operation record-filter quick settings in the Kayıt tab.
         assert 'id="en-quickSettings"' in library.text
         assert "Hızlı ayarlar" in library.text

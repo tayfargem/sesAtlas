@@ -2,6 +2,24 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.21.0] - 2026-09-23
+
+- feat: make bulk registration predictable before it starts. The registration form
+  now renders a pre-flight summary (speaker and file counts, total size, scope and
+  the first eight identities for uploaded folders, all speakers, "first N", an
+  explicit selection or GSM phones) and asks for confirmation before a bulk run.
+  Submitting is blocked while the inventory is loading, after an inventory error,
+  or when "select from list" has no selection, and the submit button is disabled
+  during the scan.
+- The speaker picker is no longer a bare multi-select: a search box, "select all" /
+  "clear", a live selected/total counter and a scrollable checkbox list replace it,
+  and the GSM phone list gains the same controls. Inventory requests show an
+  explicit "scanning" state and offer "retry" on failure.
+- The file list now shows the total size, the number of speaker folders, each
+  file's relative path, a per-file remove button, and reports how many unsupported
+  files were skipped instead of dropping them silently. A behavioural harness
+  verified the plan maths (including the directory-prefix rule) and the confirm gate.
+
 ## [0.20.0] - 2026-09-23
 
 - feat: add a global job strip with pause/stop controls on every page. A sticky strip
