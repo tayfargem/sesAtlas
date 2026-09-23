@@ -225,9 +225,7 @@ def build_coherence_report(
         known_keys = {item["key"] for item in known_embedding_models()}
         missing = sorted(known_keys - set(per_model))
         checks_payload["coverage"] = {
-            "perModelSpeakerCounts": {
-                key: per_model[key] for key in sorted(per_model)
-            },
+            "perModelSpeakerCounts": {key: per_model[key] for key in sorted(per_model)},
             "missingModelKeys": missing,
         }
 

@@ -2,6 +2,13 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.16.1] - 2026-09-23
+
+- maint: reformat four files that failed the pre-push ruff format gate. Apply `ruff format` to
+  `enrollment/coherence.py`, `ui/library.py`, `ui/tools.py` and `tests/unit/test_coherence.py` so
+  the `.githooks` pre-push quality gate passes; the catalog literals embedded in `ui/library.py`
+  remain byte-identical to their ground-truth extracts.
+
 ## [0.16.0] - 2026-09-23
 
 - feat: split the single user page into Tools, Library and a shared registration widget. The old
