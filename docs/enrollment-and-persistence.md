@@ -113,14 +113,15 @@ bir kullanıcının hatası kalan kullanıcıların işlenmesini durdurmaz. JSON
 ve başarısız kullanıcı sayılarını ve her kullanıcıya ait sonucu içerir.
 
 Büyük toplu kayıtlar durdurulabilir ve duraklatılabilir: kayıt hattı her konuşmacı arasında
-`JobHandle.checkpoint()` alır, Kütüphane › Kayıt sekmesindeki ilerleme çubuğu Duraklat/Devam/Durdur
-kontrollerini gösterir ve bunlar `/v1/jobs/pause|resume|stop` üzerinden iş kaydına uygulanır.
-Yükleme aşamasında bu denetimler devre dışıdır; ilk checkpoint'te etkinleşir. Duraklatılan iş
-sonraki checkpoint'te bekler (yeni ağır iş başlatılamaz), durdurulan iş sonraki checkpoint'te
-`409 JOB_CANCELLED` ile kapanır; o ana kadar tamamlanan konuşmacılar katalogda kayıtlıdır,
-geri kalanlar işlenmez. `/v1/enrollment/batch` dosya yükleme ve konuşmacı kaydı aşamalarını
-ayrı `phase` değerleriyle (`upload`, `enroll`) bildirdiğinden yüzde çubuğu iki aşama arasında
-geri sıçramaz.
+`JobHandle.checkpoint()` alır. Tüm sayfalarda sabit başlıktaki **iş şeridi** aşama etiketi,
+ilerleme ve Duraklat/Devam/Durdur denetimlerini gösterir; denetimler
+`/v1/jobs/pause|resume|stop` üzerinden iş kaydına uygulanır ve sayfa/sekme değiştirmek
+onları gizlemez. Yükleme aşamasında bu denetimler devre dışıdır; ilk checkpoint'te
+etkinleşir. Duraklatılan iş sonraki checkpoint'te bekler (yeni ağır iş başlatılamaz),
+durdurulan iş sonraki checkpoint'te `409 JOB_CANCELLED` ile kapanır; o ana kadar tamamlanan
+konuşmacılar katalogda kayıtlıdır, geri kalanlar işlenmez. `/v1/enrollment/batch` dosya
+yükleme ve konuşmacı kaydı aşamalarını ayrı `phase` değerleriyle (`upload`, `enroll`)
+bildirdiğinden yüzde çubuğu iki aşama arasında geri sıçramaz.
 
 ## GSM stereo klasör enrollment
 

@@ -7,7 +7,9 @@ resumed, or stopped at the next :meth:`JobHandle.checkpoint` via the
 ``POST /v1/jobs/pause|resume|stop`` endpoints. ``phase`` names the unit
 ``done``/``total`` count (for example ``upload`` then ``enroll``) so clients
 can label each stage instead of showing a percentage that jumps when the unit
-changes.
+changes. ``controllable`` is true only for jobs whose loop calls
+:meth:`JobHandle.checkpoint`, so clients never offer pause/stop controls for an
+operation that cannot act on them.
 """
 
 from __future__ import annotations
@@ -33,12 +35,20 @@ class JobCancelledError(RuntimeError):
 class JobHandle:
     """Mutable progress record for the currently running operation."""
 
-    def __init__(self, kind: str, total: int, current: str = "", phase: str = ""):
+    def __init__(
+        self,
+        kind: str,
+        total: int,
+        current: str = "",
+        phase: str = "",
+        controllable: bool = False,
+    ):
         self.kind = kind
         self.total = max(int(total), 0)
         self.done = 0
         self.current = current
         self.phase = phase
+        self.controllable = controllable
         self.errors = 0
         self.error: str | None = None
         self.started_at = time.monotonic()
@@ -135,6 +145,7 @@ class JobHandle:
                 "state": self.state,
                 "paused": self.paused,
                 "phase": self.phase,
+                "controllable": self.controllable,
                 "total": self.total,
                 "done": min(self.done, self.total),
                 "percent": round(100.0 * self.done / self.total, 1) if self.total else 0.0,
@@ -153,13 +164,20 @@ class JobManager:
         self._lock = threading.Lock()
         self._handle: JobHandle | None = None
 
-    def begin(self, kind: str, total: int, current: str = "", phase: str = "") -> JobHandle:
+    def begin(
+        self,
+        kind: str,
+        total: int,
+        current: str = "",
+        phase: str = "",
+        controllable: bool = False,
+    ) -> JobHandle:
         with self._lock:
             if self._handle is not None:
                 raise JobBusyError(
                     f"'{self._handle.kind}' is already running; wait for it to finish"
                 )
-            handle = JobHandle(kind, total, current, phase)
+            handle = JobHandle(kind, total, current, phase, controllable)
             self._handle = handle
             return handle
 
