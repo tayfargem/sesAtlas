@@ -320,6 +320,9 @@ def test_configuration_ui_and_validation(demo_config):
         assert version.json()["algorithms"]["matching"] == "0.2.0"
         assert version.json()["runtime"]["embedding"] == "fake_deterministic"
         assert version.json()["runtime"]["transcription"] == "disabled"
+        assert version.json()["resources"]["cpuBudget"] >= 1
+        assert version.json()["resources"]["threadBudget"] >= 1
+        assert version.json()["resources"]["memoryBudgetMb"] >= 0
 
         response = client.get("/ui/architecture")
         assert response.status_code == 200

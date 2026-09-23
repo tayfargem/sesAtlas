@@ -92,6 +92,11 @@ from speaker_recognition.exceptions import (
     TranscriptionError,
 )
 from speaker_recognition.pipeline import ApplicationServices, create_services
+from speaker_recognition.resources import (
+    detect_cpu_budget,
+    detect_memory_budget_mb,
+    detect_thread_budget,
+)
 from speaker_recognition.utils.device import resolve_device
 from speaker_recognition.utils.request_context import request_id_context
 from speaker_recognition.utils.speaker_ids import generate_unique_speaker_id
@@ -1269,6 +1274,15 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 ),
                 "transcription": (
                     current.stt.model if runtime.transcription is not None else "disabled"
+                ),
+            },
+            "resources": {
+                "cpuBudget": detect_cpu_budget(),
+                "memoryBudgetMb": detect_memory_budget_mb(),
+                "threadBudget": (
+                    current.api.thread_budget
+                    if current.api.thread_budget is not None
+                    else detect_thread_budget()
                 ),
             },
             "devices": {

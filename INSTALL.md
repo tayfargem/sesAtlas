@@ -50,7 +50,7 @@ python scripts/install_project.py
 Start the app:
 
 ```bash
-python -m uvicorn speaker_recognition.api.app:app --host 0.0.0.0 --port 8000 --workers 1
+python -m uvicorn speaker_recognition.api.app:app --host 0.0.0.0 --port 8000
 ```
 
 Open `http://localhost:8000`.

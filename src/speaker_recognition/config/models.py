@@ -448,6 +448,12 @@ class ApiConfig(StrictModel):
     # Wall-clock budget for one isolated inference call before the child is
     # killed and the request answered with 504.
     inference_timeout_seconds: float = Field(600, gt=0)
+    # Native thread ceiling (OpenMP/OpenBLAS/MKL) for the API process and its
+    # inference children. None auto-detects the container CPU budget, so the run
+    # command needs no worker/thread argument. An explicit value is enforced on
+    # every inference child; the API process itself applies the detected budget
+    # before NumPy loads (see `api/__init__.py`).
+    thread_budget: int | None = Field(None, ge=1)
 
 
 class LoggingConfig(StrictModel):

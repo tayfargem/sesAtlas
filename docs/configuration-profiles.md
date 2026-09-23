@@ -189,7 +189,7 @@ loads `.gui-local.json` → `base.yaml`. To ignore UI state: `rm .gui-local.json
 
 ```makefile
 CONFIG ?= config/base.yaml
-run: SPEAKER_CONFIG=$(CONFIG) python -m uvicorn speaker_recognition.api.app:app --host 0.0.0.0 --port 8000 --workers 1
+run: SPEAKER_CONFIG=$(CONFIG) python -m uvicorn speaker_recognition.api.app:app --host 0.0.0.0 --port 8000
 benchmark: python -m speaker_recognition.cli.main --config $(CONFIG) benchmark --manifest data/manifests/test.csv
 rebuild-index: python scripts/rebuild_index.py --config $(CONFIG)
 # with overrides:

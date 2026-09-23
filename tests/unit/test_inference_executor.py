@@ -6,6 +6,7 @@ tests stay fast and deterministic (no real worker spawn with model weights).
 
 from __future__ import annotations
 
+import os
 import sys
 from types import SimpleNamespace
 
@@ -34,6 +35,7 @@ from speaker_recognition.exceptions import (
     ModelUnavailableError,
     NoSpeechDetectedError,
 )
+from speaker_recognition.resources import THREAD_ENV_VARS
 
 
 def _request(**overrides) -> InferenceRequest:
@@ -119,6 +121,18 @@ def test_selector_honors_config():
     subprocess_executor = create_inference_executor(default, services=lambda: None)
     assert isinstance(subprocess_executor, SubprocessExecutor)
     assert subprocess_executor.timeout_seconds == default.api.inference_timeout_seconds
+
+
+def test_child_env_thread_budget_inherit_then_enforce():
+    executor = SubprocessExecutor()
+    auto = ApplicationConfig()
+    inherited = executor._child_env(auto)
+    # Auto mode keeps whatever the parent process applied.
+    assert all(inherited.get(name) == os.environ.get(name) for name in THREAD_ENV_VARS)
+    auto.api.thread_budget = 4
+    enforced = executor._child_env(auto)
+    expected = {name: "4" for name in THREAD_ENV_VARS}
+    assert {name: enforced[name] for name in THREAD_ENV_VARS} == expected
 
 
 # ---------------------------------------------------------------------------

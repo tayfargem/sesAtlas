@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.14.0] - 2026-09-23
+
+- feat: auto-detect native thread budgets and drop the --workers run argument. detect the container CPU/memory budget from cgroup v2/v1 and CPU affinity (speaker_recognition.resources), apply the detected thread ceiling as OMP/OPENBLAS/MKL/NUMEXPR env before NumPy loads (api/__init__), add typed api.thread_budget for pinning inference children (SubprocessExecutor._child_env), report cpuBudget/memoryBudgetMb/threadBudget on /v1/version, remove the --workers 1 argument from all run commands (uvicorn defaults to a single process), and document the resource budgets in the architecture/API docs.
+
 ## [0.13.4] - 2026-09-23
 
 - maint: normalize module contract versions to 0.x and gate major bumps. Map ALGORITHM_VERSIONS from 1.0.0/2.0.0 to pre-release 0.x (matching derives 0.{SCORING_VERSION}.0 while SCORING_VERSION stays an internal revision), refuse a major bump unless SESATLAS_APPROVE_MAJOR=1 is set, document the pre-1.0 MAJOR-stays-0 policy in README/CONTRIBUTING/AGENTS/PR template, and drop the duplicate 0.13.0 changelog entry.
