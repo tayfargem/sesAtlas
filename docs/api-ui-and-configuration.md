@@ -13,11 +13,17 @@
   derin bağlantıdır (Veri Kaynakları ekranındaki "Kayıt" düğmesinden gelir). Kayıt sekmesi
   paylaşılan kayıt bileşenini (`ui/enrollment.py`) kullanır: tekli enrollment, "Kaydı Kaydet"
   (`register_recordings_split`; `544111_s1`, …), klasör/CSV ile toplu enrollment ve kayıtlı veri
-  kaynağından toplu enrollment. Kayıt sekmesi seçili işlem türüne özel **Hızlı ayarlar** sunar:
-  Konuşmacı Kaydet ve Toplu Kayıt modlarında (çok kayıtlı işlemler) tek bir "Sert kayıt filtreleme"
-  anahtarı ve düzenlenebilir preset alanları (`hard_filter_min_seconds` varsayılan 120,
-  `hard_filter_tail_seconds` varsayılan 60) bulunur; değişiklikler `POST /v1/config/save` ile anında
-  yapılandırmaya yazılır. Katalog sekmesi katalogun yönetimini taşır: arama, durum filtresi
+  kaynağından toplu enrollment. Kayıt sekmesi tüm kayıt türlerinde geçerli bir uygulama ayarı
+  olan **Hızlı ayarlar** panelini sunar: tek bir "Sert kayıt filtreleme" anahtarı ve düzenlenebilir
+  preset alanları (`hard_filter_min_seconds` varsayılan 120, `hard_filter_tail_seconds` varsayılan
+  60); değişiklikler `POST /v1/config/save` ile yapılandırmaya yazılır, süren bir ağır iş varken
+  panel kilitlenir ve kayıt hatasında alanlar kayıtlı değerlere döner. Toplu kayıt formu
+  gönderimden önce **ön kontrol özeti** üretir (konuşmacı/dosya sayısı, toplam boyut, ilk sekiz
+  kimlik ve kapsam) ve bu özetle onay ister; envanter taranırken veya boş seçimde gönderim
+  kilitlidir. Konuşmacı seçimi arama kutusu, "Tümünü seç"/"Seçimi kaldır" ve canlı seçim sayacıyla
+  sunulur (GSM telefon listesi dahil), envanter hatasında "Yeniden dene" görünür ve seçilen dosya
+  listesi toplam boyut, konuşmacı klasörü sayısı, göreli yol, dosya çıkarma ve atlanan dosya
+  notu gösterir. Katalog sekmesi katalogun yönetimini taşır: arama, durum filtresi
   (Aktif/Silinenler/Tümü), sıralanabilir kolonlar, sayfalama (200'er), CSV dışa aktarma, satır içi
   yeniden adlandırma, çoklu seçim ile toplu silme/geri açma, kişi birleştirme; kişi başına model
   rozetleri (embedding modeli, referans sayısı, boyut ipucuyla) ve referans listesi/tekil referans

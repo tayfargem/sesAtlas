@@ -102,9 +102,11 @@ ENROLLMENT_WIDGET_HTML = r"""<div class="modes en-modes" id="en-modes" role="tab
           <small>Alfabetik sıradaki ilk kişi sayısı.</small>
         </div>
         <div id="en-batchSpeakersField" class="field" hidden>
-          <label for="en-batchSpeakers">Tespit edilen kişiler</label>
-          <select id="en-batchSpeakers" multiple></select>
-          <small>Ctrl/Cmd ile birden çok kişi seçebilirsiniz.</small>
+          <label for="en-speakerFilter">Tespit edilen kişiler</label>
+          <input id="en-speakerFilter" type="search" class="filter-input" placeholder="Ada veya kimliğe göre filtrele" autocomplete="off">
+          <div class="picker-actions"><button type="button" id="en-speakerAll">Tümünü seç</button><button type="button" id="en-speakerNone">Seçimi kaldır</button><span id="en-speakerCount" class="hint"></span></div>
+          <div id="en-batchSpeakers" class="choices" aria-live="polite"></div>
+          <small>Kaynak içeriğini kontrollü şekilde kaydedin; liste binlerce kişiyi barındırabilir.</small>
         </div>
         <div id="en-gsmField" class="field" hidden>
           <label for="en-gsmMode">Kayıt biçimi</label>
@@ -113,7 +115,9 @@ ENROLLMENT_WIDGET_HTML = r"""<div class="modes en-modes" id="en-modes" role="tab
             <option value="split">Diyarlaşarak kaydet (544111_s1, ...)</option>
           </select>
           <div id="en-gsmInfo" class="hint"></div>
-          <div id="en-gsmList"></div>
+          <input id="en-gsmFilter" type="search" class="filter-input" placeholder="Telefon numarası ara" autocomplete="off">
+          <div class="picker-actions"><button type="button" id="en-gsmAll">Tümünü seç</button><button type="button" id="en-gsmNone">Seçimi kaldır</button><span id="en-gsmCount" class="hint"></span></div>
+          <div id="en-gsmList" class="choices"></div>
         </div>
       </div>
       <label id="en-drop" class="drop" for="en-audioFiles">
@@ -129,6 +133,8 @@ ENROLLMENT_WIDGET_HTML = r"""<div class="modes en-modes" id="en-modes" role="tab
         <input id="en-folderPicker" class="picker" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg,.m4a" webkitdirectory directory multiple>
         <small>Klasördeki alt klasörler konuşmacı kimliği, dosyalar onun referansı olur.</small>
       </div>
+      <div id="en-bulkPreview" class="bulk-preview" hidden></div>
+      <div id="en-fileSummary" class="hint" hidden></div>
       <div id="en-fileList" class="file-list"></div>
       <div id="en-message" class="message"></div>
       <button id="en-submit" class="submit" type="submit">Konuşmacıyı Kaydet</button>
@@ -153,7 +159,7 @@ const modeInfo={
   register:{title:'Kayıt kaydet',hint:'Tek bir ses kaydı diyarlaşır; her konuşmacı kayıt türevli kimliklerle kaydedilir.',button:'Kaydı Kaydet',multiple:false,needsId:false},
   bulk:{title:'Toplu konuşmacı kaydı',hint:'Kullanıcı klasörlerini veya CSV manifestini seçin; kayıtlı veri kaynağı da kullanılabilir.',button:'Toplu Kaydı Başlat',multiple:true,needsId:false}
 };
-let mode='enroll',selectedFiles=[],speakers=[],dataSources=[],sourceInventory=[],gsmInventory=null,quickConfig=null,quickSaving=0,quickStatusTimer=0;
+let mode='enroll',selectedFiles=[],speakers=[],dataSources=[],sourceInventory=[],gsmInventory=null,quickConfig=null,quickSaving=0,quickStatusTimer=0,skippedFiles=0,selectedSpeakerIds=new Set(),selectedPhones=new Set(),inventoryState='idle';
 const $=id=>document.getElementById(id);
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function parseResponse(response){const text=await response.text();let data=null;try{data=text?JSON.parse(text):null}catch{data=text}if(!response.ok){const detail=data&&typeof data.detail==='string'?data.detail:(data&&data.detail?JSON.stringify(data.detail):text||`HTTP ${response.status}`);throw new Error(detail)}return data}
@@ -167,7 +173,7 @@ function setMode(value){
   $('en-identityFields').hidden=!info.needsId;
   $('en-displayField').hidden=!['enroll','register'].includes(mode);
   $('en-bulkFields').hidden=mode!=='bulk';
-  $('en-audioFiles').multiple=info.multiple;selectedFiles=[];$('en-audioFiles').value='';renderFiles();clearMessage();
+  $('en-audioFiles').multiple=info.multiple;selectedFiles=[];skippedFiles=0;$('en-audioFiles').value='';renderFiles();clearMessage();
   if(mode==='bulk'){$('en-audioFiles').setAttribute('webkitdirectory','');$('en-audioFiles').setAttribute('directory','')}
   else{$('en-audioFiles').removeAttribute('webkitdirectory');$('en-audioFiles').removeAttribute('directory')}
   $('en-dropTitle').textContent=mode==='bulk'?'Kullanıcı klasörlerini içeren ana klasörü seçin':(info.multiple?'Ses dosyalarını seçin veya buraya sürükleyin':'Ses dosyası seçin veya buraya sürükleyin');
@@ -189,13 +195,78 @@ function updateBulkControls(){
   $('en-drop').hidden=mode==='bulk'||registered;
   $('en-folderPickerField').hidden=mode!=='bulk'||registered;
   if(registered)$('en-formHint').textContent='Seçili veri kaynağındaki mevcut içerik yeniden yüklenmeden kataloğa kaydedilir.';
+  $('en-submit').disabled=mode==='bulk'&&registered&&inventoryState==='loading';
+  renderBulkPreview();
+}
+function bulkPlan(){
+  if(mode!=='bulk')return null;
+  if($('en-batchOrigin').value!=='source'){
+    const folders=speakerFolders();
+    const totalBytes=selectedFiles.reduce((sum,file)=>sum+(file.size||0),0);
+    return{speakers:folders.length,files:selectedFiles.length,bytes:totalBytes,ids:folders,scope:'Yüklenen klasörler'};
+  }
+  if(gsmInventory){
+    const phones=[...selectedPhones];
+    return{speakers:phones.length,files:gsmInventory.phones.filter(p=>phones.includes(p.phone)).reduce((sum,p)=>sum+p.validCount,0),ids:phones,scope:'GSM telefonları'};
+  }
+  if(inventoryState==='loading')return{speakers:0,files:0,ids:[],scope:'Envanter taranıyor…',pending:true};
+  if(inventoryState==='error')return null;
+  const selection=$('en-batchSelection').value;
+  const limit=Number($('en-batchLimit').value)||10;
+  if(selection==='count'){
+    const ids=sourceInventory.slice(0,limit).map(item=>item.speakerId);
+    return{speakers:ids.length,files:sourceInventory.slice(0,limit).reduce((sum,item)=>sum+(item.fileCount??0),0),ids,scope:'Alfabetik ilk N'};
+  }
+  if(selection==='selected'){
+    const chosen=sourceInventory.filter(item=>selectedSpeakerIds.has(item.speakerId));
+    return{speakers:chosen.length,files:chosen.reduce((sum,item)=>sum+(item.fileCount??0),0),ids:chosen.map(item=>item.speakerId),scope:'Seçili kişiler'};
+  }
+  return{speakers:sourceInventory.length,files:sourceInventory.reduce((sum,item)=>sum+(item.fileCount??0),0),ids:sourceInventory.map(item=>item.speakerId),scope:'Tüm kişiler'};
+}
+function renderBulkPreview(){
+  const box=$('en-bulkPreview');
+  if(!box)return;
+  const plan=bulkPlan();
+  if(!plan){box.hidden=true;box.innerHTML='';return}
+  const ids=plan.ids.slice(0,8);
+  const list=ids.length?`<div class="bulk-preview-ids">${ids.map(escapeHtml).map(id=>`<span class="chip">${id}</span>`).join('')}${plan.ids.length>ids.length?`<span class="chip muted">+${plan.ids.length-ids.length}</span>`:''}</div>`:'';
+  const size=plan.bytes?` · ${(plan.bytes/1024/1024).toFixed(1)} MB`:'';
+  box.hidden=false;
+  box.innerHTML=plan.pending?'<span class="muted">Envanter taranıyor; özet hazırlanıyor…</span>':`<b>${plan.speakers} konuşmacı · ${plan.files} dosya${size}</b> <span class="muted">${escapeHtml(plan.scope)}</span>${list}`;
+}
+function confirmBulk(plan){
+  if(!plan||plan.pending)return true;
+  if(!plan.speakers)return false;
+  const ids=plan.ids.slice(0,5);
+  const more=plan.ids.length>ids.length?` (+${plan.ids.length-ids.length} kişi)`:'';
+  return confirm(`${plan.scope}\n\n${plan.speakers} konuşmacı · ${plan.files} dosya kaydedilecek.\n${ids.join(', ')}${more}\n\nBaşlatılsın mı?`);
+}
+function speakerLabel(item){return item.displayName?`${item.displayName} · ${item.speakerId}`:item.speakerId}
+function relativePathOf(file){return (file.webkitRelativePath||file.name).replaceAll('\\','/')}
+function speakerFolders(){
+  const folders=new Set();
+  selectedFiles.forEach(file=>{const parts=relativePathOf(file).split('/').filter(Boolean);if(parts.length>2)folders.add(parts[1])});
+  return [...folders];
 }
 function renderFiles(){
-  const box=$('en-fileList');
+  const box=$('en-fileList'),summary=$('en-fileSummary');
+  const totalBytes=selectedFiles.reduce((sum,file)=>sum+(file.size||0),0);
+  const notes=[];
+  if(selectedFiles.length)notes.push(`${selectedFiles.length} dosya · ${(totalBytes/1024/1024).toFixed(1)} MB`);
+  const folders=mode==='bulk'?speakerFolders():[];
+  if(folders.length)notes.push(`${folders.length} konuşmacı klasörü`);
+  if(skippedFiles)notes.push(`${skippedFiles} desteklenmeyen dosya atlandı`);
+  summary.hidden=!notes.length;summary.textContent=notes.join(' · ');
   if(!selectedFiles.length){box.innerHTML='';return}
-  box.innerHTML=selectedFiles.slice(0,120).map((file,index)=>`<div class="file"><strong>${escapeHtml(file.name)}</strong><span>${(file.size/1024/1024).toFixed(1)} MB</span></div>`).join('')+(selectedFiles.length>120?`<div class="file">… ve ${selectedFiles.length-120} dosya daha</div>`:'');
+  box.innerHTML=selectedFiles.slice(0,120).map((file,index)=>{const rel=relativePathOf(file);const path=rel.includes('/')?rel:null;return `<div class="file"><span class="file-name"><strong>${escapeHtml(file.name)}</strong>${path?`<em>${escapeHtml(path)}</em>`:''}</span><span class="file-size">${(file.size/1024/1024).toFixed(1)} MB</span><button type="button" class="iconbtn" data-remove-file="${index}" title="Dosyayı listeden çıkar">✕</button></div>`}).join('')+(selectedFiles.length>120?`<div class="file">… ve ${selectedFiles.length-120} dosya daha</div>`:'');
 }
-function addFiles(list){const files=[...list].filter(file=>file&&(file.name.endsWith('.wav')||file.name.endsWith('.flac')||file.name.endsWith('.mp3')||file.name.endsWith('.ogg')||file.name.endsWith('.m4a')||file.type.startsWith('audio')));if(files.length){selectedFiles=modeInfo[mode].multiple?selectedFiles.concat(files):files.slice(0,1)}renderFiles();clearMessage()}
+function addFiles(list){
+  const incoming=[...list];
+  const files=incoming.filter(file=>file&&(file.name.endsWith('.wav')||file.name.endsWith('.flac')||file.name.endsWith('.mp3')||file.name.endsWith('.ogg')||file.name.endsWith('.m4a')||file.type.startsWith('audio')));
+  skippedFiles+=Math.max(0,incoming.length-files.length);
+  if(files.length)selectedFiles=modeInfo[mode].multiple?selectedFiles.concat(files):files.slice(0,1);
+  renderFiles();clearMessage();
+}
 async function loadSpeakers(){
   try{
     const data=await parseResponse(await fetch('/v1/speakers?status=active'));
@@ -212,28 +283,47 @@ async function loadDataSources(){
     $('en-batchDataSource').innerHTML=dataSources.filter(s=>s.sourceType==='folder').map(s=>`<option value="${escapeAttr(s.id)}">${escapeHtml(s.name)}</option>`).join('')||'<option value="">Etkin klasör kaynağı yok</option>';
   }catch(error){showMessage(`Veri kaynakları alınamadı: ${error.message}`)}
 }
-function renderGsmPicker(phones,warnings){
-  const totalValid=phones.reduce((sum,item)=>sum+item.validCount,0);
-  $('en-gsmInfo').textContent=`${phones.length} telefon · ${totalValid} geçerli kayıt${(warnings&&warnings.length)?` · ⚠ ${warnings.length} uyarı (ilk: ${warnings[0]})`:''}`;
-  $('en-gsmList').innerHTML=(phones.length?phones.map(p=>{const skipped=p.fileCount-p.validCount;const dirs=[p.gelenCount?`gelen: ${p.gelenCount}`:'',p.gidenCount?`giden: ${p.gidenCount}`:''].filter(Boolean).join(' · ');return `<label class="pick"><input type="checkbox" class="en-ephone" value="${escapeAttr(p.phone)}"${p.validCount?' checked':''}> <b>${escapeHtml(p.phone)}</b><span class="muted">${p.validCount}/${p.fileCount} kayıt${dirs?` · ${dirs}`:''}</span>${skipped?`<span class="chip">⚠ ${skipped} atlandı</span>`:''}${p.validCount?'':'<span class="chip">kayıt yapılamaz</span>'}</label>`}).join(''):'<div class="empty">Kayıt yapılabilir telefon numarası yok.</div>')+(phones.length?`<div class="pick"><label style="flex:1"><span>Tümünü seç/bırak</span><button type="button" id="en-gsmAll" style="width:100%;margin-top:4px">Seçimi ters çevir</button></label></div>`:'');
-  const all=$('en-gsmAll');
-  if(all)all.onclick=()=>{const boxes=[...document.querySelectorAll('#en-gsmList .en-ephone')];const anyOff=boxes.some(box=>!box.checked);boxes.forEach(box=>{if(box.validCount!==0)box.checked=anyOff})};
+function renderGsmChoices(){
+  if(!gsmInventory)return;
+  const term=$('en-gsmFilter').value.trim().toLowerCase();
+  const phones=gsmInventory.phones.filter(phone=>!term||phone.phone.toLowerCase().includes(term));
+  $('en-gsmList').innerHTML=phones.length?phones.map(phone=>{const skipped=phone.fileCount-phone.validCount;const dirs=[phone.gelenCount?`gelen: ${phone.gelenCount}`:'',phone.gidenCount?`giden: ${phone.gidenCount}`:''].filter(Boolean).join(' · ');return `<label class="pick"><input type="checkbox" class="en-ephone" value="${escapeAttr(phone.phone)}"${selectedPhones.has(phone.phone)&&phone.validCount?' checked':''}${phone.validCount?'':' disabled'}> <b>${escapeHtml(phone.phone)}</b><span class="muted">${phone.validCount}/${phone.fileCount} kayıt${dirs?` · ${dirs}`:''}</span>${skipped?`<span class="chip">⚠ ${skipped} atlandı</span>`:''}${phone.validCount?'':'<span class="chip">kayıt yapılamaz</span>'}</label>`}).join(''):'<div class="empty">Eşleşen telefon numarası yok.</div>';
+  const selectable=gsmInventory.phones.filter(phone=>phone.validCount);
+  $('en-gsmCount').textContent=`Seçili ${selectable.filter(phone=>selectedPhones.has(phone.phone)).length}/${selectable.length} telefon${term?` · ${phones.length} eşleşme`:''}`;
+  const totalValid=gsmInventory.phones.reduce((sum,item)=>sum+item.validCount,0);
+  const warnings=gsmInventory.warnings||[];
+  $('en-gsmInfo').textContent=`${gsmInventory.phones.length} telefon · ${totalValid} geçerli kayıt${warnings.length?` · ⚠ ${warnings.length} uyarı (ilk: ${warnings[0]})`:''}`;
 }
+function renderSpeakerChoices(){
+  if(inventoryState==='loading'){$('en-batchSpeakers').innerHTML='<div class="empty">Envanter taranıyor…</div>';$('en-speakerCount').textContent='';return}
+  if(inventoryState==='error'){$('en-batchSpeakers').innerHTML='<div class="empty">Envanter alınamadı. <button type="button" id="en-retryInventory">Yeniden dene</button></div>';$('en-speakerCount').textContent='';return}
+  const term=$('en-speakerFilter').value.trim().toLowerCase();
+  const items=sourceInventory.filter(item=>!term||`${item.speakerId} ${item.displayName||''}`.toLowerCase().includes(term));
+  const shown=items.slice(0,300);
+  $('en-batchSpeakers').innerHTML=shown.length?shown.map(item=>`<label class="pick"><input type="checkbox" class="en-speaker-choice" value="${escapeAttr(item.speakerId)}"${selectedSpeakerIds.has(item.speakerId)?' checked':''}> <b>${escapeHtml(item.displayName||item.speakerId)}</b><span class="muted">${escapeHtml(item.speakerId)} · ${item.fileCount??item.profileCount??0} dosya</span></label>`).join('')+(items.length>shown.length?`<div class="empty">… ve ${items.length-shown.length} kişi daha (arama ile daraltın)</div>`:''):'<div class="empty">Eşleşen kişi yok.</div>';
+  $('en-speakerCount').textContent=`Seçili ${selectedSpeakerIds.size}/${sourceInventory.length} kişi${term?` · ${items.length} eşleşme`:''}`;
+}
+function setInventoryState(next){inventoryState=next;renderSpeakerChoices();updateBulkControls();renderBulkPreview()}
 async function loadBatchInventory(){
   const id=$('en-batchDataSource').value;
-  sourceInventory=[];gsmInventory=null;$('en-batchSpeakers').innerHTML='';
-  if(!id)return;
+  sourceInventory=[];gsmInventory=null;selectedSpeakerIds=new Set();selectedPhones=new Set();
+  $('en-speakerFilter').value='';$('en-gsmFilter').value='';
+  $('en-gsmList').innerHTML='';$('en-gsmInfo').textContent='';$('en-gsmCount').textContent='';
+  if(!id){setInventoryState('idle');return}
+  setInventoryState('loading');
   try{
     const data=await parseResponse(await fetch(`/v1/data-sources/${encodeURIComponent(id)}/inventory`));
     if((data.folderLayout||'')==='gsm'){
       gsmInventory={phones:data.phones||[],warnings:data.warnings||[]};
-      renderGsmPicker(gsmInventory.phones,gsmInventory.warnings);
+      gsmInventory.phones.forEach(phone=>{if(phone.validCount)selectedPhones.add(phone.phone)});
+      setInventoryState('ready');
+      renderGsmChoices();
     }else{
       sourceInventory=data.items||[];
-      $('en-batchSpeakers').innerHTML=sourceInventory.map(s=>`<option value="${escapeAttr(s.speakerId)}">${escapeHtml(s.displayName||s.speakerId)} · ${s.fileCount??s.profileCount??0} dosya</option>`).join('');
+      setInventoryState('ready');
+      renderSpeakerChoices();
     }
-    updateBulkControls();
-  }catch(error){showMessage(`Envanter alınamadı: ${error.message}`)}
+  }catch(error){setInventoryState('error');showMessage(`Envanter alınamadı: ${error.message}`)}
 }
 function stateBadge(state){
   const label=state==='pending'?'İşleniyor':state==='done'?'Tamamlandı':state==='failed'?'Başarısız':state;
@@ -281,12 +371,9 @@ async function settleWork(responsePromise){
   }
 }
 function buildRegisteredBulkPayload(){
-  if(gsmInventory){
-    const phones=[...document.querySelectorAll('#en-gsmList .en-ephone:checked')].map(box=>box.value);
-    return {selection:'selected',speakerIds:phones,gsmMode:$('en-gsmMode').value};
-  }
+  if(gsmInventory)return {selection:'selected',speakerIds:[...selectedPhones],gsmMode:$('en-gsmMode').value};
   const selection=$('en-batchSelection').value;
-  return {selection,limit:Number($('en-batchLimit').value)||10,speakerIds:[...$('en-batchSpeakers').selectedOptions].map(option=>option.value)};
+  return {selection,limit:Number($('en-batchLimit').value)||10,speakerIds:[...selectedSpeakerIds]};
 }
 function quickStatus(text,sticky=false){const node=$('en-quickStatus');if(!node)return;node.textContent=text;if(quickStatusTimer)clearTimeout(quickStatusTimer);if(text&&!sticky)quickStatusTimer=setTimeout(()=>{node.textContent=''},5000)}
 function quickVisible(){
@@ -354,7 +441,11 @@ $('en-workForm').addEventListener('submit',async event=>{
   if(info.needsId&&!speakerId){showMessage('Lütfen konuşmacı kimliğini girin.');return}
   if(mode==='bulk'&&!registeredBulk&&$('en-batchSource').value==='manifest'&&!$('en-batchManifest').files.length){showMessage('Lütfen CSV manifestini seçin.');return}
   if(registeredBulk&&!$('en-batchDataSource').value){showMessage('Lütfen bir veri kaynağı seçin.');return}
-  if(registeredBulk&&gsmInventory&&!document.querySelectorAll('#en-gsmList .en-ephone:checked').length){showMessage('Lütfen en az bir telefon numarası seçin.');return}
+  if(registeredBulk&&inventoryState==='loading'){showMessage('Envanter taranıyor; lütfen bir saniye bekleyin.');return}
+  if(registeredBulk&&inventoryState==='error'){showMessage('Envanter alınamadı; listeyi yeniden deneyin.');return}
+  if(registeredBulk&&gsmInventory&&!selectedPhones.size){showMessage('Lütfen en az bir telefon numarası seçin.');return}
+  if(registeredBulk&&!gsmInventory&&$('en-batchSelection').value==='selected'&&!selectedSpeakerIds.size){showMessage('Listeden seç modunda en az bir kişi seçin.');return}
+  if(mode==='bulk'&&!confirmBulk(bulkPlan())){showMessage('Toplu kayıt başlatılmadı.');return}
   const form=new FormData();let endpoint=null;let responsePromise=null;
   if(mode==='enroll'){
     endpoint='/v1/enrollment';
@@ -399,11 +490,22 @@ $('en-workForm').addEventListener('submit',async event=>{
 document.querySelectorAll('#en-modes .mode').forEach(button=>{button.onclick=()=>setMode(button.dataset.enMode)});
 $('en-audioFiles').addEventListener('change',event=>addFiles(event.target.files));
 $('en-folderPicker').addEventListener('change',event=>addFiles(event.target.files));
+$('en-fileList').addEventListener('click',event=>{const button=event.target.closest('[data-remove-file]');if(!button)return;selectedFiles.splice(Number(button.dataset.removeFile),1);renderFiles()});
 ['dragover','drop'].forEach(type=>$('en-drop').addEventListener(type,event=>{event.preventDefault();if(type==='drop')addFiles(event.dataTransfer.files)}));
 $('en-batchOrigin').addEventListener('change',updateBulkControls);
 $('en-batchSource').addEventListener('change',updateBulkControls);
 $('en-batchSelection').addEventListener('change',updateBulkControls);
 $('en-batchDataSource').addEventListener('change',loadBatchInventory);
+$('en-batchLimit').addEventListener('input',renderBulkPreview);
+$('en-speakerFilter').addEventListener('input',renderSpeakerChoices);
+$('en-speakerAll').addEventListener('click',()=>{renderSpeakerChoices();const term=$('en-speakerFilter').value.trim().toLowerCase();sourceInventory.filter(item=>!term||`${item.speakerId} ${item.displayName||''}`.toLowerCase().includes(term)).forEach(item=>selectedSpeakerIds.add(item.speakerId));renderSpeakerChoices();renderBulkPreview()});
+$('en-speakerNone').addEventListener('click',()=>{selectedSpeakerIds.clear();renderSpeakerChoices();renderBulkPreview()});
+$('en-batchSpeakers').addEventListener('change',event=>{const box=event.target.closest('.en-speaker-choice');if(!box)return;if(box.checked)selectedSpeakerIds.add(box.value);else selectedSpeakerIds.delete(box.value);$('en-speakerCount').textContent=`Seçili ${selectedSpeakerIds.size}/${sourceInventory.length} kişi`;renderBulkPreview()});
+$('en-batchSpeakers').addEventListener('click',event=>{if(event.target.id==='en-retryInventory')loadBatchInventory()});
+$('en-gsmFilter').addEventListener('input',renderGsmChoices);
+$('en-gsmAll').addEventListener('click',()=>{if(!gsmInventory)return;gsmInventory.phones.forEach(phone=>{if(phone.validCount)selectedPhones.add(phone.phone)});renderGsmChoices();renderBulkPreview()});
+$('en-gsmNone').addEventListener('click',()=>{selectedPhones.clear();renderGsmChoices();renderBulkPreview()});
+$('en-gsmList').addEventListener('change',event=>{const box=event.target.closest('.en-ephone');if(!box)return;if(box.checked)selectedPhones.add(box.value);else selectedPhones.delete(box.value);renderGsmChoices();renderBulkPreview()});
 $('en-hardFilter').addEventListener('change',()=>{syncQuickFields();saveQuickSettings()});
 $('en-hardMin').addEventListener('change',saveQuickSettings);
 $('en-hardTail').addEventListener('change',saveQuickSettings);
