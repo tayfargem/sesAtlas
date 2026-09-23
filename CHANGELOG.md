@@ -2,6 +2,18 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.18.0] - 2026-09-23
+
+- feat: add pause/stop controls for long-running enrollment jobs. `JobHandle` gains
+  `checkpoint()`, `pause()`, `resume()`, `stop()` and a snapshot `state` field
+  (`running|paused|cancelled`); new `POST /v1/jobs/pause|resume|stop` endpoints drive the
+  single-slot job. A stopped job's next checkpoint raises `JobCancelledError`, mapped to
+  `409 JOB_CANCELLED`. `/v1/enrollment/batch` offloads the synchronous enrollment loop to a
+  worker thread, and every bulk path (batch upload, data-source folder/GSM/SQLite,
+  `gsm-enroll`) checkpoints between items; completed items stay in the catalog on stop.
+  The Library › Kayıt progress bar shows Duraklat/Devam/Durdur buttons and the shared job
+  bar renders a paused/cancelled badge.
+
 ## [0.17.0] - 2026-09-23
 
 - feat: add per-operation record-filter quick settings to Library › Kayıt. The shared

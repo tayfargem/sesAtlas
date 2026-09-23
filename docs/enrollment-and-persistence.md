@@ -109,6 +109,13 @@ değerleri manifest doğrulamasında reddedilir. Enrollment hataları kullanıc�
 bir kullanıcının hatası kalan kullanıcıların işlenmesini durdurmaz. JSON raporu toplam, başarılı
 ve başarısız kullanıcı sayılarını ve her kullanıcıya ait sonucu içerir.
 
+Büyük toplu kayıtlar durdurulabilir ve duraklatılabilir: kayıt hattı her konuşmacı arasında
+`JobHandle.checkpoint()` alır, Kütüphane › Kayıt sekmesindeki ilerleme çubuğu Duraklat/Devam/Durdur
+kontrollerini gösterir ve bunlar `/v1/jobs/pause|resume|stop` üzerinden iş kaydına uygulanır.
+Duraklatılan iş sonraki checkpoint'te bekler (yeni ağır iş başlatılamaz), durdurulan iş sonraki
+checkpoint'te `409 JOB_CANCELLED` ile kapanır; o ana kadar tamamlanan konuşmacılar katalogda
+kayıtlıdır, geri kalanlar işlenmez.
+
 ## GSM stereo klasör enrollment
 
 GSM çağrı arşivleri telefon numarası adlı alt klasörler (örn. `05559112233`) ve bunların içindeki

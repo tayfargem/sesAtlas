@@ -227,6 +227,9 @@ _BASE_CSS = """
     .qs-fields input[type=number]:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(73,189,255,.1); }
     .qs-fields input[type=number]:disabled { opacity:.45; }
     #en-quickStatus { margin-top:10px; }
+    .jobctl { display:flex; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
+    .jobctl button { padding:7px 11px; font-size:12.5px; }
+    .jobctl .hint { font-weight:800; color:var(--warn); }
     @media(max-width:590px){ .qs-fields{grid-template-columns:1fr} }
     @media(max-width:850px){ .modes{grid-template-columns:1fr 1fr}.workspace{grid-template-columns:1fr}.side{grid-template-columns:1fr 1fr}.intro{align-items:start} }
     @media(max-width:590px){ .shell{margin-top:24px}.intro{display:block}.ready{margin-top:13px}.modes,.fields,.side{grid-template-columns:1fr}.drop{min-height:180px} }

@@ -2,7 +2,9 @@
 
 Heavy endpoints (benchmark runs, bulk enrollment) stay synchronous but register
 themselves here so clients can poll ``GET /v1/jobs/active`` and render a live
-progress bar while the request is in flight.
+progress bar while the request is in flight. A running job can be paused,
+resumed, or stopped at the next :meth:`JobHandle.checkpoint` via the
+``POST /v1/jobs/pause|resume|stop`` endpoints.
 """
 
 from __future__ import annotations
@@ -14,6 +16,15 @@ from typing import Any
 
 class JobBusyError(RuntimeError):
     """Raised when a second heavy operation starts while one is already running."""
+
+
+class JobCancelledError(RuntimeError):
+    """Raised at the next progress checkpoint when a job is stopped.
+
+    The owning endpoint lets it bubble up and the API maps it to ``409``
+    with ``error: JOB_CANCELLED`` so clients can distinguish a user-initiated
+    stop from a failure.
+    """
 
 
 class JobHandle:
@@ -28,7 +39,11 @@ class JobHandle:
         self.error: str | None = None
         self.started_at = time.monotonic()
         self.last_tick = self.started_at
+        self.state = "running"
+        self.paused = False
+        self.cancelled = False
         self._lock = threading.Lock()
+        self._condition = threading.Condition(self._lock)
 
     def update(self, done: int | None = None, total: int | None = None, current: str = "") -> None:
         with self._lock:
@@ -54,6 +69,43 @@ class JobHandle:
             self.error = message
             self.last_tick = time.monotonic()
 
+    def pause(self) -> None:
+        with self._condition:
+            if self.state == "running":
+                self.state = "paused"
+                self.paused = True
+            self.last_tick = time.monotonic()
+            self._condition.notify_all()
+
+    def resume(self) -> None:
+        with self._condition:
+            if self.state == "paused":
+                self.state = "running"
+                self.paused = False
+            self.last_tick = time.monotonic()
+            self._condition.notify_all()
+
+    def stop(self) -> None:
+        with self._condition:
+            if not self.cancelled:
+                self.state = "cancelled"
+                self.cancelled = True
+            self.last_tick = time.monotonic()
+            self._condition.notify_all()
+
+    def checkpoint(self) -> None:
+        """Block while paused; raise :class:`JobCancelledError` when stopped.
+
+        Heavy loops call this between items so pause/resume/stop take effect
+        at item boundaries. Called from the request's own worker thread, so the
+        pause state blocks only that thread until it is resumed or stopped.
+        """
+        with self._condition:
+            while not self.cancelled and self.paused:
+                self._condition.wait(timeout=0.25)
+            if self.cancelled:
+                raise JobCancelledError("Job was stopped")
+
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             moment = time.monotonic()
@@ -62,6 +114,8 @@ class JobHandle:
             return {
                 "active": True,
                 "kind": self.kind,
+                "state": self.state,
+                "paused": self.paused,
                 "total": self.total,
                 "done": min(self.done, self.total),
                 "percent": round(100.0 * self.done / self.total, 1) if self.total else 0.0,
@@ -93,6 +147,24 @@ class JobManager:
     def finish(self) -> None:
         with self._lock:
             self._handle = None
+
+    def pause(self) -> None:
+        with self._lock:
+            handle = self._handle
+        if handle is not None:
+            handle.pause()
+
+    def resume(self) -> None:
+        with self._lock:
+            handle = self._handle
+        if handle is not None:
+            handle.resume()
+
+    def stop(self) -> None:
+        with self._lock:
+            handle = self._handle
+        if handle is not None:
+            handle.stop()
 
     def snapshot(self) -> dict[str, Any] | None:
         with self._lock:

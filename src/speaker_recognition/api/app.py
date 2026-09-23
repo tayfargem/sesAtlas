@@ -109,7 +109,7 @@ from speaker_recognition.versions import ALGORITHM_VERSIONS
 from .exception_handlers import register_handlers
 from .helpers import temp_upload_file
 from .inference_executor import InferenceRequest, create_inference_executor
-from .jobs import JobBusyError, JobManager
+from .jobs import JobBusyError, JobHandle, JobManager
 from .local_path_picker import select_local_path
 from .playback import PlaybackStore, audio_media_type
 from .routers.ui import router as ui_router
@@ -210,6 +210,14 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         payload["playbackToken"] = playback.retain(path)
         return payload
 
+    def _checkpoint_advance(handle: JobHandle, done: int, total: int, current: str) -> None:
+        handle.checkpoint()
+        handle.advance(current=current)
+
+    def _checkpoint_update(handle: JobHandle, done: int, total: int, current: str) -> None:
+        handle.checkpoint()
+        handle.update(done=done, total=total, current=current)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
@@ -219,6 +227,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     application = FastAPI(title="SesAtlas", version=__version__, lifespan=lifespan)
     application.state.service_state = state
+    application.state.job_manager = job_manager
     application.include_router(ui_router)
     register_handlers(application)
 
@@ -711,9 +720,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                         Path(source["path"]),
                         runtime.enrollment,
                         selected_phones=selected_phones or None,
-                        progress_cb=lambda done, total, current: handle.update(
-                            total=total, current=current, done=done
-                        ),
+                        progress_cb=partial(_checkpoint_update, handle),
                     )
                     return serialize(reports)
                 phones, _warnings = gsm_inventory(
@@ -749,7 +756,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                         runtime.enrollment,
                         entries,
                         source["path"],
-                        progress_cb=lambda done, total, current: handle.advance(current=current),
+                        progress_cb=partial(_checkpoint_advance, handle),
                     )
                 )
             inventory = data_sources.inventory(source_id)
@@ -773,7 +780,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                         services().enrollment,
                         entries,
                         source["path"],
-                        progress_cb=lambda done, total, current: handle.advance(current=current),
+                        progress_cb=partial(_checkpoint_advance, handle),
                     )
                 )
 
@@ -781,31 +788,38 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             connection = sqlite3.connect(f"file:{Path(source['path']).resolve()}?mode=ro", uri=True)
             connection.row_factory = sqlite3.Row
             imported: list[dict[str, Any]] = []
+            handle.update(total=len(selected), current="Veritabanından içe aktarılıyor…")
             try:
                 for speaker_id in sorted(selected):
-                    row = connection.execute(
-                        """SELECT s.external_id, s.display_name, p.embedding, p.dimension,
-                                  p.reference_count
-                           FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
-                           WHERE s.external_id=? AND s.active=1 AND p.model_key=?""",
-                        (speaker_id, runtime.embedder.model_key),
-                    ).fetchone()
-                    if row is None:
-                        imported.append({"speakerId": speaker_id, "status": "INCOMPATIBLE_MODEL"})
-                        continue
-                    embedding = np.frombuffer(row["embedding"], dtype="<f4").copy()
-                    if embedding.size != int(row["dimension"]):
-                        imported.append({"speakerId": speaker_id, "status": "INVALID_VECTOR"})
-                        continue
-                    runtime.repository.upsert_profile(
-                        speaker_id,
-                        row["display_name"],
-                        runtime.embedder.model_key,
-                        embedding,
-                        int(row["reference_count"]),
-                        [],
-                    )
-                    imported.append({"speakerId": speaker_id, "status": "ENROLLED"})
+                    handle.checkpoint()
+                    try:
+                        row = connection.execute(
+                            """SELECT s.external_id, s.display_name, p.embedding, p.dimension,
+                                      p.reference_count
+                               FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
+                               WHERE s.external_id=? AND s.active=1 AND p.model_key=?""",
+                            (speaker_id, runtime.embedder.model_key),
+                        ).fetchone()
+                        if row is None:
+                            imported.append(
+                                {"speakerId": speaker_id, "status": "INCOMPATIBLE_MODEL"}
+                            )
+                            continue
+                        embedding = np.frombuffer(row["embedding"], dtype="<f4").copy()
+                        if embedding.size != int(row["dimension"]):
+                            imported.append({"speakerId": speaker_id, "status": "INVALID_VECTOR"})
+                            continue
+                        runtime.repository.upsert_profile(
+                            speaker_id,
+                            row["display_name"],
+                            runtime.embedder.model_key,
+                            embedding,
+                            int(row["reference_count"]),
+                            [],
+                        )
+                        imported.append({"speakerId": speaker_id, "status": "ENROLLED"})
+                    finally:
+                        handle.advance(current=speaker_id)
             finally:
                 connection.close()
             runtime.enrollment.rebuild_search_index()
@@ -1710,14 +1724,15 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 source = manifest_file.filename or "manifest-upload"
 
             handle.update(total=len(entries), current="Kayıt başlatılıyor…")
-            return serialize(
-                enroll_batch(
-                    services().enrollment,
-                    entries,
-                    source,
-                    progress_cb=lambda done, total, current: handle.advance(current=current),
-                )
+            runtime = services()
+            result = await run_in_threadpool(
+                enroll_batch,
+                runtime.enrollment,
+                entries,
+                source,
+                progress_cb=partial(_checkpoint_advance, handle),
             )
+            return serialize(result)
 
     @application.post("/v1/enrollment/recording")
     async def enroll_recording_endpoint(
@@ -1795,9 +1810,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     directory,
                     runtime.enrollment,
                     selected_phones=selected_phones or None,
-                    progress_cb=lambda done, total, current: handle.update(
-                        total=total, current=current, done=done
-                    ),
+                    progress_cb=partial(_checkpoint_update, handle),
                 )
                 return serialize(reports)
             entries = entries_from_gsm_directory(
@@ -1820,7 +1833,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     runtime.enrollment,
                     entries,
                     directory,
-                    progress_cb=lambda done, total, current: handle.advance(current=current),
+                    progress_cb=partial(_checkpoint_advance, handle),
                 )
             )
         except (EnrollmentValidationError, OSError, ValueError) as exc:
@@ -1833,6 +1846,34 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def active_job():
         snapshot = job_manager.snapshot()
         return snapshot if snapshot is not None else {"active": False}
+
+    @application.post("/v1/jobs/pause")
+    def pause_job():
+        snapshot = job_manager.snapshot()
+        if snapshot is None:
+            raise HTTPException(status_code=409, detail="No active job to pause")
+        if snapshot["state"] != "running":
+            raise HTTPException(status_code=409, detail=f"Cannot pause a {snapshot['state']} job")
+        job_manager.pause()
+        return job_manager.snapshot()
+
+    @application.post("/v1/jobs/resume")
+    def resume_job():
+        snapshot = job_manager.snapshot()
+        if snapshot is None:
+            raise HTTPException(status_code=409, detail="No active job to resume")
+        if snapshot["state"] != "paused":
+            raise HTTPException(status_code=409, detail=f"Cannot resume a {snapshot['state']} job")
+        job_manager.resume()
+        return job_manager.snapshot()
+
+    @application.post("/v1/jobs/stop")
+    def stop_job():
+        snapshot = job_manager.snapshot()
+        if snapshot is None:
+            raise HTTPException(status_code=409, detail="No active job to stop")
+        job_manager.stop()
+        return job_manager.snapshot()
 
     @application.delete("/v1/speakers/{speaker_id}", status_code=204)
     def delete_speaker(speaker_id: str):
