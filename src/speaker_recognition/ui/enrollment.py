@@ -341,16 +341,9 @@ async function saveQuickSettings(){
   }catch(error){applyQuickValues();quickStatus(`Kaydedilemedi (${error.message}); kayıtlı değerler geri yüklendi.`,true)}
   finally{quickSaving=0;setQuickLocked(false)}
 }
-function jobControls(job){
-  if(job.state==='cancelled')return '<div class="jobctl"><span class="hint">İş durduruldu.</span></div>';
-  if(job.phase==='upload')return '<div class="jobctl"><button type="button" disabled>Duraklat</button><button type="button" disabled>Durdur</button><span class="hint">Dosyalar yükleniyor; duraklatma ve durdurma yükleme tamamlandığında etkinleşir.</span></div>';
-  const toggle=job.state==='paused'?'<button type="button" data-jobact="resume">Devam</button>':'<button type="button" data-jobact="pause">Duraklat</button>';
-  const note=job.state==='paused'?'<span class="hint">Duraklatıldı; devam edilene kadar bekliyor.</span>':'';
-  return `<div class="jobctl">${toggle}<button type="button" data-jobact="stop" class="danger">Durdur</button>${note}</div>`;
-}
 function jobProgress(job){
-  const hint=job.phase==='upload'?'Dosyalar sunucuya yükleniyor; bu aşamada kontroller kullanılamaz…':'Konuşmacılar kaydediliyor; bu sekmeyi kapatmayın…';
-  return `${jobControls(job)}${window.sesatlasJobBar?window.sesatlasJobBar(job):''}<div class="empty">${hint}</div>`;
+  const hint=job.phase==='upload'?'Dosyalar sunucuya yükleniyor…':'Konuşmacılar kaydediliyor; bu sekmeyi kapatmayın…';
+  return `${window.sesatlasJobBar?window.sesatlasJobBar(job):''}<div class="empty">${hint}<br>Duraklat/Devam/Durdur kontrolleri sayfa başındaki iş şeridindedir.</div>`;
 }
 $('en-workForm').addEventListener('submit',async event=>{
   event.preventDefault();clearMessage();
@@ -414,15 +407,6 @@ $('en-batchDataSource').addEventListener('change',loadBatchInventory);
 $('en-hardFilter').addEventListener('change',()=>{syncQuickFields();saveQuickSettings()});
 $('en-hardMin').addEventListener('change',saveQuickSettings);
 $('en-hardTail').addEventListener('change',saveQuickSettings);
-$('en-result').addEventListener('click',async event=>{
-  const button=event.target.closest('[data-jobact]');
-  if(!button||button.disabled)return;
-  button.disabled=true;
-  try{
-    await parseResponse(await fetch(`/v1/jobs/${button.dataset.jobact}`,{method:'POST'}));
-  }catch(error){showMessage(friendlyError(error))}
-  finally{button.disabled=false}
-});
 async function preselectSource(id){
   setMode('bulk');
   $('en-batchOrigin').value='source';

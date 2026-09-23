@@ -166,6 +166,15 @@ def test_job_handle_phase_defaults_to_empty():
     assert JobHandle("benchmark", 4).snapshot()["phase"] == ""
 
 
+def test_job_handle_controllable_is_opt_in():
+    benchmark = JobHandle("benchmark", 4)
+    assert benchmark.snapshot()["controllable"] is False
+
+    enroll = JobHandle("enroll", 4, "…", phase="enroll", controllable=True)
+    assert enroll.snapshot()["controllable"] is True
+    assert enroll.snapshot()["phase"] == "enroll"
+
+
 def test_job_manager_begin_carries_phase():
     manager = JobManager()
     handle = manager.begin("enroll", 0, "Envanter taranıyor…", phase="enroll")
@@ -173,4 +182,16 @@ def test_job_manager_begin_carries_phase():
     assert handle.snapshot()["phase"] == "enroll"
     assert manager.snapshot() is not None
     assert manager.snapshot()["phase"] == "enroll"
+    manager.finish()
+
+
+def test_job_manager_begin_carries_controllable():
+    manager = JobManager()
+    handle = manager.begin(
+        "enroll", 2, "Yüklemeler hazırlanıyor…", phase="upload", controllable=True
+    )
+
+    assert handle.snapshot()["controllable"] is True
+    assert manager.snapshot() is not None
+    assert manager.snapshot()["controllable"] is True
     manager.finish()

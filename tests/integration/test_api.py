@@ -403,14 +403,12 @@ def test_configuration_ui_and_validation(demo_config):
         assert "async function saveQuickSettings" in library.text
         assert "/v1/config/save" in library.text
 
-        # 0.18.0: pause/stop job controls rendered from the shared widget.
-        assert 'data-jobact="pause"' in library.text
-        assert 'data-jobact="resume"' in library.text
-        assert 'data-jobact="stop"' in library.text
-        assert "/v1/jobs/" in library.text
+        # 0.18.0-0.20.0: job controls live in the global header strip (theme.js);
+        # the panel only mirrors progress and points at the strip.
+        assert "Duraklat/Devam/Durdur kontrolleri sayfa başındaki iş şeridindedir" in library.text
+        assert 'data-jobact="pause"' not in library.text
 
-        # 0.19.0: upload phase gates the controls; quick settings are global and live.
-        assert "duraklatma ve durdurma yükleme tamamlandığında etkinleşir" in library.text
+        # 0.19.0: quick settings are global, locked while busy, and announce status.
         assert 'id="en-quickStatus" class="hint" role="status" aria-live="polite"' in library.text
         assert "tüm kayıt türlerinde geçerli bir uygulama ayarıdır" in library.text
         assert "kayıtlı değerler geri yüklendi" in library.text
@@ -419,6 +417,17 @@ def test_configuration_ui_and_validation(demo_config):
         assert "Dosyalar yükleniyor" in theme_js.text
         assert "Konuşmacı kaydediliyor" in theme_js.text
         assert "job-phase" in theme_js.text
+        # 0.20.0: global job strip with phase labels and gated controls.
+        assert "appJobStrip" in theme_js.text
+        assert "app-job-actions" in theme_js.text
+        assert 'data-jobact="pause"' in theme_js.text
+        assert 'data-jobact="resume"' in theme_js.text
+        assert 'data-jobact="stop"' in theme_js.text
+        assert "job.controllable" in theme_js.text
+        assert "yükleme bitince kontroller açılır" in theme_js.text
+        theme_css = client.get("/ui/theme.css")
+        assert theme_css.status_code == 200
+        assert ".app-job" in theme_css.text
 
         legacy = client.get("/ui/speakers")
         assert legacy.status_code == 200
@@ -582,14 +591,15 @@ def test_job_pause_resume_stop_controls(demo_config):
     app = create_app(demo_config)
     with TestClient(app) as client:
         manager = app.state.job_manager
-        handle = manager.begin("enroll", 20, "hazırlanıyor")
+        handle = manager.begin("enroll", 20, "hazırlanıyor", phase="enroll", controllable=True)
         assert client.get("/v1/jobs/active").json()["state"] == "running"
 
         paused = client.post("/v1/jobs/pause")
         assert paused.status_code == 200, paused.text
         assert paused.json()["state"] == "paused"
         assert paused.json()["paused"] is True
-        assert paused.json()["phase"] == ""
+        assert paused.json()["phase"] == "enroll"
+        assert paused.json()["controllable"] is True
         assert client.get("/v1/jobs/active").json()["paused"] is True
         # A paused slot is still busy and pausing twice is a conflict.
         with pytest.raises(JobBusyError):

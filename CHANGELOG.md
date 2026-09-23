@@ -2,6 +2,21 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.20.0] - 2026-09-23
+
+- feat: add a global job strip with pause/stop controls on every page. A sticky strip
+  injected by `theme.js` polls `GET /v1/jobs/active` once per second and shows the
+  phase label, percentage, elapsed time and current file for whichever heavy job is
+  running, so switching pages or tabs can no longer hide the controls of an active
+  enrollment. Job snapshots gain a `controllable` flag that is true only for jobs
+  whose loop calls `JobHandle.checkpoint`, so the strip never offers pause/stop for
+  operations (such as benchmarks) that cannot act on them and says so instead. The
+  strip's controls are disabled during the upload phase, reused across ticks so
+  clicks are not lost, and surface control errors in place with Turkish messages.
+  The Library registration panel now only mirrors progress and points at the strip;
+  its duplicate control markup and `.jobctl` styles were removed (the styles moved
+  next to the shared job bar in `theme.css`).
+
 ## [0.19.0] - 2026-09-23
 
 - fix: make long-running enrollment progress honest and quick settings safe.

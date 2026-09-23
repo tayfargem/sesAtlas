@@ -705,7 +705,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.post("/v1/data-sources/{source_id}/enroll")
     def enroll_from_data_source(source_id: str, payload: Annotated[dict[str, Any], Body()]):
-        handle = job_manager.begin("enroll", 0, "Envanter taranıyor…", phase="enroll")
+        handle = job_manager.begin(
+            "enroll", 0, "Envanter taranıyor…", phase="enroll", controllable=True
+        )
         try:
             source = data_sources.get(source_id)
             ensure_allowed_data_path(source["path"])
@@ -1647,7 +1649,11 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 "audio_files and relative_paths must contain the same number of items"
             )
         handle = job_manager.begin(
-            "enroll", len(audio_files), "Yüklemeler hazırlanıyor…", phase="upload"
+            "enroll",
+            len(audio_files),
+            "Yüklemeler hazırlanıyor…",
+            phase="upload",
+            controllable=True,
         )
         try:
             return await _run_batch_enrollment(
@@ -1756,7 +1762,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         a multi-speaker recording registers ``544111_s1``, ``544111_s2`` ...,
         a single-speaker recording registers as ``544111``.
         """
-        handle = job_manager.begin("enroll", 1, "Kayıt işleniyor…", phase="enroll")
+        handle = job_manager.begin(
+            "enroll", 1, "Kayıt işleniyor…", phase="enroll", controllable=True
+        )
         try:
             async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
                 effective_id = (recording_id or "").strip() or Path(audio_file.filename or "").stem
@@ -1808,7 +1816,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     @application.post("/v1/enrollment/gsm-enroll")
     def gsm_enroll_endpoint(payload: Annotated[dict[str, Any], Body()]):
         """Enroll customer/call-center or diarized speakers from a GSM folder."""
-        handle = job_manager.begin("enroll", 0, "GSM klasörü taranıyor…", phase="enroll")
+        handle = job_manager.begin(
+            "enroll", 0, "GSM klasörü taranıyor…", phase="enroll", controllable=True
+        )
         try:
             directory = ensure_allowed_data_path(str(payload.get("directory", "")))
             enrollment_config = state.config.enrollment
