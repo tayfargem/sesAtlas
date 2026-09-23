@@ -220,7 +220,7 @@ const groups = [
     ['enrollment.gsm_extract_roles','GSM çıkarılacak roller','list','Virgülle ayırın: customer, cc. Varsayılan yalnız müşteri; çağrı merkezi tarafı için cc ekleyin.', null, null, null, null, true]
   ]},
   {title:'Konuşmacı yönetimi', fields:[
-    ['speaker_management.dedup_enabled','Kopya tespiti','boolean','Açıkken katalogdaki aktif konuşmacılar birbirleriyle karşılaştırılır; yüksek benzerlik çiftleri Konuşmacılar ekranındaki “Yinelenenleri bul…” aracıyla gruplanır ve mevcut birleştirme akışına beslenir.', null, 0, 1, 1],
+    ['speaker_management.dedup_enabled','Kopya tespiti','boolean','Açıkken katalogdaki aktif konuşmacılar birbirleriyle karşılaştırılır; yüksek benzerlik çiftleri Katalog sekmesindeki "Yinelenenleri bul…" aracıyla gruplanır ve mevcut birleştirme akışına beslenir.', null, 0, 1, 1],
     ['speaker_management.duplicate_score_threshold','Otomatik birleştirme eşiği','number','Bu benzerliğin (0–1) üzerindeki çiftler aynı kişi kabul edilir ve tek tıkla tüm gruba otomatik olarak birleştirilebilir (varsayılan 0.95).', null, 0, 1, 0.01],
     ['speaker_management.suggestion_score_threshold','Öneri eşiği','number','Bu benzerlik ile otomatik birleştirme eşiği arasındaki çiftler manuel birleştirme önerisi olarak listelenir (varsayılan 0.80). Otomatik eşiği geçemez.', null, 0, 1, 0.01],
     ['speaker_management.dedup_metric','Benzerlik metriği','select','`auto` arama ayarındaki metriği (`search.metric`) kullanır; isterseniz kosinüs, L2, hamming veya hibriti sabitleyin.', ['auto','cosine','l2','hamming','hybrid']],

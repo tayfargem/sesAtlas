@@ -11,9 +11,10 @@ from speaker_recognition.ui.benchmark import BENCHMARK_DETAILS_UI_HTML
 from speaker_recognition.ui.config import CONFIG_UI_HTML
 from speaker_recognition.ui.dashboard import DASHBOARD_UI_HTML
 from speaker_recognition.ui.data import DATA_UI_HTML
-from speaker_recognition.ui.speakers import SPEAKERS_UI_HTML
+from speaker_recognition.ui.enrollment import ENROLLMENT_WIDGET_HTML, ENROLLMENT_WIDGET_JS
+from speaker_recognition.ui.library import LIBRARY_UI_HTML
 from speaker_recognition.ui.theme import THEME_CSS, THEME_JS
-from speaker_recognition.ui.user import USER_UI_HTML
+from speaker_recognition.ui.tools import TOOLS_UI_HTML
 
 __all__ = [
     "ARCHITECTURE_UI_HTML",
@@ -21,10 +22,12 @@ __all__ = [
     "CONFIG_UI_HTML",
     "DASHBOARD_UI_HTML",
     "DATA_UI_HTML",
-    "SPEAKERS_UI_HTML",
+    "ENROLLMENT_WIDGET_HTML",
+    "ENROLLMENT_WIDGET_JS",
+    "LIBRARY_UI_HTML",
     "THEME_CSS",
     "THEME_JS",
-    "USER_UI_HTML",
+    "TOOLS_UI_HTML",
     "inject_player",
     "player_snippet",
 ]

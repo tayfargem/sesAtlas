@@ -344,19 +344,12 @@ def test_configuration_ui_and_validation(demo_config):
     with TestClient(app) as client:
         response = client.get("/")
         assert response.status_code == 200
-        assert "Ses dosyanızla ne yapmak istersiniz?" in response.text
-        assert "Konuşmacı Kaydet" in response.text
-        assert "Toplu Kayıt" in response.text
-        assert "Kullanıcı klasörleri" in response.text
-        assert "Kayıtlı veri kaynağı" in response.text
-        assert 'id="folderPicker"' in response.text
-        assert 'id="batchSpeakers"' in response.text
-        assert "Toplam konuşma 20 saniye–5 dakika" in response.text
+        assert "Analiz aracını seçin" in response.text
         assert "Benzerlik puanı" in response.text
         assert "olasılık değildir" in response.text
-        assert 'href="/ui/settings"' in response.text
-        assert 'href="/ui/architecture"' in response.text
-        assert 'href="/ui/dashboard"' in response.text
+        assert "Konuşmayı Metne Çevir" in response.text
+        assert 'id="workForm"' in response.text
+        assert 'href="/ui/library?tab=register"' in response.text
         assert 'href="/ui/theme.css"' in response.text
         assert 'src="/ui/theme.js"' in response.text
         assert client.get("/ui/theme.css").headers["content-type"].startswith("text/css")
@@ -365,16 +358,45 @@ def test_configuration_ui_and_validation(demo_config):
         assert ':root[data-theme="light"]' in theme_css
         assert "focus-visible" in theme_css
         assert "@media(max-width:600px)" in theme_css
-        assert "prefers-color-scheme" in client.get("/ui/theme.js").text
-        assert "app-footer" in client.get("/ui/theme.js").text
-        assert "Backend sürümleri" in client.get("/ui/theme.js").text
-        assert "/v1/version" in client.get("/ui/theme.js").text
-        assert 'src="/ui/logo"' in client.get("/ui/theme.js").text
+        theme_js = client.get("/ui/theme.js").text
+        assert "prefers-color-scheme" in theme_js
+        assert "app-footer" in theme_js
+        assert "Backend sürümleri" in theme_js
+        assert "/v1/version" in theme_js
+        assert 'src="/ui/logo"' in theme_js
+        assert "Araçlar" in theme_js
+        assert "Kütüphane" in theme_js
+        assert "'/ui/tools'" in theme_js
+        assert "'/ui/library'" in theme_js
+        assert "'/ui/data'" in theme_js
+        assert "'/ui/dashboard'" in theme_js
+        assert "'/ui/architecture'" in theme_js
+        assert "'/ui/settings'" in theme_js
+        assert 'href="/ui/tools"' in theme_js
         logo = client.get("/ui/logo")
         assert logo.status_code == 200
         assert logo.headers["content-type"] == "image/jpeg"
         assert logo.content.startswith(b"\xff\xd8\xff")
-        assert "Konuşmayı Metne Çevir" in response.text
+
+        library = client.get("/ui/library")
+        assert library.status_code == 200
+        assert "Kütüphane" in library.text
+        assert "Konuşmacı Kaydet" in library.text
+        assert "Toplu Kayıt" in library.text
+        assert "Kullanıcı klasörleri" in library.text
+        assert "Kayıtlı veri kaynağı" in library.text
+        assert "Toplam konuşma 20 saniye–5 dakika" in library.text
+        assert 'id="en-folderPicker"' in library.text
+        assert 'id="en-batchSpeakers"' in library.text
+        assert "Konuşmacı Kataloğu" in library.text
+        assert "Bütünlük" in library.text
+        assert 'data-libtab="register"' in library.text
+        assert 'data-libtab="catalog"' in library.text
+        assert 'data-libtab="coherence"' in library.text
+
+        legacy = client.get("/ui/speakers")
+        assert legacy.status_code == 200
+        assert "Konuşmacı Kataloğu" in legacy.text
         assert (
             client.post(
                 "/v1/transcribe",

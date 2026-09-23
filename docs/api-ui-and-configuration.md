@@ -2,7 +2,29 @@
 
 ## Web ekranları
 
-- `/ui`: Kullanıcı odaklı dosya yükleme ekranı.
+- `/` ve `/ui`: Araçlar ekranına yönlendirir (`/ui/tools`).
+- `/ui/tools`: Analiz araçları — identify, verify, çoklu konuşmacı, duygu analizi ve transcribe
+  modları tek sayfada; esas alan **Analiz aracını seçin** h1'iyle başlar. Eski tek kullanıcı
+  sayfasının analiz yarısıdır; kayıt işlemleri Kütüphane'ye taşınmıştır. Sayfa üstündeki
+  kısayol çubuğu Kütüphane sekmelerine (`?tab=register|catalog|coherence`) bağlanır.
+- `/ui/library`: Kütüphane — **Kayıt**, **Katalog** ve **Bütünlük** sekmeleri.
+  `?tab=register|catalog|coherence` ile doğrudan sekme açılır; sekme verilmezse varsayılan
+  **Bütünlük**'tür. `?tab=register&source=<id>` kayıt sekmesini bu veri kaynağı ön seçili açan
+  derin bağlantıdır (Veri Kaynakları ekranındaki "Kayıt" düğmesinden gelir). Kayıt sekmesi
+  paylaşılan kayıt bileşenini (`ui/enrollment.py`) kullanır: tekli enrollment, "Kaydı Kaydet"
+  (`register_recordings_split`; `544111_s1`, …), klasör/CSV ile toplu enrollment ve kayıtlı veri
+  kaynağından toplu enrollment. Katalog sekmesi katalogun yönetimini taşır: arama, durum filtresi
+  (Aktif/Silinenler/Tümü), sıralanabilir kolonlar, sayfalama (200'er), CSV dışa aktarma, satır içi
+  yeniden adlandırma, çoklu seçim ile toplu silme/geri açma, kişi birleştirme; kişi başına model
+  rozetleri (embedding modeli, referans sayısı, boyut ipucuyla) ve referans listesi/tekil referans
+  silme (aktif set + centroid otomatik yeniden hesaplanır). Kimlik benzersizdir; görünen adlar
+  serbestçe tekrarlanabilir. "Yinelenenleri bul…" aracı katalogdaki birbirine çok benzeyen aktif
+  kişileri tarar: otomatik birleştirme eşiğinin (varsayılan 0.95) üzerindeki çiftleri gruplar
+  hâlinde tek tıkla birleştirme sunar, eşik altı çiftleri satır satır manuel birleştirme önerisi
+  olarak listeler. Bütünlük sekmesi ortak `/v1/coherence` raporunu gösterir (yapılandırma
+  uyumsuzlukları, yinelenen gruplar, ince kayıtlar, model kapsamı); merge eylemleri Katalog
+  sekmesinin birleştirme akışına, "Yeniden kaydet" eylemleri Kayıt sekmesine bağlanır.
+- `/ui/speakers`: Eski katalog adresi; `/ui/library?tab=catalog` öğesine yönlendirir.
 - `/ui/dashboard`: Veri seti seçimi, yeni deney çalıştırma, kalıcı benchmark geçmişi ve seçili
   koşumun başarısızlık noktası özeti (katalog kapsamı, eşik-engelli sorgular, karışıklıklar).
 - `/ui/benchmark-details?id=<koşu>`: Tek koşumun ayrıntılı görünümü — kişi başına isabet tablosu,
@@ -17,21 +39,10 @@
   (`gelen`→sol müşteri, `giden`→sağ müşteri); `gsm_use_channel_sides: true` ise stereo sol/sağ
   kanallar ayrı konuşmacı sayılır. "Otomatik algıla" önizlemede ilk alt klasörlerin ses
   başlıklarını, kanal korelasyonunu ve dosya adı etiketlerini inceleyip yerleşimi önerir; GSM
-  olmayan alt klasörler uyarıyla atlanır. Kaynak kartlarındaki "Kayıt" düğmesi envanteri çekip
-  kişi/telefon seçim penceresi açar ve ilerleme çubuğuyla toplu enrollment çalıştırır
-  (varsayılan modda `{telefon}_customer`, `gsm_extract_roles` içinde `cc` varsa `{telefon}_cc`
-  olarak çıkarılır). GSM seçim penceresindeki "Kayıt biçimi" ile "Diyarlaşarak kaydet
-  (`544111_s1`, ...)" seçilirse her kayıt kendi konuşmacılarına ayrılır (`gsmMode: "split"`).
-- `/ui/speakers`: Konuşmacı kataloğu yönetimi — arama, durum filtresi (Aktif/Silinenler/Tümü),
-  sıralanabilir kolonlar, sayfalama (200'er), CSV dışa aktarma, satır içi yeniden adlandırma
-  (ad yanındaki kalem simgesi), çoklu seçim ile toplu silme/geri açma, kişi birleştirme;
-  kişi başına model rozetleri (hangi embedding modeliyle imza çıkarıldığı, referans sayısı ve
-  boyut ipucuyla) ve referans listesi/tekil referans silme (aktif set + centroid otomatik
-  yeniden hesaplanır). Kimlik benzersizdir; görünen adlar serbestçe tekrarlanabilir.
-  "Yinelenenleri bul…" aracı katalogdaki birbirine çok benzeyen aktif kişileri tarar:
-  otomatik birleştirme eşiğinin (varsayılan 0.95) üzerindeki çiftleri gruplar hâlinde
-  tek tıkla birleştirme sunar, eşik altı çiftleri ise satır satır manuel birleştirme önerisi
-  olarak listeler (mevcut birleştirme akışını besler).
+  olmayan alt klasörler uyarıyla atlanır. Kaynak kartlarındaki "Kayıt" bağlantısı derin bağlantıdır:
+  `/ui/library?tab=register&source=<id>` kayıt sekmesini açıp bu kaynağı ön seçer; toplu enrollment
+  ve GSM "Kayıt biçimi" seçimi (`gsmMode: "split"` ile `{telefon}_s1`, … diyarlama) kayıt
+  sekmesinden çalıştırılır.
 - `/ui/architecture`: Dinamik veri akışı, blok ayrıntıları ve opsiyonel aşama anahtarları.
 - `/ui/settings`: Model, VAD, diarization, arama, threshold, enrollment, benchmark, API güvenliği
   (`allow_local_file_dialog`, `allowed_data_roots`), konuşmacı yönetimi (kopya tespiti ve
@@ -47,8 +58,9 @@ Altlık proje sürümünü doğrudan gösterir. “Backend sürümleri” ayrın
 sürümleriyle çalışan embedding, arama, VAD, diarization, duygu ve STT backend kimliklerini
 `GET /v1/version` üzerinden gösterir.
 
-Kullanıcı ekranı identify, tekli enrollment, klasör/CSV ile toplu enrollment, verify ve
-multi-speaker process işlemlerini tek formda sunur. "Kaydı Kaydet" modu tek bir kaydı
+Araçlar ekranı identify, verify, multi-speaker process, emotion ve transcribe
+işlemlerini mod düğmeleriyle tek sayfada sunar; enrollment akışları Kütüphane'deki paylaşılan
+kayıt bileşenindedir. "Kaydı Kaydet" modu tek bir kaydı
 `register_recordings_split` kuralıyla diyarlaşıp her konuşmacıyı `544111_s1`, `544111_s2`, …
 kimlikleriyle kaydeder; sonuç ekranı konuşmacı başına tespit edilen süre ve kayıt durumunu
 listeler. Benzerlik `92.7 puan` gibi 0–100 sunum
@@ -172,7 +184,7 @@ veri kaynağındaki dosyaları kişiye göre gruplayıp tek tıkla dinletir. Yü
 sonuç ekranında yeniden dinlenebilmesi için tekil işlem uçları (`/v1/identify`,
 `/v1/verify`, `/v1/process`, `/v1/emotion`, `/v1/transcribe`, `/v1/diarize`) yanıta
 `playbackToken` ekler; dosya `api.playback_ttl_seconds` süresince `/v1/playback/{token}`
-üzerinden sunulur. Veri Kaynakları ekranındaki "Dinle" düğmesi ve Ses İşlemleri
+üzerinden sunulur. Veri Kaynakları ekranındaki "Dinle" düğmesi ve Araçlar
 sonuçlarındaki "Orijinal sesi dinle" düğmesi bu çaları kullanır.
 
 Benchmark raporları koşum anındaki katalog anlık görüntüsünü (`report.catalog`: model,
