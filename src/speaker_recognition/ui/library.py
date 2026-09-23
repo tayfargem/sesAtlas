@@ -100,7 +100,7 @@ if(!tabs.includes(activeTab))activeTab='coherence';
 function switchTab(name){
   if(!tabs.includes(name))return;
   activeTab=name;
-  document.querySelectorAll('.libtab').forEach(b=>b.classList.toggle('active',b.dataset.libtab===name));
+  document.querySelectorAll('.libtab').forEach(b=>{const selected=b.dataset.libtab===name;b.classList.toggle('active',selected);b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1});
   document.querySelectorAll('.tabpanel').forEach(p=>p.classList.toggle('active',p.id==='panel-'+name));
   params.set('tab',name);
   history.replaceState(null,'',location.pathname+'?'+params.toString());
@@ -112,7 +112,7 @@ async function loadStatus(){
   try{const response=await fetch('/ready');const data=await response.json();const ready=response.ok;const el=document.getElementById('ready');el.className='ready '+(ready?'good':'bad');el.querySelector('span:last-child').textContent=ready?`Hazır · ${(data.components&&data.components.embedding)||'model'}`:'Servis hazır değil';}
   catch{const el=document.getElementById('ready');el.className='ready bad';el.querySelector('span:last-child').textContent='Sunucuya ulaşılamıyor';}
 }
-document.querySelectorAll('.libtab').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.libtab)));
+if(window.sesatlasTabs)window.sesatlasTabs(document.querySelector('.libtabs'),tab=>switchTab(tab.dataset.libtab));
 window.sesatlasLibrary={switchTab,refreshCatalog};
 switchTab(activeTab);
 const source=params.get('source');
@@ -311,13 +311,13 @@ _LIBRARY_TEMPLATE = r"""<!doctype html>
       <div id="ready" class="ready"><span class="dot"></span><span>Servis kontrol ediliyor…</span></div>
     </div>
     <nav class="libtabs" role="tablist" aria-label="Kütüphane bölümleri">
-      <button class="libtab" type="button" role="tab" data-libtab="register">Kayıt</button>
-      <button class="libtab" type="button" role="tab" data-libtab="catalog">Katalog</button>
-      <button class="libtab" type="button" role="tab" data-libtab="coherence">Bütünlük</button>
+      <button class="libtab" type="button" role="tab" id="libtab-register" aria-controls="panel-register" aria-selected="false" tabindex="-1" data-libtab="register">Kayıt</button>
+      <button class="libtab" type="button" role="tab" id="libtab-catalog" aria-controls="panel-catalog" aria-selected="false" tabindex="-1" data-libtab="catalog">Katalog</button>
+      <button class="libtab" type="button" role="tab" id="libtab-coherence" aria-controls="panel-coherence" aria-selected="true" tabindex="0" data-libtab="coherence">Bütünlük</button>
     </nav>
-    <section id="panel-register" class="tabpanel" role="tabpanel">__ENROLL_HTML__</section>
-    <section id="panel-catalog" class="tabpanel" role="tabpanel">__CATALOG_HTML__</section>
-    <section id="panel-coherence" class="tabpanel" role="tabpanel">__COH_HTML__</section>
+    <section id="panel-register" class="tabpanel" role="tabpanel" aria-labelledby="libtab-register"><div role="tabpanel" id="en-workFormPanel" aria-labelledby="en-mode-enroll">__ENROLL_HTML__</div></section>
+    <section id="panel-catalog" class="tabpanel" role="tabpanel" aria-labelledby="libtab-catalog">__CATALOG_HTML__</section>
+    <section id="panel-coherence" class="tabpanel" role="tabpanel" aria-labelledby="libtab-coherence">__COH_HTML__</section>
   </main>
 <script>
 __CATALOG_JS__

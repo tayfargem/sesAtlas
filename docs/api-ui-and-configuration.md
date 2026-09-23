@@ -23,7 +23,21 @@
   kilitlidir. Konuşmacı seçimi arama kutusu, "Tümünü seç"/"Seçimi kaldır" ve canlı seçim sayacıyla
   sunulur (GSM telefon listesi dahil), envanter hatasında "Yeniden dene" görünür ve seçilen dosya
   listesi toplam boyut, konuşmacı klasörü sayısı, göreli yol, dosya çıkarma ve atlanan dosya
-  notu gösterir. Katalog sekmesi katalogun yönetimini taşır: arama, durum filtresi
+  notu gösterir.
+
+### Erişilebilirlik
+
+- Tüm sekme çubukları (Kütüphane, Kayıt türü, Araçlar işlem türü) gerçek tab semantiği
+  kullanır: `role=tablist/tab/tabpanel`, `aria-selected`, `aria-controls`/`aria-labelledby`,
+  yalnız seçili sekmede `tabindex=0` olan "roving" yapı ve `←`/`→`/`Home`/`End` ile gezinme.
+  Klavye ile seçimde odak seçilen sekmeye taşınır, fare tıklamasında odak yerinde kalır.
+- Dosya bırakma alanları `role=button` + `tabindex=0` kazanır; `Enter`/`Space` dosya seçiciyi
+  açar (klavye kullanıcıları için daha önce dosya seçmenin yolu yoktu).
+- İlerleme çubuğu `aria-live="off"` ile sessizdir (her tik yeniden okunmaz); durum değişimleri
+  ayrı bir `role=status` bölgesine bir kez yazılır, hata mesajları `role=alert` ile bildirilir.
+- İşlem bitince odak sonuç kutusuna, hata durumunda mesaj kutusuna taşınır.
+- `theme.js` içindeki paylaşılan yardımcılar: `window.sesatlasTabs` (sekme davranışı),
+  `window.sesatlasDropKeys` (klavye ile dosya seçici), `window.sesatlasJobStrip` (iş şeridi). Katalog sekmesi katalogun yönetimini taşır: arama, durum filtresi
   (Aktif/Silinenler/Tümü), sıralanabilir kolonlar, sayfalama (200'er), CSV dışa aktarma, satır içi
   yeniden adlandırma, çoklu seçim ile toplu silme/geri açma, kişi birleştirme; kişi başına model
   rozetleri (embedding modeli, referans sayısı, boyut ipucuyla) ve referans listesi/tekil referans
