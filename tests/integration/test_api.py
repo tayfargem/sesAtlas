@@ -409,6 +409,17 @@ def test_configuration_ui_and_validation(demo_config):
         assert 'data-jobact="stop"' in library.text
         assert "/v1/jobs/" in library.text
 
+        # 0.19.0: upload phase gates the controls; quick settings are global and live.
+        assert "duraklatma ve durdurma yükleme tamamlandığında etkinleşir" in library.text
+        assert 'id="en-quickStatus" class="hint" role="status" aria-live="polite"' in library.text
+        assert "tüm kayıt türlerinde geçerli bir uygulama ayarıdır" in library.text
+        assert "kayıtlı değerler geri yüklendi" in library.text
+        theme_js = client.get("/ui/theme.js")
+        assert theme_js.status_code == 200
+        assert "Dosyalar yükleniyor" in theme_js.text
+        assert "Konuşmacı kaydediliyor" in theme_js.text
+        assert "job-phase" in theme_js.text
+
         legacy = client.get("/ui/speakers")
         assert legacy.status_code == 200
         assert "Konuşmacı Kataloğu" in legacy.text
@@ -578,6 +589,7 @@ def test_job_pause_resume_stop_controls(demo_config):
         assert paused.status_code == 200, paused.text
         assert paused.json()["state"] == "paused"
         assert paused.json()["paused"] is True
+        assert paused.json()["phase"] == ""
         assert client.get("/v1/jobs/active").json()["paused"] is True
         # A paused slot is still busy and pausing twice is a conflict.
         with pytest.raises(JobBusyError):
@@ -618,6 +630,71 @@ def test_job_cancelled_error_maps_to_409(demo_config):
         response = client.post("/probe/cancel")
     assert response.status_code == 409
     assert response.json() == {"error": "JOB_CANCELLED", "detail": "Job was stopped"}
+
+
+def test_batch_enrollment_reports_upload_then_enroll_phase(demo_config, tone_factory, monkeypatch):
+    import sys
+    import threading
+    import time
+
+    from speaker_recognition.api import helpers as api_helpers
+
+    api_app_module = sys.modules["speaker_recognition.api.app"]
+    real_destination = api_helpers.batch_upload_destination
+    real_enroll_batch = api_app_module.enroll_batch
+
+    def slow_destination(*args, **kwargs):
+        time.sleep(0.08)
+        return real_destination(*args, **kwargs)
+
+    def slow_enroll_batch(*args, **kwargs):
+        time.sleep(0.3)
+        return real_enroll_batch(*args, **kwargs)
+
+    monkeypatch.setattr(api_helpers, "batch_upload_destination", slow_destination)
+    monkeypatch.setattr(api_app_module, "enroll_batch", slow_enroll_batch)
+
+    first = tone_factory("first.wav", 300)
+    second = tone_factory("second.wav", 600)
+    app = create_app(demo_config)
+    seen: list[dict] = []
+    stop = threading.Event()
+
+    def poller():
+        client = TestClient(app)
+        while not stop.is_set():
+            try:
+                snapshot = client.get("/v1/jobs/active").json()
+            except Exception:
+                continue
+            if snapshot.get("active"):
+                seen.append(snapshot)
+            time.sleep(0.05)
+
+    watcher = threading.Thread(target=poller, daemon=True)
+    watcher.start()
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/enrollment/batch",
+            data={
+                "source_type": "directory",
+                "relative_paths": ["CUSTOMER_001/first.wav", "CUSTOMER_001/second.wav"],
+            },
+            files=[
+                ("audio_files", ("first.wav", first.read_bytes(), "audio/wav")),
+                ("audio_files", ("second.wav", second.read_bytes(), "audio/wav")),
+            ],
+        )
+    stop.set()
+    watcher.join(timeout=2)
+
+    assert response.status_code == 200, response.text
+    phases = {snapshot["phase"] for snapshot in seen}
+    assert "upload" in phases, seen
+    assert "enroll" in phases, seen
+    # The counted unit changes with the phase: 2 uploaded files, 1 enrolled speaker.
+    assert {snapshot["total"] for snapshot in seen if snapshot["phase"] == "upload"} == {2}
+    assert {snapshot["total"] for snapshot in seen if snapshot["phase"] == "enroll"} == {1}
 
 
 def test_batch_enrollment_rejects_second_job_while_active(demo_config, tone_factory):

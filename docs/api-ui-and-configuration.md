@@ -123,10 +123,13 @@ Toplu kayıt işleri (`/v1/enrollment/batch`, `/v1/data-sources/{id}/enroll`,
 `/v1/enrollment/gsm-enroll`) her öğe arasında kontrol noktası (checkpoint) alır:
 `POST /v1/jobs/pause` ile duraklatılan bir iş sonraki öğede bekler, `resume` ile devam
 eder ve `stop` ile sonraki öğede `409 JOB_CANCELLED` ile kapanır; o ana kadar tamamlanan
-öğeler katalogda kayıtlıdır, kalanlar işlenmez. Duraklatma sırasında iş kaydı meşgul kalır;
-yeni ağır işler `409 JOB_BUSY` döner. Anlık görüntüdeki `state` alanı `running|paused|cancelled`
-değerini taşır ve Kütüphane › Kayıt sekmesindeki Duraklat/Devam/Durdur kontrolleri bu durumu
-işler.
+öğeler katalogda kayıtlıdır, kalanlar işlenmez. `/v1/enrollment/batch` iki aşamalı
+ilerler: önce `phase=upload` ile dosyalar yüklenir, ardından `phase=enroll` ile
+konuşmacılar kaydedilir; yükleme aşamasında duraklatma/durdurma denetimleri devre dışıdır
+(denetimler ilk checkpoint'te etkinleşir). Duraklatma sırasında iş kaydı meşgul kalır;
+yeni ağır işler `409 JOB_BUSY` döner. Anlık görüntüdeki `state` alanı
+`running|paused|cancelled` değerini taşır ve Kütüphane › Kayıt sekmesindeki
+Duraklat/Devam/Durdur kontrolleri bu durumu işler.
 
 Analiz uçları (`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/diarize`, `/v1/emotion`,
 `/v1/transcribe`, `/v1/embed`, veri kaynağı `/process`) ağır yerel model kodunu varsayılan
@@ -148,7 +151,7 @@ sürecinin ortamında zorlanır. Tespit mantığı `speaker_recognition.resource
 | `DELETE /v1/benchmarks/{id}` | Koşum kaydını geçmiş klasörü altındaki `trash/` dizinine taşır (listelerden düşer). |
 | `POST /v1/benchmarks/{id}/undelete` | Çöp kutusundaki koşum kaydını geri yükler. |
 | `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır; her manifest satırı tam bir kez koşulur (`testRuns`/`warmupRuns` artık yok sayılır). |
-| `GET /v1/jobs/active` | Çalışan ağır işin (benchmark/batch enrollment) canlı ilerleme anlık görüntüsü; boşta `{"active":false}`. `state` alanı `running\|paused\|cancelled`. |
+| `GET /v1/jobs/active` | Çalışan ağır işin (benchmark/batch enrollment) canlı ilerleme anlık görüntüsü; boşta `{"active":false}`. `state` alanı `running\|paused\|cancelled`, `phase` alanı sayılan birimin ne olduğunu belirtir (`upload` = yüklenen dosya, `enroll` = kaydedilen konuşmacı). |
 | `POST /v1/jobs/pause` | Çalışan işi duraklatır (sonraki checkpoint'te bekler); meşgul değilse veya iş `running` değilse `409`. |
 | `POST /v1/jobs/resume` | Duraklatılmış işi devam ettirir; meşgul değilse veya iş `paused` değilse `409`. |
 | `POST /v1/jobs/stop` | İşi sonraki checkpoint'te iptal eder (`409 JOB_CANCELLED` ile kapanır); meşgul değilse `409`. |

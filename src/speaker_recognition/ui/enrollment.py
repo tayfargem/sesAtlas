@@ -17,7 +17,7 @@ ENROLLMENT_WIDGET_HTML = r"""<div class="modes en-modes" id="en-modes" role="tab
 <section class="card quick-settings" id="en-quickSettings" hidden>
   <div class="card-head">
     <h2>Hızlı ayarlar</h2>
-    <span class="hint">Seçili kayıt türüne özel kayıt filtreleri; değişiklikler anında yapılandırmaya kaydedilir.</span>
+    <span class="hint">Sert kayıt filtresi tüm kayıt türlerinde geçerli bir uygulama ayarıdır; değişiklik yapılandırmaya kaydedilir ve çalışan uygulamaya hemen uygulanır. Süren bir kayıt veya benchmark işi varken ayar değiştirilemez.</span>
   </div>
   <div class="qs-body">
     <label class="qs-toggle" for="en-hardFilter">
@@ -37,7 +37,7 @@ ENROLLMENT_WIDGET_HTML = r"""<div class="modes en-modes" id="en-modes" role="tab
         <small>Her kaydın yalnız bu son bölümü analiz edilir (varsayılan 60).</small>
       </div>
     </div>
-    <div id="en-quickStatus" class="hint"></div>
+    <div id="en-quickStatus" class="hint" role="status" aria-live="polite"></div>
   </div>
 </section>
 <div class="workspace">
@@ -153,7 +153,7 @@ const modeInfo={
   register:{title:'Kayıt kaydet',hint:'Tek bir ses kaydı diyarlaşır; her konuşmacı kayıt türevli kimliklerle kaydedilir.',button:'Kaydı Kaydet',multiple:false,needsId:false},
   bulk:{title:'Toplu konuşmacı kaydı',hint:'Kullanıcı klasörlerini veya CSV manifestini seçin; kayıtlı veri kaynağı da kullanılabilir.',button:'Toplu Kaydı Başlat',multiple:true,needsId:false}
 };
-let mode='enroll',selectedFiles=[],speakers=[],dataSources=[],sourceInventory=[],gsmInventory=null,quickConfig=null,quickSaving=0;
+let mode='enroll',selectedFiles=[],speakers=[],dataSources=[],sourceInventory=[],gsmInventory=null,quickConfig=null,quickSaving=0,quickStatusTimer=0;
 const $=id=>document.getElementById(id);
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function parseResponse(response){const text=await response.text();let data=null;try{data=text?JSON.parse(text):null}catch{data=text}if(!response.ok){const detail=data&&typeof data.detail==='string'?data.detail:(data&&data.detail?JSON.stringify(data.detail):text||`HTTP ${response.status}`);throw new Error(detail)}return data}
@@ -273,7 +273,7 @@ async function settleWork(responsePromise){
     if(window.sesatlasLibrary&&typeof window.sesatlasLibrary.refreshCatalog==='function')window.sesatlasLibrary.refreshCatalog();
     clearMessage();
   }catch(error){
-    const message=error.message==='Job was stopped'?'Kayıt durduruldu; tamamlanan konuşmacılar kataloğa kaydedildi.':error.message;
+    const message=friendlyError(error);
     showMessage(message);
     $('en-result').innerHTML=`<div class="empty">İşlem tamamlanamadı.<br>${escapeHtml(message)}</div>`;
   }finally{
@@ -288,51 +288,69 @@ function buildRegisteredBulkPayload(){
   const selection=$('en-batchSelection').value;
   return {selection,limit:Number($('en-batchLimit').value)||10,speakerIds:[...$('en-batchSpeakers').selectedOptions].map(option=>option.value)};
 }
-function quickStatus(text){const node=$('en-quickStatus');if(node)node.textContent=text}
+function quickStatus(text,sticky=false){const node=$('en-quickStatus');if(!node)return;node.textContent=text;if(quickStatusTimer)clearTimeout(quickStatusTimer);if(text&&!sticky)quickStatusTimer=setTimeout(()=>{node.textContent=''},5000)}
 function quickVisible(){
   const panel=$('en-quickSettings');
   if(panel)panel.hidden=!['enroll','bulk'].includes(mode);
 }
+function quickEnrollment(){return (quickConfig&&quickConfig.enrollment)||{}}
+function applyQuickValues(){const en=quickEnrollment();$('en-hardFilter').checked=Boolean(en.hard_filtering);$('en-hardMin').value=en.hard_filter_min_seconds??120;$('en-hardTail').value=en.hard_filter_tail_seconds??60;syncQuickFields()}
+function setQuickLocked(locked){$('en-hardFilter').disabled=locked;if(locked){$('en-hardMin').disabled=true;$('en-hardTail').disabled=true}else syncQuickFields()}
 function syncQuickFields(){
-  const on=$('en-hardFilter').checked;
+  const on=$('en-hardFilter').checked&&!$('en-hardFilter').disabled;
   $('en-hardFields').hidden=!on;
   $('en-hardMin').disabled=!on;
   $('en-hardTail').disabled=!on;
+}
+function friendlyError(error){
+  const text=String((error&&error.message)||error||'');
+  if(text==='Job was stopped')return 'Kayıt durduruldu; tamamlanan konuşmacılar kataloğa kaydedildi.';
+  if(/already running/i.test(text))return 'Sistemde başka bir ağır iş sürüyor; lütfen onun bitmesini bekleyin.';
+  if(/^No active job/i.test(text))return 'Çalışan bir iş yok.';
+  return text;
 }
 async function loadQuickSettings(){
   try{
     const data=await parseResponse(await fetch('/v1/config'));
     quickConfig=(data&&data.config)||null;
-    const en=quickConfig&&quickConfig.enrollment||{};
-    $('en-hardFilter').checked=Boolean(en.hard_filtering);
-    $('en-hardMin').value=en.hard_filter_min_seconds??120;
-    $('en-hardTail').value=en.hard_filter_tail_seconds??60;
-    syncQuickFields();
-  }catch(error){quickStatus(`Ayarlar alınamadı: ${error.message}`)}
+    if(!quickConfig)throw new Error('yapılandırma yanıtı boş');
+    applyQuickValues();
+    setQuickLocked(false);
+  }catch(error){setQuickLocked(true);quickStatus(`Ayarlar alınamadı (${error.message}); kayıt filtresi değiştirilemiyor.`,true)}
 }
 async function saveQuickSettings(){
-  if(!quickConfig||quickSaving)return;
+  if(quickSaving)return;
+  if(!quickConfig){quickStatus('Ayarlar yüklenemediği için kayıt filtresi değiştirilemiyor.',true);return}
   const min=Number($('en-hardMin').value)||0;
   const tail=Number($('en-hardTail').value)||0;
-  if(min<tail){
-    const en=quickConfig.enrollment||{};
-    $('en-hardMin').value=en.hard_filter_min_seconds??120;
-    $('en-hardTail').value=en.hard_filter_tail_seconds??60;
-    quickStatus('Min. kayıt süresi son bölümden küçük olamaz.');
-    return;
-  }
+  if(min<tail){applyQuickValues();quickStatus('Min. kayıt süresi son bölümden küçük olamaz; kayıtlı değerler geri yüklendi.',true);return}
+  let busy=false;
+  try{const job=await parseResponse(await fetch('/v1/jobs/active'));busy=Boolean(job&&job.active)}catch{}
+  if(busy){applyQuickValues();quickStatus('Sistemde bir kayıt veya benchmark işi sürüyor; ayar değişikliği için işin bitmesini bekleyin.',true);return}
   const payload=JSON.parse(JSON.stringify(quickConfig));
   if(!payload.enrollment)payload.enrollment={};
   payload.enrollment.hard_filtering=$('en-hardFilter').checked;
   payload.enrollment.hard_filter_min_seconds=min;
   payload.enrollment.hard_filter_tail_seconds=tail;
-  quickSaving=1;quickStatus('Yapılandırma uygulanıyor…');
+  quickSaving=1;setQuickLocked(true);quickStatus('Yapılandırma uygulanıyor…');
   try{
     const data=await parseResponse(await fetch('/v1/config/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}));
     quickConfig=(data&&data.config)||quickConfig;
+    applyQuickValues();
     quickStatus(data&&data.status==='SAVED_AND_APPLIED'?'Yapılandırma kaydedildi ve uygulandı.':'Yapılandırma güncellendi.');
-  }catch(error){quickStatus(`Kaydedilemedi: ${error.message}`)}
-  finally{quickSaving=0}
+  }catch(error){applyQuickValues();quickStatus(`Kaydedilemedi (${error.message}); kayıtlı değerler geri yüklendi.`,true)}
+  finally{quickSaving=0;setQuickLocked(false)}
+}
+function jobControls(job){
+  if(job.state==='cancelled')return '<div class="jobctl"><span class="hint">İş durduruldu.</span></div>';
+  if(job.phase==='upload')return '<div class="jobctl"><button type="button" disabled>Duraklat</button><button type="button" disabled>Durdur</button><span class="hint">Dosyalar yükleniyor; duraklatma ve durdurma yükleme tamamlandığında etkinleşir.</span></div>';
+  const toggle=job.state==='paused'?'<button type="button" data-jobact="resume">Devam</button>':'<button type="button" data-jobact="pause">Duraklat</button>';
+  const note=job.state==='paused'?'<span class="hint">Duraklatıldı; devam edilene kadar bekliyor.</span>':'';
+  return `<div class="jobctl">${toggle}<button type="button" data-jobact="stop" class="danger">Durdur</button>${note}</div>`;
+}
+function jobProgress(job){
+  const hint=job.phase==='upload'?'Dosyalar sunucuya yükleniyor; bu aşamada kontroller kullanılamaz…':'Konuşmacılar kaydediliyor; bu sekmeyi kapatmayın…';
+  return `${jobControls(job)}${window.sesatlasJobBar?window.sesatlasJobBar(job):''}<div class="empty">${hint}</div>`;
 }
 $('en-workForm').addEventListener('submit',async event=>{
   event.preventDefault();clearMessage();
@@ -378,7 +396,7 @@ $('en-workForm').addEventListener('submit',async event=>{
   if(mode==='bulk'&&window.sesatlasRunWithProgress){
     window.sesatlasRunWithProgress(
       responsePromise.then(response=>response.ok),
-      job=>{$('en-result').innerHTML=`${window.sesatlasJobBar?`<div class="jobctl">${job.state==='paused'?'<button type="button" data-jobact="resume">Devam</button>':'<button type="button" data-jobact="pause">Duraklat</button>'}<button type="button" data-jobact="stop" class="danger">Durdur</button>${job.state==='paused'?'<span class="hint">Duraklatıldı; sürerken yeni işlem başlatılamaz.</span>':''}</div>`:''}${window.sesatlasJobBar?window.sesatlasJobBar(job):''}<div class="empty">Konuşmacılar kaydediliyor; bu sekmeyi kapatmayın…</div>`},
+      job=>{$('en-result').innerHTML=jobProgress(job)},
       ()=>settleWork(responsePromise)
     );
   }else{
@@ -398,10 +416,12 @@ $('en-hardMin').addEventListener('change',saveQuickSettings);
 $('en-hardTail').addEventListener('change',saveQuickSettings);
 $('en-result').addEventListener('click',async event=>{
   const button=event.target.closest('[data-jobact]');
-  if(!button)return;
+  if(!button||button.disabled)return;
+  button.disabled=true;
   try{
     await parseResponse(await fetch(`/v1/jobs/${button.dataset.jobact}`,{method:'POST'}));
-  }catch(error){showMessage(error.message)}
+  }catch(error){showMessage(friendlyError(error))}
+  finally{button.disabled=false}
 });
 async function preselectSource(id){
   setMode('bulk');

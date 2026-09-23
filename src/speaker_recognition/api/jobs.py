@@ -4,7 +4,10 @@ Heavy endpoints (benchmark runs, bulk enrollment) stay synchronous but register
 themselves here so clients can poll ``GET /v1/jobs/active`` and render a live
 progress bar while the request is in flight. A running job can be paused,
 resumed, or stopped at the next :meth:`JobHandle.checkpoint` via the
-``POST /v1/jobs/pause|resume|stop`` endpoints.
+``POST /v1/jobs/pause|resume|stop`` endpoints. ``phase`` names the unit
+``done``/``total`` count (for example ``upload`` then ``enroll``) so clients
+can label each stage instead of showing a percentage that jumps when the unit
+changes.
 """
 
 from __future__ import annotations
@@ -30,11 +33,12 @@ class JobCancelledError(RuntimeError):
 class JobHandle:
     """Mutable progress record for the currently running operation."""
 
-    def __init__(self, kind: str, total: int, current: str = ""):
+    def __init__(self, kind: str, total: int, current: str = "", phase: str = ""):
         self.kind = kind
         self.total = max(int(total), 0)
         self.done = 0
         self.current = current
+        self.phase = phase
         self.errors = 0
         self.error: str | None = None
         self.started_at = time.monotonic()
@@ -45,7 +49,19 @@ class JobHandle:
         self._lock = threading.Lock()
         self._condition = threading.Condition(self._lock)
 
-    def update(self, done: int | None = None, total: int | None = None, current: str = "") -> None:
+    def update(
+        self,
+        done: int | None = None,
+        total: int | None = None,
+        current: str = "",
+        phase: str | None = None,
+    ) -> None:
+        """Update progress in place.
+
+        ``total`` and ``phase`` describe the unit ``done`` counts, so a job that
+        uploads files before enrolling speakers can switch units without the
+        rendered percentage jumping backwards.
+        """
         with self._lock:
             if done is not None:
                 self.done = max(int(done), 0)
@@ -53,6 +69,8 @@ class JobHandle:
                 self.total = max(int(total), 0)
             if current:
                 self.current = current
+            if phase is not None:
+                self.phase = phase
             self.last_tick = time.monotonic()
 
     def advance(self, current: str = "", error: bool = False) -> None:
@@ -116,6 +134,7 @@ class JobHandle:
                 "kind": self.kind,
                 "state": self.state,
                 "paused": self.paused,
+                "phase": self.phase,
                 "total": self.total,
                 "done": min(self.done, self.total),
                 "percent": round(100.0 * self.done / self.total, 1) if self.total else 0.0,
@@ -134,13 +153,13 @@ class JobManager:
         self._lock = threading.Lock()
         self._handle: JobHandle | None = None
 
-    def begin(self, kind: str, total: int, current: str = "") -> JobHandle:
+    def begin(self, kind: str, total: int, current: str = "", phase: str = "") -> JobHandle:
         with self._lock:
             if self._handle is not None:
                 raise JobBusyError(
                     f"'{self._handle.kind}' is already running; wait for it to finish"
                 )
-            handle = JobHandle(kind, total, current)
+            handle = JobHandle(kind, total, current, phase)
             self._handle = handle
             return handle
 
