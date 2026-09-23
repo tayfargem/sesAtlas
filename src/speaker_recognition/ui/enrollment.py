@@ -496,8 +496,8 @@ $('en-workForm').addEventListener('submit',async event=>{
     await settleWork(responsePromise);
   }
 });
-if(window.sesatlasTabs)window.sesatlasTabs($('en-modes'),tab=>setMode(tab.dataset.enMode));
-if(window.sesatlasDropKeys)window.sesatlasDropKeys($('en-drop'),()=>$('en-audioFiles').click());
+window.sesatlasTabs($('en-modes'),tab=>setMode(tab.dataset.enMode));
+window.sesatlasDropKeys($('en-drop'),()=>$('en-audioFiles').click());
 $('en-audioFiles').addEventListener('change',event=>addFiles(event.target.files));
 $('en-folderPicker').addEventListener('change',event=>addFiles(event.target.files));
 $('en-fileList').addEventListener('click',event=>{const button=event.target.closest('[data-remove-file]');if(!button)return;selectedFiles.splice(Number(button.dataset.removeFile),1);renderFiles()});

@@ -113,7 +113,7 @@ async function loadStatus(){
   try{const response=await fetch('/ready');const data=await response.json();const ready=response.ok;const el=document.getElementById('ready');el.className='ready '+(ready?'good':'bad');el.querySelector('span:last-child').textContent=ready?`Hazır · ${(data.components&&data.components.embedding)||'model'}`:'Servis hazır değil';}
   catch{const el=document.getElementById('ready');el.className='ready bad';el.querySelector('span:last-child').textContent='Sunucuya ulaşılamıyor';}
 }
-if(window.sesatlasTabs)window.sesatlasTabs(document.querySelector('.libtabs'),tab=>switchTab(tab.dataset.libtab));
+window.sesatlasTabs(document.querySelector('.libtabs'),tab=>switchTab(tab.dataset.libtab));
 window.sesatlasLibrary={switchTab,refreshCatalog};
 switchTab(activeTab);
 const source=params.get('source');
@@ -182,6 +182,7 @@ _LIBRARY_TEMPLATE = r"""<!doctype html>
   <link rel="stylesheet" href="/ui/base.css">
   <link rel="stylesheet" href="/ui/library.css">
   <link rel="stylesheet" href="/ui/theme.css">
+  <script src="/ui/shared.js"></script>
   <script defer src="/ui/theme.js"></script>
 </head>
 <body>

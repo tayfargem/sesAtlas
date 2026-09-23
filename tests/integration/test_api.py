@@ -506,6 +506,40 @@ def test_configuration_ui_and_validation(demo_config):
         # 0.22.0: inline validation messages were never displayed (missing .error rule).
         assert ".message.error,.message.info{display:block}" in theme_css.text
 
+        # 0.23.1: the tab/drop helpers moved out of the deferred theme.js into a
+        # synchronous /ui/shared.js so page wiring always finds them at parse
+        # time. Every page that loads theme.js must load shared.js first.
+        shared_marker = '<script src="/ui/shared.js"></script>'
+        theme_marker = '<script defer src="/ui/theme.js"></script>'
+        for page_path in (
+            "/ui/tools",
+            "/ui/library",
+            "/ui/settings",
+            "/ui/architecture",
+            "/ui/dashboard",
+            "/ui/data",
+            "/ui/benchmark-details",
+        ):
+            page_text = client.get(page_path).text
+            assert shared_marker in page_text, page_path
+            assert theme_marker in page_text, page_path
+            assert page_text.index(shared_marker) < page_text.index(theme_marker), (
+                f"{page_path}: shared.js must load before deferred theme.js"
+            )
+        shared_js = client.get("/ui/shared.js")
+        assert shared_js.status_code == 200
+        assert shared_js.headers["content-type"].startswith("application/javascript")
+        assert "window.sesatlasTabs=function" in shared_js.text
+        assert "window.sesatlasDropKeys=function" in shared_js.text
+        # Guards removed: wiring now runs unconditionally because shared.js is
+        # guaranteed to be present before the page script executes.
+        assert "if(window.sesatlasTabs)" not in library.text
+        assert "if(window.sesatlasDropKeys)" not in library.text
+        assert "if(window.sesatlasTabs)" not in tools.text
+        assert "if(window.sesatlasDropKeys)" not in tools.text
+        # theme.js no longer redefines the helpers its copy shipped before.
+        assert "window.sesatlasTabs=" not in client.get("/ui/theme.js").text
+
         legacy = client.get("/ui/speakers")
         assert legacy.status_code == 200
         assert "Konuşmacı Kataloğu" in legacy.text

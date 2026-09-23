@@ -13,7 +13,7 @@ TOOLS_UI_HTML = r"""<!doctype html>
   <title>Ses Kimliği · Araçlar</title>
   <link rel="stylesheet" href="/ui/base.css">
   <link rel="stylesheet" href="/ui/tools.css">
-  <link rel="stylesheet" href="/ui/theme.css"><script defer src="/ui/theme.js"></script>
+  <link rel="stylesheet" href="/ui/theme.css"><script src="/ui/shared.js"></script><script defer src="/ui/theme.js"></script>
 </head>
 <body>
   <main class="shell">
@@ -133,8 +133,8 @@ async function loadSpeakers(){
   try{const response=await fetch('/v1/speakers');const data=await parseResponse(response);speakers=data.speakers||[];$('speakerCount').textContent=speakers.length?`${speakers.length} kişi kayıtlı`:'Henüz konuşmacı kaydı yok';$('speakerList').innerHTML=speakers.slice(0,12).map(s=>`<span class="speaker-chip">${escapeHtml(s.displayName||s.externalId)}</span>`).join('')+(speakers.length>0?' <a href="/ui/library?tab=catalog" style="color:var(--accent);font-weight:700;text-decoration:none">Katalog →</a>':'');$('speakerOptions').innerHTML=speakers.map(s=>`<option value="${escapeHtml(s.externalId)}">${escapeHtml(s.displayName||'')}</option>`).join('');}
   catch(e){$('speakerCount').textContent='Liste alınamadı';}
 }
-if(window.sesatlasTabs)window.sesatlasTabs(document.querySelector('.modes'),button=>setMode(button.dataset.mode));
-if(window.sesatlasDropKeys)window.sesatlasDropKeys($('drop'),()=>$('audioFiles').click());
+window.sesatlasTabs(document.querySelector('.modes'),button=>setMode(button.dataset.mode));
+window.sesatlasDropKeys($('drop'),()=>$('audioFiles').click());
 $('audioFiles').onchange=event=>setFiles(event.target.files);
 $('audioOrigin').onchange=updateAudioOrigin;
 $('audioDataSource').onchange=loadSourceAudioInventory;
