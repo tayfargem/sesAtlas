@@ -23,7 +23,7 @@ modellerini kullanır. Model adaptörleri ihtiyaç edilene kadar import edilmez.
 
 ## Servis oluşturma
 
-`pipeline/factory.py::create_services` şu bağımlılıkları oluşturur:
+`pipeline.py::create_services` şu bağımlılıkları oluşturur:
 
 ```text
 ApplicationConfig

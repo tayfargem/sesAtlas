@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from speaker_recognition.enrollment.sub_centers import generate_sub_centers
+from speaker_recognition.enrollment.centroids import generate_sub_centers
 from speaker_recognition.utils.normalization import normalize_l2
 
 

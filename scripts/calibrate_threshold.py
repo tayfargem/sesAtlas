@@ -3,7 +3,7 @@ import csv
 import json
 from pathlib import Path
 
-from speaker_recognition.benchmark.metrics import equal_error_rate, verification_rates
+from speaker_recognition.benchmark.runner import equal_error_rate, verification_rates
 from speaker_recognition.calibration import calibration_fingerprint, calibration_scope
 from speaker_recognition.config import load_config
 from speaker_recognition.matching import metric_scores

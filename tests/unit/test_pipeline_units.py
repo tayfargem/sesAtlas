@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-import speaker_recognition.pipeline.speaker_pipeline as pipeline_module
+import speaker_recognition.pipeline as pipeline_module
 from speaker_recognition.domain.models import (
     AudioData,
     AudioStream,
@@ -14,7 +14,7 @@ from speaker_recognition.domain.models import (
     VadDetectionResult,
 )
 from speaker_recognition.exceptions import NoSpeechDetectedError
-from speaker_recognition.pipeline.speaker_pipeline import (
+from speaker_recognition.pipeline import (
     SpeakerPipeline,
     _intersect_diarization,
     _resolve_overlaps,

@@ -4,7 +4,6 @@ import numpy as np
 
 from speaker_recognition.domain.models import AudioStream, QueryEmbeddingSet, SpeechSegment
 from speaker_recognition.embedding.base import SpeakerEmbedder
-from speaker_recognition.enrollment.aggregation import aggregate_embeddings
 
 
 def _slice(stream: AudioStream, start_seconds: float, end_seconds: float) -> np.ndarray:
@@ -62,6 +61,10 @@ def embedding_windows(
         matrix = np.stack([embedder.embed(item, stream.sample_rate) for item in windows])
     if matrix.ndim != 2 or matrix.shape[0] != len(windows):
         matrix = np.stack([embedder.embed(item, stream.sample_rate) for item in windows])
+    # Imported lazily: ``enrollment.service`` imports this module, so a
+    # top-level import here would create a circular import at package load.
+    from speaker_recognition.enrollment.centroids import aggregate_embeddings
+
     centroid = aggregate_embeddings(list(matrix), durations)
     return QueryEmbeddingSet(
         centroid=centroid,

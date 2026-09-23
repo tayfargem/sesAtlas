@@ -1,11 +1,11 @@
 """Deterministic tests for embedding extraction-config provenance."""
 
-from speaker_recognition.config.fingerprint import (
+from speaker_recognition.config.models import (
+    ApplicationConfig,
     compare_configs,
     compute_fingerprint,
     extract_extraction_config,
 )
-from speaker_recognition.config.models import ApplicationConfig
 
 
 def test_extract_extraction_config_covers_critical_parameters():

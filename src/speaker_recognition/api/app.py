@@ -42,8 +42,11 @@ from speaker_recognition.benchmark import (
 )
 from speaker_recognition.benchmark.runner import run_benchmark
 from speaker_recognition.config import ApplicationConfig, load_config
-from speaker_recognition.config.fingerprint import compute_fingerprint, extract_extraction_config
-from speaker_recognition.config.models import MatchingMetric
+from speaker_recognition.config.models import (
+    MatchingMetric,
+    compute_fingerprint,
+    extract_extraction_config,
+)
 from speaker_recognition.data_sources import (
     DataSourceRegistry,
     collect_speakers,
@@ -68,6 +71,12 @@ from speaker_recognition.enrollment import (
     serialize_gsm_report,
     write_gsm_csv_report,
 )
+from speaker_recognition.enrollment.dedup import (
+    detect_duplicates,
+    merge_cluster,
+    serialize_duplicate_cluster,
+    serialize_duplicate_pair,
+)
 from speaker_recognition.exceptions import (
     AudioSkippedError,
     DiarizationError,
@@ -81,12 +90,6 @@ from speaker_recognition.exceptions import (
     SpeakerNotFoundError,
     SpeakerRecognitionError,
     TranscriptionError,
-)
-from speaker_recognition.management.dedup import (
-    detect_duplicates,
-    merge_cluster,
-    serialize_duplicate_cluster,
-    serialize_duplicate_pair,
 )
 from speaker_recognition.pipeline import ApplicationServices, create_services
 from speaker_recognition.utils.device import resolve_device

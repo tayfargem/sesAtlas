@@ -8,8 +8,13 @@ from typing import Any
 import numpy as np
 
 from speaker_recognition.audio import AudioPreprocessor, load_audio
-from speaker_recognition.config.fingerprint import compute_fingerprint, extract_extraction_config
-from speaker_recognition.config.models import ApplicationConfig, EmbeddingConfig, EnrollmentConfig
+from speaker_recognition.config.models import (
+    ApplicationConfig,
+    EmbeddingConfig,
+    EnrollmentConfig,
+    compute_fingerprint,
+    extract_extraction_config,
+)
 from speaker_recognition.diarization.base import SpeakerDiarizer
 from speaker_recognition.diarization.postprocess import intersect_diarization, resolve_overlaps
 from speaker_recognition.domain.models import (
@@ -32,8 +37,7 @@ from speaker_recognition.search.base import SpeakerSearchBackend
 from speaker_recognition.utils.speaker_ids import generate_unique_speaker_id, recording_persona_ids
 from speaker_recognition.vad.base import VoiceActivityDetector
 
-from .aggregation import aggregate_embeddings
-from .sub_centers import generate_sub_centers
+from .centroids import aggregate_embeddings, generate_sub_centers
 
 logger = logging.getLogger("speaker_recognition.enrollment")
 
