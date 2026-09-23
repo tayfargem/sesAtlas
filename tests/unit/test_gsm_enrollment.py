@@ -23,8 +23,8 @@ from speaker_recognition.enrollment.gsm import (
     write_gsm_csv_report,
 )
 from speaker_recognition.exceptions import EnrollmentValidationError
+from speaker_recognition.vad import PassThroughVad
 from speaker_recognition.vad.base import VoiceActivityDetector
-from speaker_recognition.vad.factory import PassThroughVad
 
 SAMPLE_RATE = 16000
 

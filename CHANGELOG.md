@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.13.1] - 2026-09-23
+
+- maint: compact source layout per folderStructure review. consolidate over-split layout: web UI assets move from api/*_ui to a top-level ui/ package so api stays runtime-focused; pipeline/ and identification/ packages merge into single root modules; vad, diarization and emotion factories fold into package __init__ files; config fingerprint folds into config.models; enrollment aggregation+sub_centers merge into centroids; management/dedup moves into enrollment; benchmark metrics fold into runner. Domain/API layering kept (exception_handlers, embedding factory+registry, audio_player vs playback stay split).
+
 ## [0.13.0] - 2026-09-23
 
 - feat: speaker-tab duplicate cross-check feeding the merge tool. Dedup matcher reuses the search backend and shared scoring; auto-merge clusters and sub-threshold suggestions surface in a speakers-page panel; two new API endpoints

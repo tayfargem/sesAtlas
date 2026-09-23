@@ -11,7 +11,7 @@ from .preprocessor import AudioPreprocessor
 
 if TYPE_CHECKING:
     from speaker_recognition.emotion import EmotionAnalysisService
-    from speaker_recognition.pipeline.speaker_pipeline import SpeakerPipeline
+    from speaker_recognition.pipeline import SpeakerPipeline
 
 
 class TelephonyLiveStreamHandler:

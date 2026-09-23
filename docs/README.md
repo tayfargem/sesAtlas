@@ -10,7 +10,7 @@ dokümanlardaki **mevcut uygulama** ve **alternatif tasarım** ifadeleri özelli
 |---|---|---|
 | Uçtan uca mimari | [architecture.md](architecture.md) | `pipeline/`, `domain/`, `config/` |
 | Ses yükleme, kanal ve VAD | [audio-and-vad.md](audio-and-vad.md) | `audio/`, `vad/` |
-| Konuşmacı özellikleri ve embedding modelleri | [speaker-embeddings.md](speaker-embeddings.md) | `embedding/`, `enrollment/aggregation.py` |
+| Konuşmacı özellikleri ve embedding modelleri | [speaker-embeddings.md](speaker-embeddings.md) | `embedding/`, `enrollment/centroids.py` |
 | Cosine similarity ve vektör arama | [similarity-and-search.md](similarity-and-search.md) | `search/`, `utils/normalization.py` |
 | Eski veya eksik FAISS indeksinden kurtarma | [faiss-index-recovery.md](faiss-index-recovery.md) | `search/factory.py` |
 | Identification ve verification kararları | [identification-and-verification.md](identification-and-verification.md) | `identification/` |

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from speaker_recognition.benchmark.metrics import (
+from speaker_recognition.benchmark.runner import (
     equal_error_rate,
     latency_percentiles,
     verification_rates,

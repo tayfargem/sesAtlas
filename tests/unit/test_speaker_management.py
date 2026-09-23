@@ -12,7 +12,7 @@ import pytest
 
 from speaker_recognition.config.models import SearchConfig, SpeakerManagementConfig
 from speaker_recognition.domain.models import SpeakerProfile, SpeakerReference
-from speaker_recognition.management.dedup import (
+from speaker_recognition.enrollment.dedup import (
     DuplicateCluster,
     DuplicatePair,
     detect_duplicates,

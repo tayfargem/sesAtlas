@@ -2,7 +2,7 @@
 
 import re
 
-from speaker_recognition.api.dashboard_ui import DASHBOARD_UI_HTML
+from speaker_recognition.ui.dashboard import DASHBOARD_UI_HTML
 
 
 def _dashboard_script() -> str:

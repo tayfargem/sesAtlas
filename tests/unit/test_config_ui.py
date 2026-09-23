@@ -19,8 +19,8 @@ from typing import Any, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
-from speaker_recognition.api.config_ui import CONFIG_UI_HTML
 from speaker_recognition.config import ApplicationConfig
+from speaker_recognition.ui.config import CONFIG_UI_HTML
 
 _SCRIPT = re.compile(r"<script>(.*?)</script>", re.DOTALL)
 _GROUPS = re.compile(r"const groups = (\[.*?\]);\nlet config", re.DOTALL)

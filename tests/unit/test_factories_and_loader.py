@@ -11,7 +11,7 @@ from speaker_recognition.config.models import (
     EnrollmentConfig,
     VadConfig,
 )
-from speaker_recognition.diarization.factory import (
+from speaker_recognition.diarization import (
     FakeAlternatingDiarizer,
     SingleSpeakerDiarizer,
     create_diarizer,
@@ -20,7 +20,7 @@ from speaker_recognition.embedding.factory import create_embedder
 from speaker_recognition.embedding.fake import DeterministicFakeEmbedder
 from speaker_recognition.search.factory import create_search_backend
 from speaker_recognition.search.numpy_search import NumPySearchBackend
-from speaker_recognition.vad.factory import PassThroughVad, create_vad
+from speaker_recognition.vad import PassThroughVad, create_vad
 
 
 def test_fake_and_local_factories_do_not_load_real_models(tmp_path):
@@ -78,7 +78,7 @@ def test_invalid_enrollment_duration_range_is_rejected():
 
 
 def test_search_duration_saturation_follows_enrollment_setting(demo_config):
-    from speaker_recognition.pipeline.factory import create_services
+    from speaker_recognition.pipeline import create_services
 
     demo_config.enrollment.duration_saturation_seconds = 6.5
     services = create_services(demo_config)

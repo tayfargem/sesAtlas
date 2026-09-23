@@ -40,7 +40,7 @@
 
 Tüm ekranlar aynı sabit ürün başlığı, ana gezinme, tema anahtarı ve yardımcı bağlantıları
 içeren altlığı kullanır. Dar ekranlarda gezinme ve altlık dikey düzene geçer.
-Renk, yüzey, sınır, durum ve odak değerleri `api/theme.py` içindeki ortak semantik tasarım
+Renk, yüzey, sınır, durum ve odak değerleri `ui/theme.py` içindeki ortak semantik tasarım
 token'larından gelir. Sayfaya özel stiller yerleşimi yönetir; tema rengi tanımlamaz. Böylece kart,
 form, mimari düğüm, metrik ve kod yüzeyleri açık/koyu modda aynı kontrast kurallarını izler.
 Altlık proje sürümünü doğrudan gösterir. “Backend sürümleri” ayrıntısı algoritma sözleşmesi
@@ -158,7 +158,7 @@ CSV'si (`-recordings.csv`, sesAtlas tarafından kullanılmaz) üretir.
 
 ### Ses çalar (kayıt dinleme)
 
-Sayfalara gömülebilen paylaşılan bir ses çalar parçası vardır (`api/audio_player.py`,
+Sayfalara gömülebilen paylaşılan bir ses çalar parçası vardır (`ui/audio_player.py`,
 `sesatlasPlayer.play(url, label)`, `browse(sourceId)`, `playUploaded(token)`). Yerel
 `<audio controls>` öğesiyle çalışır; alttan kayan çubuk sesi oynatır, seçici penceresi
 veri kaynağındaki dosyaları kişiye göre gruplayıp tek tıkla dinletir. Yüklü seslerin

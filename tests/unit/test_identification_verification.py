@@ -6,8 +6,7 @@ from speaker_recognition.domain.models import (
     SpeakerProfile,
     SpeechSegment,
 )
-from speaker_recognition.identification.identifier import SpeakerIdentifier
-from speaker_recognition.identification.verifier import SpeakerVerifier
+from speaker_recognition.identification import SpeakerIdentifier, SpeakerVerifier
 
 
 class _Search:

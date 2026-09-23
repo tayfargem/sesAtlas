@@ -4,15 +4,18 @@ from pathlib import Path
 from fastapi import APIRouter
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
-from ..architecture_ui import ARCHITECTURE_UI_HTML
-from ..audio_player import inject_player
-from ..benchmark_details_ui import BENCHMARK_DETAILS_UI_HTML
-from ..config_ui import CONFIG_UI_HTML
-from ..dashboard_ui import DASHBOARD_UI_HTML
-from ..data_ui import DATA_UI_HTML
-from ..speakers_ui import SPEAKERS_UI_HTML
-from ..theme import THEME_CSS, THEME_JS
-from ..user_ui import USER_UI_HTML
+from speaker_recognition.ui import (
+    ARCHITECTURE_UI_HTML,
+    BENCHMARK_DETAILS_UI_HTML,
+    CONFIG_UI_HTML,
+    DASHBOARD_UI_HTML,
+    DATA_UI_HTML,
+    SPEAKERS_UI_HTML,
+    THEME_CSS,
+    THEME_JS,
+    USER_UI_HTML,
+)
+from speaker_recognition.ui.audio_player import inject_player
 
 # Web-optimized rendition of the canonical assets/logo/sesAtlas.jpeg. The wheel
 # build intentionally uses no force-include, so the packaged copy must live

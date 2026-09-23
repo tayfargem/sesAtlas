@@ -1,6 +1,6 @@
 import numpy as np
 
-from speaker_recognition.enrollment.aggregation import aggregate_embeddings
+from speaker_recognition.enrollment.centroids import aggregate_embeddings
 
 
 def test_centroid_aggregation_is_normalized():
