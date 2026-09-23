@@ -1,15 +1,18 @@
 import pytest
 
 from scripts.bump_version import (
+    MAJOR_APPROVAL_ENV,
     VALID_TYPES,
     Version,
     VersioningError,
+    ensure_major_approved,
     package_version,
     project_version,
     replace_package_version,
     replace_project_version,
     validate_commit_type,
 )
+from speaker_recognition.versions import ALGORITHM_VERSIONS, module_version
 
 
 @pytest.mark.parametrize(
@@ -82,3 +85,34 @@ def test_automated_commit_types_are_exact_and_semver_compatible():
         validate_commit_type("minor", "fix")
     with pytest.raises(VersioningError, match="Unsupported commit type"):
         validate_commit_type("patch", "chore")
+
+
+def test_module_version_keeps_major_zero():
+    assert module_version(0) == "0.0.0"
+    assert module_version(1) == "0.1.0"
+    assert module_version(2, 4) == "0.2.4"
+
+
+def test_algorithm_versions_are_pre_release_with_major_zero():
+    assert ALGORITHM_VERSIONS
+    for name, version in ALGORITHM_VERSIONS.items():
+        assert version.startswith("0."), (
+            f"module {name!r} must be a 0.x.y pre-release version, got {version}"
+        )
+        assert version.count(".") == 2, f"module {name!r} version is not MAJOR.MINOR.PATCH"
+
+
+@pytest.mark.parametrize("environ", [{}, {MAJOR_APPROVAL_ENV: ""}, {MAJOR_APPROVAL_ENV: "0"}])
+def test_major_bump_is_refused_without_explicit_approval(environ):
+    with pytest.raises(VersioningError, match="owner approval"):
+        ensure_major_approved("major", environ)
+
+
+@pytest.mark.parametrize("value", ["1", "true", "yes", "on", " TRUE "])
+def test_major_bump_is_allowed_with_approval_env(value):
+    ensure_major_approved("major", {MAJOR_APPROVAL_ENV: value})
+
+
+def test_non_major_levels_need_no_approval():
+    ensure_major_approved("minor", {})
+    ensure_major_approved("patch", {})

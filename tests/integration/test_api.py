@@ -317,7 +317,7 @@ def test_configuration_ui_and_validation(demo_config):
         version = client.get("/v1/version")
         assert version.status_code == 200
         assert version.json()["application"] == __version__
-        assert version.json()["algorithms"]["matching"] == "2.0.0"
+        assert version.json()["algorithms"]["matching"] == "0.2.0"
         assert version.json()["runtime"]["embedding"] == "fake_deterministic"
         assert version.json()["runtime"]["transcription"] == "disabled"
 

@@ -92,10 +92,11 @@ Her commit'ten önce aşağıdaki kontrolleri uygulayın:
 
 ## Versiyonlama
 
-SesAtlas sürümleri `MAJOR.MINOR.PATCH` biçiminde Semantic Versioning kullanır:
+SesAtlas sürümleri `MAJOR.MINOR.PATCH` biçiminde Semantic Versioning kullanır ve henüz
+**yayınlanmamıştır**: aktif geliştirme boyunca `MAJOR` `0` kalır.
 
-- `MAJOR`: Geriye uyumsuz API, CLI, yapılandırma veya veri biçimi değişikliği.
-- `MINOR`: Geriye uyumlu yeni özellik.
+- `MAJOR`: Yalnızca sahibin açık onayıyla (`SESATLAS_APPROVE_MAJOR=1`) `1.0.0` yayınında artar.
+- `MINOR`: Yeni özellik ve `0.x` geliştirme dönemindeki geriye uyumsuz değişiklikler.
 - `PATCH`: Geriye uyumlu hata, güvenlik veya dokümantasyon düzeltmesi.
 
 `main` hedefli her pull request sürümü artırmalıdır. Sürüm dosyalarını elle değiştirmeyin;
@@ -109,8 +110,9 @@ make version-bump BUMP=minor TYPE=feat \
 ```
 
 Seviye/tür eşleşmesi zorunludur: `major/release`, `minor/feat` ve patch için
-`fix|docs|test|maint`. Birden fazla geliştirme commit'i tek bir release pull request'inde
-birleşiyorsa en yüksek gerekli seviye bir kez uygulanır.
+`fix|docs|test|maint`. `major/release` adımı ayrıca `SESATLAS_APPROVE_MAJOR=1`
+ortam değişkenini gerektirir. Birden fazla geliştirme commit'i tek bir release pull
+request'inde birleşiyorsa en yüksek gerekli seviye bir kez uygulanır.
 
 ## Pull request ve merge
 
