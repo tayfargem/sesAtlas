@@ -119,6 +119,15 @@ iş çalışır; meşgulken başlatılan istek `409 JOB_BUSY` döner. Arayüzler
 otomatik yapar ve 4 saniyeden uzun süre ilerlemeyen işleri "son ilerleme X sn önce"
 notuyla işaretler.
 
+Toplu kayıt işleri (`/v1/enrollment/batch`, `/v1/data-sources/{id}/enroll`,
+`/v1/enrollment/gsm-enroll`) her öğe arasında kontrol noktası (checkpoint) alır:
+`POST /v1/jobs/pause` ile duraklatılan bir iş sonraki öğede bekler, `resume` ile devam
+eder ve `stop` ile sonraki öğede `409 JOB_CANCELLED` ile kapanır; o ana kadar tamamlanan
+öğeler katalogda kayıtlıdır, kalanlar işlenmez. Duraklatma sırasında iş kaydı meşgul kalır;
+yeni ağır işler `409 JOB_BUSY` döner. Anlık görüntüdeki `state` alanı `running|paused|cancelled`
+değerini taşır ve Kütüphane › Kayıt sekmesindeki Duraklat/Devam/Durdur kontrolleri bu durumu
+işler.
+
 Analiz uçları (`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/diarize`, `/v1/emotion`,
 `/v1/transcribe`, `/v1/embed`, veri kaynağı `/process`) ağır yerel model kodunu varsayılan
 olarak **ayrı bir alt süreçte** çalıştırır (`api.inference_executor=subprocess`): bir segfault
@@ -139,7 +148,10 @@ sürecinin ortamında zorlanır. Tespit mantığı `speaker_recognition.resource
 | `DELETE /v1/benchmarks/{id}` | Koşum kaydını geçmiş klasörü altındaki `trash/` dizinine taşır (listelerden düşer). |
 | `POST /v1/benchmarks/{id}/undelete` | Çöp kutusundaki koşum kaydını geri yükler. |
 | `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır; her manifest satırı tam bir kez koşulur (`testRuns`/`warmupRuns` artık yok sayılır). |
-| `GET /v1/jobs/active` | Çalışan ağır işin (benchmark/batch enrollment) canlı ilerleme anlık görüntüsü; boşta `{"active":false}`. |
+| `GET /v1/jobs/active` | Çalışan ağır işin (benchmark/batch enrollment) canlı ilerleme anlık görüntüsü; boşta `{"active":false}`. `state` alanı `running\|paused\|cancelled`. |
+| `POST /v1/jobs/pause` | Çalışan işi duraklatır (sonraki checkpoint'te bekler); meşgul değilse veya iş `running` değilse `409`. |
+| `POST /v1/jobs/resume` | Duraklatılmış işi devam ettirir; meşgul değilse veya iş `paused` değilse `409`. |
+| `POST /v1/jobs/stop` | İşi sonraki checkpoint'te iptal eder (`409 JOB_CANCELLED` ile kapanır); meşgul değilse `409`. |
 | `GET /v1/benchmark-datasets` | Kullanılabilir manifestleri ve yerleşik hızlı doğrulamayı listeler. |
 | `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler (`speakerIdPattern` opsiyonel). |
 | `GET /v1/data-sources/preview-speakers` | Yol+desen için benzersiz konuşmacı ve atlanan klasör önizlemesi (kök korumalı). |

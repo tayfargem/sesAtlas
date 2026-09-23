@@ -403,6 +403,12 @@ def test_configuration_ui_and_validation(demo_config):
         assert "async function saveQuickSettings" in library.text
         assert "/v1/config/save" in library.text
 
+        # 0.18.0: pause/stop job controls rendered from the shared widget.
+        assert 'data-jobact="pause"' in library.text
+        assert 'data-jobact="resume"' in library.text
+        assert 'data-jobact="stop"' in library.text
+        assert "/v1/jobs/" in library.text
+
         legacy = client.get("/ui/speakers")
         assert legacy.status_code == 200
         assert "Konuşmacı Kataloğu" in legacy.text
@@ -557,6 +563,75 @@ def test_benchmark_reports_job_during_slow_model_load(demo_config, monkeypatch):
     assert seen, "job was not visible while services were loading"
     assert all(item["kind"] == "benchmark" for item in seen)
     assert any(item["currentFile"] for item in seen)
+
+
+def test_job_pause_resume_stop_controls(demo_config):
+    from speaker_recognition.api.jobs import JobBusyError, JobCancelledError
+
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        manager = app.state.job_manager
+        handle = manager.begin("enroll", 20, "hazırlanıyor")
+        assert client.get("/v1/jobs/active").json()["state"] == "running"
+
+        paused = client.post("/v1/jobs/pause")
+        assert paused.status_code == 200, paused.text
+        assert paused.json()["state"] == "paused"
+        assert paused.json()["paused"] is True
+        assert client.get("/v1/jobs/active").json()["paused"] is True
+        # A paused slot is still busy and pausing twice is a conflict.
+        with pytest.raises(JobBusyError):
+            manager.begin("benchmark", 1)
+        assert client.post("/v1/jobs/pause").status_code == 409
+
+        resumed = client.post("/v1/jobs/resume")
+        assert resumed.status_code == 200, resumed.text
+        assert resumed.json()["state"] == "running"
+        assert client.post("/v1/jobs/resume").status_code == 409
+
+        stopped = client.post("/v1/jobs/stop")
+        assert stopped.status_code == 200, stopped.text
+        assert stopped.json()["state"] == "cancelled"
+        with pytest.raises(JobCancelledError):
+            handle.checkpoint()
+
+        manager.finish()
+        assert client.get("/v1/jobs/active").json() == {"active": False}
+        for action in ("pause", "resume", "stop"):
+            assert client.post(f"/v1/jobs/{action}").status_code == 409
+
+
+def test_job_cancelled_error_maps_to_409(demo_config):
+    from fastapi import FastAPI
+
+    from speaker_recognition.api.exception_handlers import register_handlers
+    from speaker_recognition.api.jobs import JobCancelledError
+
+    probe = FastAPI()
+    register_handlers(probe)
+
+    @probe.post("/probe/cancel")
+    def cancel() -> None:
+        raise JobCancelledError("Job was stopped")
+
+    with TestClient(probe) as client:
+        response = client.post("/probe/cancel")
+    assert response.status_code == 409
+    assert response.json() == {"error": "JOB_CANCELLED", "detail": "Job was stopped"}
+
+
+def test_batch_enrollment_rejects_second_job_while_active(demo_config, tone_factory):
+    audio = tone_factory("audio.wav", 300)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        app.state.job_manager.begin("enroll", 2, "meşgul")
+        response = client.post(
+            "/v1/enrollment/batch",
+            data={"source_type": "directory", "relative_paths": ["CUSTOMER_001/a.wav"]},
+            files=[("audio_files", ("a.wav", audio.read_bytes(), "audio/wav"))],
+        )
+        assert response.status_code == 409
+        assert response.json()["error"] == "JOB_BUSY"
 
 
 def test_builtin_smoke_endpoint_works_but_is_not_listed(demo_config):

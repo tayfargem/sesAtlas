@@ -1,6 +1,14 @@
+import threading
+import time
+
 import pytest
 
-from speaker_recognition.api.jobs import JobBusyError, JobHandle, JobManager
+from speaker_recognition.api.jobs import (
+    JobBusyError,
+    JobCancelledError,
+    JobHandle,
+    JobManager,
+)
 
 
 def test_job_handle_snapshot_reports_progress_and_staleness():
@@ -46,3 +54,91 @@ def test_job_manager_finish_clears_error_state_for_next_run():
 
     fresh = manager.begin("enroll", 3)
     assert fresh.snapshot()["error"] is None
+
+
+def test_job_handle_pause_resume_controls_state():
+    handle = JobHandle("enroll", 5)
+    assert handle.snapshot()["state"] == "running"
+    assert handle.snapshot()["paused"] is False
+
+    handle.pause()
+    paused = handle.snapshot()
+    assert paused["state"] == "paused"
+    assert paused["paused"] is True
+
+    handle.resume()
+    resumed = handle.snapshot()
+    assert resumed["state"] == "running"
+    assert resumed["paused"] is False
+
+    handle.stop()
+    assert handle.snapshot()["state"] == "cancelled"
+
+
+def test_job_handle_checkpoint_blocks_while_paused_until_resumed():
+    handle = JobHandle("enroll", 2)
+    handle.pause()
+    outcome: list[object] = []
+
+    def worker() -> None:
+        try:
+            handle.checkpoint()
+            outcome.append("passed")  # pragma: no cover - only after resume
+        except Exception as exc:  # pragma: no cover - only on unexpected failure
+            outcome.append(exc)
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    time.sleep(0.3)
+    assert outcome == [], "checkpoint must block while the job is paused"
+    handle.resume()
+    thread.join(timeout=5)
+    assert thread.is_alive() is False
+    assert outcome == ["passed"]
+
+
+def test_job_handle_stop_raises_job_cancelled_at_checkpoint():
+    handle = JobHandle("enroll", 2)
+    handle.checkpoint()  # no-op while running
+    handle.stop()
+    with pytest.raises(JobCancelledError):
+        handle.checkpoint()
+
+
+def test_job_handle_stop_while_paused_wakes_blocked_checkpoint():
+    handle = JobHandle("enroll", 2)
+    handle.pause()
+    outcome: list[object] = []
+
+    def worker() -> None:
+        try:
+            handle.checkpoint()
+        except Exception as exc:
+            outcome.append(exc)
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    time.sleep(0.3)
+    handle.stop()
+    thread.join(timeout=5)
+    assert len(outcome) == 1
+    assert isinstance(outcome[0], JobCancelledError)
+    assert handle.snapshot()["state"] == "cancelled"
+
+
+def test_job_manager_delegates_control_to_active_handle():
+    manager = JobManager()
+    handle = manager.begin("enroll", 3)
+    manager.pause()
+    assert handle.snapshot()["state"] == "paused"
+    manager.resume()
+    assert handle.snapshot()["state"] == "running"
+    manager.stop()
+    assert handle.snapshot()["state"] == "cancelled"
+    manager.finish()
+
+    # Control calls without an active handle are harmless no-ops.
+    manager.pause()
+    manager.resume()
+    manager.stop()
+    assert manager.snapshot() is None

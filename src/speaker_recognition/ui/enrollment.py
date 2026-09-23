@@ -273,8 +273,9 @@ async function settleWork(responsePromise){
     if(window.sesatlasLibrary&&typeof window.sesatlasLibrary.refreshCatalog==='function')window.sesatlasLibrary.refreshCatalog();
     clearMessage();
   }catch(error){
-    showMessage(error.message);
-    $('en-result').innerHTML=`<div class="empty">İşlem tamamlanamadı.<br>${escapeHtml(error.message)}</div>`;
+    const message=error.message==='Job was stopped'?'Kayıt durduruldu; tamamlanan konuşmacılar kataloğa kaydedildi.':error.message;
+    showMessage(message);
+    $('en-result').innerHTML=`<div class="empty">İşlem tamamlanamadı.<br>${escapeHtml(message)}</div>`;
   }finally{
     $('en-submit').disabled=false;$('en-submit').textContent=modeInfo[mode].button;
   }
@@ -377,7 +378,7 @@ $('en-workForm').addEventListener('submit',async event=>{
   if(mode==='bulk'&&window.sesatlasRunWithProgress){
     window.sesatlasRunWithProgress(
       responsePromise.then(response=>response.ok),
-      job=>{$('en-result').innerHTML=`${window.sesatlasJobBar?window.sesatlasJobBar(job):''}<div class="empty">Konuşmacılar kaydediliyor; bu sekmeyi kapatmayın…</div>`},
+      job=>{$('en-result').innerHTML=`${window.sesatlasJobBar?`<div class="jobctl">${job.state==='paused'?'<button type="button" data-jobact="resume">Devam</button>':'<button type="button" data-jobact="pause">Duraklat</button>'}<button type="button" data-jobact="stop" class="danger">Durdur</button>${job.state==='paused'?'<span class="hint">Duraklatıldı; sürerken yeni işlem başlatılamaz.</span>':''}</div>`:''}${window.sesatlasJobBar?window.sesatlasJobBar(job):''}<div class="empty">Konuşmacılar kaydediliyor; bu sekmeyi kapatmayın…</div>`},
       ()=>settleWork(responsePromise)
     );
   }else{
@@ -395,6 +396,13 @@ $('en-batchDataSource').addEventListener('change',loadBatchInventory);
 $('en-hardFilter').addEventListener('change',()=>{syncQuickFields();saveQuickSettings()});
 $('en-hardMin').addEventListener('change',saveQuickSettings);
 $('en-hardTail').addEventListener('change',saveQuickSettings);
+$('en-result').addEventListener('click',async event=>{
+  const button=event.target.closest('[data-jobact]');
+  if(!button)return;
+  try{
+    await parseResponse(await fetch(`/v1/jobs/${button.dataset.jobact}`,{method:'POST'}));
+  }catch(error){showMessage(error.message)}
+});
 async function preselectSource(id){
   setMode('bulk');
   $('en-batchOrigin').value='source';

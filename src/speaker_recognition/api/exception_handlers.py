@@ -21,7 +21,7 @@ from speaker_recognition.exceptions import (
 )
 
 from .inference_executor import InferenceCrashError, InferenceTimeoutError
-from .jobs import JobBusyError
+from .jobs import JobBusyError, JobCancelledError
 
 
 def register_handlers(app: FastAPI) -> None:
@@ -42,6 +42,10 @@ def register_handlers(app: FastAPI) -> None:
     @app.exception_handler(JobBusyError)
     async def job_busy_handler(_: Request, exc: JobBusyError) -> JSONResponse:
         return JSONResponse(status_code=409, content={"error": "JOB_BUSY", "detail": str(exc)})
+
+    @app.exception_handler(JobCancelledError)
+    async def job_cancelled_handler(_: Request, exc: JobCancelledError) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"error": "JOB_CANCELLED", "detail": str(exc)})
 
     @app.exception_handler(AudioSkippedError)
     async def audio_skipped_handler(_: Request, exc: AudioSkippedError) -> JSONResponse:
