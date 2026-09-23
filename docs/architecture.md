@@ -21,6 +21,26 @@ modellerini kullanır. Model adaptörleri ihtiyaç edilene kadar import edilmez.
 11. `data_sources.py`: Yerel klasör/SQLite kaynak kataloğu, envanter ve güvenli dosya çözümleme.
 12. `api/` (REST + web arayüzü), `ui/` (web sayfa varlıkları), `cli/`, `benchmark/`: Dış kullanım yüzeyleri.
 
+## Yerleşim ve birleştirme kararları
+
+Kaynak yerleşimi 0.13.1'de sadeleştirildi: `pipeline.py` ve `identification.py` tek kök modül
+oldu; web UI varlıkları `api/*_ui.py` yerine üst seviye `ui/` paketine taşındı; `vad`,
+`diarization` ve `emotion` fabrikaları paket `__init__` içine alındı; `config/fingerprint.py`
+`config.models` içine, `enrollment/aggregation.py` + `sub_centers.py` `enrollment/centroids.py`
+içine birleştirildi; `management/dedup.py` `enrollment/` altına taşındı; `benchmark/metrics.py`
+`runner.py` içine alındı. `config/loader.py` şema/yükleme ayrımı olarak ayrı kalır.
+
+Aşağıdaki modüller **bilinçli olarak ayrı** tutulur; birbirinin kopyası değildir:
+
+- `api/playback.py`: sunucu tarafında yüklenen sesi kısa ömürlü token'la saklayan depo.
+  `ui/audio_player.py`: tarayıcıda çalışan oynatıcı/dosya gezgini bileşeni.
+- `embedding/factory.py`: yapılandırmaya göre embedder üretir. `embedding/registry.py`: yalnız
+  statik köken (provenance) meta verisi tutar, ağır bağımlılık yüklemez.
+- `exceptions.py`: domain hata tipleri. `api/exception_handlers.py`: bu tiplerin HTTP
+  durum kodlarına eşlenmesi.
+- `search/factory.py` ve `stt/factory.py`: sağlayıcı seçimi paket `__init__` yerine ayrı
+  dosyada tutulur; gerçek backend sayısı artarsa genişletilir.
+
 ## Servis oluşturma
 
 `pipeline.py::create_services` şu bağımlılıkları oluşturur:
