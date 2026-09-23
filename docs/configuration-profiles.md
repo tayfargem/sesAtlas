@@ -228,7 +228,7 @@ yanıtları aktif `aggregation` ve parametreleri döndürür.
 
 ## Yinelenen konuşmacı tespiti ve birleştirme ayarları
 
-Konuşmacılar ekranındaki "Yinelenenleri bul…" aracının eşikleri `speaker_management` bölümünde
+Kütüphane → Katalog sekmesindeki "Yinelenenleri bul…" aracının eşikleri `speaker_management` bölümünde
 ayarlanır (Ayarlar → Operasyon → Konuşmacı yönetimi):
 
 ```yaml

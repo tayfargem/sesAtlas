@@ -10,10 +10,10 @@ from speaker_recognition.ui import (
     CONFIG_UI_HTML,
     DASHBOARD_UI_HTML,
     DATA_UI_HTML,
-    SPEAKERS_UI_HTML,
+    LIBRARY_UI_HTML,
     THEME_CSS,
     THEME_JS,
-    USER_UI_HTML,
+    TOOLS_UI_HTML,
 )
 from speaker_recognition.ui.audio_player import inject_player
 
@@ -29,12 +29,31 @@ router = APIRouter(include_in_schema=False)
 def root():
     from fastapi.responses import RedirectResponse
 
-    return RedirectResponse("/ui")
+    return RedirectResponse("/ui/tools")
 
 
 @router.get("/ui", response_class=HTMLResponse, include_in_schema=False)
-def user_ui():
-    return inject_player(USER_UI_HTML)
+def ui_legacy():
+    from fastapi.responses import RedirectResponse
+
+    return RedirectResponse("/ui/tools")
+
+
+@router.get("/ui/tools", response_class=HTMLResponse, include_in_schema=False)
+def tools_ui():
+    return inject_player(TOOLS_UI_HTML)
+
+
+@router.get("/ui/library", response_class=HTMLResponse, include_in_schema=False)
+def library_ui():
+    return inject_player(LIBRARY_UI_HTML)
+
+
+@router.get("/ui/speakers", response_class=HTMLResponse, include_in_schema=False)
+def speakers_legacy():
+    from fastapi.responses import RedirectResponse
+
+    return RedirectResponse("/ui/library?tab=catalog")
 
 
 @router.get("/ui/theme.css", include_in_schema=False)
@@ -75,8 +94,3 @@ def data_ui():
 @router.get("/ui/benchmark-details", response_class=HTMLResponse, include_in_schema=False)
 def benchmark_details_ui():
     return BENCHMARK_DETAILS_UI_HTML
-
-
-@router.get("/ui/speakers", response_class=HTMLResponse, include_in_schema=False)
-def speakers_ui():
-    return SPEAKERS_UI_HTML

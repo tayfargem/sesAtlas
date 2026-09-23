@@ -2,6 +2,18 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.16.0] - 2026-09-23
+
+- feat: split the single user page into Tools, Library and a shared registration widget. The old
+  `/ui` page becomes `/ui/tools` (identify, verify, multi-speaker, emotion, transcribe) with `/`
+  and `/ui` redirecting there and a quickbar into the new `/ui/library` page. Library hosts three
+  tabs — Kayıt (batch/single enrollment plus "Kaydı Kaydet" recordings) via the shared
+  `ui/enrollment.py` widget, Katalog (the former `/ui/speakers` page, which now redirects to
+  `/ui/library?tab=catalog`) and Bütünlük (default tab) consuming the same `GET /v1/coherence`
+  report; `?tab=register&source=<id>` deep-links Veri Kaynakları'ndaki "Kayıt" into the
+  registration tab with that source preselected. `ui/user.py` and `ui/speakers.py` are deleted;
+  theme.js nav, integration tests and docs are updated to the new routes.
+
 ## [0.15.0] - 2026-09-23
 
 - feat: add a shared catalog-coherence report. A new `enrollment/coherence.py` service builds one health report — config-fingerprint mismatches, duplicate clusters/suggestions (reusing the dedup matcher), thin speakers and per-model coverage — consumed identically by the library Bütünlük tab and simple queries through `GET /v1/coherence` (`checks` and `minActiveReferences` query params select what runs). `GET /v1/speakers/config-status` and `GET /v1/speakers/duplicates` become thin wrappers over the same report so every caller sees consistent data.
