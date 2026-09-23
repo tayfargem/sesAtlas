@@ -2,6 +2,16 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.17.0] - 2026-09-23
+
+- feat: add per-operation record-filter quick settings to Library › Kayıt. The shared
+  registration widget (`ui/enrollment.py`) gains a "Hızlı ayarlar" card that adapts to the
+  selected mode: Konuşmacı Kaydet and Toplu Kayıt (multi-recording operations) show a single
+  "Sert kayıt filtreleme" toggle plus editable presets (`enrollment.hard_filter_min_seconds`
+  default 120, `enrollment.hard_filter_tail_seconds` default 60); changes are persisted through
+  `POST /v1/config/save` so the extraction-fingerprint and coherence model stays consistent.
+  Register mode keeps its own diarization-based flow.
+
 ## [0.16.1] - 2026-09-23
 
 - maint: reformat four files that failed the pre-push ruff format gate. Apply `ruff format` to

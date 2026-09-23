@@ -394,6 +394,15 @@ def test_configuration_ui_and_validation(demo_config):
         assert 'data-libtab="catalog"' in library.text
         assert 'data-libtab="coherence"' in library.text
 
+        # 0.17.0: per-operation record-filter quick settings in the Kayıt tab.
+        assert 'id="en-quickSettings"' in library.text
+        assert "Hızlı ayarlar" in library.text
+        assert 'id="en-hardFilter"' in library.text
+        assert 'id="en-hardMin" type="number" min="1" step="1" value="120"' in library.text
+        assert 'id="en-hardTail" type="number" min="1" step="1" value="60"' in library.text
+        assert "async function saveQuickSettings" in library.text
+        assert "/v1/config/save" in library.text
+
         legacy = client.get("/ui/speakers")
         assert legacy.status_code == 200
         assert "Konuşmacı Kataloğu" in legacy.text

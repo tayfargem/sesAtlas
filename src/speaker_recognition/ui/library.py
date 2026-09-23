@@ -216,6 +216,18 @@ _BASE_CSS = """
     .coh-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
     .coh-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
     .coh-actions button { padding:9px 12px; font-size:12.5px; }
+    .quick-settings { margin-bottom:18px; }
+    .qs-body { padding:14px 21px 18px; }
+    .qs-toggle { display:flex; align-items:center; gap:9px; font-weight:800; font-size:14px; color:var(--text); cursor:pointer; }
+    .qs-toggle input { width:auto; }
+    .qs-help { margin:9px 0 0; }
+    .qs-help b { color:var(--text); }
+    .qs-fields { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:15px; }
+    .qs-fields input[type=number] { width:100%; padding:10px 11px; color:var(--text); background:#081422; border:1px solid #3b506d; border-radius:10px; outline:none; font:inherit; }
+    .qs-fields input[type=number]:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(73,189,255,.1); }
+    .qs-fields input[type=number]:disabled { opacity:.45; }
+    #en-quickStatus { margin-top:10px; }
+    @media(max-width:590px){ .qs-fields{grid-template-columns:1fr} }
     @media(max-width:850px){ .modes{grid-template-columns:1fr 1fr}.workspace{grid-template-columns:1fr}.side{grid-template-columns:1fr 1fr}.intro{align-items:start} }
     @media(max-width:590px){ .shell{margin-top:24px}.intro{display:block}.ready{margin-top:13px}.modes,.fields,.side{grid-template-columns:1fr}.drop{min-height:180px} }
 """
