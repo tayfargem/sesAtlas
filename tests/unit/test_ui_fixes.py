@@ -8,6 +8,7 @@ import re
 
 from speaker_recognition.ui.enrollment import ENROLLMENT_WIDGET_HTML, ENROLLMENT_WIDGET_JS
 from speaker_recognition.ui.library import _CATALOG_HTML, _CATALOG_JS
+from speaker_recognition.ui.theme import THEME_CSS, THEME_JS
 from speaker_recognition.ui.tools import TOOLS_JS, TOOLS_MAIN_HTML
 from speaker_recognition.ui.workspace import _WORKSPACE_JS, WORKSPACE_UI_HTML
 
@@ -118,3 +119,19 @@ def test_player_muted_fallback_matches_theme_token() -> None:
 
     assert "#9fb0c5" not in _PLAYER_CSS
     assert "var(--muted,#a9b9cc)" in _PLAYER_CSS
+
+
+def test_shared_design_tokens_and_language_api_are_served() -> None:
+    assert "--space-1:4px" in THEME_CSS
+    assert "--space-8:40px" in THEME_CSS
+    assert "--radius-card:12px" in THEME_CSS
+    assert "--control-lg:44px" in THEME_CSS
+    assert "window.sesatlasI18n" in THEME_JS
+    assert "setLocale" in THEME_JS
+    assert "sesatlas-language" in THEME_JS
+
+
+def test_workspace_language_switch_stays_presentation_only() -> None:
+    assert "id=\"globalLanguage\"" in THEME_JS
+    assert "id=\"languageSelect\"" in WORKSPACE_UI_HTML
+    assert "sesatlas:locale" in WORKSPACE_UI_HTML

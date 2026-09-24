@@ -77,6 +77,9 @@ BASE_CSS = r"""
     .metric span:first-child { color:var(--muted); }
     .speaker-result { padding:12px 0; border-bottom:1px solid var(--line); }
     .speaker-result:last-child { border-bottom:0; }
+    .original-audio-action { margin:var(--space-3) 0; }
+    .audio-action { border-color:var(--accent); background:rgba(73,189,255,.12); color:var(--accent); }
+    .catalog-link { color:var(--accent); font-weight:700; text-decoration:none; }
     .metric-results { display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px; }
     .metric-result { padding:14px;border:1px solid var(--line);border-radius:13px;background:var(--panel2); }
     .metric-result .identity { font-size:20px; }
@@ -122,6 +125,11 @@ LIBRARY_CSS = r"""
     .libtab { padding:11px 16px; background:transparent; border:1px solid transparent; border-bottom-width:2px; color:var(--muted); font-weight:800; font-size:13.5px; cursor:pointer; border-top-left-radius:10px; border-top-right-radius:10px; }
     .libtab:hover { color:var(--text); }
     .libtab.active { color:var(--text); background:var(--panel2); border-color:var(--line); border-bottom-color:var(--accent); }
+    .merge-layout{display:flex;gap:var(--space-3);align-items:end;flex-wrap:wrap}
+    .catalog-table-panel{padding:var(--space-2) var(--space-3)}
+    .table-scroll{overflow-x:auto}
+    .select-col{width:34px}
+    .coh-title{margin:0}
     .tabpanel { display:none; }
     .tabpanel.active { display:block; }
     .pick { display:flex; gap:9px; align-items:center; padding:7px 10px; border-radius:9px; background:#091625; margin-top:6px; font-size:12.5px; }

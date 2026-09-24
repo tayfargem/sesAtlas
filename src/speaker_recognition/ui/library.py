@@ -35,7 +35,7 @@ _CATALOG_HTML = """<h2>Konuşmacı Kataloğu</h2><p class="lead">Kayıtlı konu�
   <button data-action="clear-selection">Seçimi bırak</button>
 </div>
 <div id="mergePanel">
-  <div style="display:flex;gap:14px;align-items:end;flex-wrap:wrap">
+  <div class="merge-layout">
     <div class="field"><span>Kaynak (yutulacak kişi)</span><select id="mergeSource"></select></div>
     <div class="field"><span>Hedef (kalacak kişi)</span><select id="mergeTarget" data-action="merge-target"></select></div>
     <button class="primary" data-action="submit-merge">Birleştir</button>
@@ -47,12 +47,12 @@ _CATALOG_HTML = """<h2>Konuşmacı Kataloğu</h2><p class="lead">Kayıtlı konu�
   <div class="duphead"><strong>Yinelenen kişiler</strong><span class="muted" id="dupMeta"></span></div>
   <div id="dupBody" class="muted">Yükleniyor…</div>
 </div>
-<div class="panel" style="padding:6px 12px">
-  <div style="overflow-x:auto">
+<div class="panel catalog-table-panel">
+  <div class="table-scroll">
     <table>
       <thead>
         <tr>
-          <th style="width:34px"><input type="checkbox" id="selAll" data-action="select-all"></th>
+          <th class="select-col"><input type="checkbox" id="selAll" data-action="select-all"></th>
           <th class="sortable" data-key="externalId" data-action="sort">Kimlik <span id="s-externalId"></span></th>
           <th class="sortable" data-key="displayName" data-action="sort">Görünen ad <span id="s-displayName"></span></th>
           <th>Modeller</th>
@@ -68,7 +68,7 @@ _CATALOG_HTML = """<h2>Konuşmacı Kataloğu</h2><p class="lead">Kayıtlı konu�
   <div id="moreRow" class="more"></div>
   <div class="footnote">Model rozetleri, konuşmacı imzasının hangi embedding modeliyle çıkarıldığını gösterir (üzerine gelinince yaklaşım ve boyut görünür). Yeni kayıtlarda kimlik otomatik üretilir; görünen ad serbestçe tekrarlanabilir.</div>
 </div>
-<div id="warnings" class="issue warn" style="display:none"></div>
+<div id="warnings" class="issue warn" hidden></div>
 <div id="status"></div>"""
 
 _CATALOG_JS = r"""(()=>{
@@ -189,7 +189,7 @@ window.sesatlasCatalog={load,render,onSearch,sortBy,toggleMerge,toggleDuplicates
 """
 
 _COH_HTML = """<div class="coh-toolbar">
-  <h2 style="margin:0">Bütünlük</h2>
+  <h2 class="coh-title">Bütünlük</h2>
   <button id="coh-rerun" class="primary" type="button">Raporu yenile</button>
   <span id="coh-status" class="coh-status coh-ok">Bütünlük raporu bekleniyor…</span>
 </div>
