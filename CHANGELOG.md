@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.31.0] - 2026-09-24
+
+- feat: UIfix.md 3.2: client-side audio precheck rejects out-of-range files before upload. Enrollment decodes each selected file with AudioContext and caches its duration, showing per-file duration in the file list. Files below audio.min_file_duration_seconds, and files above audio.max_duration_seconds when over_duration_policy is not truncate, are dropped before the upload with a visible rejected count and a named list. Under the truncate policy long files upload with a 'will be truncated' note instead. Limits are read from the live config (no hard-coded seconds), a precheck token discards stale decode passes when the selection or mode changes, and the cache is cleared per mode. Undecodable formats fall through to server-side validation. Covered by a new Playwright test (0.4s file against a 1.0s minimum) and unit guards.
+
 ## [0.30.0] - 2026-09-24
 
 - feat: UIfix.md 3.1: settings search box filters fields as you type. Adds an 'Ayarlarda ara' search input to the settings page that matches field labels, dotted config paths and help text. While searching, category tabs hide and matches span every section; the match count is announced via role=status, Escape and the Temizle button reset the query, and an empty result explains itself. Renames the render() array guard to a filter predicate (equivalent behavior, keeps malformed literals from creating stray inputs) and updates the unit/integration assertions accordingly.

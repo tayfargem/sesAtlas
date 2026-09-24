@@ -15,6 +15,7 @@ _INLINE_EVENT_RE = re.compile(r"\son(click|change|input)=")
 
 # --- B1: distinct bulk counter id -------------------------------------------
 
+
 def test_enrollment_bulk_counter_uses_distinct_id() -> None:
     # HTML has exactly one speaker-count element and a dedicated bulk counter.
     assert ENROLLMENT_WIDGET_HTML.count('id="en-speakerCount"') == 1
@@ -25,12 +26,14 @@ def test_enrollment_bulk_counter_uses_distinct_id() -> None:
 
 # --- B2: error state reveals the batch field ---------------------------------
 
+
 def test_enrollment_error_state_reveals_batch_field() -> None:
     assert "inventoryState!=='error'" in ENROLLMENT_WIDGET_JS
     assert 'id="en-retryInventory"' in ENROLLMENT_WIDGET_JS
 
 
 # --- B3: catalog has no inline handlers and exposes a driver object -----------
+
 
 def test_catalog_html_has_no_inline_event_handlers() -> None:
     assert not _INLINE_EVENT_RE.search(_CATALOG_HTML)
@@ -44,3 +47,23 @@ def test_catalog_js_exposes_window_driver() -> None:
 def test_workspace_refreshes_catalog_through_driver() -> None:
     assert "sesatlasCatalog.load()" in _WORKSPACE_JS
     assert "window.load" not in _WORKSPACE_JS
+
+
+# --- 3.2: client-side audio precheck ------------------------------------------
+
+
+def test_enrollment_prechecks_audio_before_upload() -> None:
+    # Duration comes from the browser decoder and the verdict is cached per file.
+    assert "decodeAudioData" in ENROLLMENT_WIDGET_JS
+    assert "const checkKey=file=>" in ENROLLMENT_WIDGET_JS
+    assert "const fileChecks=new Map();" in ENROLLMENT_WIDGET_JS
+    # Limits come from the live config, not hard-coded numbers.
+    assert "min_file_duration_seconds" in ENROLLMENT_WIDGET_JS
+    assert "max_duration_seconds" in ENROLLMENT_WIDGET_JS
+    # A stale decode pass must not overwrite a newer selection.
+    assert "precheckToken" in ENROLLMENT_WIDGET_JS
+    # The rejected count is surfaced instead of silently dropping the file.
+    assert "süre sınırı nedeniyle elendi" in ENROLLMENT_WIDGET_JS
+    assert "file-dur" in ENROLLMENT_WIDGET_JS
+    # Mode switches clear the cache so a new selection is re-checked.
+    assert "fileChecks.clear()" in ENROLLMENT_WIDGET_JS

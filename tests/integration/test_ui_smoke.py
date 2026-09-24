@@ -11,6 +11,7 @@ import socket
 import threading
 import time
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 import uvicorn
@@ -30,12 +31,13 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
-@pytest.fixture
-def live_server(demo_config) -> Iterator[str]:
-    app = create_app(demo_config)
+def _serve(config: Any) -> Iterator[str]:
+    app = create_app(config)
     port = _free_port()
-    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", access_log=False)
-    server = uvicorn.Server(config)
+    uconfig = uvicorn.Config(
+        app, host="127.0.0.1", port=port, log_level="warning", access_log=False
+    )
+    server = uvicorn.Server(uconfig)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     deadline = time.monotonic() + 15
@@ -49,6 +51,18 @@ def live_server(demo_config) -> Iterator[str]:
     finally:
         server.should_exit = True
         thread.join(timeout=10)
+
+
+@pytest.fixture
+def live_server(demo_config) -> Iterator[str]:
+    yield from _serve(demo_config)
+
+
+@pytest.fixture
+def live_server_with_min_duration(demo_config) -> Iterator[str]:
+    """Same server with a real minimum duration so the precheck has a limit."""
+    demo_config.audio.min_file_duration_seconds = 1.0
+    yield from _serve(demo_config)
 
 
 def _active_panel(page: Page, tab: str) -> bool:
@@ -90,5 +104,34 @@ def test_workspace_load_tabs_submits_player_esc(live_server: str) -> None:
             assert not page.is_visible("#spModal")
             restored = page.evaluate("document.activeElement && document.activeElement.id")
             assert restored == "libtab-register"
+        finally:
+            browser.close()
+
+
+def test_enrollment_precheck_rejects_short_file_before_upload(
+    live_server_with_min_duration: str, tone_factory
+) -> None:
+    """A file shorter than audio.min_file_duration_seconds is dropped client-side."""
+    short = tone_factory("short.wav", 300, duration=0.4)
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            base = live_server_with_min_duration
+            page.goto(base + "/ui/workspace?tab=register", wait_until="load")
+            # Wait for /v1/config so the precheck knows the configured minimum.
+            page.wait_for_function("document.getElementById('en-hardFilter') !== null")
+            page.set_input_files("#en-audioFiles", str(short))
+            page.wait_for_function(
+                "document.getElementById('en-fileSummary')"
+                "&&document.getElementById('en-fileSummary').textContent.includes('süre sınırı')",
+                timeout=15000,
+            )
+            # The short file is listed as rejected and no longer staged for upload.
+            assert "elendi" in page.inner_text("#en-fileSummary")
+            assert page.inner_text("#en-message").strip() != ""
         finally:
             browser.close()

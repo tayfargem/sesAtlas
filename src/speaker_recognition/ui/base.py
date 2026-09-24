@@ -57,6 +57,9 @@ BASE_CSS = r"""
     .file span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .file em { color:var(--muted); font-style:normal; white-space:nowrap; }
     .file .file-name { display:flex; flex-direction:column; min-width:0; }
+    .file .file-name em { white-space:normal; overflow-wrap:anywhere; }
+    .file .file-dur { color:var(--muted); font-variant-numeric:tabular-nums; }
+    .file .file-dur.warn { color:var(--warn); font-weight:700; }
     .file .file-size { flex:0 0 auto; color:var(--muted); font-size:12px; }
     .submit { width:100%; margin-top:16px; padding:13px; color:white; font-weight:800; border:1px solid #4bc7ff; border-radius:11px; background:linear-gradient(135deg,#0788c5,#1764bc); cursor:pointer; }
     .submit:hover { filter:brightness(1.12); }

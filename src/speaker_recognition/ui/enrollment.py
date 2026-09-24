@@ -161,6 +161,12 @@ const modeInfo={
   bulk:{title:'Toplu konuşmacı kaydı',hint:'Kullanıcı klasörlerini veya CSV manifestini seçin; kayıtlı veri kaynağı da kullanılabilir.',button:'Toplu Kaydı Başlat',multiple:true,needsId:false}
 };
 let mode='enroll',selectedFiles=[],speakers=[],dataSources=[],sourceInventory=[],gsmInventory=null,quickConfig=null,quickSaving=0,quickStatusTimer=0,skippedFiles=0,selectedSpeakerIds=new Set(),selectedPhones=new Set(),inventoryState='idle';
+// Client-side audio precheck: AudioContext-decoded durations keyed by a stable
+// file identity, plus the verdict that keeps an upload from failing server-side.
+const fileChecks=new Map();
+let precheckToken=0,rejectedFiles=0;
+const PRECHECK_MAX_FILES=24;
+const checkKey=file=>`${file.name}|${file.size}|${file.lastModified}`;
 const $=id=>document.getElementById(id);
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function parseResponse(response){const text=await response.text();let data=null;try{data=text?JSON.parse(text):null}catch{data=text}if(!response.ok){const detail=data&&typeof data.detail==='string'?data.detail:(data&&data.detail?JSON.stringify(data.detail):text||`HTTP ${response.status}`);throw new Error(detail)}return data}
@@ -176,7 +182,7 @@ function setMode(value){
   $('en-identityFields').hidden=!info.needsId;
   $('en-displayField').hidden=!['enroll','register'].includes(mode);
   $('en-bulkFields').hidden=mode!=='bulk';
-  $('en-audioFiles').multiple=info.multiple;selectedFiles=[];skippedFiles=0;$('en-audioFiles').value='';renderFiles();clearMessage();
+  $('en-audioFiles').multiple=info.multiple;selectedFiles=[];skippedFiles=0;rejectedFiles=0;fileChecks.clear();precheckToken++;$('en-audioFiles').value='';renderFiles();clearMessage();
   if(mode==='bulk'){$('en-audioFiles').setAttribute('webkitdirectory','');$('en-audioFiles').setAttribute('directory','')}
   else{$('en-audioFiles').removeAttribute('webkitdirectory');$('en-audioFiles').removeAttribute('directory')}
   $('en-dropTitle').textContent=mode==='bulk'?'Kullanıcı klasörlerini içeren ana klasörü seçin':(info.multiple?'Ses dosyalarını seçin veya buraya sürükleyin':'Ses dosyası seçin veya buraya sürükleyin');
@@ -251,6 +257,50 @@ function speakerFolders(){
   selectedFiles.forEach(file=>{const parts=relativePathOf(file).split('/').filter(Boolean);if(parts.length>2)folders.add(parts[1])});
   return [...folders];
 }
+function precheckLimits(){
+  const audio=(quickConfig&&quickConfig.audio)||{};
+  return {min:Number(audio.min_file_duration_seconds)||0,max:Number(audio.max_duration_seconds)||0,truncate:(audio.over_duration_policy||'reject')==='truncate'};
+}
+function applyPrecheckVerdicts(){
+  const {min,max,truncate}=precheckLimits();
+  const keep=[],rejected=[];
+  selectedFiles.forEach(file=>{
+    const check=fileChecks.get(checkKey(file));
+    if(!check||!check.verdict){keep.push(file);return}
+    if(check.verdict==='short'||(check.verdict==='long'&&!truncate))rejected.push({file,check});else keep.push(file);
+  });
+  rejectedFiles=rejected.length;
+  if(rejected.length)selectedFiles=keep;
+  return rejected;
+}
+async function precheckFiles(){
+  const token=++precheckToken;
+  const limits=precheckLimits();
+  const pending=selectedFiles.filter(file=>!fileChecks.has(checkKey(file))).slice(0,PRECHECK_MAX_FILES);
+  if(!pending.length)return;
+  const AudioCtor=window.AudioContext||window.webkitAudioContext;
+  let ctx=null;
+  if(AudioCtor){try{ctx=new AudioCtor()}catch{ctx=null}}
+  for(const file of pending){
+    let duration=null;
+    if(ctx){try{duration=(await ctx.decodeAudioData(await file.arrayBuffer())).duration}catch{duration=null}}
+    if(token!==precheckToken)return;
+    const check={duration,verdict:'',note:''};
+    if(duration!=null){
+      if(limits.min>0&&duration<limits.min){check.verdict='short';check.note=`${duration.toFixed(1)} sn · min ${limits.min} sn altında`}
+      else if(limits.max>0&&duration>limits.max){
+        check.verdict=limits.truncate?'truncate':'long';
+        check.note=limits.truncate?`${duration.toFixed(1)} sn · max ${limits.max} sn, baştan kesilecek`:`${duration.toFixed(1)} sn · max ${limits.max} sn üstü`;
+      }else check.note=`${duration.toFixed(1)} sn`;
+    }
+    fileChecks.set(checkKey(file),check);
+  }
+  if(ctx){try{await ctx.close()}catch{}}
+  if(token!==precheckToken)return;
+  const rejected=applyPrecheckVerdicts();
+  renderFiles();
+  if(rejected.length)showMessage(`${rejected.length} dosya süre sınırı nedeniyle çıkarıldı: ${rejected.slice(0,3).map(item=>item.file.name).join(', ')}${rejected.length>3?' …':''}`);
+}
 function renderFiles(){
   const box=$('en-fileList'),summary=$('en-fileSummary');
   const totalBytes=selectedFiles.reduce((sum,file)=>sum+(file.size||0),0);
@@ -259,13 +309,20 @@ function renderFiles(){
   const folders=mode==='bulk'?speakerFolders():[];
   if(folders.length)notes.push(`${folders.length} konuşmacı klasörü`);
   if(skippedFiles)notes.push(`${skippedFiles} desteklenmeyen dosya atlandı`);
+  if(rejectedFiles)notes.push(`${rejectedFiles} dosya süre sınırı nedeniyle elendi`);
   if(mode==='bulk'&&$('en-batchSource').value==='directory'){
     const unattributed=selectedFiles.filter(file=>relativePathOf(file).split('/').filter(Boolean).length<3).length;
     if(unattributed)notes.push(`${unattributed} dosya ana klasör kökünde (konuşmacı klasörü yok); kaydedilmeyecek`);
   }
   summary.hidden=!notes.length;summary.textContent=notes.join(' · ');
   if(!selectedFiles.length){box.innerHTML='';return}
-  box.innerHTML=selectedFiles.slice(0,120).map((file,index)=>{const rel=relativePathOf(file);const path=rel.includes('/')?rel:null;return `<div class="file"><span class="file-name"><strong>${escapeHtml(file.name)}</strong>${path?`<em>${escapeHtml(path)}</em>`:''}</span><span class="file-size">${(file.size/1024/1024).toFixed(1)} MB</span><button type="button" class="iconbtn" data-remove-file="${index}" title="Dosyayı listeden çıkar">✕</button></div>`}).join('')+(selectedFiles.length>120?`<div class="file">… ve ${selectedFiles.length-120} dosya daha</div>`:'');
+  box.innerHTML=selectedFiles.slice(0,120).map((file,index)=>{
+    const rel=relativePathOf(file);
+    const path=rel.includes('/')?rel:null;
+    const check=fileChecks.get(checkKey(file));
+    const note=check&&check.note?`<em class="file-dur${check.verdict?' warn':''}">${escapeHtml(check.note)}</em>`:'';
+    return `<div class="file"><span class="file-name"><strong>${escapeHtml(file.name)}</strong>${path?`<em>${escapeHtml(path)}</em>`:''}${note}</span><span class="file-size">${(file.size/1024/1024).toFixed(1)} MB</span><button type="button" class="iconbtn" data-remove-file="${index}" title="Dosyayı listeden çıkar">✕</button></div>`;
+  }).join('')+(selectedFiles.length>120?`<div class="file">… ve ${selectedFiles.length-120} dosya daha</div>`:'');
 }
 function addFiles(list){
   const incoming=[...list];
@@ -273,6 +330,7 @@ function addFiles(list){
   skippedFiles+=Math.max(0,incoming.length-files.length);
   if(files.length)selectedFiles=modeInfo[mode].multiple?selectedFiles.concat(files):files.slice(0,1);
   renderFiles();clearMessage();
+  precheckFiles();
 }
 async function loadSpeakers(){
   try{
@@ -416,6 +474,8 @@ async function loadQuickSettings(){
     if(!quickConfig)throw new Error('yapılandırma yanıtı boş');
     applyQuickValues();
     setQuickLocked(false);
+    // Limits are only known once the config arrives; classify what is staged.
+    if(selectedFiles.length)precheckFiles();
   }catch(error){setQuickLocked(true);quickStatus(`Ayarlar alınamadı (${error.message}); kayıt filtresi değiştirilemiyor.`,true)}
 }
 async function saveQuickSettings(){
@@ -519,7 +579,7 @@ window.sesatlasTabs($('en-modes'),tab=>setMode(tab.dataset.enMode));
 window.sesatlasDropKeys($('en-drop'),()=>$('en-audioFiles').click());
 $('en-audioFiles').addEventListener('change',event=>addFiles(event.target.files));
 $('en-folderPicker').addEventListener('change',event=>addFiles(event.target.files));
-$('en-fileList').addEventListener('click',event=>{const button=event.target.closest('[data-remove-file]');if(!button)return;selectedFiles.splice(Number(button.dataset.removeFile),1);renderFiles()});
+$('en-fileList').addEventListener('click',event=>{const button=event.target.closest('[data-remove-file]');if(!button)return;const file=selectedFiles[Number(button.dataset.removeFile)];if(file)fileChecks.delete(checkKey(file));selectedFiles.splice(Number(button.dataset.removeFile),1);renderFiles()});
 ['dragover','drop'].forEach(type=>$('en-drop').addEventListener(type,event=>{event.preventDefault();if(type==='drop')addFiles(event.dataTransfer.files)}));
 $('en-batchOrigin').addEventListener('change',updateBulkControls);
 $('en-batchSource').addEventListener('change',updateBulkControls);
