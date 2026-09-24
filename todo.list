@@ -22,3 +22,5 @@ feat: analysis_window_seconds önerisini (120–180 sn) gerçek çağrı kayıtl
 feat: transfer/sayıcı tespiti için ayrı ses analiz modülü
 
 feat: domain kalibrasyonu, klasör benchmark sızıntısı, stereo eşik, zengin kalite ölçüsü, pencere örnekleme, Hybrid ablation, SER frame-level birleştirme ve VAD/config alternatifleri (FireRedVAD, EEND-VC, VBx, PLDA) gerçek veri matrisiyle doğrula
+feat: tek kayıt/veri kaynağı modeli ve görev başına tek toplu analiz yolu — ortak doğrulayıcı, veri kaynakları listesinde kütüphane kaynağı, /v1/analysis/batch JSON gövde (M2)
+feat: tek çalışma alanı arayüzü — Kaynaklar/Kayıt/Analiz/Katalog/Bütünlük sekmeleri tek sayfada, yönlendirmeler ve gezinme (M3)

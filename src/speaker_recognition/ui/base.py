@@ -135,6 +135,9 @@ LIBRARY_CSS = r"""
 TOOLS_CSS = r"""
     .shell { width:min(1120px,calc(100% - 32px)); }
     .modes { grid-template-columns:repeat(2,1fr); }
+    .intro-side { display:flex; flex-direction:column; align-items:flex-end; gap:10px; }
+    .intro-action { padding:9px 15px; border:1px solid var(--accent); border-radius:11px; background:rgba(73,189,255,.12); color:var(--accent); font-weight:800; text-decoration:none; white-space:nowrap; }
+    .intro-action:hover { background:rgba(73,189,255,.2); }
     .tool-section { margin-bottom:18px; }
     .sources { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; padding:6px 21px 22px; }
     .source { position:relative; display:block; min-height:100px; padding:14px 14px 14px 42px; text-align:left; color:var(--text); background:rgba(16,29,48,.75); border:1px solid var(--line); border-radius:14px; cursor:pointer; }

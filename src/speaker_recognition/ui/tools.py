@@ -23,7 +23,7 @@ TOOLS_UI_HTML = r"""<!doctype html>
   <main class="shell">
     <div class="intro">
       <div><h1>Analiz araçları</h1><p class="lead">Önce ses kaynağını, sonra uygulanacak işlemi seçin. Konuşmacı kaydı, katalog yönetimi ve bütünlük denetimi Kütüphane ekranındadır. Toplu kaynaklarda sonuçlar dosya başına tabloda gösterilir ve CSV olarak dışa aktarılabilir.</p></div>
-      <div id="ready" class="ready"><span class="dot"></span><span>Servis kontrol ediliyor…</span></div>
+      <div class="intro-side"><a class="intro-action" href="/ui/library?tab=register">Konuşmacı kaydet</a><div id="ready" class="ready"><span class="dot"></span><span>Servis kontrol ediliyor…</span></div></div>
     </div>
     <section class="card tool-section" aria-labelledby="sourceTitle">
       <div class="card-head"><h2 id="sourceTitle">1 · Ses kaynağı</h2><p class="hint">Analiz edilecek sesi nereden seçeceğinizi belirleyin. Tek dosya tekil, diğerleri toplu çalışır.</p></div>

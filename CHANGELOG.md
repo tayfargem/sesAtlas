@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.26.3] - 2026-09-24
+
+- fix: Library kayıt bileşeni veri kaynaklarını ve konuşmacı listesini doğru yanıt alanından çözüyor; Kütüphane varsayılan sekmesi Kayıt ve Araçlar sayfasında görünür "Konuşmacı kaydet" girişi. Kayıt bileşenindeki iki çözümleme hatası düzeltildi: `loadDataSources` `data.items` yerine `data.sources` okur (artık "Kayıtlı veri kaynağı" açılır listesi ve Veri Kaynakları → "Kayıt" derin bağlantısı `?tab=register&source=<id>` çalışır) ve `loadSpeakers` `data.items` yerine `data.speakers` okur (yan panel, otomatik tamamlama ve mevcut kimliğe referans ekleme senaryosu düzelir; mevcut konuşmacılar artık yanlışlıkla yeni kişi olarak açılmaz). `/ui/library` sekme verilmezse varsayılan olarak **Kayıt** sekmesini açar (statik `aria-selected`/`tabindex` da güncellendi); önceki varsayılan Bütünlük'tü. `/ui/tools` girişine Kütüphane Kayıt sekmesine bağlanan "Konuşmacı kaydet" eylemi eklendi. Docs ve integration testleri yeni davranışa göre güncellendi.
+
 ## [0.26.2] - 2026-09-24
 
 - maint: Legacy pages consume shared theme chrome. data, dashboard, architecture, benchmark ve config sayfaları artık kendi :root/body/header/nav stillerini ve statik <header> işaretlemesini taşımıyor — tema tamamen theme.css/theme.js tarafından sağlanıyor (theme.js header'ı yoksa oluşturuyor). config sayfasının başlığı (Ayarlar) main'e taşındı. theme.css'e eksik genel kurallar eklendi: *{box-sizing:border-box}, body margin:0 ve font-family (sayfalardaki kopya kaldırıldığı için global sağlanıyor). Her sayfa 200 servis ediliyor, HTML'de statik header kalmadı.
