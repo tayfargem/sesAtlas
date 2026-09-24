@@ -351,11 +351,19 @@ def test_configuration_ui_and_validation(demo_config):
         assert "olasılık değildir" in response.text
         assert "Konuşmayı Metne Çevir" in response.text
         assert 'id="workForm"' in response.text
-        # 0.26.3: a visible "Konuşmacı kaydet" action links to the Library register tab.
-        assert 'href="/ui/library?tab=register"' in response.text
+        # 0.28.0: the single workspace page serves every legacy route; the
+        # "Konuşmacı kaydet" action links to its register tab.
+        assert 'href="/ui/workspace?tab=register"' in response.text
         assert "Konuşmacı kaydet" in response.text
-        assert "Kütüphane ekranındadır" in response.text
-        assert "Kütüphane" in client.get("/ui/theme.js").text
+        assert "çalışma alanındadır" in response.text
+        assert "her görevin tek akışı vardır" in response.text
+        assert response.text.count('id="status"') == 1
+        assert 'id="ds-status"' in response.text
+        assert 'data-libtab="sources"' in response.text
+        assert 'data-libtab="analysis"' in response.text
+        assert "window.sesatlasWorkspace" in response.text
+        assert 'href="/ui/workspace.css"' in response.text
+        assert "Çalışma Alanı" in client.get("/ui/theme.js").text
         assert 'href="/ui/theme.css"' in response.text
         assert 'src="/ui/theme.js"' in response.text
         assert client.get("/ui/theme.css").headers["content-type"].startswith("text/css")
@@ -370,19 +378,45 @@ def test_configuration_ui_and_validation(demo_config):
         assert "Backend sürümleri" in theme_js
         assert "/v1/version" in theme_js
         assert 'src="/ui/logo"' in theme_js
-        assert "Araçlar" in theme_js
-        assert "Kütüphane" in theme_js
-        assert "'/ui/tools'" in theme_js
-        assert "'/ui/library'" in theme_js
-        assert "'/ui/data'" in theme_js
+        # 0.28.0: navigation is Çalışma Alanı / Dashboard / Sistem / Ayarlar and
+        # the brand links to the workspace (old pages are 307 redirects).
+        assert "Çalışma Alanı" in theme_js
+        assert "Dashboard" in theme_js
+        assert "Sistem" in theme_js
+        assert "Ayarlar" in theme_js
+        assert "'/ui/workspace'" in theme_js
         assert "'/ui/dashboard'" in theme_js
         assert "'/ui/architecture'" in theme_js
         assert "'/ui/settings'" in theme_js
-        assert 'href="/ui/tools"' in theme_js
+        assert "'/ui/tools'" not in theme_js
+        assert "'/ui/library'" not in theme_js
+        assert 'href="/ui/workspace"' in theme_js
         logo = client.get("/ui/logo")
         assert logo.status_code == 200
         assert logo.headers["content-type"] == "image/jpeg"
         assert logo.content.startswith(b"\xff\xd8\xff")
+
+        # 0.28.0: every legacy page is a 307 redirect into the workspace page.
+        legacy_redirects = {
+            "/": "/ui/workspace",
+            "/ui": "/ui/workspace",
+            "/ui/tools": "/ui/workspace?tab=analysis",
+            "/ui/speakers": "/ui/workspace?tab=catalog",
+            "/ui/data": "/ui/workspace?tab=sources",
+            "/ui/library": "/ui/workspace?tab=register",
+        }
+        for url, target in legacy_redirects.items():
+            redirected = client.get(url, follow_redirects=False)
+            assert redirected.status_code == 307, url
+            assert redirected.headers["location"] == target, url
+        redirected = client.get("/ui/library?tab=catalog", follow_redirects=False)
+        assert redirected.headers["location"] == "/ui/workspace?tab=catalog"
+        redirected = client.get("/ui/library?tab=register&source=abc123", follow_redirects=False)
+        assert redirected.headers["location"] == "/ui/workspace?tab=register&source=abc123"
+        redirected = client.get("/ui/library?tab=coherence", follow_redirects=False)
+        assert redirected.headers["location"] == "/ui/workspace?tab=coherence"
+        redirected = client.get("/ui/library?tab=bogus", follow_redirects=False)
+        assert redirected.headers["location"] == "/ui/workspace?tab=register"
 
         library = client.get("/ui/library")
         assert library.status_code == 200
@@ -437,10 +471,10 @@ def test_configuration_ui_and_validation(demo_config):
         assert ".quickbar" not in base_sheet
         assert ".bulk-preview" in client.get("/ui/library.css").text
         assert ".score-ring" in client.get("/ui/tools.css").text
-        # Redundant navigation copy removed: the header nav already links Library.
+        # Redundant navigation copy removed: the header nav now links Çalışma Alanı.
         assert "Kütüphane → Kayıt" not in tools_page
         assert 'class="quickbar"' not in tools_page
-        assert 'Veri Kaynakları ekranındaki "Kayıt" düğmesi buraya doğrudan gelir.' in library.text
+        assert "katalog ve bütünlük denetimi tek ekranda" in library.text
         # Deep links to an unknown/disabled source now say so instead of failing silently.
         assert "veri kaynağı bulunamadı veya etkin değil" in library.text
 
@@ -504,7 +538,7 @@ def test_configuration_ui_and_validation(demo_config):
         assert 'id="message" class="message" role="alert" tabindex="-1"' in tools.text
         assert 'id="announce" class="sr-only" role="status"' in tools.text
         assert 'class="card result" aria-live="off"' in tools.text
-        assert "window.sesatlasTabs(document.querySelector('.modes')" in tools.text
+        assert "window.sesatlasTabs(document.querySelector('#panel-analysis .modes')" in tools.text
         assert "window.sesatlasDropKeys($('drop')" in tools.text
         # 0.25.0: source-first flow — pick the sound input, then the operation.
         assert "1 · Ses kaynağı" in tools.text
@@ -536,12 +570,10 @@ def test_configuration_ui_and_validation(demo_config):
         shared_marker = '<script src="/ui/shared.js"></script>'
         theme_marker = '<script defer src="/ui/theme.js"></script>'
         for page_path in (
-            "/ui/tools",
-            "/ui/library",
+            "/ui/workspace",
             "/ui/settings",
             "/ui/architecture",
             "/ui/dashboard",
-            "/ui/data",
             "/ui/benchmark-details",
         ):
             page_text = client.get(page_path).text

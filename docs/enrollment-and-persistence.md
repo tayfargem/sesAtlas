@@ -298,7 +298,7 @@ Enrollment sırasında embeddingi doğrudan etkileyen kritik parametreler (pence
 `target_sample_rate`/`channel_mode`, VAD `threshold`/`min_speech_duration_ms`/
 `min_silence_duration_ms`) JSON olarak `extraction_config` kolonuna yazılır; kısa bir parmak izi de
 `config_fingerprint` kolonuna saklanır. Konuşmacı kataloğu bu parmak izini güncel yapılandırmayla
-karşılaştırır ve uyuşmazlıkta `/ui/library?tab=catalog` sayfasında satır bazında ⚠ rozeti ve sayfa üstünde
+karşılaştırır ve uyuşmazlıkta `/ui/workspace?tab=catalog` sayfasında satır bazında ⚠ rozeti ve sayfa üstünde
 uyarı bandı gösterir. Eski kayıtlarda kolonlar boştur ve uyumlu sayılır; uyarıyı temizlemek için
 kişiyi güncel ayarlarla yeniden kaydetmek gerekir.
 

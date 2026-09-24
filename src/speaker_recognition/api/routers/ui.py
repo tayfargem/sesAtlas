@@ -1,8 +1,9 @@
 from importlib.resources import files
 from pathlib import Path
+from urllib.parse import urlencode
 
-from fastapi import APIRouter
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
 from speaker_recognition.ui import (
     ARCHITECTURE_UI_HTML,
@@ -10,16 +11,14 @@ from speaker_recognition.ui import (
     BENCHMARK_DETAILS_UI_HTML,
     CONFIG_UI_HTML,
     DASHBOARD_UI_HTML,
-    DATA_UI_HTML,
     LIBRARY_PAGE_CSS,
-    LIBRARY_UI_HTML,
     SHARED_JS,
     THEME_CSS,
     THEME_JS,
     TOOLS_CSS,
-    TOOLS_UI_HTML,
+    WORKSPACE_CSS,
+    WORKSPACE_UI_HTML,
 )
-from speaker_recognition.ui.audio_player import inject_player
 
 # Web-optimized rendition of the canonical assets/logo/sesAtlas.jpeg. The wheel
 # build intentionally uses no force-include, so the packaged copy must live
@@ -28,36 +27,55 @@ PROJECT_LOGO = Path(str(files("speaker_recognition").joinpath("_assets", "sesAtl
 
 router = APIRouter(include_in_schema=False)
 
+# Every legacy page is now a 307 redirect into the single workspace page so the
+# UI exposes exactly one pipeline path per task. The library redirect keeps the
+# ``source`` parameter and normalizes ``tab`` to the workspace tab ids.
+_LIBRARY_TABS = ("register", "catalog", "coherence")
+
 
 @router.get("/", include_in_schema=False)
 def root():
-    from fastapi.responses import RedirectResponse
-
-    return RedirectResponse("/ui/tools")
+    return RedirectResponse("/ui/workspace")
 
 
 @router.get("/ui", response_class=HTMLResponse, include_in_schema=False)
 def ui_legacy():
-    from fastapi.responses import RedirectResponse
-
-    return RedirectResponse("/ui/tools")
+    return RedirectResponse("/ui/workspace")
 
 
 @router.get("/ui/tools", response_class=HTMLResponse, include_in_schema=False)
-def tools_ui():
-    return inject_player(TOOLS_UI_HTML)
+def tools_legacy():
+    return RedirectResponse("/ui/workspace?tab=analysis")
 
 
 @router.get("/ui/library", response_class=HTMLResponse, include_in_schema=False)
-def library_ui():
-    return inject_player(LIBRARY_UI_HTML)
+def library_legacy(request: Request):
+    params = dict(request.query_params)
+    tab = params.get("tab", "register")
+    if tab not in _LIBRARY_TABS:
+        tab = "register"
+    params["tab"] = tab
+    return RedirectResponse("/ui/workspace?" + urlencode(params))
 
 
 @router.get("/ui/speakers", response_class=HTMLResponse, include_in_schema=False)
 def speakers_legacy():
-    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/ui/workspace?tab=catalog")
 
-    return RedirectResponse("/ui/library?tab=catalog")
+
+@router.get("/ui/data", response_class=HTMLResponse, include_in_schema=False)
+def data_legacy():
+    return RedirectResponse("/ui/workspace?tab=sources")
+
+
+@router.get("/ui/workspace", response_class=HTMLResponse, include_in_schema=False)
+def workspace_ui():
+    return WORKSPACE_UI_HTML
+
+
+@router.get("/ui/workspace.css", include_in_schema=False)
+def workspace_css():
+    return Response(WORKSPACE_CSS, media_type="text/css")
 
 
 @router.get("/ui/theme.css", include_in_schema=False)
@@ -108,11 +126,6 @@ def architecture_ui():
 @router.get("/ui/dashboard", response_class=HTMLResponse, include_in_schema=False)
 def dashboard_ui():
     return DASHBOARD_UI_HTML
-
-
-@router.get("/ui/data", response_class=HTMLResponse, include_in_schema=False)
-def data_ui():
-    return inject_player(DATA_UI_HTML)
 
 
 @router.get("/ui/benchmark-details", response_class=HTMLResponse, include_in_schema=False)
