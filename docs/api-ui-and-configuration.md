@@ -94,6 +94,12 @@ kurallarının tamamı yeni katmanlarda mevcut, kaldırılan kural yok. Katalog 
 - `/ui/speakers`: Eski katalog adresi; `/ui/workspace?tab=catalog` öğesine yönlendirir.
 - `/ui/dashboard`: Veri seti seçimi, yeni deney çalıştırma, kalıcı benchmark geçmişi ve seçili
   koşumun başarısızlık noktası özeti (katalog kapsamı, eşik-engelli sorgular, karışıklıklar).
+  **Metrik, benzerlik eşiği ve Top1–Top2 farkı veri seti başına `localStorage`'da saklanır**
+  (`sesatlas-benchmark-prefs`); sayfa her yeniden yüklendiğinde `applyMetricProfile()` bunları
+  sıfırladığı için bu değerler profil varsayılanlarının üzerine yeniden uygulanır. Koşu
+  geçmişinden iki koşum işaretlendiğinde **İki koşum karşılaştırması** paneli açılır: Top-1,
+  known recall, unknown red, hata oranı, RTF, P95 gecikme, dosya/sn ve süre için önceki → sonraki
+  değeri ve ▲/▼ ile yön deltası gösterilir (düşük olanın iyi olduğu metrikler ters işaretlenir).
 - `/ui/benchmark-details?id=<koşu>`: Tek koşumun ayrıntılı görünümü — kişi başına isabet tablosu,
   karar gerekçe dağılımı, eksik konuşmacılar, karışıklık çiftleri, işlenemeyen dosyalar ve
   koşumlar arası top1/kapsam trend grafiği.

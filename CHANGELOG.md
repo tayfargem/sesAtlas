@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.33.0] - 2026-09-24
+
+- feat: UIfix.md 3.4: dashboard remembers per-dataset thresholds and compares two runs. Metric, similarity threshold and Top1-Top2 margin are now stored per dataset in localStorage (sesatlas-benchmark-prefs) and re-applied on load and after each run, so applyMetricProfile no longer wipes the operator's choices on every load. Adds a two-run compare view: mark two runs in the history list and a panel shows first -> second for Top-1, known recall, unknown rejection, error rate, RTF, P95 latency, files/s and duration with up/down delta markers (lower-is-better metrics are inverted). Verified in a real browser by a Playwright test covering both the persisted threshold surviving a reload and the compare deltas.
+
 ## [0.32.0] - 2026-09-24
 
 - feat: UIfix.md 3.3: batch results get retry-failed-only and a column filter. Extracts the batch request/progress plumbing into buildBatchPost + runBatch so the first run and a retry share one code path. Adds a 'Yalnız hatalıları yeniden dene' button that re-posts only failed rows (resolving original File objects by relative path for folder uploads, sourcePath for stored sources/library) and only appears when those rows can actually be addressed. Adds a 'Sütun filtresi' search box that narrows the table over file name, summary and error text with a live matched/total count and an explicit empty state. Removes a now-redundant one-time wireSpeakerActions call on the batch panel.
