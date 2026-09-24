@@ -431,6 +431,10 @@ def test_configuration_ui_and_validation(demo_config):
         assert "Kütüphane" in library.text
         assert "Konuşmacı Kaydet" in library.text
         assert "Toplu Kayıt" in library.text
+        # The third record mode used to be labelled "Kayıt Kaydet", which read as
+        # a duplicate of "Konuşmacı Kaydet"; it now names what it actually does.
+        assert "Çok Konuşmacılı Kayıt" in library.text
+        assert "Kayıt Kaydet" not in library.text
         assert "Kullanıcı klasörleri" in library.text
         assert "Kayıtlı veri kaynağı" in library.text
         assert "Toplam konuşma 20 saniye–5 dakika" in library.text

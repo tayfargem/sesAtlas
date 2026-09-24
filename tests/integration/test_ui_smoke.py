@@ -379,3 +379,71 @@ def test_enrollment_precheck_rejects_short_file_before_upload(
             assert page.inner_text("#en-message").strip() != ""
         finally:
             browser.close()
+
+
+def test_registered_source_inventory_loads_on_entry_to_bulk(
+    live_server: str, tone_factory, tmp_path
+) -> None:
+    """The bulk form loads the selected source's inventory by itself.
+
+    Regression guard: the data-source select is pre-populated, so waiting for a
+    change event left the summary at "0 konuşmacı" even though the folder held
+    audio. Entering the source-based bulk flow must scan it immediately, show a
+    read-only overview in "Tüm kişiler" and checkboxes only in "Listeden seç".
+    """
+    root = tmp_path / "bulk-src"
+    (root / "SpeakerA").mkdir(parents=True)
+    (root / "SpeakerB").mkdir(parents=True)
+    tone_factory("bulk-src/SpeakerA/a1.wav", 300, duration=0.5)
+    tone_factory("bulk-src/SpeakerA/a2.wav", 300, duration=0.5)
+    tone_factory("bulk-src/SpeakerB/b1.wav", 500, duration=0.5)
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            # Register before the page loads: the widget reads the source list once.
+            response = page.request.post(
+                f"{live_server}/v1/data-sources",
+                data={
+                    "name": "bulk-src",
+                    "path": str(root),
+                    "sourceType": "folder",
+                    "folderLayout": "flat",
+                },
+            )
+            assert response.ok, response.text()
+
+            page.goto(live_server + "/ui/workspace?tab=register", wait_until="load")
+            page.wait_for_selector('[data-en-mode="bulk"]')
+
+            # The third record mode no longer reads "Kayıt kaydet".
+            assert "Çok Konuşmacılı Kayıt" in page.inner_text("#en-modes")
+            assert "Kayıt Kaydet" not in page.inner_text("#en-modes")
+
+            page.click('[data-en-mode="bulk"]')
+            page.select_option("#en-batchOrigin", "source")
+            # No interaction with #en-batchDataSource: the form must scan on entry.
+            page.wait_for_function(
+                "() => document.getElementById('en-bulkPreview')"
+                "&&document.getElementById('en-bulkPreview').innerText.includes('2 konuşmacı')",
+                timeout=15000,
+            )
+            assert "3 dosya" in page.inner_text("#en-bulkPreview")
+            assert page.is_visible("#en-batchSpeakersField")
+            assert page.locator("#en-batchSpeakers .pick").count() == 2
+            # "Tüm kişiler" is an overview: no checkboxes, no selection actions.
+            assert page.locator("#en-batchSpeakers input[type=checkbox]").count() == 0
+            assert page.locator("#en-speakerActions").is_hidden()
+
+            # "Listeden seç" turns the same rows into a real selection.
+            page.select_option("#en-batchSelection", "selected")
+            page.wait_for_function(
+                "() => document.querySelectorAll("
+                "'#en-batchSpeakers input[type=checkbox]').length === 2"
+            )
+            assert page.locator("#en-speakerActions").is_visible()
+        finally:
+            browser.close()

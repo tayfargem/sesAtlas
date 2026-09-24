@@ -94,6 +94,8 @@ local_settings.py
 
 # --- Data: runtime outputs ---------------------------------------
 data/data-sources.json
+data/data-sources.json-*
+data/data-sources.json.migrated
 data/data-sources.db
 data/data-sources.db-*
 data/raw/

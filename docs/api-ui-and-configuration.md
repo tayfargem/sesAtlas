@@ -30,9 +30,10 @@
   (klasör yüklemesi dahil) çalışır: klasör yüklemesi analiz sonrası sunucuda kısa ömürlü
   tutulur ve her satırın kaydı o dosya üzerinden çözülür.
 - **Kayıt** sekmesi paylaşılan kayıt bileşenini (`ui/enrollment.py`) kullanır: tekli
-  enrollment, "Kaydı Kaydet"
+  enrollment, "Çok Konuşmacılı Kayıt"
   (`register_recordings_split`; `544111_s1`, …), klasör/CSV ile toplu enrollment ve kayıtlı veri
-  kaynağından toplu enrollment. Kayıt sekmesi tüm kayıt türlerinde geçerli bir uygulama ayarı
+  kaynağından toplu enrollment. Üç kayıt türü de aynı formda, aynı "Hızlı ayarlar" panelinde ve
+  aynı gönderim akışıyla çalışır. Kayıt sekmesi tüm kayıt türlerinde geçerli bir uygulama ayarı
   olan **Hızlı ayarlar** panelini sunar: tek bir "Sert kayıt filtreleme" anahtarı ve düzenlenebilir
   preset alanları (`hard_filter_min_seconds` varsayılan 120, `hard_filter_tail_seconds` varsayılan
   60); değişiklikler `POST /v1/config/save` ile yapılandırmaya yazılır, süren bir ağır iş varken
@@ -167,13 +168,17 @@ anında daraltılır (eşleşen/toplam satır sayısı canlı gösterilir). Hata
 **Yalnız hatalıları yeniden dene** düğmesi belirir; aynı istek kurucusu üzerinden yalnız
 başarısız satırların dosyaları (klasör yüklemesinde `relative_paths`, kayıtlı kaynak ve
 kütüphanede `sourcePath`) yeniden gönderilir, böylece hatalı bir dosya yüzünden tüm top
-işinin yeniden koşulması gerekmez. "Kaydı Kaydet" modu tek bir kaydı
+işinin yeniden koşulması gerekmez. "Çok Konuşmacılı Kayıt" modu tek bir kaydı
 `register_recordings_split` kuralıyla diyarlaşıp her konuşmacıyı `544111_s1`, `544111_s2`, …
 kimlikleriyle kaydeder; sonuç ekranı konuşmacı başına tespit edilen süre ve kayıt durumunu
 listeler. Benzerlik `92.7 puan` gibi 0–100 sunum
 ölçeğinde görselleştirilse de ham `0.9266` skorunu ve bunun olasılık olmadığını gösterir.
 Toplu kayıt, bilgisayardan klasör/CSV yüklemeye ek olarak kayıtlı klasör veya uyumlu SQLite
-kaynağından tüm, ilk N ya da açıkça seçilen kişileri alabilir.
+kaynağından tüm, ilk N ya da açıkça seçilen kişileri alabilir. Kayıtlı kaynak seçildiği anda
+envanter kendiliğinden taranır (kullanıcının kaynak listesinde ayrıca bir işlem yapması
+gerekmez): kaynak içeriği "Tüm kişiler"/"İlk N" modlarında salt okunur bir liste olarak, "Listeden
+seç" modunda seçim kutularıyla gösterilir; taranan kaynak, boş liste veya hata durumları
+"taranıyor / 0 kişi" gibi sessiz sıfırlar yerine açıkça yazılır.
 
 “Kişiyi Tanı” tek ön işleme/embedding çalıştırmasıyla Hybrid, Cosine, L2 ve Hamming sonuçlarını
 yan yana gösterir; UNKNOWN kararında en yakın adayın kimliği ve ham skoru da korunur. Tüm web

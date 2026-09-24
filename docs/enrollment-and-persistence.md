@@ -44,8 +44,9 @@ yalnız **konuşmacı kaydında** çalışır. GSM klasörleri, veri kaynakları
 tekil yükleme dahil tüm kayıt yolları aynı enrollment preprocessor'ını kullandığı için kuralı
 birlikte devralır. Kapalıyken ses işleme ayarları aynen kullanılır (davranış değişmez).
 
-Kütüphane › Kayıt sekmesi bu kuralı **Hızlı ayarlar** paneliyle sunar: Konuşmacı Kaydet ve
-Toplu Kayıt modlarında tek "Sert kayıt filtreleme" anahtarı ile düzenlenebilir
+Kütüphane › Kayıt sekmesi bu kuralı **Hızlı ayarlar** paneliyle sunar: Konuşmacı Kaydet,
+Toplu Kayıt ve Çok Konuşmacılı Kayıt modlarında tek "Sert kayıt filtreleme" anahtarı ile
+düzenlenebilir
 `hard_filter_min_seconds` (varsayılan 120) ve `hard_filter_tail_seconds` (varsayılan 60) alanları
 görünür. Bu ayar kayıt türüne özel değildir; tüm kayıt yolları için geçerli bir uygulama
 ayarıdır ve `POST /v1/config/save` ile yapılandırmaya kaydedilerek çalışan uygulamaya hemen
@@ -91,7 +92,7 @@ Registration her yerde aynı çekirdek hattı kullanır:
   `split: true`; telefon bazlı seçim korunur ve her kayıt `{telefon}_{dosya_adı}` kimliğiyle
   kendi konuşmacılarına ayrılır. Veri Kaynakları ekranındaki GSM envanteri aynı "kayıt
   biçimi" seçimini sunar (`gsmMode: "split"`).
-- Kullanıcı arayüzü: "Kaydı Kaydet" modu aynı uca FormData ile gider.
+- Kullanıcı arayüzü: "Çok Konuşmacılı Kayıt" modu aynı uca FormData ile gider.
 
 Diyarizasyon devre dışıysa veya `diarization.max_stream_seconds` aşılıyorsa bölme yapılmaz;
 kayıt tek konuşmacı olarak düz kimlikle kaydedilir (`split_applied` `false`).

@@ -30,8 +30,38 @@ def test_enrollment_bulk_counter_uses_distinct_id() -> None:
 
 
 def test_enrollment_error_state_reveals_batch_field() -> None:
-    assert "inventoryState!=='error'" in ENROLLMENT_WIDGET_JS
+    # The batch field is hidden only while the inventory is idle and the user has
+    # not asked for a manual selection, so the scanning, ready and error states
+    # all reveal it and the error state keeps its retry control.
+    assert "!selectable&&inventoryState==='idle'" in ENROLLMENT_WIDGET_JS
     assert 'id="en-retryInventory"' in ENROLLMENT_WIDGET_JS
+
+
+# --- Record tab: meaningful mode name and self-loading source inventory ------
+
+
+def test_register_mode_has_a_meaningful_name() -> None:
+    # "Kayıt Kaydet" read as a duplicate of "Konuşmacı Kaydet"; the third mode is
+    # named after what it does: diarize one recording into many speakers.
+    assert "Çok Konuşmacılı Kayıt" in ENROLLMENT_WIDGET_HTML
+    assert "Kayıt Kaydet" not in ENROLLMENT_WIDGET_HTML
+    assert "title:'Çok konuşmacılı kayıt'" in ENROLLMENT_WIDGET_JS
+    assert "button:'Konuşmacıları Kaydet'" in ENROLLMENT_WIDGET_JS
+    # The other two modes are untouched.
+    assert "<strong>Konuşmacı Kaydet</strong>" in ENROLLMENT_WIDGET_HTML
+    assert "<strong>Toplu Kayıt</strong>" in ENROLLMENT_WIDGET_HTML
+
+
+def test_registered_source_inventory_loads_without_a_change_event() -> None:
+    # The data-source select is pre-populated, so the inventory must be requested
+    # when the form enters the source flow instead of waiting for a change event.
+    assert "sourceId!==loadedSourceId" in ENROLLMENT_WIDGET_JS
+    assert "function bulkPending()" in ENROLLMENT_WIDGET_JS
+    # An unresolved inventory is reported as scanning, never as a confident zero.
+    assert "Envanter taranıyor…" in ENROLLMENT_WIDGET_JS
+    # Outside "Listeden seç" the rows are a read-only overview.
+    assert "const selectable=$('en-batchSelection').value==='selected';" in ENROLLMENT_WIDGET_JS
+    assert 'id="en-speakerActions"' in ENROLLMENT_WIDGET_HTML
 
 
 # --- B3: catalog has no inline handlers and exposes a driver object -----------
