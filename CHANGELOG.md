@@ -2,6 +2,19 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.23.2] - 2026-09-24
+
+- docs: consolidate `docs/reviews/` and `docs/design/` into a single what-to-do list. All
+  remaining open items from the three review summaries (expert review, software quality plan,
+  voice engineering) and the five design notes (call-center robustness, config decisions, search
+  matching, VAD/embedding research, voice profiling) now live in the root `todo.list`; completed
+  findings and stale research are pruned. Crucial content was migrated first: the config design
+  decisions moved into `configuration-profiles.md`, the SimHash thread-safety lesson into
+  `lessons-learned.md`, and the search/call-center open items into `known-limitations.md` with
+  its intro rewritten to no longer depend on the deleted review files. Cross-references in the
+  docs README, benchmark-and-datasets and CONTRIBUTING were updated, and the expired 0.23.1
+  todo entry was dropped. A dedicated `docs/reviews/` / `docs/design/` layout is no longer used.
+
 ## [0.23.1] - 2026-09-24
 
 - fix: load helpers synchronously so GUI wiring always runs. Tab and drop-zone helpers (sesatlasTabs, sesatlasDropKeys, sesatlasEsc/Request/Request-free helpers) moved out of the deferred theme.js into a new synchronous /ui/shared.js loaded before the deferred theme.js on every page, so inline page wiring that ran during HTML parse could no longer race the deferred bundle and silently no-op under the guard. Dropped the if(window.sesatlasTabs)/if(window.sesatlasDropKeys) guards on the Tools, Library and enrollment wiring so they always attach; theme.js no longer redefines the moved helpers.

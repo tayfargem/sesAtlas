@@ -147,8 +147,7 @@ raporu gerekir. Önerilen en az kapsam:
 
 Matris speaker-disjoint calibration/test bölünmesiyle çalıştırılmalı; threshold final testten
 öğrenilmemelidir. Açık deney risklerinin tam listesi
-[known-limitations.md](known-limitations.md) ve [reviews/voice-engineering-findings.md](reviews/voice-engineering-findings.md)
-dosyalarındadır.
+[known-limitations.md](known-limitations.md) dosyasındadır.
 
 ## Dil ve domain
 

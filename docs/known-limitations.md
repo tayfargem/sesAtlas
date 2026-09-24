@@ -1,10 +1,11 @@
 # Bilinen sınırlar ve açık teknik borç
 
-Bu dosya, `docs/reviews/` altındaki inceleme notlarından çıkarılan **hâlâ geçerli** açık
-işleri tek yerde toplar. Tamamlanan bulgular ilgili inceleme dosyasında kısa özet olarak
-durur; uygulama ayrıntıları için kod ve modül dokümanları esastır.
+Bu dosya, uygulamanın **hâlâ geçerli** açık teknik borcunu ve sınırlarını bağlamıyla birlikte
+tek yerde toplar. Çalıştırılacak görevlerin güncel listesi kök dizindeki `todo.list`'tir;
+tamamlanan bulguların tarihçesi için git geçmişi esastır, uygulama ayrıntıları için kod ve
+modül dokümanları geçerlidir.
 
-Durum doğrulaması: 0.13.2 çalışma ağacı (2026-09-23).
+Durum doğrulaması: 0.23.1 çalışma ağacı (2026-09-24).
 
 ## Güvenlik ve veri yönetişimi
 
@@ -32,6 +33,34 @@ Durum doğrulaması: 0.13.2 çalışma ağacı (2026-09-23).
 - `JobManager` tek slotlu ve yoklamalıdır; job tablosu, iptal ve kalıcı hata raporu yoktur.
   Ağır işler hâlâ senkron istek olarak çalışır.
 
+## Arama ve eşleştirme
+
+- FAISS'ta approximate indeks yoktur: float taraf `IndexFlatIP`, ikili taraf
+  `IndexBinaryFlat`. ~100 bin+ referanslı kataloglar için `IndexIVFFlat`/`IndexHNSW` ve
+  `IndexBinaryIVF` (yapılandırılabilir `nlist`/`nprobe`) gerekir; `FaissConfig.index_type`
+  şu an yalnız `flat_ip` alır.
+- `matching._simhash_cache` modül seviyesi `dict`'tir ve `threading.Lock` koruması yoktur;
+  API çok iş parçacıklı ortamında yarış riski taşır.
+- Random SimHash yerine öğrenilmiş ikili kodlar (triplet loss / product quantization),
+  hybrid/evidence ağırlıklarının validation verisiyle otomatik ayarı (optuna /
+  scikit-optimize) ve reference/centroid evidence için öğrenilmiş non-linear birleştirme
+  (logistic/MLP) değerlendirilmeli.
+- Referans kalitesi ağırlığına `vad_activity_ratio`/`snr` gibi sinyaller eklenebilir;
+  sigmoid kalibrasyonu metrik başına ayrıştırılabilir. Top-m indeks cache'i ve
+  `hybrid_retrieval_score` eksik-ortalama varsayılanı küçük iyileştirmelerdir.
+
+## Çağrı merkezi (takip)
+
+- Robot/IVR seslerinin ön bilgi olarak kaydı: rezerve profil + `ROBOT` etiketi.
+- `analysis_window_seconds` önerisinin (120–180 sn) gerçek çağrı kayıtlarıyla doğrulanması.
+- Transfer/sayıcı tespiti için ayrı ses analiz modülü.
+
+## Konfigürasyon
+
+- Mevcut `config/application-*.yaml` adları kararlı kalır (base-plus-overrides modeli).
+  Profillerin `profiles/` altına taşınması bir sonraki major sürüm için deprecation
+  penceresiyle düşünülür; yalnızca dizin düzeni belgelenmiş yolları kırmayı gerekçelendirmez.
+
 ## Taşınabilirlik ve bakım
 
 - `scripts/make_telephone_variant.py` Python 3.13'te kaldırılan `audioop` modülünü kullanır;
@@ -56,5 +85,4 @@ Durum doğrulaması: 0.13.2 çalışma ağacı (2026-09-23).
 Domain kalibrasyonu, klasör benchmark veri sızıntısı, stereo eşik ölçümü, zengin kalite
 ölçüsü, pencere örnekleme, Hybrid ablation ve SER frame-level birleştirme varsayılan
 davranışa alınmadı. Ayrıntılı risk listesi ve önerilen doğrulama matrisi:
-[docs/benchmark-and-datasets.md](benchmark-and-datasets.md) ve
-[docs/reviews/voice-engineering-findings.md](reviews/voice-engineering-findings.md).
+[docs/benchmark-and-datasets.md](benchmark-and-datasets.md).
