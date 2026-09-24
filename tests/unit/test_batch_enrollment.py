@@ -10,6 +10,7 @@ from speaker_recognition.enrollment.batch import (
     BatchEnrollmentEntry,
     enroll_batch,
     entries_from_directory,
+    entries_from_external_mapping,
     entries_from_manifest,
 )
 from speaker_recognition.exceptions import EnrollmentValidationError
@@ -96,7 +97,16 @@ def test_csv_rejects_one_audio_path_assigned_to_multiple_speakers(tmp_path):
 
 def test_batch_continues_after_expected_speaker_failure(tmp_path):
     class EnrollmentStub:
-        def enroll(self, speaker_id, files, display_name):
+        def enroll(
+            self,
+            speaker_id,
+            files,
+            display_name,
+            *,
+            channel_indexes=None,
+            recording_ids=None,
+            rebuild_index=True,
+        ):
             if speaker_id == "CUSTOMER_002":
                 raise EnrollmentValidationError("not enough total speech")
             return EnrollmentResult(
@@ -148,7 +158,16 @@ def test_batch_cli_writes_json_report(tmp_path, monkeypatch):
     output = tmp_path / "batch-report.json"
 
     class EnrollmentStub:
-        def enroll(self, speaker_id, files, display_name):
+        def enroll(
+            self,
+            speaker_id,
+            files,
+            display_name,
+            *,
+            channel_indexes=None,
+            recording_ids=None,
+            rebuild_index=True,
+        ):
             return EnrollmentResult(
                 speaker_id=speaker_id,
                 reference_count=len(files),
@@ -178,3 +197,62 @@ def test_batch_cli_writes_json_report(tmp_path, monkeypatch):
     assert payload["status"] == "COMPLETED"
     assert payload["enrolledCount"] == 1
     assert payload["items"][0]["speakerId"] == "CUSTOMER_001"
+
+
+def test_directory_input_propagates_fixed_channel_index(tmp_path):
+    first = tmp_path / "CUSTOMER_001"
+    first.mkdir()
+    (first / "a.wav").write_bytes(b"audio")
+    (first / "b.wav").write_bytes(b"audio")
+
+    entries = entries_from_directory(tmp_path, fixed_channel_index=1)
+
+    assert entries[0].channel_indexes == [1, 1]
+
+
+def test_speaker_pattern_requires_a_capture_group(tmp_path):
+    import re
+
+    session = tmp_path / "aliperk-20150308-yyz"
+    session.mkdir()
+    (session / "session.wav").write_bytes(b"audio")
+
+    with pytest.raises(EnrollmentValidationError, match="capture group"):
+        entries_from_directory(tmp_path, speaker_pattern=re.compile(r"^[^-]+-\d{8}-[^-]+$"))
+
+
+def test_manifest_rejects_non_numeric_channel_index(tmp_path):
+    audio = tmp_path / "a.wav"
+    audio.write_bytes(b"audio")
+    manifest = tmp_path / "speakers.csv"
+    manifest.write_text(
+        "speaker_id,path,channel_index\nCUSTOMER_001,a.wav,left\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(EnrollmentValidationError, match="invalid channel_index"):
+        entries_from_manifest(manifest)
+
+
+def test_external_mapping_rejects_non_numeric_channel_index(tmp_path):
+    recordings = tmp_path / "recordings.csv"
+    recordings.write_text("recording_id,path\nR1,a.wav\n", encoding="utf-8")
+    mapping = tmp_path / "mapping.csv"
+    mapping.write_text(
+        "recording_id,channel_index,speaker_id\nR1,left,CUSTOMER_001\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(EnrollmentValidationError, match="invalid channel_index"):
+        entries_from_external_mapping(recordings, mapping)
+
+
+def test_batch_does_not_swallow_internal_type_errors(tmp_path):
+    class BrokenStub:
+        def enroll(self, speaker_id, files, display_name, **kwargs):
+            raise TypeError("boom: internal API mismatch")
+
+    entries = [BatchEnrollmentEntry("CUSTOMER_001", [tmp_path / "a.wav"], "Ayşe")]
+
+    with pytest.raises(TypeError):
+        enroll_batch(BrokenStub(), entries, tmp_path)

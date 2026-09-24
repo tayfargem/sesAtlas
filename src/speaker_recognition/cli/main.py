@@ -158,23 +158,25 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _extract_dotted_overrides(argv: list[str]) -> tuple[list[str], list[str]]:
-    """Pre-extract --dotted sugar before argparse sees them as unknown."""
+    """Pre-extract --dotted sugar before argparse sees them as unknown.
+
+    Only tokens whose *key* (the text before ``=``) contains a dot are treated
+    as config overrides; ordinary flags keep their dot in the value
+    (``--config=config/base.yaml``, ``--output=reports/x.json``) and stay visible
+    to argparse.
+    """
     filtered: list[str] = []
     dotted: list[str] = []
     index = 0
     while index < len(argv):
         token = argv[index]
-        if token.startswith("--") and "." in token and token not in ("--help",):
+        if token.startswith("--") and "." in token[2:].split("=", 1)[0]:
             if "=" in token:
                 key, value = token[2:].split("=", 1)
-                if not key:
-                    raise SystemExit(f"Invalid override {token!r}: missing key")
                 dotted.append(f"{key}={value}")
                 index += 1
             else:
                 key = token[2:]
-                if not key:
-                    raise SystemExit(f"Invalid override {token!r}")
                 if index + 1 >= len(argv) or argv[index + 1].startswith("--"):
                     raise SystemExit(f"Override {token} requires a value")
                 dotted.append(f"{key}={argv[index + 1]}")
@@ -363,7 +365,7 @@ def main(argv: list[str] | None = None) -> int:
                 {
                     "status": "REBUILT",
                     "vectorCount": len(profiles),
-                    "referenceVectorCount": len(references) if references else len(profiles),
+                    "referenceVectorCount": len(references),
                 }
             )
         elif args.command == "benchmark":
