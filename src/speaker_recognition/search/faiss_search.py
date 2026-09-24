@@ -54,11 +54,48 @@ class FaissSearchBackend(CandidateSearchBackend):
         self.revision = 0
         self._lock = RLock()
 
-    def _new_float_index(self):
+    def _new_float_index(self, training: np.ndarray | None = None):
+        index_type = self.config.faiss.index_type
+        if index_type == "ivf_flat" and training is not None and training.shape[0] > 0:
+            nlist = min(self.config.faiss.nlist, training.shape[0])
+            index = self.faiss.IndexIVFFlat(
+                self.faiss.IndexFlatIP(self.dimension),
+                self.dimension,
+                nlist,
+                self.faiss.METRIC_INNER_PRODUCT,
+            )
+            index.nprobe = self.config.faiss.nprobe
+            index.train(training)
+            return self.faiss.IndexIDMap2(index)
+        if index_type == "hnsw":
+            index = self.faiss.IndexHNSWFlat(self.dimension, 32, self.faiss.METRIC_INNER_PRODUCT)
+            return self.faiss.IndexIDMap2(index)
         return self.faiss.IndexIDMap2(self.faiss.IndexFlatIP(self.dimension))
 
-    def _new_binary_index(self):
+    def _new_binary_index(self, codes: np.ndarray | None = None):
+        index_type = self.config.faiss.index_type
+        if index_type == "ivf_flat" and codes is not None and codes.shape[0] > 0:
+            nlist = min(self.config.faiss.nlist, codes.shape[0])
+            index = self.faiss.IndexBinaryIVF(
+                self.faiss.IndexBinaryFlat(self.config.simhash_bits),
+                self.config.simhash_bits,
+                nlist,
+            )
+            index.nprobe = self.config.faiss.nprobe
+            index.train(codes)
+            return self.faiss.IndexBinaryIDMap2(index)
         return self.faiss.IndexBinaryIDMap2(self.faiss.IndexBinaryFlat(self.config.simhash_bits))
+
+    def _index_descriptor(self) -> str:
+        float_kind = self.config.faiss.index_type
+        binary_kind = "binary_ivf" if self.config.faiss.index_type == "ivf_flat" else "binary_flat"
+        return f"{float_kind}+{binary_kind}"
+
+    def _enable_direct_map(self, index) -> None:
+        if self.config.faiss.index_type == "ivf_flat":
+            self.faiss.downcast_index(index.index).set_direct_map_type(
+                self.faiss.DirectMap.Hashtable
+            )
 
     @staticmethod
     def _float_similarity(score: float, metric: str, l2_transform: str = "linear") -> float:
@@ -308,30 +345,27 @@ class FaissSearchBackend(CandidateSearchBackend):
                 )
         with self._lock:
             selected_references = self.set_catalog(selected_profiles, selected_references)
-            self._index = self._new_float_index()
-            self._centroid_index = self._new_float_index()
-            self._binary_index = self._new_binary_index()
-            self._centroid_binary_index = self._new_binary_index()
             self._sub_center_by_id = {}
             if selected_references:
                 vectors = normalize_l2_batch(
                     np.stack([item.embedding for item in selected_references])
                 )
                 ids = np.asarray([item.internal_id for item in selected_references], dtype=np.int64)
+                codes = simhash_codes(vectors, self.config.simhash_bits, self.config.simhash_seed)
+                self._index = self._new_float_index(vectors)
+                self._binary_index = self._new_binary_index(codes)
                 self._index.add_with_ids(vectors, ids)
-                self._binary_index.add_with_ids(
-                    simhash_codes(vectors, self.config.simhash_bits, self.config.simhash_seed),
-                    ids,
-                )
+                self._binary_index.add_with_ids(codes, ids)
+                self._enable_direct_map(self._index)
+            else:
+                self._index = self._new_float_index()
+                self._binary_index = self._new_binary_index()
             if selected_profiles:
                 centroids = normalize_l2_batch(
                     np.stack([item.embedding for item in selected_profiles])
                 )
-                ids = np.asarray([item.internal_id for item in selected_profiles], dtype=np.int64)
-                self._centroid_index.add_with_ids(centroids, ids)
-                self._centroid_binary_index.add_with_ids(
-                    simhash_codes(centroids, self.config.simhash_bits, self.config.simhash_seed),
-                    ids,
+                profile_ids = np.asarray(
+                    [item.internal_id for item in selected_profiles], dtype=np.int64
                 )
                 sub_vectors: list[np.ndarray] = []
                 sub_ids: list[int] = []
@@ -343,19 +377,27 @@ class FaissSearchBackend(CandidateSearchBackend):
                             np.asarray(vector, dtype=np.float32).reshape(self.dimension)
                         )
                         sub_ids.append(identifier)
-                if sub_vectors:
-                    self._centroid_index.add_with_ids(
-                        normalize_l2_batch(np.stack(sub_vectors)),
-                        np.asarray(sub_ids, dtype=np.int64),
-                    )
-                    self._centroid_binary_index.add_with_ids(
-                        simhash_codes(
-                            np.stack(sub_vectors),
-                            self.config.simhash_bits,
-                            self.config.simhash_seed,
-                        ),
-                        np.asarray(sub_ids, dtype=np.int64),
-                    )
+                profile_vectors = (
+                    centroids
+                    if not sub_vectors
+                    else np.concatenate([centroids, np.stack(sub_vectors)])
+                )
+                centroid_ids = (
+                    profile_ids
+                    if not sub_ids
+                    else np.concatenate([profile_ids, np.asarray(sub_ids, dtype=np.int64)])
+                )
+                codes = simhash_codes(
+                    profile_vectors, self.config.simhash_bits, self.config.simhash_seed
+                )
+                self._centroid_index = self._new_float_index(profile_vectors)
+                self._centroid_binary_index = self._new_binary_index(codes)
+                self._centroid_index.add_with_ids(profile_vectors, centroid_ids)
+                self._centroid_binary_index.add_with_ids(codes, centroid_ids)
+                self._enable_direct_map(self._centroid_index)
+            else:
+                self._centroid_index = self._new_float_index()
+                self._centroid_binary_index = self._new_binary_index()
             self.revision = revision
             self.save()
 
@@ -406,7 +448,7 @@ class FaissSearchBackend(CandidateSearchBackend):
             "model_key": self.model_key,
             "dimension": self.dimension,
             "normalization": "l2",
-            "index_type": "flat_ip+binary_flat",
+            "index_type": self._index_descriptor(),
             "simhash_bits": self.config.simhash_bits,
             "simhash_seed": self.config.simhash_seed,
             "reference_count": int(self._index.ntotal),
@@ -475,7 +517,7 @@ class FaissSearchBackend(CandidateSearchBackend):
             "model_key": self.model_key,
             "dimension": self.dimension,
             "normalization": "l2",
-            "index_type": "flat_ip+binary_flat",
+            "index_type": self._index_descriptor(),
             "simhash_bits": self.config.simhash_bits,
             "simhash_seed": self.config.simhash_seed,
             "profile_mode": self.profile_mode,

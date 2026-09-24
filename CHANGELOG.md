@@ -2,6 +2,21 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.39.0] - 2026-09-25
+
+- feat: configurable FAISS approximate indices. `search.faiss.index_type` now accepts
+  `ivf_flat` (float `IndexIVFFlat` over inner product plus binary `IndexBinaryIVF`) and
+  `hnsw` (`IndexHNSWFlat` plus flat binary), alongside the exact `flat_ip` default.
+  `search.faiss.nlist`/`nprobe` control IVF clustering; `nlist` clamps to the catalog
+  size and rebuilding an empty catalog falls back to a flat placeholder. IVF indices
+  enable a hashtable direct map after adding so the persisted sidecar can reconstruct
+  vectors on load. The persisted `index_type` metadata field now derives from the
+  configured selection, so switching types surfaces `SearchIndexMismatchError` and
+  honors `search.on_mismatch`. The FAISS index-type options are exposed in the default
+  config and in the settings UI.
+- fix: guard the module-level SimHash code cache with a re-entrant lock so concurrent
+  API requests cannot race on cache reads/writes (`matching._simhash_cache`).
+
 ## [0.38.7] - 2026-09-25
 
 - maint: quality-gate cleanup. CPU affinity probing now dereferences

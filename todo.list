@@ -10,8 +10,6 @@ test: benchmark geçici dosya temizleme hata testi
 test: Playwright erişilebilirlik/keyboard ve responsive görsel regresyon testi
 feat: request-ID ↔ job-ID korelasyonu ve yapılandırılmış audit logu
 
-feat: FAISS approximate indeksler (IndexIVFFlat/IndexHNSW, IndexBinaryIVF) + nlist/nprobe config (FaissConfig.index_type)
-feat: SimHash cache'ini threading.Lock ile koru (API yolunda global dict yarış riski)
 feat: referans kalite ağırlığına vad_activity_ratio / snr ekle; sigmoid kalibrasyonunu metrik başına ayır
 feat: hybrid/evidence ağırlıklarını validation verisiyle otomatik ayarla (optuna / scikit-optimize)
 feat: reference/centroid evidence için öğrenilmiş non-linear birleştirici (logistic/MLP)

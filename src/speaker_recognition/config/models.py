@@ -154,8 +154,18 @@ class STTConfig(StrictModel):
 
 
 class FaissConfig(StrictModel):
-    index_type: Literal["flat_ip"] = "flat_ip"
+    index_type: Literal["flat_ip", "ivf_flat", "hnsw"] = "flat_ip"
     use_gpu: bool = False
+    nlist: int = Field(
+        64, ge=1, description="IVF cluster count for approximate float/binary indices"
+    )
+    nprobe: int = Field(4, ge=1, description="IVF clusters probed per query")
+
+    @model_validator(mode="after")
+    def validate_index_clusters(self) -> "FaissConfig":
+        if self.index_type == "ivf_flat" and self.nprobe > self.nlist:
+            raise ValueError("search.faiss.nprobe cannot exceed search.faiss.nlist")
+        return self
 
 
 class HybridMetricConfig(StrictModel):

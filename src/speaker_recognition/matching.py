@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from math import exp
+from threading import RLock
 
 import numpy as np
 
@@ -18,6 +19,7 @@ def _projection(dimension: int, bits: int, seed: int) -> np.ndarray:
 
 
 _simhash_cache: dict[tuple[bytes, int, int, tuple[int, ...]], np.ndarray] = {}
+_simhash_cache_lock = RLock()
 _SIMHASH_CACHE_MAX = 256
 
 
@@ -26,14 +28,16 @@ def simhash_codes(vectors: np.ndarray, bits: int = 256, seed: int = 1701) -> np.
     if value.ndim == 1:
         value = value.reshape(1, -1)
     cache_key = (value.tobytes(), bits, seed, value.shape)
-    cached = _simhash_cache.get(cache_key)
-    if cached is not None:
-        return cached
+    with _simhash_cache_lock:
+        cached = _simhash_cache.get(cache_key)
+        if cached is not None:
+            return cached
     normalized = normalize_l2_batch(value)
     binary = normalized @ _projection(normalized.shape[1], bits, seed).T >= 0
     result = np.ascontiguousarray(np.packbits(binary, axis=1, bitorder="little"))
-    if len(_simhash_cache) < _SIMHASH_CACHE_MAX:
-        _simhash_cache[cache_key] = result
+    with _simhash_cache_lock:
+        if cache_key not in _simhash_cache and len(_simhash_cache) < _SIMHASH_CACHE_MAX:
+            _simhash_cache[cache_key] = result
     return result
 
 

@@ -35,12 +35,6 @@ Durum doğrulaması: 0.23.1 çalışma ağacı (2026-09-24).
 
 ## Arama ve eşleştirme
 
-- FAISS'ta approximate indeks yoktur: float taraf `IndexFlatIP`, ikili taraf
-  `IndexBinaryFlat`. ~100 bin+ referanslı kataloglar için `IndexIVFFlat`/`IndexHNSW` ve
-  `IndexBinaryIVF` (yapılandırılabilir `nlist`/`nprobe`) gerekir; `FaissConfig.index_type`
-  şu an yalnız `flat_ip` alır.
-- `matching._simhash_cache` modül seviyesi `dict`'tir ve `threading.Lock` koruması yoktur;
-  API çok iş parçacıklı ortamında yarış riski taşır.
 - Random SimHash yerine öğrenilmiş ikili kodlar (triplet loss / product quantization),
   hybrid/evidence ağırlıklarının validation verisiyle otomatik ayarı (optuna /
   scikit-optimize) ve reference/centroid evidence için öğrenilmiş non-linear birleştirme

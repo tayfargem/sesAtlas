@@ -172,7 +172,9 @@ const groups = [
     ['search.score_calibration.sigmoid_a','Kalibrasyon eğimi (a)','number','Platt scaling doğrusunun eğimi; validation verisiyle öğrenilmelidir.', null, -20, 20, 0.1],
     ['search.score_calibration.sigmoid_b','Kalibrasyon kayması (b)','number','Platt scaling doğrusunun kesişmesi; tipik olarak karar sınırına göre seçilir.', null, -10, 10, 0.05],
     ['search.on_mismatch','İndeks uyuşmazlığı','select','Fail durur; rebuild SQLite profillerinden indeksi yeniden kurar.', ['fail','rebuild']],
-    ['search.faiss.index_type','FAISS indeks tipi','select','PoC için kesin inner-product araması.', ['flat_ip']],
+    ['search.faiss.index_type','FAISS indeks tipi','select','flat_ip kesin inner-product aramasıdır; ivf_flat ve hnsw büyük kataloglar için approximate aramadır (disk ve sonuç dağılımı tarama indexiyle farklılaşır).', ['flat_ip','ivf_flat','hnsw']],
+    ['search.faiss.nlist','FAISS IVF küme sayısı','number','ivf_flat için küme (nlist) sayısı.', null, 1, 100000, 1],
+    ['search.faiss.nprobe','FAISS IVF taranan küme','number','ivf_flat için sorgu başına taranan küme (nprobe) sayısı.', null, 1, 1000, 1],
     ['search.faiss.use_gpu','FAISS GPU','boolean','GPU destekli FAISS kurulumu gerektirir.']
   ]},
   {title:'Kimlik kararı', fields:[
