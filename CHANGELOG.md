@@ -2,6 +2,17 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.25.0] - 2026-09-24
+
+- feat: Araçlar ekranı kaynak-önce akışa geçti. Kullanıcı önce ses kaynağını seçer
+  (**Tek dosya** / **Toplu dosya-klasör** / **Veri kaynağı** / **Kütüphane**), sonra işlemi
+  (identify/verify/process/emotion/transcribe). Tek dosya tekil sonuç üretir; diğer kaynaklar
+  dosya başına sonuç tablosu + genişletilebilir detay + CSV dışa aktarma sunar (0.24.0
+  backend uçları: `/v1/analysis/batch`, `/v1/data-sources/{id}/process-batch`,
+  `/v1/library/process`). Veri kaynağı klasörlerini ve kütüphane referans kayıtlarını çoklu
+  seçim listeleri (Tümünü seç / Seçimi kaldır) sürer; kütüphane kaynağı, referans saklama
+  kapalıyken durumu bildiren bir açıklamayla devre dışı kalır.
+
 ## [0.24.0] - 2026-09-24
 
 - feat: toplu analiz altyapısı. `POST /v1/analysis/batch` (multipart), `POST /v1/data-sources/{id}/process-batch` ve `POST /v1/library/process` uçları beş işlemi de (identify/verify/process/emotion/transcribe) dosya başına `{total, completed, failed, results}` satırlarıyla koşturur; per-dosya hatalar satır olarak `ERROR` döner ve tek ağır iş slotunda `phase=upload → analyze` ilerlemesiyle (checkpoint, duraklat/durdur) çalışır. Toplu döngü, job slotunu her dosya için bir kez yakalayan yol yerine executor'ı doğrudan çağırır.

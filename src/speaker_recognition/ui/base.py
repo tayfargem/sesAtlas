@@ -130,12 +130,40 @@ LIBRARY_CSS = r"""
     @media(max-width:590px){ .qs-fields{grid-template-columns:1fr} }
 """
 
-# Tools-only extras: narrower shell, the two-column identify layout and the
+# Tools-only extras: source-first layout, batch results table and the
 # score/diagram visuals that only the analysis page renders.
 TOOLS_CSS = r"""
     .shell { width:min(1120px,calc(100% - 32px)); }
     .modes { grid-template-columns:repeat(2,1fr); }
-    .workspace.identify-layout { grid-template-columns:minmax(260px,.7fr) minmax(0,1.3fr); }
+    .tool-section { margin-bottom:18px; }
+    .sources { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; padding:6px 21px 22px; }
+    .source { position:relative; display:block; min-height:100px; padding:14px 14px 14px 42px; text-align:left; color:var(--text); background:rgba(16,29,48,.75); border:1px solid var(--line); border-radius:14px; cursor:pointer; }
+    .source input { position:absolute; opacity:0; pointer-events:none; }
+    .source strong { display:block; margin-bottom:5px; }
+    .source span { display:block; color:#b3c4d7; font-size:12px; line-height:1.35; }
+    .source:hover { border-color:#477099; transform:translateY(-1px); }
+    .source.active { background:linear-gradient(145deg,rgba(32,112,164,.72),rgba(21,69,113,.72)); border-color:var(--accent); box-shadow:0 0 0 3px rgba(73,189,255,.08); }
+    .source.active::before { content:"✓"; position:absolute; left:11px; top:50%; transform:translateY(-50%); width:20px; height:20px; display:grid; place-items:center; border-radius:50%; background:var(--accent); color:#06202f; font-size:12px; font-weight:900; }
+    .source:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:2px; }
+    .tool-body { padding:18px 21px 22px; }
+    .picker-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:8px; }
+    .picker-actions button { padding:6px 10px; font-size:12px; }
+    .choices { max-height:240px; overflow:auto; display:grid; gap:2px; margin-top:8px; padding:9px; border:1px solid var(--line); border-radius:10px; background:rgba(7,18,32,.4); }
+    .choices .empty { min-height:40px; padding:12px; }
+    .file-check { display:flex; align-items:center; gap:9px; padding:7px 10px; border-radius:9px; background:#091625; margin-top:6px; font-size:12.5px; overflow-wrap:anywhere; }
+    .file-check input { width:auto; }
+    .file-check .model-chip { margin-left:auto; padding:2px 8px; border-radius:999px; background:rgba(73,189,255,.1); color:var(--accent); font-size:11px; white-space:nowrap; font-style:normal; }
+    .notice { padding:15px 18px; border:1px solid var(--line-strong); border-radius:13px; background:var(--notice-bg); color:var(--notice-text); line-height:1.5; font-size:13px; }
+    .batch-results { margin-top:18px; }
+    .batch-body { padding:14px 21px 22px; }
+    .csv-export { padding:9px 14px; margin-bottom:12px; border:1px solid var(--accent); border-radius:10px; background:rgba(73,189,255,.12); color:var(--accent); font-weight:800; cursor:pointer; }
+    .batch-table-wrap { overflow:auto; border:1px solid var(--line); border-radius:12px; }
+    .batch-table { width:100%; border-collapse:collapse; font-size:13px; }
+    .batch-table th,.batch-table td { padding:10px 12px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; }
+    .batch-table th { background:var(--panel2); color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+    .batch-table tr:last-child td { border-bottom:0; }
+    .batch-table .batch-file { max-width:260px; overflow-wrap:anywhere; }
+    .batch-table .batch-summary { max-width:320px; overflow-wrap:anywhere; }
     .score-visual { display:flex; align-items:center; gap:14px; margin:16px 0 7px; }
     .score-ring { --score:0; position:relative; display:grid; place-items:center; width:94px; height:94px; flex:0 0 94px; border-radius:50%; background:conic-gradient(var(--accent) calc(var(--score) * 1%),#24364e 0); box-shadow:0 9px 28px rgba(0,0,0,.22); }
     .score-ring::before { content:""; position:absolute; inset:8px; border-radius:50%; background:#0d1a2b; }
@@ -143,5 +171,6 @@ TOOLS_CSS = r"""
     .score-number small { display:block; margin-top:-2px; color:var(--muted); font-size:10px; font-weight:700; letter-spacing:0; }
     .score-copy strong { display:block; margin-bottom:5px; font-size:15px; }
     .score-copy span { display:block; color:var(--muted); font-size:12px; line-height:1.45; }
-    @media(max-width:850px){ .workspace.identify-layout{grid-template-columns:1fr} }
+    @media(max-width:850px){ .sources{grid-template-columns:1fr 1fr} .batch-table .batch-file{max-width:160px} }
+    @media(max-width:590px){ .sources{grid-template-columns:1fr} }
 """

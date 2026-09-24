@@ -4,9 +4,13 @@
 
 - `/` ve `/ui`: Araçlar ekranına yönlendirir (`/ui/tools`).
 - `/ui/tools`: Analiz araçları — identify, verify, çoklu konuşmacı, duygu analizi ve transcribe
-  modları tek sayfada; esas alan **Analiz aracını seçin** h1'iyle başlar. Eski tek kullanıcı
-  sayfasının analiz yarısıdır; kayıt işlemleri Kütüphane'ye taşınmıştır. Kütüphane'ye geçiş
-  başlıktaki ortak gezinme çubuğundan yapılır (sayfada ayrı bir kısayol çubuğu yoktur).
+  modları tek sayfada; **kaynak-önce** akışla çalışır: önce ses kaynağı seçilir (**1 · Ses
+  kaynağı**: tek dosya, toplu dosya/klasör, kayıtlı veri kaynağı veya kütüphanenin saklanan
+  referans kayıtları), ardından işlem seçilir (**2 · İşlem**). Tek dosya tekil sonuç üretir;
+  diğer kaynaklar her dosyayı ayrı analiz eder ve sonuçları dosya başına tabloda (genişletilebilir
+  detay + CSV dışa aktarma) gösterir. Eski tek kullanıcı sayfasının analiz yarısıdır; kayıt
+  işlemleri Kütüphane'ye taşınmıştır. Kütüphane'ye geçiş başlıktaki ortak gezinme çubuğundan
+  yapılır (sayfada ayrı bir kısayol çubuğu yoktur).
 - `/ui/library`: Kütüphane — **Kayıt**, **Katalog** ve **Bütünlük** sekmeleri.
   `?tab=register|catalog|coherence` ile doğrudan sekme açılır; sekme verilmezse varsayılan
   **Bütünlük**'tür. `?tab=register&source=<id>` kayıt sekmesini bu veri kaynağı ön seçili açan
@@ -98,14 +102,17 @@ sürümleriyle çalışan embedding, arama, VAD, diarization, duygu ve STT backe
 
 Araçlar ekranı identify, verify, multi-speaker process, emotion ve transcribe
 işlemlerini mod düğmeleriyle tek sayfada sunar; enrollment akışları Kütüphane'deki paylaşılan
-kayıt bileşenindedir. "Kaydı Kaydet" modu tek bir kaydı
+kayıt bileşenindedir. Ekran kaynak-önce çalışır: **Tek dosya** ile tekil sonuç, **Toplu
+dosya/klasör**, kayıtlı **veri kaynağı** veya **Kütüphane** (kataloğun `store_reference_audio`
+ile saklanan referans kayıtları) ile dosya başına tablo + CSV dışa aktarma üreten toplu analiz
+yapılır; toplu sonuçlarda tek bir dosyanın hatası tüm işi durdurmaz ve `ERROR` satırı olarak
+görünür. "Kaydı Kaydet" modu tek bir kaydı
 `register_recordings_split` kuralıyla diyarlaşıp her konuşmacıyı `544111_s1`, `544111_s2`, …
 kimlikleriyle kaydeder; sonuç ekranı konuşmacı başına tespit edilen süre ve kayıt durumunu
 listeler. Benzerlik `92.7 puan` gibi 0–100 sunum
 ölçeğinde görselleştirilse de ham `0.9266` skorunu ve bunun olasılık olmadığını gösterir.
 Toplu kayıt, bilgisayardan klasör/CSV yüklemeye ek olarak kayıtlı klasör veya uyumlu SQLite
-kaynağından tüm, ilk N ya da açıkça seçilen kişileri alabilir. Identify, verify, process ve
-emotion işlemleri kayıtlı klasör kaynaklarındaki tek bir ses dosyasını doğrudan kullanabilir.
+kaynağından tüm, ilk N ya da açıkça seçilen kişileri alabilir.
 
 “Kişiyi Tanı” tek ön işleme/embedding çalıştırmasıyla Hybrid, Cosine, L2 ve Hamming sonuçlarını
 yan yana gösterir; UNKNOWN kararında en yakın adayın kimliği ve ham skoru da korunur. Tüm web
