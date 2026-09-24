@@ -50,7 +50,7 @@ TOOLS_MAIN_HTML = r"""<div class="ws-head">
       <button class="mode" type="button" role="tab" id="mode-transcribe" aria-controls="workFormPanel" aria-selected="false" tabindex="-1" data-mode="transcribe"><strong>Konuşmayı Metne Çevir</strong><span>Türkçe konuşmayı seçili STT modeliyle yazıya dönüştürür.</span></button>
     </div>
     <div class="workspace">
-      <section class="card" role="tabpanel" id="workFormPanel" aria-labelledby="mode-identify">
+      <section class="card" id="workFormPanel" aria-labelledby="mode-identify">
         <div class="card-head"><h2 id="formTitle">Kişiyi tanı</h2><div id="formHint" class="hint">Tek konuşmacı içeren bir ses dosyası yükleyin.</div></div>
         <form id="workForm">
           <div id="identityFields" class="fields" hidden>

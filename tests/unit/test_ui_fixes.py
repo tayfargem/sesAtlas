@@ -9,7 +9,7 @@ import re
 from speaker_recognition.ui.enrollment import ENROLLMENT_WIDGET_HTML, ENROLLMENT_WIDGET_JS
 from speaker_recognition.ui.library import _CATALOG_HTML, _CATALOG_JS
 from speaker_recognition.ui.tools import TOOLS_JS, TOOLS_MAIN_HTML
-from speaker_recognition.ui.workspace import _WORKSPACE_JS
+from speaker_recognition.ui.workspace import _WORKSPACE_JS, WORKSPACE_UI_HTML
 
 _INLINE_EVENT_RE = re.compile(r"\son(click|change|input)=")
 
@@ -88,3 +88,33 @@ def test_batch_results_offer_retry_failed_and_column_filter() -> None:
     # Column filter narrows rows across file, summary and error text.
     assert "function batchRowText(row)" in TOOLS_JS
     assert "Eşleşen satır yok." in TOOLS_JS
+
+
+# --- 3.9: accessibility sweep ------------------------------------------------
+
+
+def test_nested_tabpanel_roles_are_removed() -> None:
+    """Inner panels must not repeat role=tabpanel inside the workspace tabpanel."""
+    assert '<section class="card" role="tabpanel" id="workFormPanel"' not in TOOLS_MAIN_HTML
+    assert 'id="workFormPanel"' in TOOLS_MAIN_HTML
+    assert '<div role="tabpanel" id="en-workFormPanel"' not in WORKSPACE_UI_HTML
+    # The outer workspace panels keep their role.
+    assert 'role="tabpanel" aria-labelledby="libtab-analysis"' in WORKSPACE_UI_HTML
+
+
+def test_catalog_restores_focus_after_rename_and_merge() -> None:
+    assert "function focusAction(action,id)" in _CATALOG_JS
+    # Cancelling a rename returns focus to that row's rename button.
+    assert "renaming=null;render();focusAction('start-rename',id)" in _CATALOG_JS
+    # Closing the merge panel returns focus to its toggle.
+    assert "else focusAction('toggle-merge')" in _CATALOG_JS
+    # Opening the merge panel moves focus inside it.
+    assert "fillMergeSelects();$('mergeSource').focus()" in _CATALOG_JS
+
+
+def test_player_muted_fallback_matches_theme_token() -> None:
+    """Fallback muted colour must clear WCAG AA on the dark background."""
+    from speaker_recognition.ui.audio_player import _PLAYER_CSS
+
+    assert "#9fb0c5" not in _PLAYER_CSS
+    assert "var(--muted,#a9b9cc)" in _PLAYER_CSS

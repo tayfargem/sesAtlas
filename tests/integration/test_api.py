@@ -527,7 +527,9 @@ def test_configuration_ui_and_validation(demo_config):
         assert 'role="tabpanel" aria-labelledby="libtab-register"' in library.text
         assert 'id="en-mode-enroll" aria-controls="en-workFormPanel"' in library.text
         assert 'aria-selected="false" tabindex="-1" data-en-mode="bulk"' in library.text
-        assert 'id="en-workFormPanel" aria-labelledby="en-mode-enroll"' in library.text
+        # The inner enrollment panel is no longer a nested tabpanel (a11y sweep).
+        assert 'id="en-workFormPanel"' in library.text
+        assert '<div role="tabpanel" id="en-workFormPanel"' not in library.text
         assert 'class="drop" for="en-audioFiles" role="button" tabindex="0"' in library.text
         assert 'id="en-message" class="message" role="alert" tabindex="-1"' in library.text
         assert 'id="en-announce" class="sr-only" role="status"' in library.text
