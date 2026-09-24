@@ -135,6 +135,49 @@ def test_workspace_remembers_last_tab_but_honours_deep_links(live_server: str) -
             browser.close()
 
 
+def test_theme_toggle_exposes_aria_pressed_and_follows_system(live_server: str) -> None:
+    """aria-pressed tracks the light theme and the OS preference is honoured."""
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        # Start from a dark system preference with no stored choice.
+        context = browser.new_context(color_scheme="dark")
+        page = context.new_page()
+        try:
+            page.goto(live_server + "/ui/workspace", wait_until="load")
+            page.wait_for_function("() => document.getElementById('themeToggle') !== null")
+            toggle = page.locator("#themeToggle")
+            assert toggle.get_attribute("aria-pressed") == "false"
+
+            # Clicking flips the state and the exposed ARIA value with it.
+            toggle.click()
+            assert toggle.get_attribute("aria-pressed") == "true"
+            assert page.evaluate("document.documentElement.dataset.theme") == "light"
+            toggle.click()
+            assert toggle.get_attribute("aria-pressed") == "false"
+
+            # With an explicit choice stored, an OS-level change must not win.
+            page.evaluate("() => localStorage.setItem('sesatlas-theme', 'light')")
+            page.emulate_media(color_scheme="dark")
+            page.reload(wait_until="load")
+            assert page.evaluate("document.documentElement.dataset.theme") == "light"
+
+            # Without a stored choice the page follows a live OS preference change.
+            page.evaluate("() => localStorage.removeItem('sesatlas-theme')")
+            page.reload(wait_until="load")
+            assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+            page.emulate_media(color_scheme="light")
+            page.wait_for_function(
+                "() => document.documentElement.dataset.theme === 'light'"
+            )
+            assert toggle.get_attribute("aria-pressed") == "true"
+        finally:
+            context.close()
+            browser.close()
+
+
 def test_job_strip_backs_off_when_idle_and_shows_eta(live_server: str) -> None:
     """Idle polling drops to 5s and the strip extrapolates a remaining time."""
     with sync_playwright() as playwright:

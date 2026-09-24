@@ -138,6 +138,11 @@ Altlık proje sürümünü doğrudan gösterir. “Backend sürümleri” ayrın
 sürümleriyle çalışan embedding, arama, VAD, diarization, duygu ve STT backend kimliklerini
 `GET /v1/version` üzerinden gösterir.
 
+Tema anahtarı bir düğme durumu olarak `aria-pressed` (açık tema etkin mi) ve erişilebilir
+bir `aria-label` yayımlar. Kullanıcı bir tema seçip `localStorage`'a yazdıysa bu seçim
+kazanır; henüz seçim yoksa sayfa işletim sisteminin `prefers-color-scheme` tercihini izler ve
+tercih çalışma sırasında değişirse temayı anında günceller.
+
 Analyze ekranının Analiz sekmesi identify, verify, multi-speaker process, emotion ve transcribe
 işlemlerini mod düğmeleriyle tek panelde sunar; enrollment akışları Kayıt
 sekmesindeki paylaşılan kayıt bileşenindedir. Panel kaynak-önce çalışır: **Tek dosya** ile tekil
