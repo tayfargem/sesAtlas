@@ -1,3 +1,7 @@
+import sys
+import threading
+import types
+
 import numpy as np
 
 from speaker_recognition.config.models import VadConfig
@@ -42,3 +46,39 @@ def test_silent_input_does_not_retry(monkeypatch):
 
     assert calls == [0.5]
     assert result.diagnostics["reason_code"] == "SILENT_INPUT"
+
+
+def test_silero_model_loads_once_under_concurrency(monkeypatch):
+    class FakeModel:
+        pass
+
+    calls: list[str] = []
+    barrier = threading.Barrier(8, timeout=5)
+
+    def fake_load(onnx=True):
+        calls.append("load")
+        return FakeModel()
+
+    fake_module = types.ModuleType("silero_vad")
+    fake_module.load_silero_vad = fake_load
+    monkeypatch.setitem(sys.modules, "silero_vad", fake_module)
+
+    detector = SileroVoiceActivityDetector(VadConfig())
+    errors: list[BaseException] = []
+
+    def load():
+        try:
+            barrier.wait()
+            detector._load()
+        except BaseException as exc:  # pragma: no cover - error path
+            errors.append(exc)
+
+    threads = [threading.Thread(target=load) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert not errors
+    assert len(calls) == 1
+    assert isinstance(detector._model, FakeModel)

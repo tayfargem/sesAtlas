@@ -2,6 +2,16 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.38.6] - 2026-09-25
+
+- fix: model-lifecycle of optional backends. The sherpa-onnx diarizer loads the ONNX
+  models once per instance and re-clusters a running pipeline with `set_config` per
+  call (a lock protects the shared handle and its clustering updates), instead of
+  re-validating the cache and reconstructing the model on every diarize/retry. Silero
+  VAD model loading is guarded by a double-checked lock so concurrent requests cannot
+  load the model twice. `summarize_scores` reports `unknown`/`uncertain` when a score
+  vector is all zero instead of arbitrarily picking the first label with a zero score.
+
 ## [0.38.5] - 2026-09-25
 
 - fix: benchmark and API error handling. Unknown-speaker rows that yield no detected
