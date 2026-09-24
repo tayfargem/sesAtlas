@@ -58,4 +58,11 @@ def apply_calibration(config: ApplicationConfig, model_key: str) -> bool:
         threshold = float(values["targetFarThreshold"])
         config.identification.metric_profiles[metric].similarity_threshold = threshold
         config.verification.metric_profiles[metric].similarity_threshold = threshold
+        if metric == "cosine":
+            # Cosine consumes the top-level compatibility fields: both
+            # IdentificationConfig.profile_for("cosine") and
+            # VerificationConfig.threshold_for("cosine") read them, never the
+            # metric profile entry. Mirror the calibrated limit there too.
+            config.identification.similarity_threshold = threshold
+            config.verification.similarity_threshold = threshold
     return True

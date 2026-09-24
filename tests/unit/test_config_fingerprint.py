@@ -1,5 +1,8 @@
 """Deterministic tests for embedding extraction-config provenance."""
 
+import json
+from hashlib import sha256
+
 from speaker_recognition.config.models import (
     ApplicationConfig,
     compare_configs,
@@ -84,6 +87,16 @@ def test_fingerprint_is_stable_and_order_independent():
 
     assert compute_fingerprint(base) == compute_fingerprint(reordered)
     assert compute_fingerprint(base) != compute_fingerprint({**base, "a": 2})
+
+
+def test_fingerprint_is_content_hash_across_processes():
+    base = {"a": 1, "b": [2, 3], "c": "x"}
+    serialized = json.dumps(base, sort_keys=True, ensure_ascii=False)
+    expected = sha256(serialized.encode("utf-8")).hexdigest()[:16]
+
+    # Pins the algorithm: the value must equal the SHA-256 of the serialized
+    # config, never Python's per-process salted built-in hash().
+    assert compute_fingerprint(base) == expected
 
 
 def test_compare_configs_reports_mismatched_parameter_names():

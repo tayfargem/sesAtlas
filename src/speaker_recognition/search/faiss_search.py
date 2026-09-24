@@ -138,7 +138,7 @@ class FaissSearchBackend(CandidateSearchBackend):
             speaker_id = self._speaker_id_for(int(identifier))
             if speaker_id is None:
                 continue
-            value = self._float_similarity(float(score), metric)
+            value = self._float_similarity(float(score), metric, self.config.l2_transform)
             if speaker_id not in sums or value > sums[speaker_id]:
                 sums[speaker_id] = value
                 weight_sums[speaker_id] = 1.0
