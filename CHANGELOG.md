@@ -2,6 +2,17 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.23.4] - 2026-09-24
+
+- fix: replace `audioop` with a bit-exact numpy G.711 codec. The new
+  `speaker_recognition.utils.g711` module provides vectorized `lin2alaw`/`alaw2lin`
+  and `lin2ulaw`/`ulaw2lin` converters that reproduce CPython's Sun/SoX g711
+  reference tables exactly (verified exhaustively against `audioop` over all 65536
+  int16 samples and all 256 code bytes). `scripts/make_telephone_variant.py` now
+  uses this codec instead of `audioop`, removing the last Python 3.13 import
+  blocker. Unit tests embed audioop-derived reference vectors so they keep passing
+  on 3.13, and cross-check `audioop` when it is importable.
+
 ## [0.23.3] - 2026-09-24
 
 - maint: deduplicate the model provider lists into a shared catalog.
