@@ -9,6 +9,7 @@ from speaker_recognition.domain.models import (
 )
 from speaker_recognition.matching import (
     calibrate_score,
+    hybrid_retrieval_score,
     metric_scores,
     score_speaker,
     simhash_codes,
@@ -36,6 +37,37 @@ def reference(identifier, speaker_id, vector, quality=1.0, duration=3.0, clippin
         quality,
         True,
     )
+
+
+def test_hybrid_retrieval_score_returns_zero_when_no_evidence():
+    assert hybrid_retrieval_score(None, None, 0.8, 0.2) == 0.0
+
+
+def test_hybrid_retrieval_score_uses_available_mean_as_fallback():
+    assert hybrid_retrieval_score(1.0, None, 0.8, 0.2) == pytest.approx(1.0)
+    assert hybrid_retrieval_score(None, 0.5, 0.8, 0.2) == pytest.approx(0.5)
+
+
+def test_score_speaker_components_match_primary_metric():
+    config = SearchConfig(
+        metric="cosine",
+        rerank_top_m=2,
+        reference_evidence_weight=0.75,
+        centroid_evidence_weight=0.25,
+    )
+    query = QueryEmbeddingSet(
+        centroid=np.array([1.0, 0.0], dtype=np.float32),
+        windows=np.array([[1.0, 0.0]], dtype=np.float32),
+        weights=np.ones(1, dtype=np.float32),
+    )
+    references = [
+        reference(1, "A", [1.0, 0.0]),
+        reference(2, "A", [0.8, 0.6]),
+    ]
+    result = score_speaker(
+        query, np.array([1.0, 0.0], dtype=np.float32), references, "cosine", config
+    )
+    assert result.components["cosine"] == pytest.approx(result.score)
 
 
 def test_metric_formulas_have_common_higher_is_better_direction():

@@ -2,6 +2,16 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.23.6] - 2026-09-24
+
+- fix: give hybrid retrieval a zero-evidence default and aggregate each score matrix
+  once. `hybrid_retrieval_score` now returns `0.0` (instead of `None`) when both the
+  cosine and Hamming means are missing, so a speaker the ANN index missed still
+  enters the candidate pool at the bottom and is cut by `max_candidate_speakers`
+  instead of vanishing. `score_speaker` computes the top-m reference aggregation
+  once per metric and reuses it for both the returned evidence and the per-metric
+  components instead of aggregating the primary metric twice.
+
 ## [0.23.5] - 2026-09-24
 
 - maint: delete the orphaned `docs/assets/mermaid-diagram.svg`. The file had no

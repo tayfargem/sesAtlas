@@ -234,7 +234,7 @@ class FaissSearchBackend(CandidateSearchBackend):
                             else None
                         )
                     if metric == "hybrid":
-                        value = hybrid_retrieval_score(
+                        value: float | None = hybrid_retrieval_score(
                             means.get("cosine"),
                             means.get("hamming"),
                             self.config.hybrid.cosine_weight,
