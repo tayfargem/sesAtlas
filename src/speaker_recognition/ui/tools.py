@@ -125,8 +125,8 @@ const sourceInfo={
   library:{hint:'Kataloğun saklanan referans kayıtlarından analiz edilecekleri işaretleyin.',dropHelp:''}
 };
 let mode='identify', sourceKind='upload', selectedFiles=[], speakers=[], dataSources=[], sourceInventory=[], libraryRecordings=[], selectedSourceFiles=new Set(), selectedLibraryFiles=new Set(), lastSourceRef=null, lastPlaybackToken=null, latestBatch=null;
-const $=id=>document.getElementById(id);
-function escapeHtml(value){return String(value??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
+const $=window.sesatlasDollar;
+const escapeHtml=window.sesatlasEsc;
 function isBatch(){return sourceKind!=='upload'}
 function selectedCount(){if(sourceKind==='upload'||sourceKind==='folder')return selectedFiles.length;if(sourceKind==='source')return selectedSourceFiles.size;if(sourceKind==='library')return selectedLibraryFiles.size;return 0}
 function setMode(value){
@@ -197,23 +197,22 @@ function renderResult(data){
   else {const list=data.speakers||[];html=`${stateBadge(`${list.length} KONUŞMACI`)}${list.length?list.map(speakerBlock).join(''):'<div class="empty">Konuşmacı bulunamadı.</div>'}`;}
   $('result').innerHTML=originalPlayButton()+html+technical(data);
 }
-async function parseResponse(response){let data;try{data=await response.json();}catch{data={detail:'Sunucudan okunamayan bir yanıt geldi.'};}if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||data));return data;}
 async function loadStatus(){
   try{const response=await fetch('/ready');const data=await response.json();const ready=response.ok;$('ready').className=`ready ${ready?'good':'bad'}`;$('ready').querySelector('span:last-child').textContent=ready?`Hazır · ${data.components?.embedding||'model'}`:'Servis hazır değil';}
   catch{$('ready').className='ready bad';$('ready').querySelector('span:last-child').textContent='Sunucuya ulaşılamıyor';}
 }
 async function loadSpeakers(){
-  try{const response=await fetch('/v1/speakers');const data=await parseResponse(response);speakers=data.speakers||[];$('speakerCount').textContent=speakers.length?`${speakers.length} kişi kayıtlı`:'Henüz konuşmacı kaydı yok';$('speakerList').innerHTML=speakers.slice(0,12).map(s=>`<span class="speaker-chip">${escapeHtml(s.displayName||s.externalId)}</span>`).join('')+(speakers.length>0?' <a href="/ui/library?tab=catalog" style="color:var(--accent);font-weight:700;text-decoration:none">Katalog →</a>':'');$('speakerOptions').innerHTML=speakers.map(s=>`<option value="${escapeHtml(s.externalId)}">${escapeHtml(s.displayName||'')}</option>`).join('');}
+  try{const data=await window.sesatlasRequest('/v1/speakers');speakers=data.speakers||[];$('speakerCount').textContent=speakers.length?`${speakers.length} kişi kayıtlı`:'Henüz konuşmacı kaydı yok';$('speakerList').innerHTML=speakers.slice(0,12).map(s=>`<span class="speaker-chip">${escapeHtml(s.displayName||s.externalId)}</span>`).join('')+(speakers.length>0?' <a href="/ui/library?tab=catalog" style="color:var(--accent);font-weight:700;text-decoration:none">Katalog →</a>':'');$('speakerOptions').innerHTML=speakers.map(s=>`<option value="${escapeHtml(s.externalId)}">${escapeHtml(s.displayName||'')}</option>`).join('');}
   catch(e){$('speakerCount').textContent='Liste alınamadı';}
 }
 async function loadSourceOptions(){
   const select=$('sourceDataSource');select.innerHTML='<option value="" selected disabled>Kullanılabilir klasör kaynağı yok</option>';
-  try{const data=await parseResponse(await fetch('/v1/data-sources'));dataSources=data.sources||[];const options=dataSources.filter(s=>s.enabled&&s.managed!==false&&s.sourceType==='folder');select.innerHTML=options.length?options.map(s=>`<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} · ${escapeHtml(s.sourceType)}</option>`).join(''):select.innerHTML;$('sourceFileList').innerHTML='';sourceInventory=[];if(select.value)await loadSourceFiles();}
+  try{const data=await window.sesatlasRequest('/v1/data-sources');dataSources=data.sources||[];const options=dataSources.filter(s=>s.enabled&&s.managed!==false&&s.sourceType==='folder');select.innerHTML=options.length?options.map(s=>`<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} · ${escapeHtml(s.sourceType)}</option>`).join(''):select.innerHTML;$('sourceFileList').innerHTML='';sourceInventory=[];if(select.value)await loadSourceFiles();}
   catch(e){showMessage(`Veri kaynakları alınamadı: ${e.message}`)}
 }
 async function loadSourceFiles(){
   const id=$('sourceDataSource').value;selectedSourceFiles=new Set();$('sourceFileList').innerHTML='';$('sourceFilesSummary').textContent='';if(!id)return;
-  try{const data=await parseResponse(await fetch(`/v1/data-sources/${id}/files`));sourceInventory=(data.items||[]).flatMap(group=>(group.files||[]).map(path=>({path,speaker:group.speakerId})));renderSourceFiles();}
+  try{const data=await window.sesatlasRequest(`/v1/data-sources/${id}/files`);sourceInventory=(data.items||[]).flatMap(group=>(group.files||[]).map(path=>({path,speaker:group.speakerId})));renderSourceFiles();}
   catch(e){showMessage(`Kaynak envanteri alınamadı: ${e.message}`)}
 }
 function renderSourceFiles(){
@@ -225,7 +224,7 @@ function toggleSourceFiles(checked){document.querySelectorAll('#sourceFileList i
 function selectedSourcePaths(){return [...selectedSourceFiles]}
 async function loadLibraryRecordings(){
   selectedLibraryFiles=new Set();$('libraryFileList').innerHTML='';$('libraryFilesSummary').textContent='';$('libraryNotice').hidden=true;
-  try{const data=await parseResponse(await fetch('/v1/library/recordings'));libraryRecordings=data.speakers||[];
+  try{const data=await window.sesatlasRequest('/v1/library/recordings');libraryRecordings=data.speakers||[];
     if(!data.storeReferenceAudio){$('libraryNotice').textContent='Referans ses saklama kapalı: Ayarlar ekranında "Kayıt → Referans sesi sakla" açık değil. Bu seçenekle kütüphane kaynağı kullanılamaz.';$('libraryNotice').hidden=false;return;}
     if(!libraryRecordings.length){$('libraryNotice').textContent='Kütüphanede saklanan referans kayıt yok. Katalogdaki konuşmacılar için referans sesler bu klasörde tutulmuyor.';$('libraryNotice').hidden=false;return;}
     $('libraryFileList').innerHTML=libraryRecordings.flatMap(speaker=>speaker.recordings.map(rec=>`<label class="file-check"><input type="checkbox" value="${escapeHtml(rec.path)}" data-speaker="${escapeHtml(speaker.speakerId)}"><span>${escapeHtml(speaker.displayName||speaker.speakerId)} · ${escapeHtml(rec.path.split('/').pop())}</span><em class="model-chip">${escapeHtml(rec.model)}</em></label>`)).join('');
@@ -234,37 +233,28 @@ async function loadLibraryRecordings(){
 }
 function toggleLibraryFiles(checked){document.querySelectorAll('#libraryFileList input[type=checkbox]').forEach(input=>{input.checked=checked;if(checked)selectedLibraryFiles.add(input.value);else selectedLibraryFiles.delete(input.value);});$('libraryFilesSummary').textContent=`${selectedLibraryFiles.size} kayıt seçildi`;updateForm();}
 function selectedLibraryPaths(){return [...selectedLibraryFiles]}
-function batchSummary(row){
-  if(row.status!=='COMPLETED')return {status:stateBadge('HATA','bad'),summary:escapeHtml(row.error||'')};
-  let text='';
-  if(mode==='identify')text=`${escapeHtml(row.identity||'Bilinmiyor')} · ${score(row.similarity)} · ${escapeHtml(row.decision||'')}`;
-  else if(mode==='verify')text=`${escapeHtml(row.decision||'')} · ${escapeHtml(row.speakerId||'')} · ${score(row.similarity)}`;
-  else if(mode==='process')text=`${(row.speakers||[]).length} konuşmacı`;
-  else if(mode==='emotion'){const track=(row.tracks||[])[0];text=track&&track.summary?`${escapeHtml(emotionNames[track.summary.dominantEmotion]||track.summary.dominantEmotion)} · ${(Number(track.summary.dominantEmotionScore||0)*100).toFixed(1)}%`:'Konuşma bulunamadı';}
-  else if(mode==='transcribe'){const t=row.transcript||{};text=escapeHtml(String(t.text||'Metin üretilemedi').slice(0,140));}
-  return {status:stateBadge('TAMAM'),summary:text};
+function summarizeRow(row){
+  if(row.status!=='COMPLETED')return {status:stateBadge('HATA','bad'),summary:escapeHtml(row.error||''),csv:'-'};
+  let summary='',csv='';
+  if(mode==='identify'){summary=`${escapeHtml(row.identity||'Bilinmiyor')} · ${score(row.similarity)} · ${escapeHtml(row.decision||'')}`;csv=`${row.identity||'?'}|${score(row.similarity)}|${row.decision||''}`;}
+  else if(mode==='verify'){summary=`${escapeHtml(row.decision||'')} · ${escapeHtml(row.speakerId||'')} · ${score(row.similarity)}`;csv=`${row.decision||''}|${row.speakerId||''}|${score(row.similarity)}`;}
+  else if(mode==='process'){summary=`${(row.speakers||[]).length} konuşmacı`;csv=summary;}
+  else if(mode==='emotion'){const track=(row.tracks||[])[0];if(track&&track.summary){summary=`${escapeHtml(emotionNames[track.summary.dominantEmotion]||track.summary.dominantEmotion)} · ${(Number(track.summary.dominantEmotionScore||0)*100).toFixed(1)}%`;csv=`${track.summary.dominantEmotion||''}|${(Number(track.summary.dominantEmotionScore||0)*100).toFixed(1)}%`;}else{summary='Konuşma bulunamadı';csv='konuşma yok';}}
+  else if(mode==='transcribe'){const text=String((row.transcript||{}).text||'').slice(0,140);summary=escapeHtml(text||'Metin üretilemedi');csv=text;}
+  return {status:stateBadge('TAMAM'),summary,csv};
 }
 function renderBatch(body){
   latestBatch=body;const rows=body.results||[];
   $('batchResults').hidden=false;
   $('batchMeta').textContent=`Toplam ${body.total} dosya · ${body.completed} tamamlandı · ${body.failed} hata · İşlem: ${modeInfo[mode].title}`;
-  $('batchTable').innerHTML=`<thead><tr><th scope="col">Dosya</th><th scope="col">Durum</th><th scope="col">Özet</th><th scope="col">Detay</th></tr></thead><tbody>${rows.map(row=>{const cell=batchSummary(row);return `<tr><td class="batch-file">${escapeHtml(row.file)}</td><td>${cell.status}</td><td><div class="batch-summary">${cell.summary}</div></td><td><details><summary>${row.status==='COMPLETED'?'Teknik ayrıntı':'Hata ayrıntısı'}</summary><pre>${escapeHtml(JSON.stringify(row,null,2))}</pre></details></td></tr>`;}).join('')}</tbody>`;
+  $('batchTable').innerHTML=`<thead><tr><th scope="col">Dosya</th><th scope="col">Durum</th><th scope="col">Özet</th><th scope="col">Detay</th></tr></thead><tbody>${rows.map(row=>{const cell=summarizeRow(row);return `<tr><td class="batch-file">${escapeHtml(row.file)}</td><td>${cell.status}</td><td><div class="batch-summary">${cell.summary}</div></td><td><details><summary>${row.status==='COMPLETED'?'Teknik ayrıntı':'Hata ayrıntısı'}</summary><pre>${escapeHtml(JSON.stringify(row,null,2))}</pre></details></td></tr>`;}).join('')}</tbody>`;
   $('announce').textContent=`Toplu analiz tamamlandı: ${body.completed} tamamlandı, ${body.failed} hata.`;
   $('batchTitle').focus();
 }
 function csvCell(value){const text=String(value??'');return /[;"\n]/.test(text)?'"'+text.replace(/"/g,'""')+'"':text;}
-function overviewText(row){
-  if(row.status!=='COMPLETED')return '-';
-  if(mode==='identify')return `${row.identity||'?'}|${score(row.similarity)}|${row.decision||''}`;
-  if(mode==='verify')return `${row.decision||''}|${row.speakerId||''}|${score(row.similarity)}`;
-  if(mode==='process')return `${(row.speakers||[]).length} konuşmacı`;
-  if(mode==='emotion'){const track=(row.tracks||[])[0];return track&&track.summary?`${track.summary.dominantEmotion||''}|${(Number(track.summary.dominantEmotionScore||0)*100).toFixed(1)}%`:'konuşma yok';}
-  if(mode==='transcribe')return String(((row.transcript||{}).text)||'').slice(0,140);
-  return '';
-}
 function exportCsv(){
   if(!latestBatch)return;
-  const lines=[['dosya','durum','özet','hata','kayıt'],...(latestBatch.results||[]).map(row=>[row.file,row.status,overviewText(row),row.error||'',JSON.stringify(row)])];
+  const lines=[['dosya','durum','özet','hata','kayıt'],...(latestBatch.results||[]).map(row=>[row.file,row.status,summarizeRow(row).csv,row.error||'',JSON.stringify(row)])];
   const csv=lines.map(line=>line.map(csvCell).join(';')).join('\r\n');
   const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'});
   const url=URL.createObjectURL(blob);const anchor=document.createElement('a');
@@ -303,7 +293,7 @@ $('workForm').onsubmit=async event=>{
       if(mode==='identify')form.append('all_metrics','true');else if(['verify','process'].includes(mode)&&$('matchingMetric').value)form.append('metric',$('matchingMetric').value);
       form.append('audio_file',selectedFiles[0]);
       $('result').innerHTML='<div class="empty">Ses analiz ediliyor. İlk model yüklemesi biraz sürebilir…</div>';
-      const data=await parseResponse(await fetch(endpoint,{method:'POST',body:form}));
+      const data=await window.sesatlasRequest(endpoint,{method:'POST',body:form});
       lastSourceRef=null;lastPlaybackToken=data&&data.playbackToken||null;
       renderResult(data);$('announce').textContent='İşlem tamamlandı.';$('result').focus();
     }else{
