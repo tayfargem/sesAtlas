@@ -12,6 +12,9 @@
   düğmesinden gelir). Eski sayfalar 307 ile buraya yönlenir (`/ui/tools`→`?tab=analysis`,
   `/ui/data`→`?tab=sources`, `/ui/speakers`→`?tab=catalog`, `/ui/library`→sekmeli
   eşleme `register|catalog|coherence`, `source` korunur).
+  Son açılan sekme `sesatlas-last-tab` ile `localStorage`'da saklanır ve düz yeniden yüklemede
+  geri gelir; ancak açık bir `?tab=` bağlantısı (yukarıdaki derin bağlantılar) hatırlanan
+  değeri ezip o sekmeyi açar, `?tab=` yoksa varsayılan `register` yerine son sekme açılır.
 - **Analiz** sekmesi: identify, verify, çoklu konuşmacı, duygu analizi ve transcribe modları tek
   panelde; **kaynak-önce** akışla çalışır: önce ses kaynağı seçilir (**1 · Ses kaynağı**: tek
   dosya, toplu dosya/klasör, kayıtlı veri kaynağı veya kütüphanenin saklanan referans kayıtları),

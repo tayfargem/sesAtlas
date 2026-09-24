@@ -108,6 +108,32 @@ def test_workspace_load_tabs_submits_player_esc(live_server: str) -> None:
             browser.close()
 
 
+def test_workspace_remembers_last_tab_but_honours_deep_links(live_server: str) -> None:
+    """Last visited tab is restored; an explicit ?tab= still wins."""
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            page.goto(live_server + "/ui/workspace", wait_until="load")
+            page.click('button[data-libtab="catalog"]')
+            page.wait_for_function(
+                "() => localStorage.getItem('sesatlas-last-tab') === 'catalog'"
+            )
+
+            # Plain reload comes back to the remembered tab, not the default.
+            page.goto(live_server + "/ui/workspace", wait_until="load")
+            assert _active_panel(page, "catalog")
+
+            # An explicit deep link still overrides the remembered tab.
+            page.goto(live_server + "/ui/workspace?tab=coherence", wait_until="load")
+            assert _active_panel(page, "coherence")
+        finally:
+            browser.close()
+
+
 def test_dashboard_prefers_persist_and_two_run_compare(live_server: str) -> None:
     """Dashboard keeps per-dataset prefs across reloads and compares two runs."""
     with sync_playwright() as playwright:
