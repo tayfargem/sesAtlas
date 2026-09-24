@@ -1,3 +1,5 @@
+import threading
+
 from speaker_recognition.audio import vad_levelled_copy
 from speaker_recognition.config.models import VadConfig
 from speaker_recognition.domain.models import AudioStream, SpeechSegment, VadDetectionResult
@@ -10,18 +12,22 @@ class SileroVoiceActivityDetector(VoiceActivityDetector):
     def __init__(self, config: VadConfig):
         self.config = config
         self._model = None
+        self._load_lock = threading.Lock()
 
     def _load(self):
         if self._model is not None:
             return self._model
-        try:
-            from silero_vad import load_silero_vad
-        except ImportError as exc:
-            raise ModelUnavailableError(
-                "Silero VAD is selected but unavailable. Install the 'vad' extra."
-            ) from exc
-        self._model = load_silero_vad(onnx=True)
-        return self._model
+        with self._load_lock:
+            if self._model is not None:
+                return self._model
+            try:
+                from silero_vad import load_silero_vad
+            except ImportError as exc:
+                raise ModelUnavailableError(
+                    "Silero VAD is selected but unavailable. Install the 'vad' extra."
+                ) from exc
+            self._model = load_silero_vad(onnx=True)
+            return self._model
 
     def warm_up(self) -> None:
         self._load()

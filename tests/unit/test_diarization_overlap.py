@@ -1,3 +1,6 @@
+import sys
+import types
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -36,3 +39,70 @@ def test_overlap_is_preserved_when_enabled(tmp_path):
     ]
     with patch.object(diarizer, "_process", return_value=segments):
         assert diarizer.diarize(stream) == segments
+
+
+def test_sherpa_model_is_constructed_once_and_reclustered_per_call(tmp_path, monkeypatch):
+    class FakeClustering:
+        def __init__(self, num_clusters, threshold):
+            self.num_clusters = num_clusters
+            self.threshold = threshold
+
+    class FakeConfig:
+        def __init__(self, **kwargs):
+            self.segmentation = kwargs["segmentation"]
+            self.embedding = kwargs["embedding"]
+            self.clustering = kwargs["clustering"]
+
+        def validate(self):
+            return True
+
+    class FakeResult:
+        def __init__(self):
+            self.clustering = None
+
+        def sort_by_start_time(self):
+            return []
+
+    class FakeDiarizer:
+        instances = 0
+
+        def __init__(self, config):
+            FakeDiarizer.instances += 1
+            self.config = config
+
+        def set_config(self, config):
+            self.config = config
+
+        def process(self, samples):
+            return FakeResult()
+
+    mod = types.ModuleType("sherpa_onnx")
+    mod.OfflineSpeakerDiarizationConfig = FakeConfig
+    mod.OfflineSpeakerSegmentationModelConfig = lambda **kwargs: object()
+    mod.OfflineSpeakerSegmentationPyannoteModelConfig = lambda **kwargs: object()
+    mod.SpeakerEmbeddingExtractorConfig = lambda **kwargs: object()
+    mod.FastClusteringConfig = FakeClustering
+    mod.OfflineSpeakerDiarization = FakeDiarizer
+    monkeypatch.setitem(sys.modules, "sherpa_onnx", mod)
+
+    models_dir = tmp_path / "models"
+    segmentation = models_dir / "diarization" / "pyannote-segmentation-3.0" / "model.onnx"
+    segmentation.parent.mkdir(parents=True)
+    segmentation.write_bytes(b"x")
+    embedding = models_dir / "diarization" / "3dspeaker-eres2net-base.onnx"
+    embedding.write_bytes(b"x")
+
+    config = SimpleNamespace(
+        clustering_threshold=0.6,
+        expected_speakers=None,
+        min_speakers=1,
+        max_speakers=4,
+        overlap_detection=True,
+    )
+    diarizer = SherpaOnnxDiarizer(config, models_dir)
+    stream = AudioStream("mono", np.zeros(32000, dtype=np.float32), 16000)
+
+    diarizer.diarize(stream)
+    diarizer.diarize(stream)
+
+    assert FakeDiarizer.instances == 1

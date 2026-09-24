@@ -33,12 +33,17 @@ def summarize_scores(scores: dict[str, float]) -> EmotionSummary:
     total = sum(normalized.values())
     if total > 0:
         normalized = {label: value / total for label, value in normalized.items()}
+        dominant_emotion = max(normalized, key=normalized.__getitem__)
+    else:
+        normalized = {label: 0.0 for label in EMOTION_LABELS}
+        dominant_emotion = "unknown"
     sentiment = {
         name: float(sum(normalized[label] for label in labels))
         for name, labels in SENTIMENT_GROUPS.items()
     }
-    dominant_emotion = max(normalized, key=normalized.__getitem__)
-    dominant_sentiment = max(sentiment, key=sentiment.__getitem__)
+    dominant_sentiment = (
+        max(sentiment, key=sentiment.__getitem__) if total > 0 else "uncertain"
+    )
     return EmotionSummary(
         dominant_emotion=dominant_emotion,
         dominant_emotion_score=normalized[dominant_emotion],

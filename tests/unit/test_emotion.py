@@ -5,6 +5,7 @@ import pytest
 
 from speaker_recognition.config.models import ApplicationConfig
 from speaker_recognition.emotion import create_emotion_service, summarize_scores, window_bounds
+from speaker_recognition.emotion.base import EMOTION_LABELS
 from speaker_recognition.emotion.emotion2vec import (
     Emotion2VecEmotionAnalyzer,
     normalize_emotion_label,
@@ -26,6 +27,15 @@ def test_emotion_labels_and_derived_sentiment_are_normalized():
     assert summary.sentiment_scores == pytest.approx(
         {"positive": 0.3, "negative": 0.45, "neutral": 0.1, "uncertain": 0.15}
     )
+
+
+def test_all_zero_emotion_scores_report_unknown_signal():
+    summary = summarize_scores({"angry": 0.0, "happy": 0.0})
+
+    assert summary.dominant_emotion == "unknown"
+    assert summary.dominant_emotion_score == 0.0
+    assert summary.dominant_sentiment == "uncertain"
+    assert summary.emotion_scores == {label: 0.0 for label in EMOTION_LABELS}
 
 
 def test_invalid_emotion_scores_are_rejected():
