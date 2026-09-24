@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.40.2] - 2026-09-25
+
+- fix: make faiss index typing robust across stub environments. Avoid variable reuse across ivf/hnsw branches and resolve faiss.DirectMap via a defaulted getattr so mypy passes with both the project venv and the pre-push hook's interpreter
+
 ## [0.40.1] - 2026-09-25
 
 - maint: reflow formatting across cli, emotion, registry, and tests. Formatting-only adjustments: quote consistency, line-join rewraps, and corrected indentation; no behavior changes
