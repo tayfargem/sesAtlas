@@ -269,8 +269,7 @@ def test_registry_migrates_bare_list_legacy_json(tmp_path):
     assert registry.list() == []
     assert (tmp_path / "sources.json.migrated").is_file()
     assert (
-        sqlite3_module.connect(path).execute("SELECT COUNT(*) FROM data_sources").fetchone()[0]
-        == 0
+        sqlite3_module.connect(path).execute("SELECT COUNT(*) FROM data_sources").fetchone()[0] == 0
     )
 
 

@@ -3,6 +3,7 @@ import os
 from collections.abc import Sequence
 from pathlib import Path
 from threading import RLock
+from typing import Any
 
 import numpy as np
 
@@ -68,8 +69,9 @@ class FaissSearchBackend(CandidateSearchBackend):
             index.train(training)
             return self.faiss.IndexIDMap2(index)
         if index_type == "hnsw":
-            index = self.faiss.IndexHNSWFlat(self.dimension, 32, self.faiss.METRIC_INNER_PRODUCT)
-            return self.faiss.IndexIDMap2(index)
+            return self.faiss.IndexIDMap2(
+                self.faiss.IndexHNSWFlat(self.dimension, 32, self.faiss.METRIC_INNER_PRODUCT)
+            )
         return self.faiss.IndexIDMap2(self.faiss.IndexFlatIP(self.dimension))
 
     def _new_binary_index(self, codes: np.ndarray | None = None):
@@ -93,9 +95,9 @@ class FaissSearchBackend(CandidateSearchBackend):
 
     def _enable_direct_map(self, index) -> None:
         if self.config.faiss.index_type == "ivf_flat":
-            self.faiss.downcast_index(index.index).set_direct_map_type(
-                self.faiss.DirectMap.Hashtable
-            )
+            inner: Any = self.faiss.downcast_index(index.index)
+            direct_map: Any = getattr(self.faiss, "DirectMap", None)
+            inner.set_direct_map_type(direct_map.Hashtable)
 
     @staticmethod
     def _float_similarity(score: float, metric: str, l2_transform: str = "linear") -> float:

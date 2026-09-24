@@ -690,12 +690,8 @@ class DataSourceRegistry:
                     compiled,
                     resolved_layout if resolved_layout == "gsm" else None,
                 )
-                if (
-                    self._duplicate(Path(inspected["path"]), exclude=source_id) is not None
-                ):
-                    raise ValueError(
-                        f"Data source path is already registered: {inspected['path']}"
-                    )
+                if self._duplicate(Path(inspected["path"]), exclude=source_id) is not None:
+                    raise ValueError(f"Data source path is already registered: {inspected['path']}")
                 source.update(inspected)
                 source["folderLayout"] = resolved_layout
             if name is not None:
@@ -738,8 +734,6 @@ class DataSourceRegistry:
         with self._lock:
             connection = self._ensure_connection()
             with connection:
-                cursor = connection.execute(
-                    "DELETE FROM data_sources WHERE id = ?", (source_id,)
-                )
+                cursor = connection.execute("DELETE FROM data_sources WHERE id = ?", (source_id,))
             if cursor.rowcount == 0:
                 raise KeyError(source_id)

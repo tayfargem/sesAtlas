@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.40.1] - 2026-09-25
+
+- maint: reflow formatting across cli, emotion, registry, and tests. Formatting-only adjustments: quote consistency, line-join rewraps, and corrected indentation; no behavior changes
+
 ## [0.40.0] - 2026-09-25
 
 - feat: port data-source registry to SQLite. Replace the JSON-file-backed DataSourceRegistry with a SQLite database (WAL + busy_timeout) so multiple uvicorn workers can share it; legacy data-sources.json is auto-migrated (.migrated) or quarantined (.corrupt)

@@ -382,10 +382,10 @@ def main(argv: list[str] | None = None) -> int:
                 report = compare_models(config, Path(args.enrollment_manifest), Path(args.manifest))
             else:
                 report = (
-                run_scaling_benchmark(runtime, Path(args.manifest), _parse_scales(args.scales))
-                if args.scales
-                else run_benchmark(runtime, Path(args.manifest))
-            )
+                    run_scaling_benchmark(runtime, Path(args.manifest), _parse_scales(args.scales))
+                    if args.scales
+                    else run_benchmark(runtime, Path(args.manifest))
+                )
             output = Path(args.output)
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(json.dumps(report, indent=2), encoding="utf-8")
