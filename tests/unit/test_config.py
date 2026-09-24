@@ -174,12 +174,26 @@ def test_dotted_sugar_and_set_are_equivalent():
 
     parser = build_parser()
     filtered, dotted = _extract_dotted_overrides(
-        ["--set", "app.mode=benchmark", "--app.device", "cpu", "identify", "file.wav"]
+        [
+            "--set",
+            "app.mode=benchmark",
+            "--app.device",
+            "cpu",
+            "--config=config/base.yaml",
+            "enroll-batch",
+            "--directory",
+            "speakers",
+            "--output=reports/x.json",
+        ]
     )
     args = parser.parse_args(filtered)
     overrides = _collect_overrides(args, dotted)
     assert "app.mode=benchmark" in overrides
     assert "app.device=cpu" in overrides
+    assert "--config=config/base.yaml" in filtered
+    assert "--output=reports/x.json" in filtered
+    assert args.config == "config/base.yaml"
+    assert args.output == "reports/x.json"
 
 
 def test_override_comma_list_and_overwrite():

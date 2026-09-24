@@ -2,6 +2,17 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.38.4] - 2026-09-25
+
+- fix: batch/CLI error handling and plumbing. Directory batch enrollment now honors
+  `fixed_channel_index` per file, the CLI dotted-override pre-parser only intercepts
+  tokens whose key contains a dot (so `--config=config/base.yaml` and `--output=reports/x.json`
+  reach argparse again), `speaker_pattern` without a capture group raises an actionable
+  validation error instead of `IndexError`, non-numeric `channel_index` cells raise
+  `EnrollmentValidationError`, the old `TypeError` fallback that could re-run enrollment
+  and mask genuine internal errors is removed, and `rebuild-index` reports the real
+  reference vector count. Adds regression tests for each case.
+
 ## [0.38.3] - 2026-09-25
 
 - fix: harden SQLite for concurrent access. The shared database connection now enables WAL journaling and an explicit 5 s busy timeout, and every read-only `mode=ro` connection that inventories or imports the live database carries the same timeout, so data-source stats/import no longer race the write path with "database is locked". Replaces the `__import__("json")` indirection in the repository's config encode/decode with a plain module import. Adds a deterministic test asserting WAL + busy timeout on new databases.

@@ -39,6 +39,15 @@ def _require_source(path: str | Path, kind: str) -> Path:
     return source
 
 
+def _parse_channel(channel_value: str, row_number: int) -> int:
+    try:
+        return int(channel_value)
+    except ValueError as exc:
+        raise EnrollmentValidationError(
+            f"Batch enrollment CSV row {row_number} has invalid channel_index: {channel_value!r}"
+        ) from exc
+
+
 def entries_from_directory(
     root: str | Path,
     fixed_channel_index: int | None = None,
@@ -54,21 +63,26 @@ def entries_from_directory(
             match = speaker_pattern.match(directory.name)
             if match is None:
                 continue
+            if match.lastindex is None:
+                raise EnrollmentValidationError(
+                    f"speaker_pattern has no capture group (matched {directory.name!r}); "
+                    "wrap the speaker id in (...)"
+                )
             speaker_id = (match.group(1) or "").strip()
             if not speaker_id:
                 continue
         matched_directories += 1
+        files = sorted(
+            path.resolve()
+            for path in directory.rglob("*")
+            if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS
+        )
         entry = grouped.setdefault(
             speaker_id,
             BatchEnrollmentEntry(speaker_id=speaker_id, files=[], display_name=speaker_id),
         )
-        entry.files.extend(
-            sorted(
-                path.resolve()
-                for path in directory.rglob("*")
-                if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS
-            )
-        )
+        entry.files.extend(files)
+        entry.channel_indexes.extend([fixed_channel_index] * len(files))
     for entry in grouped.values():
         entry.files = sorted(set(entry.files))
         if len(entry.channel_indexes) != len(entry.files):
@@ -101,7 +115,9 @@ def entries_from_manifest(
             path_value = (row.get("path") or "").strip()
             display_name = (row.get("display_name") or "").strip() or None
             channel_value = (row.get("channel_index") or "").strip()
-            channel_index = int(channel_value) if channel_value else fixed_channel_index
+            channel_index = (
+                _parse_channel(channel_value, row_number) if channel_value else fixed_channel_index
+            )
             recording_id = (row.get("recording_id") or "").strip() or None
             if not speaker_id or not path_value:
                 raise EnrollmentValidationError(
@@ -164,7 +180,7 @@ def entries_from_external_mapping(
             raise EnrollmentValidationError(
                 "Identity mapping CSV requires recording_id, channel_index and speaker_id"
             )
-        for row in reader:
+        for row_number, row in enumerate(reader, start=2):
             recording_id = (row.get("recording_id") or "").strip()
             speaker_id = (row.get("speaker_id") or "").strip()
             if recording_id not in recordings or not speaker_id:
@@ -177,7 +193,8 @@ def entries_from_external_mapping(
                 BatchEnrollmentEntry(speaker_id, [], display_name),
             )
             entry.files.append(recordings[recording_id])
-            entry.channel_indexes.append(int(row["channel_index"]))
+            channel_value = (row.get("channel_index") or "").strip()
+            entry.channel_indexes.append(_parse_channel(channel_value, row_number))
             entry.recording_ids.append(recording_id)
     if not grouped:
         raise EnrollmentValidationError("Identity mapping CSV is empty")
@@ -196,19 +213,14 @@ def enroll_batch(
         if progress_cb is not None:
             progress_cb(index - 1, total, entry.speaker_id)
         try:
-            try:
-                result = service.enroll(
-                    entry.speaker_id,
-                    entry.files,
-                    entry.display_name,
-                    channel_indexes=entry.channel_indexes,
-                    recording_ids=entry.recording_ids,
-                    rebuild_index=False,
-                )
-            except TypeError as exc:
-                if "unexpected keyword argument" not in str(exc):
-                    raise
-                result = service.enroll(entry.speaker_id, entry.files, entry.display_name)
+            result = service.enroll(
+                entry.speaker_id,
+                entry.files,
+                entry.display_name,
+                channel_indexes=entry.channel_indexes,
+                recording_ids=entry.recording_ids,
+                rebuild_index=False,
+            )
             items.append(
                 BatchEnrollmentItemResult(
                     speaker_id=entry.speaker_id,
