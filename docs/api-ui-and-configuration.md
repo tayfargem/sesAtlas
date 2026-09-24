@@ -63,6 +63,12 @@
 - İşlem bitince odak sonuç kutusuna, hata durumunda mesaj kutusuna taşınır.
 - `theme.js` içindeki paylaşılan yardımcılar: `window.sesatlasTabs` (sekme davranışı),
   `window.sesatlasDropKeys` (klavye ile dosya seçici), `window.sesatlasJobStrip` (iş şeridi).
+- İç içe `role="tabpanel"` kullanılmaz: çalışma alanının beş paneli dış sekmelerin
+  `tabpanel`'idir; analiz modları (`workFormPanel`) ve kayıt modları (`en-workFormPanel`) bu
+  panelin içinde düz bölüm olarak kalır, ekran okuyucuya çift panel ilan edilmez.
+- Yeniden adlandırma iptal edilince veya birleştirme paneli kapatılınca odak, işlemin
+  başlatıldığı düğmeye geri döner (`start-rename` / `toggle-merge`); birleştirme paneli
+  açıldığında odak ilk seçim alanına taşınır.
 
 ### Stil katmanları
 

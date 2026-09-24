@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.38.0] - 2026-09-24
+
+- feat: UIfix.md 3.9: accessibility sweep for nested tabpanels, focus return and muted contrast. Drops the nested role=tabpanel from the analysis mode panel (workFormPanel) and the enrollment mode wrapper (en-workFormPanel) so the five workspace panels are the only panels announced; the outer panel keeps its role and the mode aria-controls still resolve. Catalog focus handling: cancelling a rename returns focus to that row's rename button, a completed rename does the same, opening the merge panel moves focus to the source select and closing it returns focus to the merge toggle, so keyboard flow survives the re-render. Player muted fallbacks move from #9fb0c5 to the theme's #a9b9cc (contrast on #07111f measured 8.56:1 -> 9.47:1, comfortably above AA). Note: the original review estimated the old value at ~4.4:1, which measurement disproved. Verified in a browser with a real enrolled speaker.
+
 ## [0.37.0] - 2026-09-24
 
 - feat: UIfix.md 3.8: settings section anchors with a two-column field grid, architecture live readiness. Settings: every section gets a stable #cfg-<slug> anchor and a clickable heading link, fields inside a section lay out in a two-column grid on wide screens (single column on narrow), and a hash deep link such as /ui/settings#cfg-arama switches to the category tab that owns the section and highlights it via :target. Architecture: the page now probes GET /ready every 10s and shows a live line with the measured round-trip latency, enabled block coverage (N/M blok etkin) and the active device, turning red when the service is not ready, so the diagram cannot drift from the running pipeline. The new browser test caught a ReferenceError in the first anchor draft that string-level tests could not see.

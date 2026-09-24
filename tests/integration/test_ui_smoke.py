@@ -7,6 +7,7 @@ after tab switches, and exercises the player modal Esc/focus-restore path
 browser binary has been downloaded (``playwright install chromium``).
 """
 
+import base64
 import json
 import socket
 import threading
@@ -131,6 +132,54 @@ def test_workspace_remembers_last_tab_but_honours_deep_links(live_server: str) -
             # An explicit deep link still overrides the remembered tab.
             page.goto(live_server + "/ui/workspace?tab=coherence", wait_until="load")
             assert _active_panel(page, "coherence")
+        finally:
+            browser.close()
+
+
+def test_catalog_focus_returns_after_rename_and_merge(
+    live_server: str, tone_factory
+) -> None:
+    """Cancelling a rename or closing the merge panel returns focus to the opener."""
+    audio = tone_factory("speaker.wav", 300, duration=1.0)
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            # The catalog needs at least one speaker before rename is reachable.
+            page.goto(live_server + "/ui/workspace", wait_until="load")
+            page.evaluate(
+                """async (b64) => {
+                    const bin=atob(b64);const bytes=new Uint8Array(bin.length);
+                    for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+                    const form=new FormData();
+                    form.append('speaker_id','FOCUS-TEST');
+                    form.append('audio_files',new File([bytes],'speaker.wav',{type:'audio/wav'}));
+                    await window.sesatlasRequest('/v1/enrollment',{method:'POST',body:form});
+                }""",
+                base64.b64encode(audio.read_bytes()).decode(),
+            )
+            page.goto(live_server + "/ui/workspace?tab=catalog", wait_until="load")
+            page.wait_for_selector('#panel-catalog [data-action="start-rename"]')
+
+            # Merge panel: opening moves focus in, cancelling returns it.
+            page.click('#panel-catalog [data-action="toggle-merge"]')
+            assert page.evaluate("document.activeElement.id") == "mergeSource"
+            page.click('#panel-catalog [data-action="cancel-merge"]')
+            assert page.evaluate(
+                "document.activeElement.dataset.action"
+            ) == "toggle-merge"
+
+            # Rename: cancelling returns focus to that row's rename button.
+            page.evaluate("window.sesatlasCatalog.render()")
+            page.click('#panel-catalog [data-action="start-rename"]')
+            assert page.evaluate("document.activeElement.id") == "rnInput"
+            page.click('#panel-catalog [data-action="cancel-rename"]')
+            assert page.evaluate(
+                "document.activeElement.dataset.action"
+            ) == "start-rename"
         finally:
             browser.close()
 

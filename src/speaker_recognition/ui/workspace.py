@@ -108,7 +108,7 @@ _WORKSPACE_TEMPLATE = r"""<!doctype html>
       <button class="libtab" type="button" role="tab" id="libtab-coherence" aria-controls="panel-coherence" aria-selected="false" tabindex="-1" data-libtab="coherence">Bütünlük</button>
     </nav>
     <section id="panel-sources" class="tabpanel ws-panel" role="tabpanel" aria-labelledby="libtab-sources">__DATA_HTML__</section>
-    <section id="panel-register" class="tabpanel ws-panel" role="tabpanel" aria-labelledby="libtab-register"><div role="tabpanel" id="en-workFormPanel" aria-labelledby="en-mode-enroll">__ENROLL_HTML__</div></section>
+    <section id="panel-register" class="tabpanel ws-panel" role="tabpanel" aria-labelledby="libtab-register"><div id="en-workFormPanel">__ENROLL_HTML__</div></section>
     <section id="panel-analysis" class="tabpanel ws-panel" role="tabpanel" aria-labelledby="libtab-analysis">__TOOLS_MAIN_HTML__</section>
     <section id="panel-catalog" class="tabpanel ws-panel" role="tabpanel" aria-labelledby="libtab-catalog">__CATALOG_HTML__</section>
     <section id="panel-coherence" class="tabpanel ws-panel" role="tabpanel" aria-labelledby="libtab-coherence">__COH_HTML__</section>

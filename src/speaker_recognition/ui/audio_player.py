@@ -28,20 +28,20 @@ _PLAYER_CSS = """\
 .sp-card{background:linear-gradient(145deg,#122237,#0c1829);border:1px solid var(--line,#2a3d58);border-radius:15px;padding:18px;width:min(720px,94vw);max-height:84vh;overflow:auto}
 .sp-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}
 .sp-head h3{margin:0;font-size:16px;color:var(--text,#eef4fb)}
-.sp-info{color:var(--muted,#9fb0c5);font-size:12.5px;margin-bottom:10px}
+.sp-info{color:var(--muted,#a9b9cc);font-size:12.5px;margin-bottom:10px}
 .sp-group{background:#091625;border:1px solid var(--line,#2a3d58);border-radius:11px;margin-top:9px;overflow:hidden}
 .sp-group summary{cursor:pointer;padding:10px 12px;font-weight:700;font-size:13px;color:var(--text,#eef4fb);list-style:none}
 .sp-group summary::-webkit-details-marker{display:none}
 .sp-group summary::before{content:'\\25B8 ';color:var(--accent,#49bdff)}
 .sp-group[open] summary::before{content:'\\25BE '}
-.sp-group summary .sp-count{color:var(--muted,#9fb0c5);font-weight:600}
+.sp-group summary .sp-count{color:var(--muted,#a9b9cc);font-weight:600}
 .sp-files{display:grid}
 .sp-file{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid rgba(42,61,88,.5);font-size:12.5px;cursor:pointer;color:var(--text,#eef4fb)}
 .sp-file:hover{background:rgba(73,189,255,.09)}
 .sp-file .sp-fn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp-file .sp-play{color:var(--accent,#49bdff);font-weight:700}
-.sp-empty{color:var(--muted,#9fb0c5);font-size:13px;padding:18px;text-align:center}
-.sp-loading{color:var(--muted,#9fb0c5);font-size:13px;padding:14px;text-align:center}
+.sp-empty{color:var(--muted,#a9b9cc);font-size:13px;padding:18px;text-align:center}
+.sp-loading{color:var(--muted,#a9b9cc);font-size:13px;padding:14px;text-align:center}
 """
 
 _PLAYER_JS = """\
