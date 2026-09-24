@@ -39,7 +39,13 @@
   kilitlidir. Konuşmacı seçimi arama kutusu, "Tümünü seç"/"Seçimi kaldır" ve canlı seçim sayacıyla
   sunulur (GSM telefon listesi dahil), envanter hatasında "Yeniden dene" görünür ve seçilen dosya
   listesi toplam boyut, konuşmacı klasörü sayısı, göreli yol, dosya çıkarma ve atlanan dosya
-  notu gösterir.
+  notu gösterir. Seçilen dosyalar yüklenmeden önce tarayıcıda ön kontrolden geçer: her dosya
+  `AudioContext.decodeAudioData` ile çözülür, süresi listede gösterilir ve
+  `audio.min_file_duration_seconds` altındaki dosyalar ile `audio.max_duration_seconds`
+  üstündeki dosyalar (politika `truncate` değilse) gönderimden çıkarılıp sayıları görünür
+  biçimde bildirilir. `truncate` politikasında uzun dosyalar "baştan kesilecek" notuyla
+  yüklemeye devam eder. Süre belirteçleri canlı yapılandırmadan okunur; kod içinde sabit
+  süre yoktur. Tarayıcı çözemediği biçimler sessizce atlanır (sunucu doğrulaması geçerlidir).
 
 ### Erişilebilirlik
 
