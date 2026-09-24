@@ -156,6 +156,7 @@ TOOLS_CSS = r"""
     .notice { padding:15px 18px; border:1px solid var(--line-strong); border-radius:13px; background:var(--notice-bg); color:var(--notice-text); line-height:1.5; font-size:13px; }
     .batch-results { margin-top:18px; }
     .batch-body { padding:14px 21px 22px; }
+    .batch-progress { max-width:640px; margin-bottom:12px; }
     .csv-export { padding:9px 14px; margin-bottom:12px; border:1px solid var(--accent); border-radius:10px; background:rgba(73,189,255,.12); color:var(--accent); font-weight:800; cursor:pointer; }
     .batch-table-wrap { overflow:auto; border:1px solid var(--line); border-radius:12px; }
     .batch-table { width:100%; border-collapse:collapse; font-size:13px; }

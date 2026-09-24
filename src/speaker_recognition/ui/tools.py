@@ -104,6 +104,7 @@ TOOLS_UI_HTML = r"""<!doctype html>
     <section class="card batch-results" id="batchResults" hidden aria-labelledby="batchTitle">
       <div class="card-head"><h2 id="batchTitle">Toplu analiz sonuçları</h2><div id="batchMeta" class="hint"></div></div>
       <div class="batch-body">
+        <div id="batchProgress" class="batch-progress" hidden></div>
         <button id="exportCsv" class="csv-export" type="button">CSV olarak dışa aktar</button>
         <div class="batch-table-wrap"><table id="batchTable" class="batch-table" aria-describedby="batchMeta"></table></div>
       </div>
@@ -306,29 +307,56 @@ $('workForm').onsubmit=async event=>{
       lastSourceRef=null;lastPlaybackToken=data&&data.playbackToken||null;
       renderResult(data);$('announce').textContent='İşlem tamamlandı.';$('result').focus();
     }else{
-      $('batchResults').hidden=true;latestBatch=null;
-      let body=null;
+      if(sourceKind==='folder'&&!selectedFiles.length){showMessage('Lütfen önce analiz edilecek dosyaları seçin.');return;}
+      if(sourceKind==='source'&&!selectedSourceFiles.size){showMessage('Lütfen analiz edilecek dosyaları seçin.');return;}
+      if(sourceKind==='library'&&!selectedLibraryFiles.size){showMessage('Lütfen analiz edilecek kayıtları seçin.');return;}
+      latestBatch=null;
+      $('batchResults').hidden=false;$('batchResults').setAttribute('aria-busy','true');
+      $('batchMeta').textContent=`İşlem: ${modeInfo[mode].title} · başlatılıyor…`;
+      $('batchTable').innerHTML='';
+      $('batchProgress').hidden=false;
+      $('batchProgress').innerHTML=`<div class="jobbar"><div class="jobbar-track"><div class="jobbar-fill" style="width:3%"></div></div><span class="jobbar-text">İş başlatılıyor…</span></div>`;
+      const progress=$('batchProgress');
+      let post;
       if(sourceKind==='folder'){
-        if(!selectedFiles.length){showMessage('Lütfen önce analiz edilecek dosyaları seçin.');return;}
         const form=new FormData();form.append('operation',mode);
         selectedFiles.forEach(file=>{form.append('relative_paths',file.webkitRelativePath||file.name);});
         selectedFiles.forEach(file=>{form.append('audio_files',file);});
         if(mode==='verify')form.append('speaker_id',speakerId);
         if(['verify','process'].includes(mode)&&$('matchingMetric').value)form.append('metric',$('matchingMetric').value);
-        body=await parseResponse(await fetch('/v1/analysis/batch',{method:'POST',body:form}));
+        post=window.sesatlasRequest('/v1/analysis/batch',{method:'POST',body:form});
       }else if(sourceKind==='source'){
         const paths=[...selectedSourceFiles];
-        if(!paths.length){showMessage('Lütfen analiz edilecek dosyaları seçin.');return;}
-        body=await parseResponse(await fetch(`/v1/data-sources/${$('sourceDataSource').value}/process-batch`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:mode,paths,speakerId:speakerId||null,metric:(['verify','process'].includes(mode)&&$('matchingMetric').value)||null})}));
+        post=window.sesatlasRequest(`/v1/data-sources/${$('sourceDataSource').value}/process-batch`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:mode,paths,speakerId:speakerId||null,metric:(['verify','process'].includes(mode)&&$('matchingMetric').value)||null})});
       }else{
         const paths=[...selectedLibraryFiles];
-        if(!paths.length){showMessage('Lütfen analiz edilecek kayıtları seçin.');return;}
-        body=await parseResponse(await fetch('/v1/library/process',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:mode,paths,speakerId:speakerId||null,metric:(['verify','process'].includes(mode)&&$('matchingMetric').value)||null})}));
+        post=window.sesatlasRequest('/v1/library/process',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:mode,paths,speakerId:speakerId||null,metric:(['verify','process'].includes(mode)&&$('matchingMetric').value)||null})});
       }
-      renderBatch(body);$('batchResults').scrollIntoView({behavior:'smooth',block:'start'});
+      const onTick=job=>{
+        const fill=progress.querySelector('.jobbar-fill');
+        if(fill)fill.style.width=`${Math.max(3,Number(job.percent||0)).toFixed(1)}%`;
+        const text=progress.querySelector('.jobbar-text');
+        if(text)text.textContent=`${window.sesatlasJobPhase[job.phase]||'İş'} ${job.done}/${job.total} · %${Number(job.percent||0).toFixed(1)} · ${Number(job.elapsedSeconds||0).toFixed(0)} sn${job.errors?` · ${job.errors} hata`:''}${job.currentFile?` · ${String(job.currentFile)}`:''}`;
+        $('batchMeta').textContent=`İşlem: ${modeInfo[mode].title} · ${job.done}/${job.total} dosya`;
+      };
+      const onSettled=(value,error)=>{
+        if(error){
+          const message=(error&&error.message)||String(error);
+          showMessage(message);
+          $('batchMeta').textContent=`İşlem tamamlanamadı: ${message}`;
+          $('announce').textContent='Toplu işlem tamamlanamadı.';
+        }else{
+          renderBatch(value);$('batchResults').scrollIntoView({behavior:'smooth',block:'start'});
+        }
+        $('batchProgress').hidden=true;
+        $('batchResults').removeAttribute('aria-busy');
+      };
+      const onIdle=idle=>{const text=progress.querySelector('.jobbar-text');if(text)text.textContent+=` · sonuçlar hazırlanıyor (${Number(idle).toFixed(0)} sn)`;};
+      if(window.sesatlasRunWithProgress){window.sesatlasRunWithProgress(post,onTick,onSettled,onIdle);}
+      else{post.then(value=>onSettled(value,null),error=>onSettled(null,error));}
     }
   }
-  catch(error){showMessage(error.message);if(!$('batchResults').hidden&&latestBatch){$('batchResults').scrollIntoView({behavior:'smooth',block:'start'});}else{$('result').innerHTML=`<div class="empty">İşlem tamamlanamadı.<br>${escapeHtml(error.message)}</div>`;}$('announce').textContent=`İşlem tamamlanamadı. ${error.message}`;}
+  catch(error){showMessage(error.message);if(sourceKind==='upload'){$('result').innerHTML=`<div class="empty">İşlem tamamlanamadı.<br>${escapeHtml(error.message)}</div>`;}else{$('batchMeta').textContent=`İşlem tamamlanamadı: ${error.message}`;$('batchProgress').hidden=true;$('batchResults').removeAttribute('aria-busy');$('batchResults').scrollIntoView({behavior:'smooth',block:'start'});}$('announce').textContent=`İşlem tamamlanamadı. ${error.message}`;}
   finally{$('submit').disabled=false;updateForm();}
 };
 setMode('identify');setSource('upload');loadStatus();loadSpeakers();loadSourceOptions();
