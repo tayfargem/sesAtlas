@@ -47,13 +47,21 @@ window.sesatlasRunWithProgress=function(postPromise,onTick,onSettled,onIdleTick)
 THEME_JS += JOB_WATCHER_JS
 
 JOB_STRIP_JS = r"""window.sesatlasJobStrip=(function(){
-const ID='appJobStrip',POLL=1000;
-let host=null,timer=null,lastActionKey='',lastAnnounce='',errorTimer=0;
+const ID='appJobStrip',ACTIVE_POLL=1000,IDLE_POLL=5000;
+let host=null,timer=null,lastActionKey='',lastAnnounce='',errorTimer=0,active=false,inFlight=false;
 const esc=window.sesatlasEsc||(v=>String(v??''));
 const labels={upload:'Dosyalar yükleniyor',enroll:'Konuşmacı kaydediliyor',analyze:'Sesler analiz ediliyor'};
 function errorNode(){return host.querySelector('.app-job-error')}
 function say(text){const node=errorNode();node.textContent=text;if(errorTimer)clearTimeout(errorTimer);if(text)errorTimer=setTimeout(()=>{node.textContent=''},6000)}
 function friendly(message){const text=String(message||'');if(text==='Job was stopped')return 'Kayıt durduruldu; tamamlanan konuşmacılar kataloğa kaydedildi.';if(/already running/i.test(text))return 'Sistemde başka bir ağır iş sürüyor; lütfen onun bitmesini bekleyin.';if(/^No active job/i.test(text))return'Çalışan bir iş yok.';return text}
+function span(seconds){const s=Math.max(0,Math.round(Number(seconds)||0));if(s<60)return s+' sn';return Math.floor(s/60)+' dk '+String(s%60).padStart(2,'0')+' sn'}
+// Linear extrapolation from the work already done; empty until there is
+// enough progress to mean anything (done>0 and the job is not finished).
+function etaText(job){
+  const done=Number(job.done||0),total=Number(job.total||0),elapsed=Number(job.elapsedSeconds||0);
+  if(!done||!total||done>=total)return '';
+  return ` · ~${span(elapsed/done*(total-done))} kaldı`;
+}
 function actions(job){
   if(!job.controllable)return '';
   if(job.phase==='upload')return '<button type="button" disabled>Duraklat</button><button type="button" disabled>Durdur</button>';
@@ -67,18 +75,25 @@ function render(job){
   const state=job.state==='paused'?' · duraklatıldı':job.state==='cancelled'?' · durduruldu':'';
   const phase=labels[job.phase]||'';
   const current=job.currentFile?` · ${job.currentFile}`:'';
-  host.querySelector('.app-job-text').innerHTML=`<b>${esc(phase||'Ağır iş')}</b> ${job.done}/${job.total} · %${pct.toFixed(1)}${esc(state)}${esc(current)}${job.phase==='upload'?' · yükleme bitince kontroller açılır':''}${job.controllable?'':' · bu iş duraklatılamaz'}`;
+  const eta=job.state==='paused'?'':etaText(job);
+  host.querySelector('.app-job-text').innerHTML=`<b>${esc(phase||'Ağır iş')}</b> ${job.done}/${job.total} · %${pct.toFixed(1)}${esc(state)}${esc(eta)}${esc(current)}${job.phase==='upload'?' · yükleme bitince kontroller açılır':''}${job.controllable?'':' · bu iş duraklatılamaz'}`;
   const key=`${job.controllable?'1':'0'}|${job.phase}|${job.state}`;
   if(key!==lastActionKey){lastActionKey=key;host.querySelector('.app-job-actions').innerHTML=actions(job)}
   const announce=`${phase||'Ağır iş'} ${job.done}/${job.total}${state}`;
   if(announce!==lastAnnounce){lastAnnounce=announce;host.querySelector('.app-job-live').textContent=announce}
 }
 function hide(){host.hidden=true;host.querySelector('.app-job-fill').style.width='0%';host.querySelector('.app-job-actions').innerHTML='';host.querySelector('.app-job-live').textContent='';lastActionKey='';lastAnnounce='';say('')}
+// Poll fast while work runs and back off to 5s when the service is idle, so a
+// page left open all day stops hitting /v1/jobs/active every second.
+function schedule(){if(timer)clearTimeout(timer);timer=setTimeout(tick,active?ACTIVE_POLL:IDLE_POLL)}
 async function tick(){
+  if(inFlight)return;
+  inFlight=true;
   try{
     const job=await window.sesatlasRequest('/v1/jobs/active');
-    if(job&&job.active)render(job);else hide();
+    if(job&&job.active){active=true;render(job)}else{active=false;hide()}
   }catch(e){}
+  finally{inFlight=false;schedule()}
 }
 async function act(action,button){
   button.disabled=true;
@@ -94,10 +109,10 @@ function mount(){
   host.addEventListener('click',event=>{const button=event.target.closest('[data-jobact]');if(!button||button.disabled)return;act(button.dataset.jobact,button)});
   header.appendChild(host);
 }
-function start(){mount();if(!timer)timer=setInterval(tick,POLL);tick()}
+function start(){mount();tick()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 start();
-return{start,stop:()=>{if(timer)clearInterval(timer);timer=null},refresh:tick};
+return{start,stop:()=>{if(timer)clearTimeout(timer);timer=null},refresh:tick};
 })();"""
 
 THEME_JS += JOB_STRIP_JS

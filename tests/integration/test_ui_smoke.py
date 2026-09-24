@@ -7,6 +7,7 @@ after tab switches, and exercises the player modal Esc/focus-restore path
 browser binary has been downloaded (``playwright install chromium``).
 """
 
+import json
 import socket
 import threading
 import time
@@ -130,6 +131,57 @@ def test_workspace_remembers_last_tab_but_honours_deep_links(live_server: str) -
             # An explicit deep link still overrides the remembered tab.
             page.goto(live_server + "/ui/workspace?tab=coherence", wait_until="load")
             assert _active_panel(page, "coherence")
+        finally:
+            browser.close()
+
+
+def test_job_strip_backs_off_when_idle_and_shows_eta(live_server: str) -> None:
+    """Idle polling drops to 5s and the strip extrapolates a remaining time."""
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        polls: list[str] = []
+        page.on("request", lambda r: polls.append(r.url) if "/v1/jobs/active" in r.url else None)
+        try:
+            page.goto(live_server + "/ui/workspace", wait_until="load")
+            # No job is running, so the first poll must be the idle one.
+            page.wait_for_function("() => window.sesatlasJobStrip !== undefined")
+            page.wait_for_timeout(1500)
+            assert len(polls) == 1, f"expected a single idle poll, got {polls}"
+
+            # Serve an in-flight job: polling must speed back up and the strip
+            # must extrapolate 60s/3 done over 7 remaining == 2 dk 20 sn.
+            page.route(
+                "**/v1/jobs/active",
+                lambda route: route.fulfill(
+                    content_type="application/json",
+                    body=json.dumps(
+                        {
+                            "active": True,
+                            "phase": "analyze",
+                            "state": "running",
+                            "done": 3,
+                            "total": 10,
+                            "percent": 30,
+                            "elapsedSeconds": 60,
+                            "controllable": True,
+                            "currentFile": "a.wav",
+                        }
+                    ),
+                ),
+            )
+            page.evaluate("window.sesatlasJobStrip.refresh()")
+            page.wait_for_function(
+                "() => document.getElementById('appJobStrip')"
+                "&&!document.getElementById('appJobStrip').hidden"
+            )
+            assert "2 dk 20 sn kaldı" in page.inner_text("#appJobStrip")
+            page.wait_for_timeout(1500)
+            # A job is now active, so polling resumed at the fast interval.
+            assert len(polls) >= 2, f"expected fast polling while active, got {polls}"
         finally:
             browser.close()
 

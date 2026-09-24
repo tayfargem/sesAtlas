@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.35.0] - 2026-09-24
+
+- feat: UIfix.md 3.6: job strip polls only while work exists and estimates remaining time. The job strip replaces the fixed 1s setInterval with a self-rescheduling timer that polls every 1s while a job is active and backs off to 5s when idle, so a page left open no longer hits /v1/jobs/active every second; an in-flight request guard prevents overlapping polls and visibilitychange still forces an immediate tick. Adds a linear remaining-time estimate from done/elapsed/total shown as '~2 dk 20 sn kaldı', suppressed until at least one unit completed, when the job is finished, and while paused. Verified in a browser: one poll in 1.5s while idle, fast polling plus the expected ETA once a job is served.
+
 ## [0.34.0] - 2026-09-24
 
 - feat: UIfix.md 3.5: workspace restores the last visited tab. The workspace stores the active tab in localStorage (sesatlas-last-tab) and reopens it on a plain reload instead of always falling back to register. Precedence is explicit ?tab= deep link, then the remembered tab, then the default, so links from other pages and legacy /ui redirects keep working. Covered by a Playwright test that switches to catalog, reloads, and asserts a ?tab=coherence deep link still overrides the remembered value.

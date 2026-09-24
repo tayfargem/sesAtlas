@@ -222,12 +222,18 @@ yeni ağır işler `409 JOB_BUSY` döner. Anlık görüntüdeki `state` alanı
 `running|paused|cancelled`, `controllable` alanı ise checkpoint alan işlerde `true` olur.
 
 Tüm sayfalarda sabit başlık içinde bir **iş şeridi** bulunur: `GET /v1/jobs/active`
-sürekli yoklanır, aşama etiketi (Dosyalar yükleniyor / Konuşmacı kaydediliyor / Sesler
+yoklanır, aşama etiketi (Dosyalar yükleniyor / Konuşmacı kaydediliyor / Sesler
 analiz ediliyor), yüzde,
 geçen süre, geçerli dosya ve — yalnızca `controllable` işlerde — Duraklat/Devam/Durdur
 denetimleri gösterilir. Böylece sekme veya sayfa değiştirmek çalışan bir kaydın
 denetimlerini gizlemez; şerit her sayfada aynı `POST /v1/jobs/pause|resume|stop`
 uçlarını kullanır ve denetim hatalarını şeridin içinde gösterir.
+
+Yoklama temposu işe göre uyarlanır: bir iş sürerken `1 sn`, hiç iş yokken `5 sn`
+(boştayken her saniye istek atılmaz; bir iş başladığında bir sonraki turda hızlıya döner)
+ve sekme yeniden görünür olduğunda anında bir tur yapılır. İş sürerken tamamlanan iş ile
+geçen süreden doğrusal kalan süre tahmini (`~2 dk 20 sn kaldı`) gösterilir; tahmin en az
+bir birim bitmeden ve iş bitmeden gösterilmez, duraklatılan işlerde süre dondurulur.
 
 Analiz uçları (`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/diarize`, `/v1/emotion`,
 `/v1/transcribe`, `/v1/embed`, veri kaynağı `/process`) ağır yerel model kodunu varsayılan
