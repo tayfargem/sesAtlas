@@ -9,7 +9,9 @@ ROOT = Path(__file__).parents[2]
 
 
 def load_install_script():
-    script_path = ROOT / "scripts" / "install_project.py"
+    scripts_dir = ROOT / "scripts"
+    sys.path.insert(0, str(scripts_dir))
+    script_path = scripts_dir / "install_project.py"
     spec = importlib.util.spec_from_file_location("install_project", script_path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

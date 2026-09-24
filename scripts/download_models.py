@@ -12,14 +12,7 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-DEFAULT_REVISIONS = {
-    "redimnet2": "cdc875670034dd7068013ca2ab21ec083a040ff8",
-    "campplus": "a045b2afcaa9c3049c98a9215a2bc274407ab237",
-    "ecapa": "0f99f2d0ebe89ac095bcc5903c4dd8f72b367286",
-    "diarization": "official-release-assets",
-    "emotion2vec_plus_base": "ff826f296ee8d43eccf03f955defdde668c21648",
-    "emotion2vec_plus_large": "6b7a78bba3268a48d87d3d8ebb99f68a93c41d6b",
-}
+from model_catalog import DEFAULT_REVISIONS, MODEL_PROVIDERS, SER_PROVIDERS
 
 SHERPA_MODELS = {
     "segmentation": (
@@ -183,16 +176,7 @@ def main() -> None:
     parser.add_argument(
         "provider",
         nargs="?",
-        choices=[
-            "redimnet2",
-            "campplus",
-            "ecapa",
-            "diarization",
-            "emotion2vec_plus_base",
-            "emotion2vec_plus_large",
-            "ser",
-            "all",
-        ],
+        choices=[*MODEL_PROVIDERS, "ser", "all"],
     )
     parser.add_argument("--models-dir", default="models")
     parser.add_argument(
@@ -220,20 +204,9 @@ def main() -> None:
 
     root = Path(args.models_dir)
     selected = (
-        [
-            "redimnet2",
-            "campplus",
-            "ecapa",
-            "diarization",
-            "emotion2vec_plus_base",
-            "emotion2vec_plus_large",
-        ]
+        list(MODEL_PROVIDERS)
         if args.provider == "all"
-        else (
-            ["emotion2vec_plus_base", "emotion2vec_plus_large"]
-            if args.provider == "ser"
-            else [args.provider]
-        )
+        else (list(SER_PROVIDERS) if args.provider == "ser" else [args.provider])
     )
     path = root / "model-manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}

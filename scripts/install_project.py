@@ -9,6 +9,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from model_catalog import MODEL_PROVIDERS, SER_PROVIDERS
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 MODEL_DOWNLOADER = PROJECT_ROOT / "scripts" / "download_models.py"
 
@@ -18,19 +20,12 @@ MODEL_GROUPS: dict[str, tuple[str, ...]] = {
     # Default local speaker-recognition and SER models.
     "default": ("campplus", "emotion2vec_plus_base"),
     # Both supported SER profiles.
-    "ser": ("emotion2vec_plus_base", "emotion2vec_plus_large"),
+    "ser": SER_PROVIDERS,
     # Every supported offline model artifact.
     "all": ("all",),
     "none": (),
 }
-MODEL_NAMES = {
-    "redimnet2",
-    "campplus",
-    "ecapa",
-    "diarization",
-    "emotion2vec_plus_base",
-    "emotion2vec_plus_large",
-}
+MODEL_NAMES = frozenset(MODEL_PROVIDERS)
 
 
 def resolve_models(value: str) -> tuple[str, ...]:

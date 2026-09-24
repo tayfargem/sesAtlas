@@ -2,6 +2,16 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.23.3] - 2026-09-24
+
+- maint: deduplicate the model provider lists into a shared catalog.
+  `scripts/model_catalog.py` is the single source of truth for provider names
+  (`MODEL_PROVIDERS`), the SER profile subset (`SER_PROVIDERS`) and the reviewed
+  default snapshot revisions (`DEFAULT_REVISIONS`). `install_project.py` derives
+  `MODEL_NAMES` and the `ser` group from it, and `download_models.py` builds its
+  argparse `choices` and the `all`/`ser` selections from it, so validation and
+  download lists can no longer drift apart.
+
 ## [0.23.2] - 2026-09-24
 
 - docs: consolidate `docs/reviews/` and `docs/design/` into a single what-to-do list. All
