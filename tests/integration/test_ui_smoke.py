@@ -121,9 +121,7 @@ def test_workspace_remembers_last_tab_but_honours_deep_links(live_server: str) -
         try:
             page.goto(live_server + "/ui/workspace", wait_until="load")
             page.click('button[data-libtab="catalog"]')
-            page.wait_for_function(
-                "() => localStorage.getItem('sesatlas-last-tab') === 'catalog'"
-            )
+            page.wait_for_function("() => localStorage.getItem('sesatlas-last-tab') === 'catalog'")
 
             # Plain reload comes back to the remembered tab, not the default.
             page.goto(live_server + "/ui/workspace", wait_until="load")
@@ -136,9 +134,7 @@ def test_workspace_remembers_last_tab_but_honours_deep_links(live_server: str) -
             browser.close()
 
 
-def test_catalog_focus_returns_after_rename_and_merge(
-    live_server: str, tone_factory
-) -> None:
+def test_catalog_focus_returns_after_rename_and_merge(live_server: str, tone_factory) -> None:
     """Cancelling a rename or closing the merge panel returns focus to the opener."""
     audio = tone_factory("speaker.wav", 300, duration=1.0)
     with sync_playwright() as playwright:
@@ -168,18 +164,14 @@ def test_catalog_focus_returns_after_rename_and_merge(
             page.click('#panel-catalog [data-action="toggle-merge"]')
             assert page.evaluate("document.activeElement.id") == "mergeSource"
             page.click('#panel-catalog [data-action="cancel-merge"]')
-            assert page.evaluate(
-                "document.activeElement.dataset.action"
-            ) == "toggle-merge"
+            assert page.evaluate("document.activeElement.dataset.action") == "toggle-merge"
 
             # Rename: cancelling returns focus to that row's rename button.
             page.evaluate("window.sesatlasCatalog.render()")
             page.click('#panel-catalog [data-action="start-rename"]')
             assert page.evaluate("document.activeElement.id") == "rnInput"
             page.click('#panel-catalog [data-action="cancel-rename"]')
-            assert page.evaluate(
-                "document.activeElement.dataset.action"
-            ) == "start-rename"
+            assert page.evaluate("document.activeElement.dataset.action") == "start-rename"
         finally:
             browser.close()
 
@@ -198,10 +190,13 @@ def test_settings_anchors_and_architecture_live_readout(live_server: str) -> Non
             page.wait_for_selector("#cfg-arama")
             assert page.is_visible("#cfg-arama")
             # Two-column field grid inside a section.
-            assert page.evaluate(
-                "() => getComputedStyle(document.querySelector('#cfg-arama .field-grid'))"
-                ".gridTemplateColumns.split(' ').length"
-            ) == 2
+            assert (
+                page.evaluate(
+                    "() => getComputedStyle(document.querySelector('#cfg-arama .field-grid'))"
+                    ".gridTemplateColumns.split(' ').length"
+                )
+                == 2
+            )
 
             # The architecture page reports a live /ready probe.
             page.goto(live_server + "/ui/architecture", wait_until="load")
@@ -248,9 +243,7 @@ def test_theme_toggle_exposes_aria_pressed_and_follows_system(live_server: str) 
             page.reload(wait_until="load")
             assert page.evaluate("document.documentElement.dataset.theme") == "dark"
             page.emulate_media(color_scheme="light")
-            page.wait_for_function(
-                "() => document.documentElement.dataset.theme === 'light'"
-            )
+            page.wait_for_function("() => document.documentElement.dataset.theme === 'light'")
             assert toggle.get_attribute("aria-pressed") == "true"
         finally:
             context.close()

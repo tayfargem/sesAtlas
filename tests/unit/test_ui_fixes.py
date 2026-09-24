@@ -132,6 +132,6 @@ def test_shared_design_tokens_and_language_api_are_served() -> None:
 
 
 def test_workspace_language_switch_stays_presentation_only() -> None:
-    assert "id=\"globalLanguage\"" in THEME_JS
-    assert "id=\"languageSelect\"" in WORKSPACE_UI_HTML
+    assert 'id="globalLanguage"' in THEME_JS
+    assert 'id="languageSelect"' in WORKSPACE_UI_HTML
     assert "sesatlas:locale" in WORKSPACE_UI_HTML
