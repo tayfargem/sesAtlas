@@ -1,5 +1,4 @@
 feat: API güvenlik ve veri yönetişimi — auth, rol kontrolü, rate limit, CORS, retention/hard-delete, encryption-at-rest, embedding silme doğrulaması ve audit olayları
-feat: kaynak-önce GUI — Araçlar ekranı önce ses kaynağını (tek dosya / toplu dosya-klasör / veri kaynağı / kütüphane) sonra işlemi (identify/verify/process/emotion/transcribe) seçtirir; toplu sonuçlar dosya başına tablo + CSV dışa aktarma (0.24.0 backend + 0.25.0 ön yüz)
 
 feat: api/app.py (~2050 satır) orkestrasyonunu application/ servislerine böl (benchmark config override, veri kaynağı importu, ses kaynağı çözümleme)
 feat: veri kaynağı registry'sini SQLite'a taşı (çok worker güvenliği; süreç içi RLock yeterli değil)

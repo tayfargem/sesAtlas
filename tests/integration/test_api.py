@@ -346,7 +346,7 @@ def test_configuration_ui_and_validation(demo_config):
     with TestClient(app) as client:
         response = client.get("/")
         assert response.status_code == 200
-        assert "Analiz aracını seçin" in response.text
+        assert "Analiz araçları" in response.text
         assert "Benzerlik puanı" in response.text
         assert "olasılık değildir" in response.text
         assert "Konuşmayı Metne Çevir" in response.text
@@ -505,6 +505,25 @@ def test_configuration_ui_and_validation(demo_config):
         assert 'class="card result" aria-live="off"' in tools.text
         assert "window.sesatlasTabs(document.querySelector('.modes')" in tools.text
         assert "window.sesatlasDropKeys($('drop')" in tools.text
+        # 0.25.0: source-first flow — pick the sound input, then the operation.
+        assert "1 · Ses kaynağı" in tools.text
+        assert "2 · İşlem" in tools.text
+        assert '<div class="sources" role="radiogroup" aria-label="Ses kaynağı">' in tools.text
+        assert (
+            'id="source-upload" type="radio" name="sourceKind" value="upload" checked' in tools.text
+        )
+        assert 'id="source-folder" type="radio" name="sourceKind" value="folder"' in tools.text
+        assert 'id="source-source" type="radio" name="sourceKind" value="source"' in tools.text
+        assert 'id="source-library" type="radio" name="sourceKind" value="library"' in tools.text
+        assert "webkitdirectory directory multiple" in tools.text
+        assert "/v1/library/recordings" in tools.text
+        assert "Referans ses saklama kapalı" in tools.text
+        assert 'class="card batch-results" id="batchResults" hidden' in tools.text
+        assert 'id="exportCsv" class="csv-export"' in tools.text
+        assert "/v1/analysis/batch" in tools.text
+        assert "/process-batch" in tools.text
+        assert "/v1/library/process" in tools.text
+        assert "CSV olarak dışa aktar" in tools.text
         # 0.22.0: inline validation messages were never displayed (missing .error rule).
         assert ".message.error,.message.info{display:block}" in theme_css.text
 
@@ -1235,9 +1254,7 @@ def test_analysis_batch_upload_reports_progress_and_per_file_results(
                 "operation": "identify",
                 "relative_paths": ["ok-a.wav", "ok-b.wav", "broken.wav"],
             },
-            files=[
-                ("audio_files", item) for item in uploads
-            ],
+            files=[("audio_files", item) for item in uploads],
         )
         stop.set()
         watcher.join(timeout=3)
