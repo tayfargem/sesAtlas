@@ -123,6 +123,8 @@ class EnrollmentService:
         files: Sequence[str | Path],
         channel_indexes: Sequence[int | None] | None,
         recording_ids: Sequence[str | None] | None,
+        *,
+        apply_hard_filter: bool = True,
     ) -> Iterator[dict[str, Any]]:
         """Yield enrollment samples (stream + vad segments) for ``files``.
 
@@ -132,8 +134,25 @@ class EnrollmentService:
         30s, ...) so a speaker aggregated from many recordings receives a few-shot sample
         from as many of them as possible instead of only the earliest ones. The caller
         stops once the total-speech budget is reached and may truncate the final sample.
+
+        ``apply_hard_filter=False`` (used by the detected-speaker save action)
+        treats the input as already-vetted speech slices: the recording-level
+        skip-short / tail-crop window rules (120s-style registration floor and
+        the generic per-file duration/size floors) do not apply, so short but
+        real utterances can enroll and long speakers are never clipped to a
+        tail window.
         """
         spread = self.config.spread_sampling and len(files) > 1
+        preprocessor = self.preprocessor
+        if not apply_hard_filter and self.app_config is not None:
+            relaxed = self.app_config.audio.model_copy(
+                update={
+                    "min_file_duration_seconds": 0.0,
+                    "min_file_size_bytes": 0,
+                    "analysis_window_origin": "full",
+                }
+            )
+            preprocessor = AudioPreprocessor(relaxed)
         cache: dict[Path, tuple[AudioStream | None, list[SpeechSegment]]] = {}
 
         def load(
@@ -143,7 +162,7 @@ class EnrollmentService:
             if cached is not None:
                 return cached[0], cached[1], None
             try:
-                audio = self.preprocessor.preprocess(
+                audio = preprocessor.preprocess(
                     load_audio(path),
                     scope="enrollment",
                 )
@@ -589,6 +608,7 @@ class EnrollmentService:
         channel_indexes: Sequence[int | None] | None = None,
         recording_ids: Sequence[str | None] | None = None,
         rebuild_index: bool = True,
+        apply_hard_filter: bool = True,
     ) -> EnrollmentResult:
         if not files:
             raise EnrollmentValidationError("Enrollment requires at least one audio file")
@@ -604,7 +624,12 @@ class EnrollmentService:
             self.config.min_total_speech_seconds / len(files),
         )
         warnings: list[str] = []
-        for sample in self._iter_enrollment_samples(files, channel_indexes, recording_ids):
+        for sample in self._iter_enrollment_samples(
+            files,
+            channel_indexes,
+            recording_ids,
+            apply_hard_filter=apply_hard_filter,
+        ):
             path = sample["path"]
             if sample.get("skipped"):
                 warnings.append(f"{path.name}: {sample['reason']}")

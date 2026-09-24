@@ -57,6 +57,27 @@ class PlaybackStore:
             self._entries[token] = (destination, time.monotonic())
         return token
 
+    def retain_tree(self, root: Path) -> str:
+        """Copy a whole directory tree into the store and return its token.
+
+        Used to keep an uploaded batch (folder) analysis sliceable for the
+        detected-speaker save actions after the request finishes.
+        """
+        token = uuid4().hex
+        destination = self._root / token
+        shutil.copytree(root, destination)
+        with self._lock:
+            self._entries[token] = (destination, time.monotonic())
+        return token
+
+    def _remove(self, path: Path) -> None:
+        """Delete a retained entry, whether it is a file or a directory tree."""
+        with suppress(OSError):
+            if path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                path.unlink(missing_ok=True)
+
     def resolve(self, token: str) -> Path:
         """Return the stored path for ``token`` or raise KeyError when expired/missing."""
         with self._lock:
@@ -66,8 +87,7 @@ class PlaybackStore:
             path, created = entry
             if time.monotonic() - created > self.ttl_seconds:
                 self._entries.pop(token, None)
-                with suppress(OSError):
-                    path.unlink(missing_ok=True)
+                self._remove(path)
                 raise KeyError(token)
             return path
 
@@ -81,15 +101,13 @@ class PlaybackStore:
             ]
             for token in expired:
                 path = self._entries.pop(token)[0]
-                with suppress(OSError):
-                    path.unlink(missing_ok=True)
+                self._remove(path)
             logger.info("playback sweep removed %s expired entries", len(expired))
 
     def close(self) -> None:
         with self._lock:
             for _token, (path, _created) in self._entries.items():
-                with suppress(OSError):
-                    path.unlink(missing_ok=True)
+                self._remove(path)
             self._entries.clear()
         with suppress(OSError):
             shutil.rmtree(self._root, ignore_errors=True)

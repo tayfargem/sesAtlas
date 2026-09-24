@@ -11,6 +11,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
+from typing import Any
 
 import numpy as np
 
@@ -212,6 +213,38 @@ class SpeakerPipeline:
             timing=timing,
             warnings=warnings,
         )
+
+    def detected_speaker_clips(
+        self, path: str | Path, speaker_label: str
+    ) -> dict[str, Any]:
+        """Return the audio clips of one detected speaker from a re-run analysis.
+
+        Analysis is deterministic for the same file and configuration (VAD and
+        diarization depend only on the audio, not on catalog state), so
+        re-running it reproduces the exact segments shown in the results panel.
+        Clips are sliced from the same preprocessed stream the embedding used,
+        which keeps the correct channel for stereo files. The result carries
+        ``clips``, ``sample_rate``, ``stream_label`` and ``speech_seconds``.
+        Raises ``KeyError`` when no speaker produced ``speaker_label``.
+        """
+        timing = StageTiming()
+        _audio, streams = self._load(path, timing)
+        diarization_used = self.config.diarization.enabled and len(streams) == 1
+        for stream in streams:
+            segments = self._segments(stream, diarization_used, timing)
+            groups: dict[str, list[DiarizedSegment]] = defaultdict(list)
+            for item in segments:
+                groups[item.speaker_label].append(item)
+            items = groups.get(speaker_label)
+            if not items:
+                continue
+            return {
+                "clips": [_slice(stream, item).copy() for item in items],
+                "sample_rate": stream.sample_rate,
+                "stream_label": stream.label,
+                "speech_seconds": sum(item.duration_seconds for item in items),
+            }
+        raise KeyError(f"No speaker labeled {speaker_label!r} was found in the analysis")
 
     def identify_metrics(self, path: str | Path, metrics: list[str]) -> list[SpeakerResult]:
         """Preprocess and embed once, then evaluate the same query with every metric."""

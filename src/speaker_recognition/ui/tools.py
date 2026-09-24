@@ -176,10 +176,86 @@ function scoreVisual(value){
   return `<div class="score-visual"><div class="score-ring" style="--score:${points.toFixed(1)}"><div class="score-number">${points.toFixed(1)}<small>puan</small></div></div><div class="score-copy"><strong>Benzerlik puanı</strong><span>Ham skor: ${raw.toFixed(4)}</span><span>0–100 sunum ölçeğidir; olasılık değildir.</span></div></div>`;
 }
 function technical(data){return `<details><summary>Teknik ayrıntıları göster</summary><pre>${escapeHtml(JSON.stringify(data,null,2))}</pre></details>`;}
-function speakerBlock(item){
+function speakerBlock(item,ref){
   const matched=item.decision==='MATCH'; const name=item.identity||(item.speakerLabel?`${item.speakerLabel} · Bilinmiyor`:'Bilinmiyor');
   const nearest=!matched&&item.candidates?.length?`<div class="nearest">En yakın: <strong>${escapeHtml(item.candidates[0].speakerId)}</strong> · ${score(item.candidates[0].score)}</div>`:'';
-  return `<div class="speaker-result">${stateBadge(matched?'EŞLEŞTİ':'BİLİNMİYOR',matched?'':'warn')}<div class="identity">${escapeHtml(name)}</div>${nearest}${scoreVisual(item.similarity)}<div class="metric"><span>Metrik</span><strong>${escapeHtml(item.metric||'cosine')}</strong></div>${item.referenceEvidence!=null?`<div class="metric"><span>Reference kanıtı</span><strong>${score(item.referenceEvidence)}</strong></div><div class="metric"><span>Centroid kanıtı</span><strong>${score(item.centroidEvidence)}</strong></div><div class="metric"><span>Aday havuzu</span><strong>${item.candidatePoolSize}</strong></div>`:''}${item.speechDurationSeconds!=null?`<div class="metric"><span>Konuşma süresi</span><strong>${Number(item.speechDurationSeconds).toFixed(2)} sn</strong></div>`:''}</div>`;
+  return `<div class="speaker-result">${stateBadge(matched?'EŞLEŞTİ':'BİLİNMİYOR',matched?'':'warn')}<div class="identity">${escapeHtml(name)}</div>${nearest}${scoreVisual(item.similarity)}<div class="metric"><span>Metrik</span><strong>${escapeHtml(item.metric||'cosine')}</strong></div>${item.referenceEvidence!=null?`<div class="metric"><span>Reference kanıtı</span><strong>${score(item.referenceEvidence)}</strong></div><div class="metric"><span>Centroid kanıtı</span><strong>${score(item.centroidEvidence)}</strong></div><div class="metric"><span>Aday havuzu</span><strong>${item.candidatePoolSize}</strong></div>`:''}${item.speechDurationSeconds!=null?`<div class="metric"><span>Konuşma süresi</span><strong>${Number(item.speechDurationSeconds).toFixed(2)} sn</strong></div>`:''}${speakerActions(item,ref)}</div>`;
+}
+function speakerActions(item,ref){
+  if(!ref)return '';
+  const matched=item.decision==='MATCH';
+  const identity=String(item.identity||'');
+  const primary=matched
+    ? `<button type="button" class="primary" data-act="save-now" data-mode="existing" data-id="${escapeHtml(identity)}">Referans ekle → ${escapeHtml(identity||'Bilinmiyor')}</button><button type="button" data-act="panel-toggle" data-panel="new">Yeni kişi olarak kaydet…</button>`
+    : `<button type="button" class="primary" data-act="panel-toggle" data-panel="new">Kataloğa kaydet</button><button type="button" data-act="panel-toggle" data-panel="merge">Birleştir…</button><button type="button" data-act="panel-toggle" data-panel="match"${(item.candidates&&item.candidates.length)?'':' hidden'}>Eşleşme ara</button>`;
+  const candidates=(item.candidates||[]).slice(0,6).map(c=>`<div class="sa-cand"><span>${escapeHtml(String(c.speakerId))}</span><strong>${score(c.score)}</strong><button type="button" data-act="merge-pick" data-id="${escapeHtml(String(c.speakerId))}">Birleştir →</button></div>`).join('');
+  return `<div class="speaker-actions" data-label="${escapeHtml(String(item.speakerLabel||''))}" data-token="${escapeHtml(String(ref.token||''))}" data-path="${escapeHtml(String(ref.path||''))}" data-nearest="${escapeHtml(String((item.candidates&&item.candidates[0])?item.candidates[0].speakerId:''))}">
+    <div class="sa-buttons">${primary}</div>
+    <div class="sa-panel" data-panel="new" hidden><input class="sa-name" type="text" maxlength="80" placeholder="Görünen ad (isteğe bağlı)"><button type="button" class="primary" data-act="save" data-mode="newPerson">Kataloğa kaydet</button><button type="button" data-act="panel-close">Vazgeç</button></div>
+    <div class="sa-panel" data-panel="merge" hidden><select class="sa-target" aria-label="Kayıtlı konuşmacı seç"></select><button type="button" class="primary" data-act="save" data-mode="existing">Birleştir</button><button type="button" data-act="panel-close">Vazgeç</button></div>
+    <div class="sa-panel" data-panel="match" hidden><div class="sa-candidates">${candidates||'<div class="empty">Katalogda yakın eşleşme bulunamadı.</div>'}</div></div>
+    <div class="sa-status" role="status" aria-live="polite"></div>
+  </div>`;
+}
+function processRowSpeakerRef(row){
+  if(sourceKind==='folder'){
+    if(!latestBatch||!latestBatch.retentionToken)return null;
+    return {token:latestBatch.retentionToken,path:row.sourcePath||row.file};
+  }
+  if((sourceKind==='source'||sourceKind==='library')&&row.path)return {path:row.path};
+  return null;
+}
+function processRowDetail(row){
+  if(mode!=='process'||row.status!=='COMPLETED')return '';
+  const list=row.speakers||[];if(!list.length)return '';
+  const ref=processRowSpeakerRef(row);if(!ref)return '';
+  return `<div class="batch-row-speakers"><h3 class="batch-row-title">Katalog işlemleri</h3>${list.map(s=>speakerBlock(s,ref)).join('')}</div>`;
+}
+async function populateMerge(actions,selectedId){
+  const select=actions.querySelector('.sa-target');if(!select)return;
+  if(!speakers.length)await loadSpeakers();
+  select.innerHTML=speakers.length?speakers.map(s=>`<option value="${escapeHtml(String(s.externalId))}">${escapeHtml(String(s.displayName||s.externalId))} · ${escapeHtml(String(s.externalId))}</option>`).join(''):'<option value="">Kayıtlı konuşmacı yok</option>';
+  if(selectedId&&[...select.options].some(option=>option.value===selectedId))select.value=selectedId;
+}
+async function saveDetectedSpeaker(actions,opts){
+  const statusEl=actions.querySelector('.sa-status');
+  const flags=(text,bad)=>{statusEl.className='sa-status'+(bad?' bad':' good');statusEl.textContent=text;};
+  const source={};if(actions.dataset.token)source.token=actions.dataset.token;if(actions.dataset.path)source.path=actions.dataset.path;
+  flags('Kaydediliyor…');
+  try{
+    const data=await window.sesatlasRequest('/v1/process/enroll',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source,speakerLabel:actions.dataset.label,mode:opts.mode,speakerId:opts.speakerId||null,displayName:opts.displayName||null})});
+    const refs=data.referenceCount!=null?` · ${data.referenceCount} referans`:'';const added=data.addedReferenceCount>0?` (+${data.addedReferenceCount} yeni)`:'';const warns=data.warnings&&data.warnings.length?` · uyarı: ${escapeHtml(data.warnings.join('; '))}`:'';
+    flags(`✓ ${escapeHtml(String(data.speakerId||''))} olarak kaydedildi${refs}${added}${warns}`);
+    if(window.sesatlasWorkspace&&window.sesatlasWorkspace.refreshCatalog)window.sesatlasWorkspace.refreshCatalog();
+    speakers=[];loadSpeakers();
+  }catch(e){flags(`Kayıt başarısız: ${e.message}`,true);}
+}
+function wireSpeakerActions(root){
+  if(!root)return;
+  root.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-act]');if(!button)return;
+    const actions=event.target.closest('.speaker-actions');if(!actions)return;
+    const act=button.dataset.act;const statusEl=actions.querySelector('.sa-status');
+    const panels=['new','merge','match'].map(name=>actions.querySelector(`.sa-panel[data-panel="${name}"]`));
+    const showPanel=name=>{panels.forEach(p=>{p.hidden=p.dataset.panel!==name;});};
+    const closePanels=()=>{panels.forEach(p=>{p.hidden=true;});statusEl.className='sa-status';statusEl.textContent='';};
+    if(act==='panel-toggle'){const name=button.dataset.panel;if(name==='merge')await populateMerge(actions,actions.dataset.nearest||'');showPanel(name);const field=actions.querySelector(`.sa-panel[data-panel="${name}"] input, .sa-panel[data-panel="${name}"] select`);if(field)field.focus();return;}
+    if(act==='panel-close'){closePanels();return;}
+    if(act==='merge-pick'){await populateMerge(actions,button.dataset.id||'');showPanel('merge');return;}
+    if(act==='save'||act==='save-now'){
+      const mode=button.dataset.mode;
+      if(act==='save-now'){closePanels();await saveDetectedSpeaker(actions,{mode,speakerId:button.dataset.id||''});return;}
+      const openPanel=panels.find(p=>!p.hidden);
+      if(openPanel&&openPanel.dataset.panel==='merge'){
+        const speakerId=actions.querySelector('.sa-target').value||'';
+        if(!speakerId){statusEl.className='sa-status bad';statusEl.textContent='Lütfen kayıtlı bir konuşmacı seçin.';return;}
+        closePanels();await saveDetectedSpeaker(actions,{mode,speakerId});
+      }else{
+        const displayName=(actions.querySelector('.sa-name').value||'').trim()||null;
+        closePanels();await saveDetectedSpeaker(actions,{mode,displayName});
+      }
+    }
+  });
 }
 function metricResult(item){const matched=item.decision==='MATCH',nearest=item.candidates?.[0];return `<article class="metric-result">${stateBadge(matched?'EŞLEŞTİ':'BİLİNMİYOR',matched?'':'warn')}<div class="identity">${escapeHtml(item.metric)}</div><div class="metric"><span>Sonuç</span><strong>${escapeHtml(item.identity||'Bilinmiyor')}</strong></div><div class="metric"><span>Skor</span><strong>${score(item.similarity)}</strong></div>${!matched&&nearest?`<div class="nearest">En yakın eşleşme: <strong>${escapeHtml(nearest.speakerId)}</strong> · ${score(nearest.score)}</div>`:''}</article>`}
 const emotionNames={angry:'Öfkeli',disgusted:'Tiksinmiş',fearful:'Korkulu',happy:'Mutlu',neutral:'Nötr',other:'Diğer',sad:'Üzgün',surprised:'Şaşırmış',unknown:'Bilinmiyor'};
@@ -191,7 +267,7 @@ function renderResult(data){
   else if(mode==='verify'){const accepted=data.decision==='ACCEPT';html=`${stateBadge(accepted?'DOĞRULANDI':'REDDEDİLDİ',accepted?'':'bad')}<div class="identity">${escapeHtml(data.speakerId)}</div>${scoreVisual(data.similarity)}<div class="metric"><span>Metrik</span><strong>${escapeHtml(data.metric||'cosine')}</strong></div><div class="metric"><span>Reference kanıtı</span><strong>${score(data.referenceEvidence)}</strong></div><div class="metric"><span>Centroid kanıtı</span><strong>${score(data.centroidEvidence)}</strong></div><div class="metric"><span>Karar eşiği (ham skor)</span><strong>${score(data.threshold)}</strong></div>`;}
   else if(mode==='emotion'){const tracks=data.tracks||[];html=`${stateBadge(`${tracks.length} AKIŞ`)}${tracks.length?tracks.map(emotionBlock).join(''):'<div class="empty">Analiz edilebilir konuşma bulunamadı.</div>'}`;}
   else if(mode==='transcribe'){const t=data.transcript||{},segments=t.segments||[];html=`${stateBadge('METNE ÇEVRİLDİ')}<div class="identity">${escapeHtml(t.text||'Metin üretilemedi')}</div><div class="metric"><span>Model</span><strong>${escapeHtml(t.modelName||'—')}</strong></div><div class="metric"><span>İşlem süresi</span><strong>${Number(t.processingTimeSeconds||0).toFixed(3)} sn</strong></div><div class="metric"><span>Segment</span><strong>${segments.length}</strong></div><div class="hint">Çıktı: ${escapeHtml(data.artifacts?.textPath||'—')}</div>`;}
-  else {const list=data.speakers||[];html=`${stateBadge(`${list.length} KONUŞMACI`)}${list.length?list.map(speakerBlock).join(''):'<div class="empty">Konuşmacı bulunamadı.</div>'}`;}
+  else {const list=data.speakers||[];html=`${stateBadge(`${list.length} KONUŞMACI`)}${list.length?list.map(item=>speakerBlock(item,{token:lastPlaybackToken})).join(''):'<div class="empty">Konuşmacı bulunamadı.</div>'}`;}
   $('result').innerHTML=originalPlayButton()+html+technical(data);
 }
 async function loadStatus(){
@@ -244,7 +320,7 @@ function renderBatch(body){
   latestBatch=body;const rows=body.results||[];
   $('batchResults').hidden=false;
   $('batchMeta').textContent=`Toplam ${body.total} dosya · ${body.completed} tamamlandı · ${body.failed} hata · İşlem: ${modeInfo[mode].title}`;
-  $('batchTable').innerHTML=`<thead><tr><th scope="col">Dosya</th><th scope="col">Durum</th><th scope="col">Özet</th><th scope="col">Detay</th></tr></thead><tbody>${rows.map(row=>{const cell=summarizeRow(row);return `<tr><td class="batch-file">${escapeHtml(row.file)}</td><td>${cell.status}</td><td><div class="batch-summary">${cell.summary}</div></td><td><details><summary>${row.status==='COMPLETED'?'Teknik ayrıntı':'Hata ayrıntısı'}</summary><pre>${escapeHtml(JSON.stringify(row,null,2))}</pre></details></td></tr>`;}).join('')}</tbody>`;
+  $('batchTable').innerHTML=`<thead><tr><th scope="col">Dosya</th><th scope="col">Durum</th><th scope="col">Özet</th><th scope="col">Detay</th></tr></thead><tbody>${rows.map(row=>{const cell=summarizeRow(row);const detail=processRowDetail(row);return `<tr><td class="batch-file">${escapeHtml(row.file)}</td><td>${cell.status}</td><td><div class="batch-summary">${cell.summary}</div></td><td><details><summary>${row.status==='COMPLETED'?(detail?'Sonuç ve katalog işlemleri':'Teknik ayrıntı'):'Hata ayrıntısı'}</summary>${detail}<pre>${escapeHtml(JSON.stringify(row,null,2))}</pre></details></td></tr>`;}).join('')}</tbody>`;
   $('announce').textContent=`Toplu analiz tamamlandı: ${body.completed} tamamlandı, ${body.failed} hata.`;
   $('batchTitle').focus();
 }
@@ -273,6 +349,8 @@ $('libraryFilesNone').onclick=()=>toggleLibraryFiles(false);
 $('sourceFileList').onchange=event=>{const input=event.target;if(input.checked)selectedSourceFiles.add(input.value);else selectedSourceFiles.delete(input.value);$('sourceFilesSummary').textContent=`${selectedSourceFiles.size} dosya seçildi`;updateForm();};
 $('libraryFileList').onchange=event=>{const input=event.target;if(input.checked)selectedLibraryFiles.add(input.value);else selectedLibraryFiles.delete(input.value);$('libraryFilesSummary').textContent=`${selectedLibraryFiles.size} kayıt seçildi`;updateForm();};
 $('exportCsv').onclick=exportCsv;
+wireSpeakerActions($('result'));
+wireSpeakerActions($('batchResults'));
 ['dragenter','dragover'].forEach(name=>$('drop').addEventListener(name,event=>{event.preventDefault();$('drop').classList.add('drag');}));
 ['dragleave','drop'].forEach(name=>$('drop').addEventListener(name,event=>{event.preventDefault();$('drop').classList.remove('drag');}));
 $('drop').addEventListener('drop',event=>setFiles(sourceKind==='upload'?event.dataTransfer.files:event.dataTransfer.files));

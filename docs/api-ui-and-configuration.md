@@ -18,7 +18,14 @@
   ardından işlem seçilir (**2 · İşlem**). Tek dosya tekil sonuç üretir; diğer kaynaklar her
   dosyayı ayrı analiz eder ve sonuçları dosya başına tabloda (genişletilebilir detay + CSV dışa
   aktarma) gösterir. Sayfanın sağ üstündeki "Konuşmacı kaydet" eylemi Kayıt sekmesine doğrudan
-  bağlanır.
+  bağlanır. **Çoklu konuşmacı (process)** sonuçlarında her konuşmacı kartı katalog eylemleri
+  sunar: **Kataloğa kaydet** (seçili konuşmacıyı yeni kişi olarak — isteğe bağlı görünen ad,
+  otomatik `slug-xxxx` kimlik), **Birleştir…** (seçili konuşmacıyı kayıtlı bir kişiye
+  kaydeder; en yakın aday ön seçilidir) ve **Eşleşme ara** (analiz aday listesini gösterir,
+  her aday tek tıkla birleştirilebilir). Eşleşen konuşmacılar doğrudan **Referans ekle →
+  kimlik** düğmesi sunar. Eylemler hem tek dosya sonucunda hem de tüm toplu kaynaklarda
+  (klasör yüklemesi dahil) çalışır: klasör yüklemesi analiz sonrası sunucuda kısa ömürlü
+  tutulur ve her satırın kaydı o dosya üzerinden çözülür.
 - **Kayıt** sekmesi paylaşılan kayıt bileşenini (`ui/enrollment.py`) kullanır: tekli
   enrollment, "Kaydı Kaydet"
   (`register_recordings_split`; `544111_s1`, …), klasör/CSV ile toplu enrollment ve kayıtlı veri
@@ -154,9 +161,10 @@ kalıcı tutulur.
 | `POST /v1/verify` | İddia edilen tek profile karşı ACCEPT/REJECT. |
 | `POST /v1/diarize` | Geçici speaker zaman segmentleri. |
 | `POST /v1/process` | Kanal/diarization sonrası bütün speaker sonuçları ve timing. |
+| `POST /v1/process/enroll` | Çoklu konuşmacı analizinde tespit edilen tek konuşmacıyı kataloğa kaydeder (JSON: `source`, `speakerLabel`, `mode`, `displayName?`, `speakerId?`). `source` çözümlenmesi: `{token}` tekil yükleme (playback/retention belirteci), `{token, path}` klasör yükleme toplu satırı (belirteç kökü içindeki göreli yol, dışarı taşma 422), `{path}` kütüphane deposu veya kayıtlı klasör kaynağı içinde mutlak yol. Analiz belirteç üzerinden deterministik yeniden çalıştırılır; `mode=newPerson` benzersiz `slug-xxxx` kimliği üretir, `mode=existing` tespit edilen konuşmacının segmentlerini mevcut kişiye **ekler** (birleştir — hiçbir şey silinmez). Kayıt kalite kontrolleri (`enrollment.min_total_speech_seconds` aralığı) geçerli, kayıt seviyesi sert filtre/pencere kuralları uygulanmaz (girdi onaylı konuşma dilimleridir). Bilinmeyen `speakerLabel` → 422, süresi dolmuş belirteç → 410, tanınmayan yol → 422. |
 | `POST /v1/emotion` | Kanal/diarization başına akustik duygu zaman çizelgesi ve özet skorlar. |
 | `POST /v1/transcribe` | Seçili yerel STT modeliyle Türkçe transkript ve kalıcı koşu artefaktları. |
-| `POST /v1/analysis/batch` | Çok dosyalı toplu analiz — tek işlem, tüm kaynak türleri. **Multipart** gövde (folder yükleme) `operation`, `relative_paths` + `audio_files`; opsiyonel `speaker_id`, `metric`, `all_metrics` alır. **JSON** gövde (`Content-Type: application/json`) kayıtlı kaynakları çözer: `{"operation", "paths", "source": {"type": "data-source", "id"} veya {"type": "library"}, "speakerId", "metric", "allMetrics"}`. Aynı beş işlemi (`identify \| verify \| process \| emotion \| transcribe`) destekler; sonuçlar dosya başına `COMPLETED`/`ERROR` satırları olarak `{total, completed, failed, results}` içinde döner ve `phase=upload → analyze` ilerlemesiyle tek ağır iş slotunu kullanır. |
+| `POST /v1/analysis/batch` | Çok dosyalı toplu analiz — tek işlem, tüm kaynak türleri. **Multipart** gövde (folder yükleme) `operation`, `relative_paths` + `audio_files`; opsiyonel `speaker_id`, `metric`, `all_metrics` alır. **JSON** gövde (`Content-Type: application/json`) kayıtlı kaynakları çözer: `{"operation", "paths", "source": {"type": "data-source", "id"} veya {"type": "library"}, "speakerId", "metric", "allMetrics"}`. Aynı beş işlemi (`identify \| verify \| process \| emotion \| transcribe`) destekler; sonuçlar dosya başına `COMPLETED`/`ERROR` satırları olarak `{total, completed, failed, results}` içinde döner ve `phase=upload → analyze` ilerlemesiyle tek ağır iş slotunu kullanır. Her satır işlenen dosyanın kök içinden yolunu `sourcePath` alanında taşır (görünen `file` alanı tekil dosya adıdır). Multipart `process` çalışmasında yanıt, tespit edilen konuşmacı kayıtları için sunucuda kısa ömürlü tutulan yükleme ağacı belirteci `retentionToken` ekler; `POST /v1/process/enroll` bu belirteç + `sourcePath` ile kaynak satırdan çözer. |
 | `WS /v1/stream` | 8 kHz PCM16LE stereo telefon akışını kanal başına konuşmacı olarak işler. |
 | `WS /v1/stream?emotion=true` | Mevcut akışa 10/5 saniyelik periyodik duygu olaylarını opt-in ekler. |
 | `GET /v1/benchmarks` | Son benchmark koşularını dashboard için listeler. |

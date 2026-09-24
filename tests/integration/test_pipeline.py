@@ -58,6 +58,44 @@ def test_fake_diarization_path(demo_config, tone_factory):
         runtime.close()
 
 
+def test_detected_speaker_clips_reproduce_analysis_segments(demo_config, tone_factory):
+    demo_config.diarization.enabled = True
+    demo_config.diarization.provider = "fake"
+    demo_config.embedding.min_segment_seconds = 0.1
+    runtime = create_services(demo_config)
+    try:
+        path = tone_factory("two-speakers.wav", 300, duration=1.0)
+        labels = [item.speaker_label for item in runtime.pipeline.process(path).speakers]
+        assert len(labels) == 2
+        for label in labels:
+            extracted = runtime.pipeline.detected_speaker_clips(path, label)
+            assert extracted["sample_rate"] > 0
+            assert extracted["speech_seconds"] > 0
+            assert extracted["clips"]
+            for clip in extracted["clips"]:
+                assert clip.ndim == 1
+                assert clip.size > 0
+        with pytest.raises(KeyError):
+            runtime.pipeline.detected_speaker_clips(path, "SPEAKER_99")
+    finally:
+        runtime.close()
+
+
+def test_detected_speaker_clips_keep_stereo_channel_separation(demo_config, tone_factory):
+    demo_config.audio.channel_mode = "split_channels"
+    runtime = create_services(demo_config)
+    try:
+        path = tone_factory("channels.wav", 300, duration=1.0, stereo=True)
+        labels = [item.speaker_label for item in runtime.pipeline.process(path).speakers]
+        assert labels == ["CHANNEL_0", "CHANNEL_1"]
+        for label in labels:
+            extracted = runtime.pipeline.detected_speaker_clips(path, label)
+            assert extracted["stream_label"] == label
+            assert all(clip.ndim == 1 for clip in extracted["clips"])
+    finally:
+        runtime.close()
+
+
 def test_identification_feature_flag(demo_config, tone_factory):
     demo_config.identification.enabled = False
     runtime = create_services(demo_config)

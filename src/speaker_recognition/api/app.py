@@ -226,6 +226,56 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         payload["playbackToken"] = playback.retain(path)
         return payload
 
+    def resolve_process_source(source: dict[str, Any]) -> Path:
+        """Resolve the audio behind a detected-speaker save request.
+
+        ``source`` is either a retained upload or folder-batch tree (``token``,
+        plus an optional ``path`` inside the tree for batch rows) or an absolute
+        server path that was already validated to live inside the enrollment
+        audio store or a registered folder source.
+        """
+        token = str(source.get("token") or "").strip()
+        raw_path = str(source.get("path") or "").strip()
+        if token:
+            try:
+                root = playback.resolve(token)
+            except KeyError as exc:
+                raise HTTPException(
+                    status_code=410,
+                    detail="Bu analizin sesi sunucuda artık saklanmıyor (saklama süresi doldu). "
+                    "Lütfen analizi yeniden çalıştırın ve kaydı hemen yapın.",
+                ) from exc
+            if not raw_path:
+                return root
+            resolved_root = root.resolve()
+            candidate = (root / raw_path).resolve()
+            if candidate != resolved_root and not candidate.is_relative_to(resolved_root):
+                raise HTTPException(
+                    status_code=422, detail="Ses yolu saklama alanının dışında"
+                )
+            if not candidate.is_file():
+                raise HTTPException(status_code=404, detail="Saklanan ses dosyası bulunamadı")
+            return candidate
+        if not raw_path:
+            raise HTTPException(status_code=422, detail="source.token veya source.path gerekli")
+        candidate = Path(raw_path).expanduser().resolve()
+        store_root = state.config.paths.enrollment.resolve()
+        if candidate.is_file() and store_root in candidate.parents:
+            return candidate
+        for item in data_sources.list():
+            if item["sourceType"] != "folder":
+                continue
+            try:
+                root = ensure_allowed_data_path(item["path"]).resolve()
+            except (OSError, ValueError):
+                continue
+            if candidate.is_file() and candidate.is_relative_to(root):
+                return candidate
+        raise HTTPException(
+            status_code=422,
+            detail="Ses yolu tanınan bir veri kaynağı veya kütüphane deposu içinde değil",
+        )
+
     def _checkpoint_advance(handle: JobHandle, done: int, total: int, current: str) -> None:
         handle.checkpoint()
         handle.advance(current=current)
@@ -322,7 +372,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         results: list[dict[str, Any]] = []
         for label, path in entries:
             handle.checkpoint()
-            item: dict[str, Any] = {"file": label, "path": str(path)}
+            item: dict[str, Any] = {"file": label, "path": str(path), "sourcePath": label}
             try:
                 payload = _execute_request(
                     InferenceRequest(
@@ -1099,13 +1149,19 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     destination.write_bytes(payload)
                     entries.append((relative_path, destination))
                 handle.update(done=len(audio_files), current="", phase="analyze")
-                return _run_analysis_batch(
+                worker_operation = batch_worker_operation(operation, all_metrics)
+                response = _run_analysis_batch(
                     handle,
                     entries,
-                    batch_worker_operation(operation, all_metrics),
+                    worker_operation,
                     speaker_id=speaker_id,
                     metric=metric,
                 )
+                if worker_operation == "process":
+                    # Keep the uploaded tree sliceable so the detected-speaker
+                    # save actions can enroll from it after the request ends.
+                    response["retentionToken"] = playback.retain_tree(upload_root)
+                return response
         finally:
             job_manager.finish()
 
@@ -2203,6 +2259,91 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 InferenceRequest(operation="process", path=str(path), metric=metric)
             )
             return with_playback(payload, path)
+
+    @application.post("/v1/process/enroll")
+    def enroll_detected_speaker(payload: Annotated[dict[str, Any], Body()]):
+        """Save one detected multi-speaker analysis speaker into the catalog.
+
+        ``source`` points at the analyzed audio: a retained single-file upload
+        (``{token}``), a retained folder-batch row (``{token, path}``) or an
+        already-validated absolute server path inside the enrollment audio store
+        or a registered folder source (``{path}``). The analysis pipeline is
+        re-run deterministically and the matching speaker's clips are enrolled
+        either as a brand-new person (``mode=newPerson``, auto id) or into an
+        existing catalog entry (``mode=existing`` — the merge-into-person
+        action, which adds references without deleting anything).
+        """
+        source = payload.get("source")
+        if not isinstance(source, dict):
+            raise HTTPException(status_code=422, detail="source gerekli")
+        speaker_label = str(payload.get("speakerLabel") or "").strip()
+        if not speaker_label:
+            raise HTTPException(status_code=422, detail="speakerLabel gerekli")
+        mode = str(payload.get("mode") or "").strip()
+        if mode not in ("newPerson", "existing"):
+            raise HTTPException(status_code=422, detail="mode, newPerson veya existing olmalı")
+        runtime = services()
+        path = resolve_process_source(source)
+        try:
+            extracted = runtime.pipeline.detected_speaker_clips(path, speaker_label)
+        except KeyError:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Analizde '{speaker_label}' etiketli konuşmacı bulunamadı. "
+                "Sonuç eskiyse analizi yeniden çalıştırın.",
+            ) from None
+        except NoSpeechDetectedError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        clips = extracted["clips"]
+        if not clips:
+            raise HTTPException(status_code=422, detail="Seçili konuşmacı için ses segmenti yok")
+        sample_rate = extracted["sample_rate"]
+        display_name = str(payload.get("displayName") or "").strip() or None
+        generated = False
+        speaker_id = ""
+        try:
+            with tempfile.TemporaryDirectory(prefix="sesatlas-enroll-") as temporary:
+                # Concatenate the speaker's segments into a single record so the
+                # enrollment VAD slices the whole utterance into proper
+                # multi-reference windows, and the standard per-record and total
+                # speech minimums produce clear validation messages.
+                clip_paths: list[Path] = [Path(temporary) / "speaker.wav"]
+                sf.write(
+                    clip_paths[0],
+                    np.concatenate([np.asarray(samples, dtype=np.float32) for samples in clips]),
+                    sample_rate,
+                )
+                if mode == "existing":
+                    speaker_id = str(payload.get("speakerId") or "").strip()
+                    if not speaker_id:
+                        raise HTTPException(
+                            status_code=422, detail="existing modunda speakerId gerekli"
+                        )
+                    if not runtime.repository.has_speaker(speaker_id):
+                        raise HTTPException(
+                            status_code=404, detail=f"Kayıtlı konuşmacı bulunamadı: {speaker_id}"
+                        )
+                    result = runtime.enrollment.enroll(
+                        speaker_id,
+                        clip_paths,
+                        display_name,
+                        apply_hard_filter=False,
+                    )
+                else:
+                    label = display_name or speaker_label
+                    speaker_id = generate_unique_speaker_id(
+                        label, runtime.repository.has_speaker
+                    )
+                    result = runtime.enrollment.enroll(
+                        speaker_id, clip_paths, label, apply_hard_filter=False
+                    )
+                    generated = True
+        except EnrollmentValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        response = serialize(asdict(result))
+        response["generatedId"] = generated
+        response["clipCount"] = len(clips)
+        return response
 
     @application.post("/v1/emotion")
     async def analyze_emotion(audio_file: Annotated[UploadFile, File()]):
