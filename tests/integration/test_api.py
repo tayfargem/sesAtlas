@@ -351,8 +351,9 @@ def test_configuration_ui_and_validation(demo_config):
         assert "olasılık değildir" in response.text
         assert "Konuşmayı Metne Çevir" in response.text
         assert 'id="workForm"' in response.text
-        # 0.23.0: the Library quick links moved to the shared header nav in theme.js.
-        assert 'href="/ui/library?tab=register"' not in response.text
+        # 0.26.3: a visible "Konuşmacı kaydet" action links to the Library register tab.
+        assert 'href="/ui/library?tab=register"' in response.text
+        assert "Konuşmacı kaydet" in response.text
         assert "Kütüphane ekranındadır" in response.text
         assert "Kütüphane" in client.get("/ui/theme.js").text
         assert 'href="/ui/theme.css"' in response.text
@@ -480,7 +481,7 @@ def test_configuration_ui_and_validation(demo_config):
 
         # 0.22.0: real tab semantics, keyboard file drop, live regions and focus.
         assert 'id="libtab-register" aria-controls="panel-register"' in library.text
-        assert 'aria-controls="panel-coherence" aria-selected="true" tabindex="0"' in library.text
+        assert 'aria-controls="panel-register" aria-selected="true" tabindex="0"' in library.text
         assert 'role="tabpanel" aria-labelledby="libtab-register"' in library.text
         assert 'id="en-mode-enroll" aria-controls="en-workFormPanel"' in library.text
         assert 'aria-selected="false" tabindex="-1" data-en-mode="bulk"' in library.text

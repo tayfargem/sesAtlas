@@ -9,11 +9,11 @@
   referans kayıtları), ardından işlem seçilir (**2 · İşlem**). Tek dosya tekil sonuç üretir;
   diğer kaynaklar her dosyayı ayrı analiz eder ve sonuçları dosya başına tabloda (genişletilebilir
   detay + CSV dışa aktarma) gösterir. Eski tek kullanıcı sayfasının analiz yarısıdır; kayıt
-  işlemleri Kütüphane'ye taşınmıştır. Kütüphane'ye geçiş başlıktaki ortak gezinme çubuğundan
-  yapılır (sayfada ayrı bir kısayol çubuğu yoktur).
+  işlemleri Kütüphane'ye taşınmıştır. Sayfanın sağ üstündeki "Konuşmacı kaydet" eylemi Kayıt
+  sekmesine doğrudan bağlanır; gezinme ayrıca başlıktaki ortak çubuktan yapılır.
 - `/ui/library`: Kütüphane — **Kayıt**, **Katalog** ve **Bütünlük** sekmeleri.
   `?tab=register|catalog|coherence` ile doğrudan sekme açılır; sekme verilmezse varsayılan
-  **Bütünlük**'tür. `?tab=register&source=<id>` kayıt sekmesini bu veri kaynağı ön seçili açan
+  **Kayıt**'tır. `?tab=register&source=<id>` kayıt sekmesini bu veri kaynağı ön seçili açan
   derin bağlantıdır (Veri Kaynakları ekranındaki "Kayıt" düğmesinden gelir). Kayıt sekmesi
   paylaşılan kayıt bileşenini (`ui/enrollment.py`) kullanır: tekli enrollment, "Kaydı Kaydet"
   (`register_recordings_split`; `544111_s1`, …), klasör/CSV ile toplu enrollment ve kayıtlı veri

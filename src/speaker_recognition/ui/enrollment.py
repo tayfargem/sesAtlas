@@ -273,7 +273,7 @@ function addFiles(list){
 async function loadSpeakers(){
   try{
     const data=await parseResponse(await fetch('/v1/speakers?status=active'));
-    speakers=Array.isArray(data)?data:(data&&data.items)||[];
+    speakers=Array.isArray(data)?data:(data&&(data.speakers||data.items))||[];
     $('en-speakerCount').textContent=`${speakers.length} aktif konuşmacı`;
     $('en-speakerList').innerHTML=(speakers.length?speakers.slice(0,60).map(s=>`<div class="speaker-chip"><strong>${escapeHtml(s.displayName||s.externalId)}</strong><span>${escapeHtml(s.externalId)}</span></div>`).join(''):'<div class="empty">Henüz kayıtlı konuşmacı yok.</div>')+(speakers.length>60?`<div class="empty">… ve ${speakers.length-60} kişi daha</div>`:'')+(speakers.length?' <a href="/ui/library?tab=catalog" style="color:var(--accent);font-weight:700;text-decoration:none">Katalog →</a>':'');
     $('en-speakerOptions').innerHTML=speakers.map(s=>`<option value="${escapeAttr(s.externalId)}">${escapeHtml(s.displayName||'')}</option>`).join('');
@@ -282,7 +282,7 @@ async function loadSpeakers(){
 async function loadDataSources(){
   try{
     const data=await parseResponse(await fetch('/v1/data-sources'));
-    dataSources=Array.isArray(data)?data:(data&&data.items)||[];
+    dataSources=Array.isArray(data)?data:(data&&(data.sources||data.items))||[];
     $('en-batchDataSource').innerHTML=dataSources.filter(s=>s.sourceType==='folder').map(s=>`<option value="${escapeAttr(s.id)}">${escapeHtml(s.name)}</option>`).join('')||'<option value="">Etkin klasör kaynağı yok</option>';
   }catch(error){showMessage(`Veri kaynakları alınamadı: ${error.message}`)}
 }

@@ -5,7 +5,7 @@ The page composes the shared registration widget (``enrollment.py``), the
 verbatim speaker catalog (moved here from the old ``speakers.py`` page) and a
 coherence health panel backed by ``GET /v1/coherence``. Tabs are plain HTML
 panels toggled by an isolated script; deep links use ``?tab=`` (default
-``coherence``) and ``?source=<id>`` to pre-select a data source in the
+``register``) and ``?source=<id>`` to pre-select a data source in the
 registration widget.
 """
 
@@ -97,7 +97,7 @@ _LIBRARY_JS = r"""(()=>{
 const tabs=['register','catalog','coherence'];
 const params=new URLSearchParams(location.search);
 let activeTab=params.get('tab');
-if(!tabs.includes(activeTab))activeTab='coherence';
+if(!tabs.includes(activeTab))activeTab='register';
 function switchTab(name){
   if(!tabs.includes(name))return;
   activeTab=name;
@@ -192,9 +192,9 @@ _LIBRARY_TEMPLATE = r"""<!doctype html>
       <div id="ready" class="ready"><span class="dot"></span><span>Servis kontrol ediliyor…</span></div>
     </div>
     <nav class="libtabs" role="tablist" aria-label="Kütüphane bölümleri">
-      <button class="libtab" type="button" role="tab" id="libtab-register" aria-controls="panel-register" aria-selected="false" tabindex="-1" data-libtab="register">Kayıt</button>
+      <button class="libtab" type="button" role="tab" id="libtab-register" aria-controls="panel-register" aria-selected="true" tabindex="0" data-libtab="register">Kayıt</button>
       <button class="libtab" type="button" role="tab" id="libtab-catalog" aria-controls="panel-catalog" aria-selected="false" tabindex="-1" data-libtab="catalog">Katalog</button>
-      <button class="libtab" type="button" role="tab" id="libtab-coherence" aria-controls="panel-coherence" aria-selected="true" tabindex="0" data-libtab="coherence">Bütünlük</button>
+      <button class="libtab" type="button" role="tab" id="libtab-coherence" aria-controls="panel-coherence" aria-selected="false" tabindex="-1" data-libtab="coherence">Bütünlük</button>
     </nav>
     <section id="panel-register" class="tabpanel" role="tabpanel" aria-labelledby="libtab-register"><div role="tabpanel" id="en-workFormPanel" aria-labelledby="en-mode-enroll">__ENROLL_HTML__</div></section>
     <section id="panel-catalog" class="tabpanel" role="tabpanel" aria-labelledby="libtab-catalog">__CATALOG_HTML__</section>
