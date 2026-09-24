@@ -31,15 +31,15 @@ _WORKSPACE_EXTRAS_CSS = r"""
 .ws-panel > .lead,.ws-head .lead{margin:0 0 18px}
 .ws-head{margin-bottom:18px}
 .en-modes{grid-template-columns:repeat(3,1fr)}
-.workflow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 18px}
-.workflow-step{display:flex;align-items:center;gap:10px;min-width:0;padding:12px 13px;border:1px solid var(--line);border-radius:13px;background:var(--panel-gradient);color:var(--muted);text-align:left;cursor:pointer}
+.workflow{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-3);margin:0 0 var(--space-4)}
+.workflow-step{display:flex;align-items:center;gap:var(--space-3);min-width:0;padding:var(--space-3) var(--space-4);border:1px solid var(--line);border-radius:var(--radius-card);background:var(--panel-gradient);color:var(--muted);text-align:left;cursor:pointer}
 .workflow-step:hover{border-color:var(--line-strong);transform:translateY(-1px)}
 .workflow-step.active{border-color:var(--accent);background:var(--accent-soft);color:var(--text);box-shadow:var(--focus-ring)}
-.workflow-number{display:grid;place-items:center;flex:0 0 25px;width:25px;height:25px;border-radius:50%;background:var(--surface-soft);color:var(--accent);font-size:12px;font-weight:900}
+.workflow-number{display:grid;place-items:center;flex:0 0 25px;width:25px;height:25px;border-radius:999px;background:var(--surface-soft);color:var(--accent);font-size:12px;font-weight:900}
 .workflow-step strong{display:block;font-size:13px}.workflow-step span{display:block;margin-top:2px;font-size:11px;line-height:1.3;color:var(--muted)}
-.workspace-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 9px;color:var(--muted);font-size:12px}.workspace-tools strong{color:var(--text)}
+.workspace-tools{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);margin:0 0 var(--space-2);color:var(--muted);font-size:12px}.workspace-tools strong{color:var(--text)}
 .libtabs{margin-top:4px}.libtab.secondary{color:var(--muted);font-size:12px;opacity:.82}.libtab.secondary.active{opacity:1}
-.language-picker{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px}.language-picker select{width:auto;padding:6px 8px;font-size:12px}
+.language-picker{display:flex;align-items:center;gap:var(--space-2);color:var(--muted);font-size:12px}.language-picker select{width:auto;padding:6px var(--space-2);font-size:12px}
 @media(max-width:590px){.workflow{grid-template-columns:1fr}.workspace-tools{align-items:flex-start;flex-direction:column}}
 """
 
@@ -93,6 +93,7 @@ async function loadStatus(){
 window.sesatlasTabs(document.querySelector('.libtabs'),tab=>switchTab(tab.dataset.libtab));
 document.querySelectorAll('.workflow-step').forEach(button=>button.addEventListener('click',()=>switchTab(button.dataset.workflow)));
 document.getElementById('languageSelect').addEventListener('change',event=>{try{localStorage.setItem(LANGUAGE_KEY,event.target.value)}catch{}applyLanguage();loadStatus()});
+document.addEventListener('sesatlas:locale',applyLanguage);
 window.sesatlasWorkspace={switchTab,refreshCatalog};
 applyLanguage();
 switchTab(activeTab);

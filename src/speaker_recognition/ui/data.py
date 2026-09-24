@@ -23,7 +23,7 @@ DATA_MAIN_HTML = r"""<h2>Veri Kaynakları</h2><p class="lead">Ses klasörlerini 
   <button type="button" id="add" class="primary">Kaynak ekle</button>
   <div id="patternHelpAdd" class="pattern-help"></div>
 </div>
-<div id="editor" class="panel form edit-form hidden" style="margin-top:12px">
+<div id="editor" class="panel form edit-form hidden">
   <input id="editName" placeholder="Kaynak adı">
   <select id="editType"><option value="folder">Ses klasörü</option><option value="database">SQLite veritabanı</option></select>
   <select id="editLayout"><option value="flat">Düz konuşmacı klasörleri</option><option value="gsm">GSM stereo telefon kayıtları</option></select>
@@ -31,7 +31,7 @@ DATA_MAIN_HTML = r"""<h2>Veri Kaynakları</h2><p class="lead">Ses klasörlerini 
   <input id="editPattern" placeholder="Konuşmacı deseni (regex)">
   <button type="button" id="editPreview">Önizle</button>
   <button type="button" id="editChoose">Dosya yöneticisi</button>
-  <span class="actions" style="display:flex;gap:7px"><button type="button" id="editSave" class="primary">Kaydet</button><button type="button" id="editCancel">İptal</button></span>
+  <span class="actions editor-actions"><button type="button" id="editSave" class="primary">Kaydet</button><button type="button" id="editCancel">İptal</button></span>
   <div id="patternHelpEdit" class="pattern-help"></div>
 </div>
 <div id="ds-status"></div>
@@ -108,6 +108,8 @@ DATA_CSS = r"""
 #panel-sources .stat span,#panel-sources .stat strong{display:block}
 #panel-sources .stat span{font-size:10px;color:var(--muted)}
 #panel-sources .actions{display:flex;gap:7px;margin-top:13px;flex-wrap:wrap}
+#panel-sources .editor-actions{display:flex;gap:var(--space-2);margin-top:0}
+#panel-sources .pattern-chip{margin-top:var(--space-2)}
 #panel-sources .danger{color:#ff9ca8}
 #ds-status{min-height:24px}
 #panel-sources .bad{color:var(--bad)}

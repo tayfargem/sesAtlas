@@ -11,10 +11,10 @@ CONFIG_UI_HTML = r"""<!doctype html>
     h1 { margin: 0 0 4px; font-size: clamp(21px, 2.6vw, 32px); }
     .subtitle { color: var(--muted); margin-top: 5px; font-size: 14px; }
     a, button { color: inherit; }
-    .shell { max-width: 1500px; margin: auto; padding: 26px clamp(18px, 4vw, 56px) 70px; }
-    .notice { padding: 15px 18px; border: 1px solid #375372; border-radius: 13px; background: rgba(25,51,78,.72); color: #cfeaff; margin-bottom: 22px; line-height: 1.5; }
-    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 18px 0 24px; }
-    button, .link-button { border: 1px solid var(--line); border-radius: 10px; padding: 10px 15px; background: var(--panel2); cursor: pointer; font-weight: 700; text-decoration: none; }
+    .shell { width:min(1400px,calc(100% - var(--page-gutter)*2)); margin: auto; padding: var(--space-7) 0 70px; }
+    .notice { padding: var(--space-4) var(--space-5); border: 1px solid var(--line-strong); border-radius: var(--radius-card); background: var(--notice-bg); color: var(--notice-text); margin-bottom: var(--space-6); line-height: 1.5; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-5) 0 var(--space-6); }
+    button, .link-button { min-height: var(--control-md); border: 1px solid var(--line); border-radius: var(--radius-control); padding: 10px 16px; background: var(--panel2); cursor: pointer; font-weight: 700; text-decoration: none; }
     button.primary { background: #087db4; border-color: #32aff0; }
     button.success { background: #147451; border-color: #3dcc95; }
     button:hover, .link-button:hover { filter: brightness(1.16); }
@@ -28,7 +28,7 @@ CONFIG_UI_HTML = r"""<!doctype html>
     .empty { color: var(--muted); padding: 24px 4px; font-size: 14px; }
     .summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
     .chip { background: #0d1728; border: 1px solid var(--line); border-radius: 999px; padding: 7px 11px; color: #c7d7e9; font-size: 13px; }
-    .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); gap: 18px; align-items: start; }
+    .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); gap: var(--space-6); align-items: start; }
     section .field-grid { display: grid; grid-template-columns: 1fr 1fr; }
     section .field-grid .field { grid-template-columns: 1fr; align-content: start; }
     section .field-grid .field input, section .field-grid .field select { width: 100%; }
@@ -36,15 +36,15 @@ CONFIG_UI_HTML = r"""<!doctype html>
     .tabs { display:flex; gap:8px; overflow:auto; padding-bottom:4px; margin:0 0 18px; }
     .tabs button { white-space:nowrap; color:var(--muted); }
     .tabs button.active { color:var(--text); border-color:var(--accent); background:#133451; }
-    section { background: linear-gradient(145deg, rgba(22,36,58,.97), rgba(13,24,41,.97)); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: 0 18px 45px rgba(0,0,0,.18); }
-    section h2 { font-size: 17px; margin: 0; padding: 16px 18px; border-bottom: 1px solid var(--line); background: rgba(20,34,55,.85); }
+    section { background: var(--panel-gradient); border: 1px solid var(--line); border-radius: var(--radius-panel); overflow: hidden; box-shadow: var(--shadow); }
+    section h2 { font-size: 17px; margin: 0; padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line); background: var(--panel2); }
     section h2 .anchor { float: right; color: var(--muted); text-decoration: none; font-weight: 700; opacity: .55; }
     section h2 .anchor:hover, section h2 .anchor:focus-visible { color: var(--accent); opacity: 1; }
-    .field { display: grid; grid-template-columns: minmax(150px, .9fr) minmax(160px, 1.1fr); gap: 12px; padding: 14px 18px; border-bottom: 1px solid rgba(42,59,85,.55); align-items: center; }
+    .field { display: grid; grid-template-columns: minmax(150px, .9fr) minmax(160px, 1.1fr); gap: var(--space-3); padding: var(--space-4) var(--space-5); border-bottom: 1px solid rgba(42,59,85,.55); align-items: center; }
     .field:last-child { border-bottom: 0; }
     label { font-weight: 700; font-size: 14px; }
     .help { display: block; font-weight: 400; font-size: 12px; line-height: 1.35; color: var(--muted); margin-top: 4px; }
-    input, select { width: 100%; border: 1px solid #3a4d69; background: #091322; color: var(--text); border-radius: 9px; padding: 10px 11px; outline: none; }
+    input, select { width: 100%; border: 1px solid var(--line); background: var(--surface-input); color: var(--text); border-radius: var(--radius-control); padding: 10px 12px; outline: none; }
     input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(86,199,255,.12); }
     input[type=checkbox] { width: 22px; height: 22px; accent-color: #28a9e9; justify-self: start; }
     .danger-note { color: var(--warn); }
