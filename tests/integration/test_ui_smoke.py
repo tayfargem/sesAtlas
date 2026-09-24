@@ -108,6 +108,57 @@ def test_workspace_load_tabs_submits_player_esc(live_server: str) -> None:
             browser.close()
 
 
+def test_dashboard_prefers_persist_and_two_run_compare(live_server: str) -> None:
+    """Dashboard keeps per-dataset prefs across reloads and compares two runs."""
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            page.goto(live_server + "/ui/dashboard", wait_until="load")
+            page.wait_for_function("document.getElementById('dataset').options.length > 0")
+
+            # Nothing is persisted until the operator touches a control.
+            assert page.evaluate("() => localStorage.getItem('sesatlas-benchmark-prefs')") is None
+
+            # Two synthetic runs so the compare view has something to compare.
+            page.evaluate(
+                """() => {
+                    const mk = (id, top1, rtf) => ({
+                      id, kind:'identification', completedAt:'2026-09-24T10:00:00Z',
+                      scope:{testDataset:{rows:10}}, durationSeconds: rtf*100,
+                      report:{models:[{model:'m', top1Accuracy:top1, knownRecall:top1,
+                        unknownRejectionRate:0.5, processingErrorRate:0, rtf:rtf,
+                        p95LatencyMs:20, filesPerSecond:5}]}});
+                    records=[mk('a',0.8,0.5),mk('b',0.9,0.4)];
+                    selected=0;render();
+                }"""
+            )
+
+            # Marking two runs reveals the compare panel with deltas.
+            page.evaluate("toggleCompare('a')")
+            page.evaluate("toggleCompare('b')")
+            page.wait_for_selector("#compare:not([hidden])")
+            compare = page.inner_text("#compareBody")
+            # Top-1 rose 80.0% -> 90.0% and RTF fell (both marked as improvements).
+            assert "80.0%" in compare and "90.0%" in compare
+            assert "+10.0% ▲" in compare
+            assert "-0.100 ▲" in compare  # lower RTF is an improvement
+
+            # Persist a threshold, reload, and confirm the value survives.
+            page.fill("#threshold", "0.42")
+            page.dispatch_event("#threshold", "change")
+            page.wait_for_function(
+                "() => localStorage.getItem('sesatlas-benchmark-prefs') !== null"
+            )
+            page.reload(wait_until="load")
+            page.wait_for_function("document.getElementById('threshold').value === '0.42'")
+        finally:
+            browser.close()
+
+
 def test_enrollment_precheck_rejects_short_file_before_upload(
     live_server_with_min_duration: str, tone_factory
 ) -> None:
