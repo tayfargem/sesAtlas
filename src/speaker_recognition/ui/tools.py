@@ -308,7 +308,8 @@ $('workForm').onsubmit=async event=>{
       let body=null;
       if(sourceKind==='folder'){
         if(!selectedFiles.length){showMessage('Lütfen önce analiz edilecek dosyaları seçin.');return;}
-        const form=new FormData();form.append('operation',mode);form.append('relative_paths',[...selectedFiles.map(file=>file.webkitRelativePath||file.name)]);
+        const form=new FormData();form.append('operation',mode);
+        selectedFiles.forEach(file=>{form.append('relative_paths',file.webkitRelativePath||file.name);});
         selectedFiles.forEach(file=>{form.append('audio_files',file);});
         if(mode==='verify')form.append('speaker_id',speakerId);
         if(['verify','process'].includes(mode)&&$('matchingMetric').value)form.append('metric',$('matchingMetric').value);
