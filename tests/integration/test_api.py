@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -1174,6 +1176,221 @@ def test_data_source_files_listing_and_audio_streaming(
         assert missing_source.status_code == 404
         missing_audio = client.get("/v1/data-sources/nope/audio", params={"path": "x.wav"})
         assert missing_audio.status_code == 404
+
+
+def test_analysis_batch_upload_reports_progress_and_per_file_results(
+    monkeypatch, tmp_path, demo_config, tone_factory
+):
+    import threading
+    import time
+
+    from speaker_recognition.api import inference_executor as executor_module
+
+    monkeypatch.chdir(tmp_path)
+    ok_a = tone_factory("batch-a.wav", 300)
+    ok_b = tone_factory("batch-b.wav", 300)
+    broken = b"this is definitely not audio data"
+    app = create_app(demo_config)
+
+    uploads = [
+        ("ok-a.wav", ok_a.read_bytes(), "audio/wav"),
+        ("ok-b.wav", ok_b.read_bytes(), "audio/wav"),
+        ("broken.wav", broken, "audio/wav"),
+    ]
+
+    with TestClient(app) as client:
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "BATCHA"},
+            files=[("audio_files", ("ref.wav", ok_a.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+        real_run = executor_module.run_operation
+
+        def slow_run(*args, **kwargs):
+            time.sleep(0.15)
+            return real_run(*args, **kwargs)
+
+        monkeypatch.setattr(executor_module, "run_operation", slow_run)
+        seen: list[dict] = []
+        stop = threading.Event()
+
+        def poller():
+            watcher = TestClient(app)
+            while not stop.is_set():
+                try:
+                    snapshot = watcher.get("/v1/jobs/active").json()
+                except Exception:
+                    continue
+                if snapshot.get("active"):
+                    seen.append(snapshot)
+                time.sleep(0.05)
+
+        watcher = threading.Thread(target=poller, daemon=True)
+        watcher.start()
+        response = client.post(
+            "/v1/analysis/batch",
+            data={
+                "operation": "identify",
+                "relative_paths": ["ok-a.wav", "ok-b.wav", "broken.wav"],
+            },
+            files=[
+                ("audio_files", item) for item in uploads
+            ],
+        )
+        stop.set()
+        watcher.join(timeout=3)
+        assert response.status_code == 200, response.text
+        assert client.get("/v1/jobs/active").json() == {"active": False}
+
+    body = response.json()
+    assert body["total"] == 3
+    assert body["completed"] == 2
+    assert body["failed"] == 1
+    by_file = {item["file"]: item for item in body["results"]}
+    assert set(by_file) == {"ok-a.wav", "ok-b.wav", "broken.wav"}
+    assert by_file["ok-a.wav"]["status"] == "COMPLETED"
+    assert by_file["ok-a.wav"]["identity"] == "BATCHA"
+    assert by_file["broken.wav"]["status"] == "ERROR"
+    assert by_file["broken.wav"]["error"]
+
+    assert seen, "analysis batch job was not visible while running"
+    assert all(item["kind"] == "analysis" for item in seen)
+    assert any(item["phase"] == "analyze" for item in seen)
+
+
+def test_analysis_batch_upload_validation(demo_config, tone_factory):
+    audio = tone_factory("only.wav", 300)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        no_speaker = client.post(
+            "/v1/analysis/batch",
+            data={"operation": "verify", "relative_paths": ["only.wav"]},
+            files=[("audio_files", ("only.wav", audio.read_bytes(), "audio/wav"))],
+        )
+        assert no_speaker.status_code == 422
+
+        misaligned = client.post(
+            "/v1/analysis/batch",
+            data={"operation": "identify"},
+            files=[("audio_files", ("a.wav", audio.read_bytes(), "audio/wav"))],
+        )
+        assert misaligned.status_code == 422
+
+
+def test_data_source_process_batch(monkeypatch, tmp_path, demo_config, tone_factory):
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "batch-dataset"
+    speaker = dataset / "SPK_001"
+    speaker.mkdir(parents=True)
+    one = tone_factory("one.wav", 510)
+    one_bytes = one.read_bytes()
+    one.replace(speaker / "session-a.wav")
+    tone_factory("two.wav", 510).replace(speaker / "session-b.wav")
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Batch", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "SPK_001"},
+            files=[("audio_files", ("session-a.wav", one_bytes, "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+        batch = client.post(
+            f"/v1/data-sources/{added['id']}/process-batch",
+            json={
+                "operation": "identify",
+                "paths": ["SPK_001/session-a.wav", "SPK_001/session-b.wav"],
+            },
+        )
+        assert batch.status_code == 200, batch.text
+        body = batch.json()
+        assert body["total"] == 2
+        assert body["completed"] == 2
+        assert body["failed"] == 0
+        assert {item["file"] for item in body["results"]} == {
+            "SPK_001/session-a.wav",
+            "SPK_001/session-b.wav",
+        }
+        assert all(item["status"] == "COMPLETED" for item in body["results"])
+        assert all(item["identity"] == "SPK_001" for item in body["results"])
+
+        verify_without_speaker = client.post(
+            f"/v1/data-sources/{added['id']}/process-batch",
+            json={"operation": "verify", "paths": ["SPK_001/session-a.wav"]},
+        )
+        assert verify_without_speaker.status_code == 422
+
+        empty_paths = client.post(
+            f"/v1/data-sources/{added['id']}/process-batch",
+            json={"operation": "identify", "paths": []},
+        )
+        assert empty_paths.status_code == 422
+
+        traversal = client.post(
+            f"/v1/data-sources/{added['id']}/process-batch",
+            json={"operation": "identify", "paths": ["../outside.wav"]},
+        )
+        assert traversal.status_code == 422
+
+
+def test_library_recordings_list_retained_references_and_process_them(
+    tmp_path, demo_config, tone_factory
+):
+    from hashlib import sha256
+
+    config = demo_config.model_copy(deep=True)
+    config.enrollment.store_reference_audio = True
+    audio = tone_factory("lib-ref.wav", 510)
+    app = create_app(config)
+
+    with TestClient(app) as client:
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "LIBA"},
+            files=[("audio_files", ("lib-ref.wav", audio.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+        listing = client.get("/v1/library/recordings")
+        assert listing.status_code == 200, listing.text
+        body = listing.json()
+        assert body["storeReferenceAudio"] is True
+        assert [item["speakerId"] for item in body["speakers"]] == ["LIBA"]
+        assert body["speakers"][0]["recordings"]
+        recording = body["speakers"][0]["recordings"][0]
+        expected_folder = config.paths.enrollment / sha256(b"LIBA").hexdigest()[:24]
+        assert Path(recording["path"]).is_file()
+        assert Path(recording["path"]).is_relative_to(config.paths.enrollment)
+
+        processed = client.post(
+            "/v1/library/process",
+            json={"operation": "identify", "paths": [recording["path"]]},
+        )
+        assert processed.status_code == 200, processed.text
+        assert processed.json()["completed"] == 1
+        assert processed.json()["results"][0]["identity"] == "LIBA"
+
+        outside = client.post(
+            "/v1/library/process",
+            json={"operation": "identify", "paths": [str(tmp_path / "other.wav")]},
+        )
+        assert outside.status_code == 422
+        assert expected_folder.is_dir()
+
+
+def test_library_recordings_empty_when_store_disabled(demo_config):
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        body = client.get("/v1/library/recordings").json()
+        assert body["storeReferenceAudio"] is False
+        assert body["speakers"] == []
 
 
 def test_upload_playback_retain_serve_and_expiry(tmp_path, demo_config, tone_factory):
