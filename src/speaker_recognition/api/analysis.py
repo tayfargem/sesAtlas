@@ -61,7 +61,11 @@ def validate_json_batch(
     invalid field, mirroring the historical validation of the legacy aliases.
     """
     operation = str(payload.get("operation", "identify"))
-    all_metrics = bool(payload.get("allMetrics"))
+    raw_all_metrics = payload.get("allMetrics", False)
+    if isinstance(raw_all_metrics, str):
+        all_metrics = raw_all_metrics.strip().lower() in ("1", "true", "yes", "on")
+    else:
+        all_metrics = bool(raw_all_metrics)
     batch_worker_operation(operation, all_metrics)
     metric = payload.get("metric")
     if metric not in ANALYSIS_METRICS:

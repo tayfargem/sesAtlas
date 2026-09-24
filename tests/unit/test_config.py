@@ -205,6 +205,15 @@ def test_override_comma_list_and_overwrite():
     assert cfg3.audio.max_duration_seconds == 25
 
 
+def test_parse_benchmark_scales_normalizes_and_guards():
+    from speaker_recognition.cli.main import _parse_scales
+
+    assert _parse_scales("1,10,50") == [1, 10, 50]
+    assert _parse_scales("1,  ,50") == [1, 50]
+    with pytest.raises(SystemExit, match="non-empty"):
+        _parse_scales(" , ")
+
+
 def test_override_rejects_unknown_key():
     with pytest.raises(ValidationError):
         load_config("config/base.yaml", ["fiction.key=value"])

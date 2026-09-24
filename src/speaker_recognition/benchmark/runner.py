@@ -146,9 +146,9 @@ def _run_rows(
                 pair = (expected, best.speaker_id)
                 confusions.setdefault(pair, []).append(float(best.score))
         else:
-            if speaker and speaker.decision == "UNKNOWN":
+            if speaker is None or speaker.decision == "UNKNOWN":
                 rejected_unknown += 1
-            elif speaker:
+            else:
                 false_identifications += 1
         audio_seconds += sum(item.speech_duration_seconds for item in result.speakers)
         if progress_cb is not None:
@@ -229,13 +229,15 @@ def run_benchmark(
     *,
     record: bool = True,
     progress_cb: ProgressCallback | None = None,
+    warmup_runs: int | None = None,
 ) -> dict:
     """Run every manifest row exactly once (``file_count`` subsets for scaling runs)."""
     with manifest.open("r", encoding="utf-8", newline="") as handle:
         source_rows = list(csv.DictReader(handle))
     if not source_rows:
         raise ValueError("Benchmark manifest is empty")
-    for _ in range(runtime.config.benchmark.warmup_runs):
+    warmups = runtime.config.benchmark.warmup_runs if warmup_runs is None else warmup_runs
+    for _ in range(warmups):
         runtime.pipeline.process(source_rows[0]["path"])
     if file_count is None:
         rows = source_rows
@@ -250,16 +252,14 @@ def run_benchmark(
 
 
 def run_scaling_benchmark(runtime: ApplicationServices, manifest: Path, scales: list[int]) -> dict:
-    original_warmups = runtime.config.benchmark.warmup_runs
+    if not scales:
+        raise ValueError("Benchmark scales must be a non-empty list of file counts")
     # Warm up exactly once before the first measured scale (via the initial run).
     first = run_benchmark(runtime, manifest, file_count=scales[0], record=False)
-    runtime.config.benchmark.warmup_runs = 0
-    try:
-        remaining = [
-            run_benchmark(runtime, manifest, file_count=size, record=False) for size in scales[1:]
-        ]
-    finally:
-        runtime.config.benchmark.warmup_runs = original_warmups
+    remaining = [
+        run_benchmark(runtime, manifest, file_count=size, record=False, warmup_runs=0)
+        for size in scales[1:]
+    ]
     report = {
         "model": runtime.embedder.model_key,
         "scales": [first, *remaining],

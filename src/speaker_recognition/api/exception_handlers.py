@@ -1,6 +1,7 @@
 """Centralized exception-to-HTTP mapping for API."""
 
 import sqlite3
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -73,9 +74,10 @@ def register_handlers(app: FastAPI) -> None:
             status = 422
         else:
             status = 400
-        return JSONResponse(  # noqa: E501
-            status_code=status, content={"error": type(exc).__name__, "detail": str(exc)}
-        )
+        content: dict[str, Any] = {"error": type(exc).__name__, "detail": str(exc)}
+        if isinstance(exc, NoSpeechDetectedError) and exc.diagnostics:
+            content["diagnostics"] = exc.diagnostics
+        return JSONResponse(status_code=status, content=content)
 
     @app.exception_handler(ValueError)
     async def value_error_handler(_: Request, exc: ValueError) -> JSONResponse:

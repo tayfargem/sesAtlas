@@ -86,18 +86,11 @@ from speaker_recognition.enrollment.dedup import (
     merge_cluster,
 )
 from speaker_recognition.exceptions import (
-    AudioSkippedError,
-    DiarizationError,
-    EmbeddingDimensionMismatchError,
-    EmotionAnalysisError,
     EnrollmentValidationError,
     InvalidAudioError,
-    ModelUnavailableError,
     NoSpeechDetectedError,
-    SearchIndexMismatchError,
     SpeakerNotFoundError,
     SpeakerRecognitionError,
-    TranscriptionError,
 )
 from speaker_recognition.pipeline import ApplicationServices, create_services
 from speaker_recognition.resources import (
@@ -125,7 +118,7 @@ from .inference_executor import (
     InferenceTimeoutError,
     create_inference_executor,
 )
-from .jobs import JobBusyError, JobHandle, JobManager
+from .jobs import JobHandle, JobManager
 from .local_path_picker import select_local_path
 from .playback import PlaybackStore, audio_media_type
 from .routers.ui import router as ui_router
@@ -1506,44 +1499,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             and previous_model != runtime.embedder.model_key,
             "config": config_value.model_dump(mode="json"),
         }
-
-    @application.exception_handler(JobBusyError)
-    async def job_busy_handler(_: Request, exc: JobBusyError):
-        return JSONResponse(
-            status_code=409,
-            content={"error": "JOB_BUSY", "detail": str(exc)},
-        )
-
-    @application.exception_handler(AudioSkippedError)
-    async def audio_skipped_handler(_: Request, exc: AudioSkippedError):
-        return JSONResponse(
-            status_code=422,
-            content={"error": "SKIPPED", "code": exc.code, "detail": str(exc)},
-        )
-
-    @application.exception_handler(SpeakerRecognitionError)
-    async def domain_error_handler(_: Request, exc: SpeakerRecognitionError):
-        if isinstance(exc, SpeakerNotFoundError):
-            status = 404
-        elif isinstance(exc, ModelUnavailableError | DiarizationError):
-            status = 503
-        elif isinstance(exc, SearchIndexMismatchError | EmbeddingDimensionMismatchError):
-            status = 409
-        elif isinstance(
-            exc,
-            InvalidAudioError
-            | NoSpeechDetectedError
-            | EnrollmentValidationError
-            | EmotionAnalysisError
-            | TranscriptionError,
-        ):
-            status = 422
-        else:
-            status = 400
-        content: dict[str, Any] = {"error": type(exc).__name__, "detail": str(exc)}
-        if isinstance(exc, NoSpeechDetectedError) and exc.diagnostics:
-            content["diagnostics"] = exc.diagnostics
-        return JSONResponse(status_code=status, content=content)
 
     @application.get("/health")
     def health():

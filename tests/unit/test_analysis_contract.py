@@ -91,6 +91,28 @@ def test_validate_json_batch_rejects_bad_fields(payload, detail):
     assert detail in info.value.detail
 
 
+def test_validate_json_batch_parses_all_metrics_leniently():
+    def parse(payload):
+        return validate_json_batch(
+            {
+                "operation": "identify",
+                "source": {"type": "library"},
+                "paths": ["a.wav"],
+                **payload,
+            }
+        )[3]
+
+    assert parse({"allMetrics": True}) is True
+    assert parse({"allMetrics": "true"}) is True
+    assert parse({"allMetrics": "yes"}) is True
+    assert parse({"allMetrics": "on"}) is True
+    assert parse({"allMetrics": "1"}) is True
+    assert parse({"allMetrics": False}) is False
+    assert parse({"allMetrics": "false"}) is False
+    assert parse({"allMetrics": None}) is False
+    assert parse({}) is False
+
+
 def test_resolve_batch_entries_data_source_labels_relative_paths(tmp_path):
     root = tmp_path / "dataset"
     speaker = root / "SPK"

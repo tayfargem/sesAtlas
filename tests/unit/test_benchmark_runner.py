@@ -101,6 +101,59 @@ def test_known_row_without_detected_speaker_is_counted_and_not_crashing():
     assert {item["speakerId"]: item for item in report["perSpeaker"]}["A"]["attempts"] == 1
 
 
+def test_unknown_row_without_detected_speaker_counts_as_rejected():
+    class EmptyPipeline:
+        def process(self, path):
+            return SimpleNamespace(speakers=[])
+
+    runtime = _runtime(EmptyPipeline(), enrolled=["A"])
+    rows = [{"speaker_id": "ghost", "path": "u.wav", "is_known": "false"}]
+
+    report = _run_rows(runtime, rows)
+
+    assert report["unknownRows"] == 1
+    assert report["unknownRejectionRate"] == 1.0
+    assert report["falseIdentificationRate"] == 0.0
+
+
+def test_scaling_benchmark_warms_once_without_mutating_config(tmp_path, monkeypatch):
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text("speaker_id,path\nA,a.wav\n", encoding="utf-8")
+    calls: list[str] = []
+
+    class Pipeline:
+        def process(self, path):
+            calls.append(path)
+            return SimpleNamespace(speakers=[])
+
+    runtime = _runtime(Pipeline(), enrolled=["A"])
+    runtime.config = SimpleNamespace(benchmark=SimpleNamespace(warmup_runs=3))
+
+    import speaker_recognition.benchmark.runner as runner_module
+
+    monkeypatch.setattr(
+        runner_module,
+        "save_benchmark_run",
+        lambda report, config, manifest, kind="benchmark", scales=None: None,
+    )
+
+    report = runner_module.run_scaling_benchmark(runtime, manifest, scales=[1, 1])
+
+    assert report["model"] == "test_model"
+    assert len(report["scales"]) == 2
+    assert runtime.config.benchmark.warmup_runs == 3
+    assert len(calls) == 5  # 3 config warmups on the first scale, none on the second
+
+
+def test_scaling_benchmark_rejects_empty_scales(tmp_path):
+    import speaker_recognition.benchmark.runner as runner_module
+
+    runtime = _runtime(SimpleNamespace(process=lambda path: SimpleNamespace(speakers=[])))
+
+    with pytest.raises(ValueError, match="non-empty"):
+        runner_module.run_scaling_benchmark(runtime, tmp_path / "manifest.csv", scales=[])
+
+
 def test_run_rows_reports_diagnostics_and_catalog_coverage():
     class Pipeline:
         def __init__(self):
