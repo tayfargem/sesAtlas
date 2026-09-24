@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from speaker_recognition.data_sources import (
@@ -128,26 +130,182 @@ def test_folder_inventory_and_audio_resolution_are_source_scoped(tmp_path, tone_
         registry.resolve_audio(source["id"], "../outside.wav")
 
 
-def test_registry_quarantines_invalid_json_and_reports_warning(tmp_path):
+def test_registry_quarantines_invalid_json_and_reports_warning(tmp_path, tone_factory):
+    import sqlite3
+
     path = tmp_path / "sources.json"
     path.write_text("{broken", encoding="utf-8")
     registry = DataSourceRegistry(path)
 
     assert registry.list() == []
     assert registry.warning is not None
-    assert not path.exists()
     assert len(list(tmp_path.glob("sources.json.*.corrupt"))) == 1
+    with path.open("rb") as handle:
+        assert handle.read(16) == b"SQLite format 3\x00"
+    sqlite3.connect(path).execute("SELECT name FROM sqlite_master").fetchall()
+    root = tmp_path / "dataset"
+    root.mkdir()
+    tone_factory("source.wav", 300).replace(root / "sample.wav")
+    assert registry.add("Dataset", root, "folder")["id"]
 
 
-def test_registry_persists_versioned_validated_catalog(tmp_path, tone_factory):
+def test_registry_persists_sources_across_instances(tmp_path, tone_factory):
     root = tmp_path / "dataset"
     root.mkdir()
     tone_factory("source.wav", 300).replace(root / "sample.wav")
     path = tmp_path / "sources.json"
 
-    DataSourceRegistry(path).add("Dataset", root, "folder")
+    added = DataSourceRegistry(path).add("Dataset", root, "folder")
 
-    assert '"schemaVersion": 1' in path.read_text(encoding="utf-8")
+    fresh = DataSourceRegistry(path)
+    assert fresh.list() == [added]
+    assert fresh.get(added["id"])["name"] == "Dataset"
+
+
+def test_registry_delete_removes_row_and_unknown_ids_raise(tmp_path, tone_factory):
+    root = tmp_path / "dataset"
+    root.mkdir()
+    tone_factory("source.wav", 300).replace(root / "sample.wav")
+    registry = DataSourceRegistry(tmp_path / "sources.json")
+    added = registry.add("Dataset", root, "folder")
+
+    registry.delete(added["id"])
+
+    assert registry.list() == []
+    with pytest.raises(KeyError):
+        registry.get(added["id"])
+    with pytest.raises(KeyError):
+        registry.delete(added["id"])
+
+
+def test_registry_duplicate_within_a_second_instance_is_rejected(tmp_path, tone_factory):
+    root = tmp_path / "dataset"
+    root.mkdir()
+    tone_factory("source.wav", 300).replace(root / "sample.wav")
+    path = tmp_path / "sources.json"
+    worker_a = DataSourceRegistry(path)
+    worker_b = DataSourceRegistry(path)
+    worker_a.add("Dataset", root, "folder")
+
+    fresh = DataSourceRegistry(path)
+    with pytest.raises(ValueError, match="already registered"):
+        fresh.add("Duplicate", root, "folder")
+    assert worker_b.list() == fresh.list()
+
+
+def legacy_catalog(*entries):
+    from speaker_recognition.data_sources import DataSourceCatalog
+
+    return DataSourceCatalog(
+        schemaVersion=1,
+        sources=entries,
+    ).model_dump()
+
+
+def test_registry_migrates_in_place_legacy_json_to_sqlite(tmp_path):
+    from speaker_recognition.data_sources import DataSourceRecord
+
+    path = tmp_path / "sources.json"
+    record = DataSourceRecord(
+        id="legacy-1",
+        name="Old",
+        path=str(tmp_path / "old"),
+        sourceType="folder",
+        enabled=True,
+        updatedAt="2026-01-01T00:00:00Z",
+        stats={},
+    )
+    path.write_text(json.dumps(legacy_catalog(record), ensure_ascii=False), encoding="utf-8")
+
+    registry = DataSourceRegistry(path)
+
+    assert registry.list()[0]["id"] == "legacy-1"
+    assert registry.warning is None
+    assert (tmp_path / "sources.json.migrated").is_file()
+    with path.open("rb") as handle:
+        assert handle.read(16) == b"SQLite format 3\x00"
+
+
+def test_registry_migrates_legacy_sibling_json_into_sqlite(tmp_path, tone_factory):
+    from speaker_recognition.data_sources import DataSourceRecord
+
+    root = tmp_path / "dataset"
+    root.mkdir()
+    tone_factory("source.wav", 300).replace(root / "sample.wav")
+    sibling = tmp_path / "sources.json"
+    sibling.write_text(
+        json.dumps(
+            legacy_catalog(
+                DataSourceRecord(
+                    id="legacy-1",
+                    name="Old",
+                    path=str(root.resolve()),
+                    sourceType="folder",
+                    enabled=True,
+                    updatedAt="2026-01-01T00:00:00Z",
+                    stats={},
+                )
+            ),
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    registry = DataSourceRegistry(tmp_path / "sources.db")
+
+    assert registry.list()[0]["id"] == "legacy-1"
+    assert registry.list()[0]["stats"] == {}
+    assert (tmp_path / "sources.json.migrated").is_file()
+    assert not (tmp_path / "sources.json").exists()
+
+
+def test_registry_migrates_bare_list_legacy_json(tmp_path):
+    path = tmp_path / "sources.json"
+    import sqlite3 as sqlite3_module
+
+    path.write_text("[]", encoding="utf-8")
+    registry = DataSourceRegistry(path)
+
+    assert registry.list() == []
+    assert (tmp_path / "sources.json.migrated").is_file()
+    assert (
+        sqlite3_module.connect(path).execute("SELECT COUNT(*) FROM data_sources").fetchone()[0]
+        == 0
+    )
+
+
+def test_registry_quarantines_corrupt_legacy_sibling(tmp_path, tone_factory):
+    sibling = tmp_path / "sources.json"
+    sibling.write_text("{broken", encoding="utf-8")
+
+    registry = DataSourceRegistry(tmp_path / "sources.db")
+
+    assert registry.list() == []
+    assert registry.warning is not None
+    assert len(list(tmp_path.glob("sources.json.*.corrupt"))) == 1
+    root = tmp_path / "dataset"
+    root.mkdir()
+    tone_factory("source.wav", 300).replace(root / "sample.wav")
+    assert registry.add("Dataset", root, "folder")["id"]
+
+
+def test_registry_never_quarantines_sqlite_sibling(tmp_path, tone_factory):
+    import sqlite3 as sqlite3_module
+
+    stale = tmp_path / "sources.json"
+    connection = sqlite3_module.connect(stale)
+    connection.execute("CREATE TABLE t (x INTEGER)")
+
+    registry = DataSourceRegistry(tmp_path / "sources.db")
+
+    assert registry.warning is None
+    assert registry.list() == []
+    assert stale.is_file()
+    assert list(tmp_path.glob("sources.json.*.corrupt")) == []
+    root = tmp_path / "dataset"
+    root.mkdir()
+    tone_factory("source.wav", 300).replace(root / "sample.wav")
+    assert registry.add("Dataset", root, "folder")["id"]
 
 
 def test_registered_source_path_and_name_can_be_updated_after_move(tmp_path, tone_factory):
