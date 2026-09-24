@@ -250,9 +250,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             resolved_root = root.resolve()
             candidate = (root / raw_path).resolve()
             if candidate != resolved_root and not candidate.is_relative_to(resolved_root):
-                raise HTTPException(
-                    status_code=422, detail="Ses yolu saklama alanının dışında"
-                )
+                raise HTTPException(status_code=422, detail="Ses yolu saklama alanının dışında")
             if not candidate.is_file():
                 raise HTTPException(status_code=404, detail="Saklanan ses dosyası bulunamadı")
             return candidate
@@ -433,7 +431,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     batch_upload_destination = _batch_upload_destination
 
     async def save_upload(upload: UploadFile) -> Path:  # noqa: D401 - thin wrapper, real logic in helpers.temp_upload_file
-
         # Use helper's logic but keep simple return-path semantics for legacy endpoints
         # (new code should use `async with temp_upload_file(...) as path:`)
         max_bytes = state.config.api.max_upload_bytes
@@ -2331,9 +2328,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     )
                 else:
                     label = display_name or speaker_label
-                    speaker_id = generate_unique_speaker_id(
-                        label, runtime.repository.has_speaker
-                    )
+                    speaker_id = generate_unique_speaker_id(label, runtime.repository.has_speaker)
                     result = runtime.enrollment.enroll(
                         speaker_id, clip_paths, label, apply_hard_filter=False
                     )

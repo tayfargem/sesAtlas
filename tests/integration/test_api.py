@@ -2145,9 +2145,7 @@ def test_switching_to_centroid_clears_persisted_sub_centers(demo_config, tone_fa
     assert count == 0
 
 
-def test_process_enroll_saves_detected_speaker_and_merges_into_existing(
-    demo_config, tone_factory
-):
+def test_process_enroll_saves_detected_speaker_and_merges_into_existing(demo_config, tone_factory):
     path = tone_factory("detected.wav", 300)
     app = create_app(demo_config)
 
@@ -2270,9 +2268,7 @@ def test_process_enroll_bypasses_registration_hard_filter(demo_config, tone_fact
         assert saved.json()["referenceCount"] >= 1
 
 
-def test_folder_batch_process_retains_tree_for_detected_speaker_enroll(
-    demo_config, tone_factory
-):
+def test_folder_batch_process_retains_tree_for_detected_speaker_enroll(demo_config, tone_factory):
     path = tone_factory("batch-process.wav", 300)
     app = create_app(demo_config)
 
@@ -2314,9 +2310,7 @@ def test_folder_batch_process_retains_tree_for_detected_speaker_enroll(
         assert path_escape.status_code == 422
 
 
-def test_process_enroll_accepts_library_store_path_reference(
-    tmp_path, demo_config, tone_factory
-):
+def test_process_enroll_accepts_library_store_path_reference(tmp_path, demo_config, tone_factory):
     config = demo_config.model_copy(deep=True)
     config.enrollment.store_reference_audio = True
     audio = tone_factory("lib-detected.wav", 300)
@@ -2330,16 +2324,15 @@ def test_process_enroll_accepts_library_store_path_reference(
         )
         assert enrolled.status_code == 200, enrolled.text
 
-        processed = client.post("/v1/process", files={
-            "audio_file": ("lib-detected.wav", audio.read_bytes(), "audio/wav")
-        })
+        processed = client.post(
+            "/v1/process",
+            files={"audio_file": ("lib-detected.wav", audio.read_bytes(), "audio/wav")},
+        )
         assert processed.status_code == 200, processed.text
         assert processed.json()["playbackToken"]
         label = processed.json()["speakers"][0]["speakerLabel"]
 
-        stored = client.get("/v1/library/recordings").json()["speakers"][0]["recordings"][0][
-            "path"
-        ]
+        stored = client.get("/v1/library/recordings").json()["speakers"][0]["recordings"][0]["path"]
         saved = client.post(
             "/v1/process/enroll",
             json={
