@@ -169,6 +169,11 @@ TOOLS_CSS = r"""
     .batch-body { padding:14px 21px 22px; }
     .batch-progress { max-width:640px; margin-bottom:12px; }
     .csv-export { padding:9px 14px; margin-bottom:12px; border:1px solid var(--accent); border-radius:10px; background:rgba(73,189,255,.12); color:var(--accent); font-weight:800; cursor:pointer; }
+    .batch-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+    .batch-toolbar .csv-export { margin-bottom:0; }
+    .batch-filter-label { font-weight:700; font-size:13px; white-space:nowrap; }
+    .batch-toolbar .filter-input { flex:1 1 220px; min-width:160px; }
+    .batch-table .batch-empty { color:var(--muted); text-align:center; }
     .batch-table-wrap { overflow:auto; border:1px solid var(--line); border-radius:12px; }
     .batch-table { width:100%; border-collapse:collapse; font-size:13px; }
     .batch-table th,.batch-table td { padding:10px 12px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; }

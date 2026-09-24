@@ -8,6 +8,7 @@ import re
 
 from speaker_recognition.ui.enrollment import ENROLLMENT_WIDGET_HTML, ENROLLMENT_WIDGET_JS
 from speaker_recognition.ui.library import _CATALOG_HTML, _CATALOG_JS
+from speaker_recognition.ui.tools import TOOLS_JS, TOOLS_MAIN_HTML
 from speaker_recognition.ui.workspace import _WORKSPACE_JS
 
 _INLINE_EVENT_RE = re.compile(r"\son(click|change|input)=")
@@ -67,3 +68,23 @@ def test_enrollment_prechecks_audio_before_upload() -> None:
     assert "file-dur" in ENROLLMENT_WIDGET_JS
     # Mode switches clear the cache so a new selection is re-checked.
     assert "fileChecks.clear()" in ENROLLMENT_WIDGET_JS
+
+
+# --- 3.3: batch retry-failed and column filter --------------------------------
+
+
+def test_batch_results_offer_retry_failed_and_column_filter() -> None:
+    assert 'id="retryFailed"' in TOOLS_MAIN_HTML
+    assert 'id="batchFilter"' in TOOLS_MAIN_HTML
+    # Retry only appears when failed rows can actually be re-addressed.
+    assert (
+        "$('retryFailed').hidden=!(failed.length&&(retryFiles.length||retryPaths.length))"
+        in TOOLS_JS
+    )
+    assert "batchRows.filter(row=>row.status!=='COMPLETED')" in TOOLS_JS
+    # The retry reuses the same request builder as a normal run.
+    assert "runBatch(retryFiles,retryPaths" in TOOLS_JS
+    assert "function buildBatchPost(files,paths,speakerId)" in TOOLS_JS
+    # Column filter narrows rows across file, summary and error text.
+    assert "function batchRowText(row)" in TOOLS_JS
+    assert "Eşleşen satır yok." in TOOLS_JS

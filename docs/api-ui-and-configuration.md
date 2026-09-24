@@ -135,7 +135,12 @@ sekmesindeki paylaşılan kayıt bileşenindedir. Panel kaynak-önce çalışır
 sonuç, **Toplu dosya/klasör**, kayıtlı **veri kaynağı** veya **Kütüphane** (kataloğun `store_reference_audio`
 ile saklanan referans kayıtları) ile dosya başına tablo + CSV dışa aktarma üreten toplu analiz
 yapılır; toplu sonuçlarda tek bir dosyanın hatası tüm işi durdurmaz ve `ERROR` satırı olarak
-görünür. "Kaydı Kaydet" modu tek bir kaydı
+görünür. Sonuç tablosu **Sütun filtresi** kutusuyla dosya adı, özet ve hata metni üzerinden
+anında daraltılır (eşleşen/toplam satır sayısı canlı gösterilir). Hatalı satırlar varsa
+**Yalnız hatalıları yeniden dene** düğmesi belirir; aynı istek kurucusu üzerinden yalnız
+başarısız satırların dosyaları (klasör yüklemesinde `relative_paths`, kayıtlı kaynak ve
+kütüphanede `sourcePath`) yeniden gönderilir, böylece hatalı bir dosya yüzünden tüm top
+işinin yeniden koşulması gerekmez. "Kaydı Kaydet" modu tek bir kaydı
 `register_recordings_split` kuralıyla diyarlaşıp her konuşmacıyı `544111_s1`, `544111_s2`, …
 kimlikleriyle kaydeder; sonuç ekranı konuşmacı başına tespit edilen süre ve kayıt durumunu
 listeler. Benzerlik `92.7 puan` gibi 0–100 sunum

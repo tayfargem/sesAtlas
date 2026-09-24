@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.32.0] - 2026-09-24
+
+- feat: UIfix.md 3.3: batch results get retry-failed-only and a column filter. Extracts the batch request/progress plumbing into buildBatchPost + runBatch so the first run and a retry share one code path. Adds a 'Yalnız hatalıları yeniden dene' button that re-posts only failed rows (resolving original File objects by relative path for folder uploads, sourcePath for stored sources/library) and only appears when those rows can actually be addressed. Adds a 'Sütun filtresi' search box that narrows the table over file name, summary and error text with a live matched/total count and an explicit empty state. Removes a now-redundant one-time wireSpeakerActions call on the batch panel.
+
 ## [0.31.0] - 2026-09-24
 
 - feat: UIfix.md 3.2: client-side audio precheck rejects out-of-range files before upload. Enrollment decodes each selected file with AudioContext and caches its duration, showing per-file duration in the file list. Files below audio.min_file_duration_seconds, and files above audio.max_duration_seconds when over_duration_policy is not truncate, are dropped before the upload with a visible rejected count and a named list. Under the truncate policy long files upload with a 'will be truncated' note instead. Limits are read from the live config (no hard-coded seconds), a precheck token discards stale decode passes when the selection or mode changes, and the cache is cleared per mode. Undecodable formats fall through to server-side validation. Covered by a new Playwright test (0.4s file against a 1.0s minimum) and unit guards.
