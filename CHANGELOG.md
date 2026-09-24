@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.26.2] - 2026-09-24
+
+- maint: Legacy pages consume shared theme chrome. data, dashboard, architecture, benchmark ve config sayfaları artık kendi :root/body/header/nav stillerini ve statik <header> işaretlemesini taşımıyor — tema tamamen theme.css/theme.js tarafından sağlanıyor (theme.js header'ı yoksa oluşturuyor). config sayfasının başlığı (Ayarlar) main'e taşındı. theme.css'e eksik genel kurallar eklendi: *{box-sizing:border-box}, body margin:0 ve font-family (sayfalardaki kopya kaldırıldığı için global sağlanıyor). Her sayfa 200 servis ediliyor, HTML'de statik header kalmadı.
+
 ## [0.26.1] - 2026-09-24
 
 - maint: Tools page uses shared.js helpers; one summary source for batch rows. tools.py artık shared.js'in sesatlasDollar/sesatlasEsc/sesatlasRequest yardımcılarını kullanıyor (yerel $, escapeHtml ve parseResponse kopyaları silindi). batchSummary+overviewText ikilisi tek summarizeRow'a birleşti: hem tablo hücresi hem CSV aynı kaynaktan türetilir.

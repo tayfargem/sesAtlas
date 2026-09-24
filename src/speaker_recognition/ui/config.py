@@ -8,25 +8,8 @@ CONFIG_UI_HTML = r"""<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ses Kimliği · Ayarlar</title>
   <style>
-    :root {
-      color-scheme: dark;
-      --bg: #09111f;
-      --panel: #111c2e;
-      --panel2: #16243a;
-      --line: #2a3b55;
-      --text: #e7edf6;
-      --muted: #9fb0c5;
-      --accent: #56c7ff;
-      --good: #55d69e;
-      --warn: #ffcb6b;
-      --bad: #ff7383;
-    }
-    * { box-sizing: border-box; }
-    body { margin: 0; background: radial-gradient(circle at top left, #132a47, var(--bg) 34%); color: var(--text); font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
-    header { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; gap: 20px; align-items: center; padding: 20px clamp(20px, 4vw, 56px); background: rgba(9,17,31,.92); border-bottom: 1px solid var(--line); backdrop-filter: blur(16px); }
-    h1 { margin: 0; font-size: clamp(21px, 2.6vw, 32px); }
+    h1 { margin: 0 0 4px; font-size: clamp(21px, 2.6vw, 32px); }
     .subtitle { color: var(--muted); margin-top: 5px; font-size: 14px; }
-    .header-links { display: flex; gap: 10px; }
     a, button { color: inherit; }
     .shell { max-width: 1500px; margin: auto; padding: 26px clamp(18px, 4vw, 56px) 70px; }
     .notice { padding: 15px 18px; border: 1px solid #375372; border-radius: 13px; background: rgba(25,51,78,.72); color: #cfeaff; margin-bottom: 22px; line-height: 1.5; }
@@ -55,15 +38,13 @@ CONFIG_UI_HTML = r"""<!doctype html>
     input[type=checkbox] { width: 22px; height: 22px; accent-color: #28a9e9; justify-self: start; }
     .danger-note { color: var(--warn); }
     pre { white-space: pre-wrap; max-height: 280px; overflow: auto; background: #07101c; border: 1px solid var(--line); border-radius: 12px; padding: 14px; color: #c8ddf0; display: none; }
-    @media (max-width: 620px) { header { align-items: flex-start; flex-direction: column; } .field { grid-template-columns: 1fr; } }
+    @media (max-width: 620px) { .field { grid-template-columns: 1fr; } }
   </style><link rel="stylesheet" href="/ui/theme.css"><script src="/ui/shared.js"></script><script defer src="/ui/theme.js"></script>
 </head>
 <body>
-  <header>
-    <div><h1>Ayarlar</h1><div class="subtitle">Model ve ses işleme yapılandırmasını yönetin.</div></div>
-    <div class="header-links"><a class="link-button" href="/ui">Ses İşlemleri</a><a class="link-button" href="/ui/dashboard">Dashboard</a><a class="link-button" href="/ui/data">Veri Kaynakları</a><a class="link-button" href="/ui/speakers">Konuşmacılar</a><a class="link-button" href="/ui/architecture">Sistem</a><a class="link-button" href="/ui/settings" style="border-color:var(--accent)">Ayarlar</a><a class="link-button" href="/docs">API</a></div>
-  </header>
   <main class="shell">
+    <h1>Ayarlar</h1>
+    <div class="subtitle">Model ve ses işleme yapılandırmasını yönetin.</div>
     <div class="notice"><strong>Çalışma şekli:</strong> “Kaydet ve uygula” ayarları hemen etkinleştirir ve sonraki açılış için <code>.gui-local.json</code> dosyasına kalıcı yazar (gitignore). Model veya arama motoru değişiminde yeni model yüklenir; mevcut konuşmacı profilleri başka modele otomatik dönüştürülmez.</div>
     <div id="summary" class="summary"></div>
     <div class="toolbar">
