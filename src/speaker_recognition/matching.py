@@ -160,9 +160,11 @@ def score_speaker(
     ref_quality_sum = float(ref_quality.sum())
     if ref_quality_sum > 0:
         ref_quality = ref_quality / ref_quality_sum * len(ref_quality)
-    reference_evidence = _aggregate_matrix(
-        matrices[metric], query.weights, config.rerank_top_m, ref_quality
-    )
+    aggregated = {
+        name: _aggregate_matrix(matrix, query.weights, config.rerank_top_m, ref_quality)
+        for name, matrix in matrices.items()
+    }
+    reference_evidence = aggregated[metric]
     centroid_evidence = centroid_values[metric]
     final = (
         config.reference_evidence_weight * reference_evidence
@@ -170,12 +172,10 @@ def score_speaker(
     )
     final = calibrate_score(final, config.score_calibration)
     component_values: dict[str, float] = {}
-    for name, matrix in matrices.items():
-        reference_value = _aggregate_matrix(matrix, query.weights, config.rerank_top_m, ref_quality)
-        centroid_value = centroid_values[name]
+    for name in matrices:
         component_values[name] = calibrate_score(
-            config.reference_evidence_weight * reference_value
-            + config.centroid_evidence_weight * centroid_value,
+            config.reference_evidence_weight * aggregated[name]
+            + config.centroid_evidence_weight * centroid_values[name],
             config.score_calibration,
         )
     return SpeakerScore(final, reference_evidence, centroid_evidence, component_values)
@@ -192,11 +192,12 @@ def hybrid_retrieval_score(
     hamming_mean: float | None,
     cosine_weight: float,
     hamming_weight: float,
-) -> float | None:
+) -> float:
     """Combine per-reference cosine/Hamming means into the hybrid retrieval score.
 
     When only one of the two means is available (an ANN index missed the reference),
-    the available metric is mapped to a comparable scale as a fallback.
+    the available metric is mapped to a comparable scale as a fallback. When neither
+    is available the reference contributed no evidence at all, so the term is 0.0.
     """
     if cosine_mean is not None and hamming_mean is not None:
         return cosine_weight * ((float(cosine_mean) + 1.0) / 2.0) + hamming_weight * float(
@@ -206,7 +207,7 @@ def hybrid_retrieval_score(
         return (float(cosine_mean) + 1.0) / 2.0
     if hamming_mean is not None:
         return float(hamming_mean)
-    return None
+    return 0.0
 
 
 def merge_candidate_terms(

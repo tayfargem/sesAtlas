@@ -46,8 +46,7 @@ Durum doğrulaması: 0.23.1 çalışma ağacı (2026-09-24).
   scikit-optimize) ve reference/centroid evidence için öğrenilmiş non-linear birleştirme
   (logistic/MLP) değerlendirilmeli.
 - Referans kalitesi ağırlığına `vad_activity_ratio`/`snr` gibi sinyaller eklenebilir;
-  sigmoid kalibrasyonu metrik başına ayrıştırılabilir. Top-m indeks cache'i ve
-  `hybrid_retrieval_score` eksik-ortalama varsayılanı küçük iyileştirmelerdir.
+  sigmoid kalibrasyonu metrik başına ayrıştırılabilir.
 
 ## Çağrı merkezi (takip)
 
