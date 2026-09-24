@@ -143,9 +143,11 @@ function setSource(value){
   $('folderPickers').hidden=value!=='folder';
   $('sourcePickers').hidden=value!=='source';
   $('libraryPickers').hidden=value!=='library';
+  if(value==='upload'&&selectedFiles.length>1)selectedFiles=selectedFiles.slice(0,1);
+  $('fileList').hidden=value==='source'||value==='library';
   if(value==='source')loadSourceOptions();
   if(value==='library')loadLibraryRecordings();
-  clearMessage();updateForm();
+  clearMessage();updateForm();renderFiles();
   $('announce').textContent=`Ses kaynağı: ${document.querySelector(`.source input[value="${value}"]`).closest('.source').querySelector('strong').textContent}.`;
 }
 function updateForm(){
@@ -161,8 +163,8 @@ function renderFiles(){
 function setFiles(fileList){
   const incoming=[...fileList].filter(file=>/\.(wav|flac|mp3|ogg|m4a|aif|aiff|opus)$/i.test(file.name));
   selectedFiles=sourceKind==='upload'?incoming.slice(0,1):incoming;
-  if(incoming.length!==fileList.length){showMessage('Desteklenmeyen dosya türleri atlandı.');}
   renderFiles();updateForm();clearMessage();
+  if(incoming.length!==fileList.length){showMessage('Desteklenmeyen dosya türleri atlandı.');}
 }
 function showMessage(text){$('message').textContent=text;$('message').style.display='block';}
 function clearMessage(){if(!$('message'))return;$('message').style.display='none';$('message').textContent='';}

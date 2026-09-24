@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.25.2] - 2026-09-24
+
+- fix: Tools source switch: honor selection state, keep skip warning. setFiles artık 'Desteklenmeyen dosya türleri atlandı.' uyarısını clearMessage'dan sonra gösteriyor (önce siliniyordu). setSource, kaynak değişiminde seçim durumunu hizaya getiriyor: upload'a geçerken seçim tek dosyaya iner, source/library için dosya listesi gizlenir ve liste her geçişte yeniden çizilir.
+
 ## [0.25.1] - 2026-09-24
 
 - fix: fix Folder batch: one relative_paths entry per file. Toplu dosya/klasör kaynağı relative_paths'i FormData'ya tek bir dizi olarak ekliyordu (virgülle birleşik tek alan); sunucu len(audio_files) != len(relative_paths) görünce 422 dönüyordu. Artık her dosya için ayrı alan eklenir. Yeni entegrasyon testi: virgülle birleşik değerle 422 beklenir.
