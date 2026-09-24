@@ -288,6 +288,19 @@ def test_simhash_cache_returns_identical_results():
     np.testing.assert_array_equal(first, second)
 
 
+def test_simhash_cache_is_thread_safe():
+    from concurrent.futures import ThreadPoolExecutor
+
+    from speaker_recognition.matching import simhash_codes
+
+    vectors = np.random.default_rng(7).standard_normal((4, 64)).astype(np.float32)
+    expected = simhash_codes(vectors, 256, 1701)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda _: simhash_codes(vectors, 256, 1701), range(32)))
+    for result in results:
+        np.testing.assert_array_equal(result, expected)
+
+
 def test_hamming_metric_does_not_compute_cosine():
     config = SearchConfig(metric="hamming")
     query = np.array([[1.0, 0.0]], dtype=np.float32)

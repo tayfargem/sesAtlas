@@ -9,7 +9,7 @@ import math
 import numpy as np
 import pytest
 
-from speaker_recognition.config.models import SearchConfig
+from speaker_recognition.config.models import FaissConfig, SearchConfig
 from speaker_recognition.domain.models import SpeakerProfile
 from speaker_recognition.search.faiss_search import FaissSearchBackend
 
@@ -18,6 +18,38 @@ def _backend(tmp_path, l2_transform: str = "exponential", centroid_top_k: int = 
     pytest.importorskip("faiss")
     config = SearchConfig(metric="l2", l2_transform=l2_transform, centroid_top_k=centroid_top_k)
     return FaissSearchBackend(tmp_path / "speakers.faiss", "model", 4, config)
+
+
+def _profile(internal_id: int, speaker_id: str, embedding: np.ndarray) -> SpeakerProfile:
+    return SpeakerProfile(
+        internal_id=internal_id,
+        speaker_id=speaker_id,
+        display_name=f"S {speaker_id}",
+        embedding=embedding,
+        model_key="model",
+        dimension=4,
+        reference_count=1,
+        normalized=True,
+    )
+
+
+def _approximate_backend(tmp_path, index_type: str, nlist: int = 64):
+    pytest.importorskip("faiss")
+    config = SearchConfig(
+        metric="l2",
+        l2_transform="linear",
+        centroid_top_k=1,
+        faiss=FaissConfig(index_type=index_type, nlist=nlist),
+    )
+    return FaissSearchBackend(tmp_path / "speakers.faiss", "model", 4, config)
+
+
+def _three_speakers() -> list[SpeakerProfile]:
+    return [
+        _profile(1, "s1", np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)),
+        _profile(2, "s2", np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32)),
+        _profile(3, "s3", np.array([0.0, 0.0, 1.0, 0.0], dtype=np.float32)),
+    ]
 
 
 def test_centroid_l2_hits_respect_configured_transform(tmp_path):
@@ -46,3 +78,103 @@ def test_centroid_l2_hits_respect_configured_transform(tmp_path):
     # 1 - sqrt(2)/2).
     assert sums.get("s1") == pytest.approx(float(np.exp(-math.sqrt(2.0))))
     assert weight_sums.get("s1") == 1.0
+
+
+def test_flat_default_descriptor(tmp_path):
+    faiss = pytest.importorskip("faiss")
+    backend = _approximate_backend(tmp_path, "flat_ip")
+    assert backend._index_descriptor() == "flat_ip+binary_flat"
+    backend.rebuild(_three_speakers(), revision=1)
+    assert isinstance(faiss.downcast_index(backend._index.index), faiss.IndexFlatIP)
+    assert isinstance(
+        faiss.downcast_IndexBinary(backend._binary_index.index), faiss.IndexBinaryFlat
+    )
+
+
+def test_ivf_flat_rebuild_and_search(tmp_path):
+    faiss = pytest.importorskip("faiss")
+    backend = _approximate_backend(tmp_path, "ivf_flat")
+    backend.rebuild(_three_speakers(), revision=1)
+
+    assert backend._index_descriptor() == "ivf_flat+binary_ivf"
+    assert isinstance(faiss.downcast_index(backend._index.index), faiss.IndexIVFFlat)
+    assert isinstance(faiss.downcast_IndexBinary(backend._binary_index.index), faiss.IndexBinaryIVF)
+    assert faiss.downcast_index(backend._index.index).nprobe == 4
+
+    candidates = backend.search(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32), 1, "l2")
+    assert [c.speaker_id for c in candidates] == ["s1"]
+
+
+def test_hnsw_rebuild_and_search(tmp_path):
+    faiss = pytest.importorskip("faiss")
+    backend = _approximate_backend(tmp_path, "hnsw")
+    backend.rebuild(_three_speakers(), revision=1)
+
+    assert backend._index_descriptor() == "hnsw+binary_flat"
+    assert isinstance(faiss.downcast_index(backend._index.index), faiss.IndexHNSWFlat)
+    assert isinstance(
+        faiss.downcast_IndexBinary(backend._binary_index.index), faiss.IndexBinaryFlat
+    )
+
+    candidates = backend.search(np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32), 1, "l2")
+    assert [c.speaker_id for c in candidates] == ["s2"]
+
+
+def test_ivf_flat_nlist_clamps_to_catalog_size(tmp_path):
+    faiss = pytest.importorskip("faiss")
+    backend = _approximate_backend(tmp_path, "ivf_flat", nlist=64)
+    backend.rebuild(_three_speakers(), revision=1)
+    assert faiss.downcast_index(backend._index.index).nlist == 3
+    assert faiss.downcast_IndexBinary(backend._binary_index.index).nlist == 3
+
+
+def test_ivf_flat_save_load_roundtrip(tmp_path):
+    pytest.importorskip("faiss")
+    backend = _approximate_backend(tmp_path, "ivf_flat")
+    backend.rebuild(_three_speakers(), revision=7)
+    np.testing.assert_allclose(
+        backend._centroid_index.reconstruct(1),
+        np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32),
+        atol=1e-6,
+    )
+
+    loaded = _approximate_backend(tmp_path, "ivf_flat")
+    loaded.load()
+    assert loaded.index_counts()["reference_count"] == 3
+    assert loaded.index_counts()["centroid_count"] == 3
+    np.testing.assert_allclose(
+        loaded._centroid_index.reconstruct(1),
+        np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32),
+        atol=1e-6,
+    )
+    candidates = loaded.search(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32), 1, "l2")
+    assert [c.speaker_id for c in candidates] == ["s1"]
+
+
+def test_ivf_flat_empty_catalog_rebuild_is_safe(tmp_path):
+    pytest.importorskip("faiss")
+    backend = _approximate_backend(tmp_path, "ivf_flat")
+    backend.rebuild([], revision=0)
+    assert backend.index_counts() == {
+        "revision": 0,
+        "reference_count": 0,
+        "centroid_count": 0,
+        "sub_center_count": 0,
+    }
+
+
+def test_ivf_flat_metadata_mismatch_detects_reindex(tmp_path):
+    pytest.importorskip("faiss")
+    from speaker_recognition.exceptions import SearchIndexMismatchError
+
+    backend = _approximate_backend(tmp_path, "ivf_flat")
+    backend.rebuild(_three_speakers(), revision=1)
+
+    differing = _approximate_backend(tmp_path, "flat_ip")
+    with pytest.raises(SearchIndexMismatchError):
+        differing.load()
+
+
+def test_config_rejects_unreachable_nprobe():
+    with pytest.raises(ValueError):
+        FaissConfig(index_type="ivf_flat", nlist=4, nprobe=8)

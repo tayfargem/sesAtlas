@@ -44,7 +44,7 @@ kurulur.
 
 ## FAISS backend
 
-Mevcut yapı `IndexFlatIP + IndexIDMap2` kullanır:
+Varsayılan yapı `IndexFlatIP + IndexIDMap2` kullanır:
 
 - `IndexFlatIP`: bütün vektörleri tarayan exact inner-product araması
 - `IndexIDMap2`: SQLite `int64` internal ID değerlerini korur
@@ -52,6 +52,22 @@ Mevcut yapı `IndexFlatIP + IndexIDMap2` kullanır:
 - metadata model anahtarı, boyut, metric, normalizasyon, indeks tipi, vektör sayısı,
   profilleme modu (`profile_mode`) ve `catalog_revision` içerir; `scoring_version=3`
 - sub_center modunda her profil için alt merkezler negative kimlikli centroid indeksine eklenir
+
+`search.faiss.index_type` üç biçim alır; ikili taraf float ile aynı seçimi izler:
+
+| `index_type` | float indeks | ikili indeks | Davranış |
+|---|---|---|---|
+| `flat_ip` (varsayılan) | `IndexFlatIP` | `IndexBinaryFlat` | exact, mevcut format |
+| `ivf_flat` | `IndexIVFFlat` (IP) | `IndexBinaryIVF` | approximate; `nlist` küme sayısı, `nprobe` sorgu başına taranan küme |
+| `hnsw` | `IndexHNSWFlat` (IP) | `IndexBinaryFlat` | approximate; grafik tabanlı |
+
+Approximate tiplerde `nlist` katalog boyutunu aşarsa katalog boyutuna kırpılır ve hiç veri
+eklenmeden rebuild yapılırsa yaklaşım anlamlı olmadığı için flat placeholder kullanılır.
+IVF destekli indekslerde `load()` tarafının vektör geri okuması (`reconstruct`) için
+add sonrası direct map etkinleştirilir. `index_type` metadata'ya yazılır; yapılandırma
+değiştiğinde mevcut disk indeksi `SearchIndexMismatchError` ile uyuşmaz raporlar ve
+`search.on_mismatch=rebuild` altında yeni tiple yeniden kurulur. Hibrit skorlama aynı
+kalır; approximate indeksler yalnız aday seçimini (recall) daraltabilir.
 
 Başlangıçta SQLite revision ve profil sayısı uyuşmazsa `search.on_mismatch=fail` hata verir;
 `rebuild` seçiliyse yalnız uyumlu SQLite profillerinden yeniden kurulur. `profile_mode`, diskteki
@@ -175,6 +191,9 @@ Tüm eşleme ağırlıkları YAML yapılandırmasıyla ayarlanabilir:
 | `search.score_calibration.enabled` | false | Platt scaling kalibrasyonu |
 | `search.score_calibration.sigmoid_a` | 1.0 | Platt scaling eğimi |
 | `search.score_calibration.sigmoid_b` | 0.0 | Platt scaling oturuşu |
+| `search.faiss.index_type` | flat_ip | FAISS indeks biçimi (flat_ip/ivf_flat/hnsw) |
+| `search.faiss.nlist` | 64 | IVFFlat/IndexBinaryIVF küme sayısı |
+| `search.faiss.nprobe` | 4 | IVF sorgu başına taranan küme sayısı |
 
 Otomatik ayarlama (grid search / Bayesian optimization) henüz uygulanmamıştır, ancak tüm
 ağırlıklar kullanıcı tarafından validation verisiyle ayarlanabilir.

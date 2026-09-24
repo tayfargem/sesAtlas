@@ -55,7 +55,7 @@ search:
   require_calibration: false
   hybrid: {cosine_weight: 0.8, hamming_weight: 0.2}
   on_mismatch: fail
-  faiss: {index_type: flat_ip, use_gpu: false}
+  faiss: {index_type: flat_ip, use_gpu: false, nlist: 64, nprobe: 4}
 identification: {enabled: true, open_set: true, similarity_threshold: 0.7, min_top1_top2_margin: 0.05}
 verification: {similarity_threshold: 0.7}
 enrollment:
