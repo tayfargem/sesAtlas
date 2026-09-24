@@ -121,12 +121,19 @@ kurallarının tamamı yeni katmanlarda mevcut, kaldırılan kural yok. Katalog 
   ve GSM "Kayıt biçimi" seçimi (`gsmMode: "split"` ile `{telefon}_s1`, … diyarlama) kayıt
   sekmesinden çalıştırılır.
 - `/ui/architecture`: Dinamik veri akışı, blok ayrıntıları ve opsiyonel aşama anahtarları.
+  Sayfa ayrıca `GET /ready` uç noktasını 10 saniyede bir yoklayarak canlı bir durum satırı
+  gösterir: ölçülen gidiş-dönüş gecikmesi (`Canlı · 42 ms`), etkin blok kapsamı
+  (`8/10 blok etkin`) ve çalışan cihaz. Böylece diyagramın çizimi ile gerçekten koşan hattın
+  uyuşup uyuşmadığı görülür; uç hazır değilse satır kırmızıya döner.
 - `/ui/settings`: Model, VAD, diarization, arama, threshold, enrollment, benchmark, API güvenliği
   (`allow_local_file_dialog`, `allowed_data_roots`), konuşmacı yönetimi (kopya tespiti ve
   birleştirme eşikleri) ve günlükleme ayarları. **Ayarlarda ara** kutusu yazarken etiket,
   noktalı yol ve açıklama metni üzerinden filtreler; arama sırasında kategori sekmeleri
   gizlenir ve tüm bölümlerde eşleşen alanlar gösterilir (`Escape` veya **Temizle** aramayı
-  sıfırlar).
+  sıfırlar). Her bölüm başlığında kalıcı bir çapa (`#`) bulunur: `/ui/settings#cfg-arama`
+  gibi bir bağlantı hedef bölümün ait olduğu kategori sekmesini açıp o bölümü `:target` ile
+  vurgular. Bölüm içindeki alanlar geniş ekranda iki sütunlu ızgarada dizilir, dar ekranda
+  tek sütuna döner.
 - `/docs`: FastAPI/OpenAPI teknik ekranı.
 
 Tüm ekranlar aynı sabit ürün başlığı, ana gezinme, tema anahtarı ve yardımcı bağlantıları

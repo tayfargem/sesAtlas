@@ -28,12 +28,18 @@ CONFIG_UI_HTML = r"""<!doctype html>
     .empty { color: var(--muted); padding: 24px 4px; font-size: 14px; }
     .summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
     .chip { background: #0d1728; border: 1px solid var(--line); border-radius: 999px; padding: 7px 11px; color: #c7d7e9; font-size: 13px; }
-    .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr)); gap: 18px; align-items: start; }
+    .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); gap: 18px; align-items: start; }
+    section .field-grid { display: grid; grid-template-columns: 1fr 1fr; }
+    section .field-grid .field { grid-template-columns: 1fr; align-content: start; }
+    section .field-grid .field input, section .field-grid .field select { width: 100%; }
+    section:target { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(73,189,255,.14); }
     .tabs { display:flex; gap:8px; overflow:auto; padding-bottom:4px; margin:0 0 18px; }
     .tabs button { white-space:nowrap; color:var(--muted); }
     .tabs button.active { color:var(--text); border-color:var(--accent); background:#133451; }
     section { background: linear-gradient(145deg, rgba(22,36,58,.97), rgba(13,24,41,.97)); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: 0 18px 45px rgba(0,0,0,.18); }
     section h2 { font-size: 17px; margin: 0; padding: 16px 18px; border-bottom: 1px solid var(--line); background: rgba(20,34,55,.85); }
+    section h2 .anchor { float: right; color: var(--muted); text-decoration: none; font-weight: 700; opacity: .55; }
+    section h2 .anchor:hover, section h2 .anchor:focus-visible { color: var(--accent); opacity: 1; }
     .field { display: grid; grid-template-columns: minmax(150px, .9fr) minmax(160px, 1.1fr); gap: 12px; padding: 14px 18px; border-bottom: 1px solid rgba(42,59,85,.55); align-items: center; }
     .field:last-child { border-bottom: 0; }
     label { font-weight: 700; font-size: 14px; }
@@ -248,6 +254,7 @@ const categories={
   'Operasyon':['Konuşmacı yönetimi','Benchmark','API, güvenlik ve günlükleme']
 };
 const byPath = (obj,path) => path.split('.').reduce((v,k)=>v?.[k],obj);
+const slugify = text => String(text).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const dangerousPaths = new Set(['api.allow_local_file_dialog','api.expose_embeddings','logging.save_embeddings']);
 function putPath(obj,path,value){ const p=path.split('.'); let x=obj; p.slice(0,-1).forEach(k=>x=x[k]); x[p.at(-1)]=value; }
 function render(){
@@ -263,7 +270,11 @@ function render(){
     const visible=group.fields.filter(spec=>Array.isArray(spec)&&matches(spec));
     if(!visible.length)return;
     total+=visible.length;
-    const section=document.createElement('section'); section.innerHTML=`<h2>${group.title}</h2>`;
+    const anchor='cfg-'+slugify(group.title);
+    const section=document.createElement('section');
+    section.id=anchor;
+    section.innerHTML=`<h2 id="${anchor}-title"><a class="anchor" href="#${anchor}" aria-label="${group.title} bölümüne bağlantı">#</a>${group.title}</h2><div class="field-grid"></div>`;
+    const grid=section.querySelector('.field-grid');
     visible.forEach(spec=>{
       const [path,label,type,help,options,min,max,step]=spec;
       const row=document.createElement('div'); row.className='field';
@@ -291,7 +302,7 @@ function render(){
         }
         updateSummary(); setStatus('Değişiklikler henüz uygulanmadı.','warn');
       });
-      row.appendChild(input); section.appendChild(row);
+      row.appendChild(input); grid.appendChild(row);
     }); root.appendChild(section);
   });
   const count=document.getElementById('searchCount');
@@ -324,7 +335,19 @@ async function request(url,method='GET'){
     const data=await response.json(); if(!response.ok) throw data; return data;
   } finally { buttons.forEach(b=>b.disabled=false); }
 }
-async function load(){ try { const data=await request('/v1/config'); config=data.config; render(); setStatus('Etkin yapılandırma yüklendi.','good'); document.getElementById('details').style.display='none'; } catch(e){ setStatus('Yapılandırma yüklenemedi.','bad'); details(e); } }
+async function load(){ try { const data=await request('/v1/config'); config=data.config; render(); applyHash(); setStatus('Etkin yapılandırma yüklendi.','good'); document.getElementById('details').style.display='none'; } catch(e){ setStatus('Yapılandırma yüklenemedi.','bad'); details(e); } }
+// A section anchor may live in another category tab; opening it switches tabs
+// so /ui/settings#cfg-arama always reveals the addressed section.
+function applyHash(){
+  const anchor=location.hash.slice(1);
+  if(!anchor.startsWith('cfg-'))return;
+  const group=groups.find(g=>'cfg-'+slugify(g.title)===anchor);
+  if(!group)return;
+  const category=Object.keys(categories).find(name=>categories[name].includes(group.title));
+  if(!category)return;
+  readForm();activeCategory=category;render();
+}
+window.addEventListener('hashchange',applyHash);
 const searchInput=document.getElementById('search');
 let searchTimer=null;
 function onSearch(){searchTimer=setTimeout(()=>{readForm();render()},120)}

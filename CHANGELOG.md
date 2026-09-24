@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.37.0] - 2026-09-24
+
+- feat: UIfix.md 3.8: settings section anchors with a two-column field grid, architecture live readiness. Settings: every section gets a stable #cfg-<slug> anchor and a clickable heading link, fields inside a section lay out in a two-column grid on wide screens (single column on narrow), and a hash deep link such as /ui/settings#cfg-arama switches to the category tab that owns the section and highlights it via :target. Architecture: the page now probes GET /ready every 10s and shows a live line with the measured round-trip latency, enabled block coverage (N/M blok etkin) and the active device, turning red when the service is not ready, so the diagram cannot drift from the running pipeline. The new browser test caught a ReferenceError in the first anchor draft that string-level tests could not see.
+
 ## [0.36.0] - 2026-09-24
 
 - feat: UIfix.md 3.7: theme toggle exposes aria-pressed and follows the OS preference. The theme toggle now publishes its state as aria-pressed (true = light theme) and a descriptive aria-label, so assistive tech announces the current mode instead of an unlabelled glyph. The page also subscribes to matchMedia('(prefers-color-scheme: light)') changes and follows the OS preference live while no explicit choice is stored; once the operator picks a theme it is persisted and OS changes no longer override it. Verified in a browser for all three cases: toggling flips aria-pressed, a stored choice survives an OS change, and an OS change drives the theme when nothing is stored.

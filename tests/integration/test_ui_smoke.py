@@ -135,6 +135,36 @@ def test_workspace_remembers_last_tab_but_honours_deep_links(live_server: str) -
             browser.close()
 
 
+def test_settings_anchors_and_architecture_live_readout(live_server: str) -> None:
+    """Settings deep links switch category tabs; architecture shows live /ready."""
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            # "Arama" lives under Eşleştirme, not the default Temel category.
+            page.goto(live_server + "/ui/settings#cfg-arama", wait_until="load")
+            page.wait_for_selector("#cfg-arama")
+            assert page.is_visible("#cfg-arama")
+            # Two-column field grid inside a section.
+            assert page.evaluate(
+                "() => getComputedStyle(document.querySelector('#cfg-arama .field-grid'))"
+                ".gridTemplateColumns.split(' ').length"
+            ) == 2
+
+            # The architecture page reports a live /ready probe.
+            page.goto(live_server + "/ui/architecture", wait_until="load")
+            page.wait_for_function(
+                "() => document.getElementById('live').textContent.includes('Canlı')"
+            )
+            live = page.inner_text("#live")
+            assert "ms" in live and "blok etkin" in live
+        finally:
+            browser.close()
+
+
 def test_theme_toggle_exposes_aria_pressed_and_follows_system(live_server: str) -> None:
     """aria-pressed tracks the light theme and the OS preference is honoured."""
     with sync_playwright() as playwright:
