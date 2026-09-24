@@ -1,116 +1,113 @@
 # ruff: noqa: E501
-"""Analysis tools UI: identify, verify, multi-speaker, emotion and transcription.
+"""Analysis tools panel: identify, verify, multi-speaker, emotion and transcription.
 
 Source-first flow: the user picks the sound input (a single record file, a batch
 of record files/folders, an attached data source or the retained reference
 recordings of the enrolled library) and only then the operation to apply. Batch
 sources run every operation per file and show the results as a table with
-expandable details plus a CSV export. Registration lives in the Library
-(``ui/library.py``) through the shared widget in ``ui/enrollment.py``.
+expandable details plus a CSV export. Registration lives in the workspace
+``register`` tab (``ui/enrollment.py``), catalog and coherence in the workspace
+``catalog``/``coherence`` tabs (``ui/library.py``).
 """
 
-TOOLS_UI_HTML = r"""<!doctype html>
-<html lang="tr">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ses Kimliği · Araçlar</title>
-  <link rel="stylesheet" href="/ui/base.css">
-  <link rel="stylesheet" href="/ui/tools.css">
-  <link rel="stylesheet" href="/ui/theme.css"><script src="/ui/shared.js"></script><script defer src="/ui/theme.js"></script>
-</head>
-<body>
-  <main class="shell">
-    <div class="intro">
-      <div><h1>Analiz araçları</h1><p class="lead">Önce ses kaynağını, sonra uygulanacak işlemi seçin. Konuşmacı kaydı, katalog yönetimi ve bütünlük denetimi Kütüphane ekranındadır. Toplu kaynaklarda sonuçlar dosya başına tabloda gösterilir ve CSV olarak dışa aktarılabilir.</p></div>
-      <div class="intro-side"><a class="intro-action" href="/ui/library?tab=register">Konuşmacı kaydet</a><div id="ready" class="ready"><span class="dot"></span><span>Servis kontrol ediliyor…</span></div></div>
+# Analysis panel content for the workspace "Analiz" tab. The surrounding page
+# (``ui/workspace.py``) owns the shell, intro, ``#ready`` indicator and the
+# "Konuşmacı kaydet" action; this fragment carries only the two tool sections
+# and the batch-results section.
+TOOLS_MAIN_HTML = r"""<div class="ws-head">
+  <h2>Analiz araçları</h2>
+  <p class="lead">Önce ses kaynağını, sonra uygulanacak işlemi seçin. Konuşmacı kaydı, katalog yönetimi ve bütünlük denetimi çalışma alanındadır. Toplu kaynaklarda sonuçlar dosya başına tabloda gösterilir ve CSV olarak dışa aktarılabilir.</p>
+</div>
+<section class="card tool-section" aria-labelledby="sourceTitle">
+  <div class="card-head"><h2 id="sourceTitle">1 · Ses kaynağı</h2><p class="hint">Analiz edilecek sesi nereden seçeceğinizi belirleyin. Tek dosya tekil, diğerleri toplu çalışır.</p></div>
+  <div class="sources" role="radiogroup" aria-label="Ses kaynağı">
+    <label class="source" for="source-upload">
+      <input id="source-upload" type="radio" name="sourceKind" value="upload" checked>
+      <strong>Tek dosya</strong><span>Tek bir ses dosyasıyla tekil analiz yapar.</span>
+    </label>
+    <label class="source" for="source-folder">
+      <input id="source-folder" type="radio" name="sourceKind" value="folder">
+      <strong>Toplu dosya / klasör</strong><span>Birden çok dosyayı veya bir klasörü seçer; her dosya ayrı analiz edilir.</span>
+    </label>
+    <label class="source" for="source-source">
+      <input id="source-source" type="radio" name="sourceKind" value="source">
+      <strong>Veri kaynağı</strong><span>Kayıtlı bir klasör kaynağındaki ses dosyalarını seçer.</span>
+    </label>
+    <label class="source" for="source-library">
+      <input id="source-library" type="radio" name="sourceKind" value="library">
+      <strong>Kütüphane</strong><span>Kataloğun saklanan referans kayıtlarını analiz eder.</span>
+    </label>
+  </div>
+</section>
+<section class="card tool-section" aria-labelledby="processTitle">
+  <div class="card-head"><h2 id="processTitle">2 · İşlem</h2><p class="hint">Uygulanacak analiz türünü seçin; toplu kaynaklarda tümü dosya başına sonuç üretir.</p></div>
+  <div class="tool-body">
+    <div class="modes" role="tablist" aria-label="İşlem türü">
+      <button class="mode active" type="button" role="tab" id="mode-identify" aria-controls="workFormPanel" aria-selected="true" tabindex="0" data-mode="identify"><strong>Kişiyi Tanı</strong><span>Sesin kayıtlı kişilerden kime ait olduğunu bulur.</span></button>
+      <button class="mode" type="button" role="tab" id="mode-verify" aria-controls="workFormPanel" aria-selected="false" tabindex="-1" data-mode="verify"><strong>Kimlik Doğrula</strong><span>Sesin belirtilen kişiye ait olup olmadığını sınar.</span></button>
+      <button class="mode" type="button" role="tab" id="mode-process" aria-controls="workFormPanel" aria-selected="false" tabindex="-1" data-mode="process"><strong>Çoklu Konuşmacı</strong><span>Ses içindeki konuşmacıları ve bölümleri analiz eder.</span></button>
+      <button class="mode" type="button" role="tab" id="mode-emotion" aria-controls="workFormPanel" aria-selected="false" tabindex="-1" data-mode="emotion"><strong>Duygu Analizi</strong><span>Akustik duygu ve türetilmiş sentiment skorlarını gösterir.</span></button>
+      <button class="mode" type="button" role="tab" id="mode-transcribe" aria-controls="workFormPanel" aria-selected="false" tabindex="-1" data-mode="transcribe"><strong>Konuşmayı Metne Çevir</strong><span>Türkçe konuşmayı seçili STT modeliyle yazıya dönüştürür.</span></button>
     </div>
-    <section class="card tool-section" aria-labelledby="sourceTitle">
-      <div class="card-head"><h2 id="sourceTitle">1 · Ses kaynağı</h2><p class="hint">Analiz edilecek sesi nereden seçeceğinizi belirleyin. Tek dosya tekil, diğerleri toplu çalışır.</p></div>
-      <div class="sources" role="radiogroup" aria-label="Ses kaynağı">
-        <label class="source" for="source-upload">
-          <input id="source-upload" type="radio" name="sourceKind" value="upload" checked>
-          <strong>Tek dosya</strong><span>Tek bir ses dosyasıyla tekil analiz yapar.</span>
-        </label>
-        <label class="source" for="source-folder">
-          <input id="source-folder" type="radio" name="sourceKind" value="folder">
-          <strong>Toplu dosya / klasör</strong><span>Birden çok dosyayı veya bir klasörü seçer; her dosya ayrı analiz edilir.</span>
-        </label>
-        <label class="source" for="source-source">
-          <input id="source-source" type="radio" name="sourceKind" value="source">
-          <strong>Veri kaynağı</strong><span>Kayıtlı bir klasör kaynağındaki ses dosyalarını seçer.</span>
-        </label>
-        <label class="source" for="source-library">
-          <input id="source-library" type="radio" name="sourceKind" value="library">
-          <strong>Kütüphane</strong><span>Kataloğun saklanan referans kayıtlarını analiz eder.</span>
-        </label>
-      </div>
-    </section>
-    <section class="card tool-section" aria-labelledby="processTitle">
-      <div class="card-head"><h2 id="processTitle">2 · İşlem</h2><p class="hint">Uygulanacak analiz türünü seçin; toplu kaynaklarda tümü dosya başına sonuç üretir.</p></div>
-      <div class="tool-body">
-        <div class="modes" role="tablist" aria-label="İşlem türü">
-          <button class="mode active" type="button" role="tab" id="mode-identify" aria-controls="workFormPanel" aria-selected="true" tabindex="0" data-mode="identify"><strong>Kişiyi Tanı</strong><span>Sesin kayıtlı kişilerden kime ait olduğunu bulur.</span></button>
-          <button class="mode" type="button" role="tab" id="mode-verify" aria-controls="workFormPanel" aria-selected="false" tabindex="-1" data-mode="verify"><strong>Kimlik Doğrula</strong><span>Sesin belirtilen kişiye ait olup olmadığını sınar.</span></button>
-          <button class="mode" type="button" role="tab" id="mode-process" aria-controls="workFormPanel" aria-selected="false" tabindex="-1" data-mode="process"><strong>Çoklu Konuşmacı</strong><span>Ses içindeki konuşmacıları ve bölümleri analiz eder.</span></button>
-          <button class="mode" type="button" role="tab" id="mode-emotion" aria-controls="workFormPanel" aria-selected="false" tabindex="-1" data-mode="emotion"><strong>Duygu Analizi</strong><span>Akustik duygu ve türetilmiş sentiment skorlarını gösterir.</span></button>
-          <button class="mode" type="button" role="tab" id="mode-transcribe" aria-controls="workFormPanel" aria-selected="false" tabindex="-1" data-mode="transcribe"><strong>Konuşmayı Metne Çevir</strong><span>Türkçe konuşmayı seçili STT modeliyle yazıya dönüştürür.</span></button>
-        </div>
-        <div class="workspace">
-          <section class="card" role="tabpanel" id="workFormPanel" aria-labelledby="mode-identify">
-            <div class="card-head"><h2 id="formTitle">Kişiyi tanı</h2><div id="formHint" class="hint">Tek konuşmacı içeren bir ses dosyası yükleyin.</div></div>
-            <form id="workForm">
-              <div id="identityFields" class="fields" hidden>
-                <div class="field"><label for="speakerId">Konuşmacı kimliği</label><input id="speakerId" type="text" autocomplete="off" list="speakerOptions" placeholder="Örn. person_001"><datalist id="speakerOptions"></datalist><small>Kimlik doğrulama için hedef konuşmacı seçilir.</small></div>
-              </div>
-              <div id="metricField" class="field">
-                <label for="matchingMetric">Eşleştirme metriği</label>
-                <select id="matchingMetric"><option value="">Global varsayılan</option><option value="hybrid">Hibrit (önerilen)</option><option value="cosine">Cosine</option><option value="l2">L2</option><option value="hamming">Hamming</option></select>
-                <small>Bu işlem için global ayarı geçici olarak değiştirir.</small>
-              </div>
-              <div id="uploadPickers">
-                <label id="drop" class="drop" for="audioFiles" role="button" tabindex="0" aria-label="Ses dosyası seçin veya buraya sürükleyin">
-                  <input id="audioFiles" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg,.m4a" hidden>
-                  <span><span class="upload-icon">↥</span><strong id="dropTitle">Ses dosyası seçin veya buraya sürükleyin</strong><p id="dropHelp">WAV veya FLAC önerilir · En fazla 25 saniye</p></span>
-                </label>
-              </div>
-              <div id="folderPickers" class="fields" hidden>
-                <div class="field"><label for="multiFiles">Dosyaları seç</label><input id="multiFiles" class="picker" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg,.m4a" multiple><small>Birden çok ses dosyasını listeleyebilirsiniz.</small></div>
-                <div class="field"><label for="folderFiles">Klasör seç</label><input id="folderFiles" class="picker" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg,.m4a" webkitdirectory directory multiple><small>Klasördeki tüm sesler listelenir; alt klasör yolları korunur.</small></div>
-              </div>
-              <div id="sourcePickers" hidden>
-                <div class="field"><label for="sourceDataSource">Veri kaynağı</label><select id="sourceDataSource"></select><small>Yalnızca klasör kaynakları ses dosyası sunar.</small></div>
-                <div class="picker-actions"><button type="button" id="sourceFilesAll">Tümünü seç</button><button type="button" id="sourceFilesNone">Seçimi kaldır</button><span id="sourceFilesSummary" class="hint"></span></div>
-                <div id="sourceFileList" class="choices" aria-live="polite"></div>
-              </div>
-              <div id="libraryPickers" hidden>
-                <div id="libraryNotice" class="notice" hidden></div>
-                <div class="picker-actions"><button type="button" id="libraryFilesAll">Tümünü seç</button><button type="button" id="libraryFilesNone">Seçimi kaldır</button><span id="libraryFilesSummary" class="hint"></span></div>
-                <div id="libraryFileList" class="choices" aria-live="polite"></div>
-              </div>
-              <div id="fileList" class="file-list"></div>
-              <div id="message" class="message" role="alert" tabindex="-1"></div>
-              <span id="announce" class="sr-only" role="status" aria-live="polite"></span>
-              <button id="submit" class="submit" type="submit">Sesi Tanı</button>
-            </form>
-          </section>
-          <aside class="side">
-            <section class="card result" aria-live="off"><h2>Sonuç</h2><div id="result" tabindex="-1"><div class="empty">İşlem sonucu burada görünecek.</div></div></section>
-            <section class="card speakers"><h2>Kayıtlı konuşmacılar</h2><div id="speakerCount" class="hint">Yükleniyor…</div><div id="speakerList" class="speaker-list"></div></section>
-          </aside>
-        </div>
-      </div>
-    </section>
-    <section class="card batch-results" id="batchResults" hidden aria-labelledby="batchTitle">
-      <div class="card-head"><h2 id="batchTitle">Toplu analiz sonuçları</h2><div id="batchMeta" class="hint"></div></div>
-      <div class="batch-body">
-        <div id="batchProgress" class="batch-progress" hidden></div>
-        <button id="exportCsv" class="csv-export" type="button">CSV olarak dışa aktar</button>
-        <div class="batch-table-wrap"><table id="batchTable" class="batch-table" aria-describedby="batchMeta"></table></div>
-      </div>
-    </section>
-  </main>
-<script>
+    <div class="workspace">
+      <section class="card" role="tabpanel" id="workFormPanel" aria-labelledby="mode-identify">
+        <div class="card-head"><h2 id="formTitle">Kişiyi tanı</h2><div id="formHint" class="hint">Tek konuşmacı içeren bir ses dosyası yükleyin.</div></div>
+        <form id="workForm">
+          <div id="identityFields" class="fields" hidden>
+            <div class="field"><label for="speakerId">Konuşmacı kimliği</label><input id="speakerId" type="text" autocomplete="off" list="speakerOptions" placeholder="Örn. person_001"><datalist id="speakerOptions"></datalist><small>Kimlik doğrulama için hedef konuşmacı seçilir.</small></div>
+          </div>
+          <div id="metricField" class="field">
+            <label for="matchingMetric">Eşleştirme metriği</label>
+            <select id="matchingMetric"><option value="">Global varsayılan</option><option value="hybrid">Hibrit (önerilen)</option><option value="cosine">Cosine</option><option value="l2">L2</option><option value="hamming">Hamming</option></select>
+            <small>Bu işlem için global ayarı geçici olarak değiştirir.</small>
+          </div>
+          <div id="uploadPickers">
+            <label id="drop" class="drop" for="audioFiles" role="button" tabindex="0" aria-label="Ses dosyası seçin veya buraya sürükleyin">
+              <input id="audioFiles" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg,.m4a" hidden>
+              <span><span class="upload-icon">↥</span><strong id="dropTitle">Ses dosyası seçin veya buraya sürükleyin</strong><p id="dropHelp">WAV veya FLAC önerilir · En fazla 25 saniye</p></span>
+            </label>
+          </div>
+          <div id="folderPickers" class="fields" hidden>
+            <div class="field"><label for="multiFiles">Dosyaları seç</label><input id="multiFiles" class="picker" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg,.m4a" multiple><small>Birden çok ses dosyasını listeleyebilirsiniz.</small></div>
+            <div class="field"><label for="folderFiles">Klasör seç</label><input id="folderFiles" class="picker" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg,.m4a" webkitdirectory directory multiple><small>Klasördeki tüm sesler listelenir; alt klasör yolları korunur.</small></div>
+          </div>
+          <div id="sourcePickers" hidden>
+            <div class="field"><label for="sourceDataSource">Veri kaynağı</label><select id="sourceDataSource"></select><small>Yalnızca klasör kaynakları ses dosyası sunar.</small></div>
+            <div class="picker-actions"><button type="button" id="sourceFilesAll">Tümünü seç</button><button type="button" id="sourceFilesNone">Seçimi kaldır</button><span id="sourceFilesSummary" class="hint"></span></div>
+            <div id="sourceFileList" class="choices" aria-live="polite"></div>
+          </div>
+          <div id="libraryPickers" hidden>
+            <div id="libraryNotice" class="notice" hidden></div>
+            <div class="picker-actions"><button type="button" id="libraryFilesAll">Tümünü seç</button><button type="button" id="libraryFilesNone">Seçimi kaldır</button><span id="libraryFilesSummary" class="hint"></span></div>
+            <div id="libraryFileList" class="choices" aria-live="polite"></div>
+          </div>
+          <div id="fileList" class="file-list"></div>
+          <div id="message" class="message" role="alert" tabindex="-1"></div>
+          <span id="announce" class="sr-only" role="status" aria-live="polite"></span>
+          <button id="submit" class="submit" type="submit">Sesi Tanı</button>
+        </form>
+      </section>
+      <aside class="side">
+        <section class="card result" aria-live="off"><h2>Sonuç</h2><div id="result" tabindex="-1"><div class="empty">İşlem sonucu burada görünecek.</div></div></section>
+        <section class="card speakers"><h2>Kayıtlı konuşmacılar</h2><div id="speakerCount" class="hint">Yükleniyor…</div><div id="speakerList" class="speaker-list"></div></section>
+      </aside>
+    </div>
+  </div>
+</section>
+<section class="card batch-results" id="batchResults" hidden aria-labelledby="batchTitle">
+  <div class="card-head"><h2 id="batchTitle">Toplu analiz sonuçları</h2><div id="batchMeta" class="hint"></div></div>
+  <div class="batch-body">
+    <div id="batchProgress" class="batch-progress" hidden></div>
+    <button id="exportCsv" class="csv-export" type="button">CSV olarak dışa aktar</button>
+    <div class="batch-table-wrap"><table id="batchTable" class="batch-table" aria-describedby="batchMeta"></table></div>
+  </div>
+</section>"""
+
+# The script is an IIFE so the tools globals cannot collide with the other
+# workspace panels. Element queries that previously matched document-wide
+# (``.modes``/``.source``/``.mode``) are scoped to ``#panel-analysis`` because
+# the enrollment widget and catalog now live on the same page.
+TOOLS_JS = r"""(()=>{
 const modeInfo={
   identify:{title:'Kişiyi tanı',hint:'Tek konuşmacı içeren bir ses dosyası yükleyin.',button:'Sesi Tanı',needsId:false},
   verify:{title:'Kimlik doğrula',hint:'Sesin belirttiğiniz kayıtlı konuşmacıya ait olup olmadığını kontrol edin.',button:'Kimliği Doğrula',needsId:true},
@@ -131,7 +128,7 @@ function isBatch(){return sourceKind!=='upload'}
 function selectedCount(){if(sourceKind==='upload'||sourceKind==='folder')return selectedFiles.length;if(sourceKind==='source')return selectedSourceFiles.size;if(sourceKind==='library')return selectedLibraryFiles.size;return 0}
 function setMode(value){
   mode=value; const info=modeInfo[mode];
-  document.querySelectorAll('.mode').forEach(button=>{const selected=button.dataset.mode===mode;button.classList.toggle('active',selected);button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1});
+  document.querySelectorAll('#panel-analysis .mode').forEach(button=>{const selected=button.dataset.mode===mode;button.classList.toggle('active',selected);button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1});
   $('workFormPanel').setAttribute('aria-labelledby',`mode-${mode}`);
   $('formTitle').textContent=info.title; $('identityFields').hidden=!info.needsId;
   $('metricField').hidden=!['verify','process'].includes(mode);
@@ -139,7 +136,7 @@ function setMode(value){
 }
 function setSource(value){
   sourceKind=value;
-  document.querySelectorAll('.source').forEach(label=>{const input=label.querySelector('input');const active=input.value===value;label.classList.toggle('active',active);});
+  document.querySelectorAll('#panel-analysis .source').forEach(label=>{const input=label.querySelector('input');const active=input.value===value;label.classList.toggle('active',active);});
   $('uploadPickers').hidden=value!=='upload';
   $('folderPickers').hidden=value!=='folder';
   $('sourcePickers').hidden=value!=='source';
@@ -149,7 +146,7 @@ function setSource(value){
   if(value==='source')loadSourceOptions();
   if(value==='library')loadLibraryRecordings();
   clearMessage();updateForm();renderFiles();
-  $('announce').textContent=`Ses kaynağı: ${document.querySelector(`.source input[value="${value}"]`).closest('.source').querySelector('strong').textContent}.`;
+  $('announce').textContent=`Ses kaynağı: ${document.querySelector(`#panel-analysis .source input[value="${value}"]`).closest('.source').querySelector('strong').textContent}.`;
 }
 function updateForm(){
   const info=modeInfo[mode], sinfo=sourceInfo[sourceKind];
@@ -170,7 +167,7 @@ function setFiles(fileList){
 function showMessage(text){$('message').textContent=text;$('message').style.display='block';}
 function clearMessage(){if(!$('message'))return;$('message').style.display='none';$('message').textContent='';}
 function playOriginal(){if(!window.sesatlasPlayer)return;if(lastSourceRef){sesatlasPlayer.play('/v1/data-sources/'+encodeURIComponent(lastSourceRef.id)+'/audio?path='+encodeURIComponent(lastSourceRef.path),lastSourceRef.path);}else if(lastPlaybackToken){sesatlasPlayer.playUploaded(lastPlaybackToken,'Yüklenen ses');}}
-function originalPlayButton(){if(!lastSourceRef&&!lastPlaybackToken)return '';const label=lastSourceRef?lastSourceRef.path:'Yüklenen ses dosyası';return `<div style="margin:10px 0"><button type="button" onclick="playOriginal()" style="padding:8px 12px;border:1px solid var(--accent);border-radius:9px;background:rgba(73,189,255,.12);color:var(--accent);cursor:pointer;font-weight:700">▶ Orijinal sesi dinle · ${escapeHtml(label)}</button></div>`;}
+function originalPlayButton(){if(!lastSourceRef&&!lastPlaybackToken)return '';const label=lastSourceRef?lastSourceRef.path:'Yüklenen ses dosyası';return `<div style="margin:10px 0"><button type="button" onclick="sesatlasPlayOriginal()" style="padding:8px 12px;border:1px solid var(--accent);border-radius:9px;background:rgba(73,189,255,.12);color:var(--accent);cursor:pointer;font-weight:700">▶ Orijinal sesi dinle · ${escapeHtml(label)}</button></div>`;}
 function stateBadge(text,kind=''){return `<span class="result-state ${kind}">${escapeHtml(text)}</span>`;}
 function score(value){return value==null?'—':Number(value).toFixed(4);}
 function scoreVisual(value){
@@ -202,7 +199,7 @@ async function loadStatus(){
   catch{$('ready').className='ready bad';$('ready').querySelector('span:last-child').textContent='Sunucuya ulaşılamıyor';}
 }
 async function loadSpeakers(){
-  try{const data=await window.sesatlasRequest('/v1/speakers');speakers=data.speakers||[];$('speakerCount').textContent=speakers.length?`${speakers.length} kişi kayıtlı`:'Henüz konuşmacı kaydı yok';$('speakerList').innerHTML=speakers.slice(0,12).map(s=>`<span class="speaker-chip">${escapeHtml(s.displayName||s.externalId)}</span>`).join('')+(speakers.length>0?' <a href="/ui/library?tab=catalog" style="color:var(--accent);font-weight:700;text-decoration:none">Katalog →</a>':'');$('speakerOptions').innerHTML=speakers.map(s=>`<option value="${escapeHtml(s.externalId)}">${escapeHtml(s.displayName||'')}</option>`).join('');}
+  try{const data=await window.sesatlasRequest('/v1/speakers');speakers=data.speakers||[];$('speakerCount').textContent=speakers.length?`${speakers.length} kişi kayıtlı`:'Henüz konuşmacı kaydı yok';$('speakerList').innerHTML=speakers.slice(0,12).map(s=>`<span class="speaker-chip">${escapeHtml(s.displayName||s.externalId)}</span>`).join('')+(speakers.length>0?' <a href="/ui/workspace?tab=catalog" style="color:var(--accent);font-weight:700;text-decoration:none">Katalog →</a>':'');$('speakerOptions').innerHTML=speakers.map(s=>`<option value="${escapeHtml(s.externalId)}">${escapeHtml(s.displayName||'')}</option>`).join('');}
   catch(e){$('speakerCount').textContent='Liste alınamadı';}
 }
 async function loadSourceOptions(){
@@ -262,8 +259,8 @@ function exportCsv(){
   document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url);
   $('announce').textContent='CSV dışa aktarıldı.';
 }
-window.sesatlasTabs(document.querySelector('.modes'),button=>setMode(button.dataset.mode));
-document.querySelectorAll('.source input').forEach(input=>input.addEventListener('change',()=>{if(input.checked)setSource(input.value);}));
+window.sesatlasTabs(document.querySelector('#panel-analysis .modes'),button=>setMode(button.dataset.mode));
+document.querySelectorAll('#panel-analysis .source input').forEach(input=>input.addEventListener('change',()=>{if(input.checked)setSource(input.value);}));
 window.sesatlasDropKeys($('drop'),()=>$('audioFiles').click());
 $('audioFiles').onchange=event=>setFiles(event.target.files);
 $('multiFiles').onchange=event=>setFiles(event.target.files);
@@ -350,6 +347,6 @@ $('workForm').onsubmit=async event=>{
   finally{$('submit').disabled=false;updateForm();}
 };
 setMode('identify');setSource('upload');loadStatus();loadSpeakers();loadSourceOptions();
-</script>
-</body>
-</html>"""
+window.sesatlasPlayOriginal=playOriginal;
+window.sesatlasAnalysis={refresh:()=>{loadStatus();loadSpeakers();loadSourceOptions();}};
+})();"""

@@ -5,7 +5,7 @@ Self-contained HTML fragment + IIFE script embedded in ``ui/library.py``.
 Every element id carries an ``en-`` prefix and the script exposes
 ``window.sesatlasEnrollment`` so it can coexist with the catalog script and
 the page-level tab logic on the same page. The Sources page links into this
-widget through ``/ui/library?tab=register&source=<id>``; the library page
+widget through ``/ui/workspace?tab=register&source=<id>``; the workspace page
 calls :func:`preselectSource` for that deep link.
 """
 
@@ -275,7 +275,7 @@ async function loadSpeakers(){
     const data=await parseResponse(await fetch('/v1/speakers?status=active'));
     speakers=Array.isArray(data)?data:(data&&(data.speakers||data.items))||[];
     $('en-speakerCount').textContent=`${speakers.length} aktif konuşmacı`;
-    $('en-speakerList').innerHTML=(speakers.length?speakers.slice(0,60).map(s=>`<div class="speaker-chip"><strong>${escapeHtml(s.displayName||s.externalId)}</strong><span>${escapeHtml(s.externalId)}</span></div>`).join(''):'<div class="empty">Henüz kayıtlı konuşmacı yok.</div>')+(speakers.length>60?`<div class="empty">… ve ${speakers.length-60} kişi daha</div>`:'')+(speakers.length?' <a href="/ui/library?tab=catalog" style="color:var(--accent);font-weight:700;text-decoration:none">Katalog →</a>':'');
+    $('en-speakerList').innerHTML=(speakers.length?speakers.slice(0,60).map(s=>`<div class="speaker-chip"><strong>${escapeHtml(s.displayName||s.externalId)}</strong><span>${escapeHtml(s.externalId)}</span></div>`).join(''):'<div class="empty">Henüz kayıtlı konuşmacı yok.</div>')+(speakers.length>60?`<div class="empty">… ve ${speakers.length-60} kişi daha</div>`:'')+(speakers.length?' <a href="/ui/workspace?tab=catalog" style="color:var(--accent);font-weight:700;text-decoration:none">Katalog →</a>':'');
     $('en-speakerOptions').innerHTML=speakers.map(s=>`<option value="${escapeAttr(s.externalId)}">${escapeHtml(s.displayName||'')}</option>`).join('');
   }catch(error){$('en-speakerCount').textContent=`Konuşmacılar alınamadı: ${error.message}`}
 }
@@ -364,7 +364,7 @@ async function settleWork(responsePromise){
     const data=await parseResponse(await responsePromise);
     renderResult(data);
     await loadSpeakers();
-    if(window.sesatlasLibrary&&typeof window.sesatlasLibrary.refreshCatalog==='function')window.sesatlasLibrary.refreshCatalog();
+    if(window.sesatlasWorkspace&&typeof window.sesatlasWorkspace.refreshCatalog==='function')window.sesatlasWorkspace.refreshCatalog();
     clearMessage();
     const count=Array.isArray(data&&(data.speakerIds||data.speakers))?(data.speakerIds||data.speakers).length:(data&&(data.count||data.total))||0;
     announce(count?`Kayıt tamamlandı. ${count} konuşmacı işlendi.`:'Kayıt tamamlandı.');

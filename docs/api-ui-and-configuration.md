@@ -2,20 +2,25 @@
 
 ## Web ekranları
 
-- `/` ve `/ui`: Araçlar ekranına yönlendirir (`/ui/tools`).
-- `/ui/tools`: Analiz araçları — identify, verify, çoklu konuşmacı, duygu analizi ve transcribe
-  modları tek sayfada; **kaynak-önce** akışla çalışır: önce ses kaynağı seçilir (**1 · Ses
-  kaynağı**: tek dosya, toplu dosya/klasör, kayıtlı veri kaynağı veya kütüphanenin saklanan
-  referans kayıtları), ardından işlem seçilir (**2 · İşlem**). Tek dosya tekil sonuç üretir;
-  diğer kaynaklar her dosyayı ayrı analiz eder ve sonuçları dosya başına tabloda (genişletilebilir
-  detay + CSV dışa aktarma) gösterir. Eski tek kullanıcı sayfasının analiz yarısıdır; kayıt
-  işlemleri Kütüphane'ye taşınmıştır. Sayfanın sağ üstündeki "Konuşmacı kaydet" eylemi Kayıt
-  sekmesine doğrudan bağlanır; gezinme ayrıca başlıktaki ortak çubuktan yapılır.
-- `/ui/library`: Kütüphane — **Kayıt**, **Katalog** ve **Bütünlük** sekmeleri.
-  `?tab=register|catalog|coherence` ile doğrudan sekme açılır; sekme verilmezse varsayılan
-  **Kayıt**'tır. `?tab=register&source=<id>` kayıt sekmesini bu veri kaynağı ön seçili açan
-  derin bağlantıdır (Veri Kaynakları ekranındaki "Kayıt" düğmesinden gelir). Kayıt sekmesi
-  paylaşılan kayıt bileşenini (`ui/enrollment.py`) kullanır: tekli enrollment, "Kaydı Kaydet"
+- `/` ve `/ui` (307 yönlendirme): tek çalışma alanı sayfasına (`/ui/workspace`) gider.
+- `/ui/workspace`: **Çalışma Alanı** — tüm görevlerin tek ekranı. Beş sekme: **Kaynaklar**
+  (veri kaynağı envanteri), **Kayıt** (paylaşılan kayıt bileşeni, varsayılan sekme),
+  **Analiz** (kaynak-önce analiz araçları), **Katalog** (konuşmacı kataloğu) ve **Bütünlük**
+  (ortak sağlık raporu). `?tab=sources|register|analysis|catalog|coherence` derin bağlantısı
+  sekmeyi açar; sekme verilmezse varsayılan **Kayıt**'tır. `?tab=register&source=<id>` kayıt
+  sekmesini bu veri kaynağı ön seçili açan derin bağlantıdır (Kaynaklar sekmesindeki "Kayıt"
+  düğmesinden gelir). Eski sayfalar 307 ile buraya yönlenir (`/ui/tools`→`?tab=analysis`,
+  `/ui/data`→`?tab=sources`, `/ui/speakers`→`?tab=catalog`, `/ui/library`→sekmeli
+  eşleme `register|catalog|coherence`, `source` korunur).
+- **Analiz** sekmesi: identify, verify, çoklu konuşmacı, duygu analizi ve transcribe modları tek
+  panelde; **kaynak-önce** akışla çalışır: önce ses kaynağı seçilir (**1 · Ses kaynağı**: tek
+  dosya, toplu dosya/klasör, kayıtlı veri kaynağı veya kütüphanenin saklanan referans kayıtları),
+  ardından işlem seçilir (**2 · İşlem**). Tek dosya tekil sonuç üretir; diğer kaynaklar her
+  dosyayı ayrı analiz eder ve sonuçları dosya başına tabloda (genişletilebilir detay + CSV dışa
+  aktarma) gösterir. Sayfanın sağ üstündeki "Konuşmacı kaydet" eylemi Kayıt sekmesine doğrudan
+  bağlanır.
+- **Kayıt** sekmesi paylaşılan kayıt bileşenini (`ui/enrollment.py`) kullanır: tekli
+  enrollment, "Kaydı Kaydet"
   (`register_recordings_split`; `544111_s1`, …), klasör/CSV ile toplu enrollment ve kayıtlı veri
   kaynağından toplu enrollment. Kayıt sekmesi tüm kayıt türlerinde geçerli bir uygulama ayarı
   olan **Hızlı ayarlar** panelini sunar: tek bir "Sert kayıt filtreleme" anahtarı ve düzenlenebilir
@@ -31,7 +36,7 @@
 
 ### Erişilebilirlik
 
-- Tüm sekme çubukları (Kütüphane, Kayıt türü, Araçlar işlem türü) gerçek tab semantiği
+- Tüm sekme çubukları (Çalışma Alanı, Kayıt türü, Analiz işlem türü) gerçek tab semantiği
   kullanır: `role=tablist/tab/tabpanel`, `aria-selected`, `aria-controls`/`aria-labelledby`,
   yalnız seçili sekmede `tabindex=0` olan "roving" yapı ve `←`/`→`/`Home`/`End` ile gezinme.
   Klavye ile seçimde odak seçilen sekmeye taşınır, fare tıklamasında odak yerinde kalır.
@@ -45,13 +50,14 @@
 
 ### Stil katmanları
 
-Sayfalar artık satır içi `<style>` bloğu taşımaz; üç katman linklenir:
+Sayfalar artık satır içi `<style>` bloğu taşımaz; dört katman linklenir:
 
-1. `/ui/base.css` — iki sayfanın da paylaştığı yerleşim (kabuk, kart, form, dosya listesi,
+1. `/ui/base.css` — tüm ekranların paylaştığı yerleşim (kabuk, kart, form, dosya listesi,
    mesaj kutusu, koyu/açık tema karşılıkları).
-2. `/ui/library.css` — yalnız Kütüphane'ye ait kurallar (kayıt bileşeni, katalog, bütünlük);
-   `/ui/tools.css` — yalnız analiz ekranına ait ekler (dar kabuk, `identify` iki sütun
-   düzeni, benzerlik halkası).
+2. `/ui/library.css` — kayıt bileşeni, katalog ve bütünlük kuralları; `/ui/tools.css` —
+   analiz paneli ekleri (dar kabuk, `identify` iki sütun düzeni, benzerlik halkası);
+   `/ui/workspace.css` — çalışma alanına özel kurallar (panel başlık boyutları, ses
+   çalar stilleri, `#panel-sources` kapsamında veri kaynağı kartları).
 3. `/ui/theme.css` — her sayfada yüklenen, sistem temasına duyarlı son geçersiz kılma katmanı.
 
 Kural kümesi eşitliği commit sırasında betikle doğrulandı: her sayfanın önceki satır içi
@@ -66,13 +72,14 @@ kurallarının tamamı yeni katmanlarda mevcut, kaldırılan kural yok. Katalog 
   olarak listeler. Bütünlük sekmesi ortak `/v1/coherence` raporunu gösterir (yapılandırma
   uyumsuzlukları, yinelenen gruplar, ince kayıtlar, model kapsamı); merge eylemleri Katalog
   sekmesinin birleştirme akışına, "Yeniden kaydet" eylemleri Kayıt sekmesine bağlanır.
-- `/ui/speakers`: Eski katalog adresi; `/ui/library?tab=catalog` öğesine yönlendirir.
+- `/ui/speakers`: Eski katalog adresi; `/ui/workspace?tab=catalog` öğesine yönlendirir.
 - `/ui/dashboard`: Veri seti seçimi, yeni deney çalıştırma, kalıcı benchmark geçmişi ve seçili
   koşumun başarısızlık noktası özeti (katalog kapsamı, eşik-engelli sorgular, karışıklıklar).
 - `/ui/benchmark-details?id=<koşu>`: Tek koşumun ayrıntılı görünümü — kişi başına isabet tablosu,
   karar gerekçe dağılımı, eksik konuşmacılar, karışıklık çiftleri, işlenemeyen dosyalar ve
   koşumlar arası top1/kapsam trend grafiği.
-- `/ui/data`: Klasör/SQLite veri kaynakları ile dosya, konuşmacı, boyut ve süre istatistikleri;
+- **Kaynaklar** sekmesi (eski `/ui/data` adresi artık `?tab=sources`'a yönlendirir): Klasör/SQLite
+  veri kaynakları ile dosya, konuşmacı, boyut ve süre istatistikleri;
   yol elle girilebilir veya masaüstü dosya yöneticisinden (sistem penceresi) seçilebilir.
   Taşınan/yeniden adlandırılan kaynakların adı, türü ve yolu düzenlenebilir. Klasör kaynakları
   için "Yerleşim" seçeneği sunar: **Düz konuşmacı klasörleri** (her alt klasör tek kişi) veya
@@ -82,7 +89,7 @@ kurallarının tamamı yeni katmanlarda mevcut, kaldırılan kural yok. Katalog 
   kanallar ayrı konuşmacı sayılır. "Otomatik algıla" önizlemede ilk alt klasörlerin ses
   başlıklarını, kanal korelasyonunu ve dosya adı etiketlerini inceleyip yerleşimi önerir; GSM
   olmayan alt klasörler uyarıyla atlanır. Kaynak kartlarındaki "Kayıt" bağlantısı derin bağlantıdır:
-  `/ui/library?tab=register&source=<id>` kayıt sekmesini açıp bu kaynağı ön seçer; toplu enrollment
+  `/ui/workspace?tab=register&source=<id>` kayıt sekmesini açıp bu kaynağı ön seçer; toplu enrollment
   ve GSM "Kayıt biçimi" seçimi (`gsmMode: "split"` ile `{telefon}_s1`, … diyarlama) kayıt
   sekmesinden çalıştırılır.
 - `/ui/architecture`: Dinamik veri akışı, blok ayrıntıları ve opsiyonel aşama anahtarları.
@@ -100,10 +107,10 @@ Altlık proje sürümünü doğrudan gösterir. “Backend sürümleri” ayrın
 sürümleriyle çalışan embedding, arama, VAD, diarization, duygu ve STT backend kimliklerini
 `GET /v1/version` üzerinden gösterir.
 
-Araçlar ekranı identify, verify, multi-speaker process, emotion ve transcribe
-işlemlerini mod düğmeleriyle tek sayfada sunar; enrollment akışları Kütüphane'deki paylaşılan
-kayıt bileşenindedir. Ekran kaynak-önce çalışır: **Tek dosya** ile tekil sonuç, **Toplu
-dosya/klasör**, kayıtlı **veri kaynağı** veya **Kütüphane** (kataloğun `store_reference_audio`
+Analyze ekranının Analiz sekmesi identify, verify, multi-speaker process, emotion ve transcribe
+işlemlerini mod düğmeleriyle tek panelde sunar; enrollment akışları Kayıt
+sekmesindeki paylaşılan kayıt bileşenindedir. Panel kaynak-önce çalışır: **Tek dosya** ile tekil
+sonuç, **Toplu dosya/klasör**, kayıtlı **veri kaynağı** veya **Kütüphane** (kataloğun `store_reference_audio`
 ile saklanan referans kayıtları) ile dosya başına tablo + CSV dışa aktarma üreten toplu analiz
 yapılır; toplu sonuçlarda tek bir dosyanın hatası tüm işi durdurmaz ve `ERROR` satırı olarak
 görünür. "Kaydı Kaydet" modu tek bir kaydı
@@ -236,7 +243,7 @@ dosyaları kişi sayılmaz ve envanterde `unassigned` grubuna düşer.
 **konuşmacı deseni** (`speakerIdPattern`, regex) kullanılabilir: desen birinci seviye klasör
 adına uygulanır, ilk yakalama grubu kişi kimliği olur ve eşleşmeyen klasörler envanterden,
 istatistikten, enrollmenttan ve benchmark manifest üretiminden tamamen atlanır.
-Desen, Veri Kaynakları ekranındaki "Konuşmacı deseni" alanından canlı önizlemeyle
+Desen, Kaynaklar sekmesindeki "Konuşmacı deseni" alanından canlı önizlemeyle
 ("Önizle" düğmesi) girilebilir; form altındaki hazır örnekler tek tıkla uygulanabilir:
 
 | Klasör düzeni | Desen | Davranış |
@@ -260,7 +267,7 @@ veri kaynağındaki dosyaları kişiye göre gruplayıp tek tıkla dinletir. Yü
 sonuç ekranında yeniden dinlenebilmesi için tekil işlem uçları (`/v1/identify`,
 `/v1/verify`, `/v1/process`, `/v1/emotion`, `/v1/transcribe`, `/v1/diarize`) yanıta
 `playbackToken` ekler; dosya `api.playback_ttl_seconds` süresince `/v1/playback/{token}`
-üzerinden sunulur. Veri Kaynakları ekranındaki "Dinle" düğmesi ve Araçlar
+üzerinden sunulur. Kaynaklar sekmesindeki "Dinle" düğmesi ve Analiz
 sonuçlarındaki "Orijinal sesi dinle" düğmesi bu çaları kullanır.
 
 Benchmark raporları koşum anındaki katalog anlık görüntüsünü (`report.catalog`: model,
@@ -304,7 +311,7 @@ liste/scalar değerler override ile tamamen değiştirilir.
 `api.allowed_data_roots`, veri kaynağı olarak kaydedilebilecek güvenilir dosya sistemi
 köklerini sınırlar; varsayılan yalnız `data/` dizinidir. Kaynak ekleme, envanter, enrollment
 ve benchmark veri seti yolları bu köklerin dışına çıkamaz. `api.allow_local_file_dialog`
-varsayılan açıktır; Veri Kaynakları ekranındaki "Dosya yöneticisi" düğmesi sistem penceresinden
+varsayılan açıktır; Kaynaklar sekmesindeki "Dosya yöneticisi" düğmesi sistem penceresinden
 yol seçtirir. Uygulamayı güvenilmeyen bir ağa açacaksanız bu anahtarı kapatın.
 `api.playback_ttl_seconds` (varsayılan 1800), sonuç ekranlarında yeniden dinlenebilmesi için
 yüklenen sesin geçici saklanma süresini belirler.

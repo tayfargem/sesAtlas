@@ -99,6 +99,16 @@ def player_snippet() -> str:
     return '<style id="sesatlas-player-css">' + _PLAYER_CSS + "</style>" + _PLAYER_JS
 
 
+def player_css() -> str:
+    """Return only the player stylesheet for bundling into a shared stylesheet."""
+    return _PLAYER_CSS
+
+
+def player_js() -> str:
+    """Return only the player script block (for pages that ship the CSS apart)."""
+    return _PLAYER_JS
+
+
 def inject_player(html: str) -> str:
     """Insert the player snippet right before ``</body>`` in a page's HTML."""
     snippet = player_snippet()
