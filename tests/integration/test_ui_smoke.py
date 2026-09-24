@@ -1,0 +1,94 @@
+"""Playwright smoke test for the composed workspace page.
+
+Loads the real UI over an in-process uvicorn server, clicks through the five
+tabs, verifies the enrollment/analysis submit buttons are not stuck disabled
+after tab switches, and exercises the player modal Esc/focus-restore path
+(UIfix.md B5). Skips cleanly when Playwright is not installed or when no
+browser binary has been downloaded (``playwright install chromium``).
+"""
+
+import socket
+import threading
+import time
+from collections.abc import Iterator
+
+import pytest
+import uvicorn
+
+from speaker_recognition.api.app import create_app
+
+pytest.importorskip("playwright.sync_api")
+
+from playwright.sync_api import Page, sync_playwright  # noqa: E402
+
+_TABS = ("sources", "register", "analysis", "catalog", "coherence")
+
+
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+@pytest.fixture
+def live_server(demo_config) -> Iterator[str]:
+    app = create_app(demo_config)
+    port = _free_port()
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", access_log=False)
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 15
+    while not server.started:
+        if time.monotonic() > deadline:
+            server.should_exit = True
+            raise RuntimeError("uvicorn did not start in time")
+        time.sleep(0.05)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+
+
+def _active_panel(page: Page, tab: str) -> bool:
+    return page.evaluate(f"document.getElementById('panel-{tab}').classList.contains('active')")
+
+
+def test_workspace_load_tabs_submits_player_esc(live_server: str) -> None:
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            page.goto(live_server + "/ui/workspace", wait_until="load")
+            assert "Çalışma Alanı" in page.title()
+
+            # All five tabs render and activate their panel when clicked.
+            for tab in _TABS:
+                page.click(f'button[data-libtab="{tab}"]')
+                assert page.get_attribute(f"#libtab-{tab}", "aria-selected") == "true"
+                assert _active_panel(page, tab), f"panel-{tab} did not activate"
+
+            # Submit buttons are not stuck disabled after tab switching.
+            page.click('button[data-libtab="register"]')
+            assert page.is_enabled("#en-submit")
+            page.click('button[data-libtab="analysis"]')
+            assert page.is_enabled("#submit")
+
+            # Player modal: opens with focus inside, Esc closes and restores the
+            # trigger element (B5 regression guard).
+            page.click('button[data-libtab="register"]')
+            page.focus("#libtab-register")
+            page.evaluate("window.sesatlasPlayer.browse('__missing__', 'Deneme')")
+            page.wait_for_selector("#spModal.visible")
+            focused = page.evaluate("document.activeElement && document.activeElement.id")
+            assert focused == "spModalClose"
+            page.keyboard.press("Escape")
+            assert not page.is_visible("#spModal")
+            restored = page.evaluate("document.activeElement && document.activeElement.id")
+            assert restored == "libtab-register"
+        finally:
+            browser.close()

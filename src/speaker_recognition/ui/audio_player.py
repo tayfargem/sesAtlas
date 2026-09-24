@@ -49,9 +49,10 @@ _PLAYER_JS = """\
 (function(){
   if(window.sesatlasPlayer){return;}
   const root=document.createElement('div');root.id='sesatlasPlayer';
-  root.innerHTML='<div class="sp-bar"><span class="sp-label" id="spLabel">Hazır</span><audio id="spAudio" controls></audio><button class="sp-close" id="spClose" type="button" title="Kapat">&#10005;</button></div>'
-    +'<div class="sp-modal" id="spModal"><div class="sp-card"><div class="sp-head"><h3 id="spModalTitle">Kayıt Seç</h3><button class="sp-close" id="spModalClose" type="button" title="Kapat">&#10005;</button></div><div id="spInfo" class="sp-info"></div><div id="spList"></div></div></div>';
-  document.body.appendChild(root);
+  root.innerHTML='<div class="sp-bar"><span class="sp-label" id="spLabel">Hazır</span><audio id="spAudio" controls></audio><button class="sp-close" id="spClose" type="button" title="Kapat">&#10005;</button></div>';
+  const modalHost=document.createElement('div');modalHost.id='sesatlasPlayerModal';
+  modalHost.innerHTML='<div class="sp-modal" id="spModal"><div class="sp-card"><div class="sp-head"><h3 id="spModalTitle">Kayıt Seç</h3><button class="sp-close" id="spModalClose" type="button" title="Kapat">&#10005;</button></div><div id="spInfo" class="sp-info"></div><div id="spList"></div></div></div>';
+  document.body.appendChild(root);document.body.appendChild(modalHost);
   const bar=document.getElementById('spLabel'),audio=document.getElementById('spAudio'),
         modal=document.getElementById('spModal'),list=document.getElementById('spList'),
         info=document.getElementById('spInfo'),titleEl=document.getElementById('spModalTitle');
