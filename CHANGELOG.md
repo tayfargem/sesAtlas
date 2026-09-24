@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.34.0] - 2026-09-24
+
+- feat: UIfix.md 3.5: workspace restores the last visited tab. The workspace stores the active tab in localStorage (sesatlas-last-tab) and reopens it on a plain reload instead of always falling back to register. Precedence is explicit ?tab= deep link, then the remembered tab, then the default, so links from other pages and legacy /ui redirects keep working. Covered by a Playwright test that switches to catalog, reloads, and asserts a ?tab=coherence deep link still overrides the remembered value.
+
 ## [0.33.0] - 2026-09-24
 
 - feat: UIfix.md 3.4: dashboard remembers per-dataset thresholds and compares two runs. Metric, similarity threshold and Top1-Top2 margin are now stored per dataset in localStorage (sesatlas-benchmark-prefs) and re-applied on load and after each run, so applyMetricProfile no longer wipes the operator's choices on every load. Adds a two-run compare view: mark two runs in the history list and a panel shows first -> second for Top-1, known recall, unknown rejection, error rate, RTF, P95 latency, files/s and duration with up/down delta markers (lower-is-better metrics are inverted). Verified in a real browser by a Playwright test covering both the persisted threshold surviving a reload and the compare deltas.

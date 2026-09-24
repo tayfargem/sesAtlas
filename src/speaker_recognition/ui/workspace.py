@@ -40,8 +40,12 @@ WORKSPACE_CSS = player_css() + DATA_CSS + _WORKSPACE_EXTRAS_CSS
 _WORKSPACE_JS = r"""(()=>{
 const tabs=['sources','register','analysis','catalog','coherence'];
 const params=new URLSearchParams(location.search);
+const LAST_TAB_KEY='sesatlas-last-tab';
+function readLastTab(){try{return localStorage.getItem(LAST_TAB_KEY)}catch{return null}}
+function writeLastTab(name){try{localStorage.setItem(LAST_TAB_KEY,name)}catch{}}
+// Precedence: explicit ?tab= (deep links from other pages) > last visited tab > default.
 let activeTab=params.get('tab');
-if(!tabs.includes(activeTab))activeTab='register';
+if(!tabs.includes(activeTab))activeTab=tabs.includes(readLastTab())?readLastTab():'register';
 function switchTab(name){
   if(!tabs.includes(name))return;
   activeTab=name;
@@ -49,6 +53,7 @@ function switchTab(name){
   document.querySelectorAll('.tabpanel').forEach(p=>p.classList.toggle('active',p.id==='panel-'+name));
   params.set('tab',name);
   history.replaceState(null,'',location.pathname+'?'+params.toString());
+  writeLastTab(name);
   if(name==='catalog'&&window.sesatlasCatalog)window.sesatlasCatalog.load();
   if(name==='coherence'&&window.sesatlasCoh)window.sesatlasCoh.refresh();
   if(name==='analysis'&&window.sesatlasAnalysis)window.sesatlasAnalysis.refresh();
