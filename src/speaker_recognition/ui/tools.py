@@ -317,10 +317,10 @@ $('workForm').onsubmit=async event=>{
         post=window.sesatlasRequest('/v1/analysis/batch',{method:'POST',body:form});
       }else if(sourceKind==='source'){
         const paths=[...selectedSourceFiles];
-        post=window.sesatlasRequest(`/v1/data-sources/${$('sourceDataSource').value}/process-batch`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:mode,paths,speakerId:speakerId||null,metric:(['verify','process'].includes(mode)&&$('matchingMetric').value)||null})});
+        post=window.sesatlasRequest('/v1/analysis/batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:mode,source:{type:'data-source',id:$('sourceDataSource').value},paths,speakerId:speakerId||null,metric:(['verify','process'].includes(mode)&&$('matchingMetric').value)||null})});
       }else{
         const paths=[...selectedLibraryFiles];
-        post=window.sesatlasRequest('/v1/library/process',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:mode,paths,speakerId:speakerId||null,metric:(['verify','process'].includes(mode)&&$('matchingMetric').value)||null})});
+        post=window.sesatlasRequest('/v1/analysis/batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:mode,source:{type:'library'},paths,speakerId:speakerId||null,metric:(['verify','process'].includes(mode)&&$('matchingMetric').value)||null})});
       }
       const onTick=job=>{
         const fill=progress.querySelector('.jobbar-fill');

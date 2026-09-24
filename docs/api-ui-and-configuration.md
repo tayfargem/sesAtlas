@@ -149,7 +149,7 @@ kalıcı tutulur.
 | `POST /v1/process` | Kanal/diarization sonrası bütün speaker sonuçları ve timing. |
 | `POST /v1/emotion` | Kanal/diarization başına akustik duygu zaman çizelgesi ve özet skorlar. |
 | `POST /v1/transcribe` | Seçili yerel STT modeliyle Türkçe transkript ve kalıcı koşu artefaktları. |
-| `POST /v1/analysis/batch` | Çok dosyalı toplu analiz (multipart: `operation`, `relative_paths` + `audio_files`; opsiyonel `speaker_id`, `metric`, `all_metrics`, `speakerId`). Aynı beş işlemi (`identify \| verify \| process \| emotion \| transcribe`) destekler; sonuçlar dosya başına `COMPLETED`/`ERROR` satırları olarak `{total, completed, failed, results}` içinde döner ve `phase=upload → analyze` ilerlemesiyle tek ağır iş slotunu kullanır. |
+| `POST /v1/analysis/batch` | Çok dosyalı toplu analiz — tek işlem, tüm kaynak türleri. **Multipart** gövde (folder yükleme) `operation`, `relative_paths` + `audio_files`; opsiyonel `speaker_id`, `metric`, `all_metrics` alır. **JSON** gövde (`Content-Type: application/json`) kayıtlı kaynakları çözer: `{"operation", "paths", "source": {"type": "data-source", "id"} veya {"type": "library"}, "speakerId", "metric", "allMetrics"}`. Aynı beş işlemi (`identify \| verify \| process \| emotion \| transcribe`) destekler; sonuçlar dosya başına `COMPLETED`/`ERROR` satırları olarak `{total, completed, failed, results}` içinde döner ve `phase=upload → analyze` ilerlemesiyle tek ağır iş slotunu kullanır. |
 | `WS /v1/stream` | 8 kHz PCM16LE stereo telefon akışını kanal başına konuşmacı olarak işler. |
 | `WS /v1/stream?emotion=true` | Mevcut akışa 10/5 saniyelik periyodik duygu olaylarını opt-in ekler. |
 | `GET /v1/benchmarks` | Son benchmark koşularını dashboard için listeler. |
@@ -167,9 +167,10 @@ Toplu kayıt işleri (`/v1/enrollment/batch`, `/v1/data-sources/{id}/enroll`,
 eder ve `stop` ile sonraki öğede `409 JOB_CANCELLED` ile kapanır; o ana kadar tamamlanan
 öğeler katalogda kayıtlıdır, kalanlar işlenmez. `/v1/enrollment/batch` iki aşamalı
 ilerler: önce `phase=upload` ile dosyalar yüklenir, ardından `phase=enroll` ile
-konuşmacılar kaydedilir; toplu analiz işleri (`/v1/analysis/batch`,
-`/v1/data-sources/{id}/process-batch`, `/v1/library/process`) de checkpoint alır,
-yükleme yapan `/v1/analysis/batch` `phase=upload → analyze` aşamalarından geçer ve
+konuşmacılar kaydedilir; toplu analiz işleri (`/v1/analysis/batch` multipart veya JSON,
+`/v1/data-sources/{id}/process-batch`, `/v1/library/process` — son ikisi
+`/v1/analysis/batch` ile aynı doğrulama/çözümleme yardımcılarını kullanan ince takma
+adlardır) de checkpoint alır, yükleme yapan `/v1/analysis/batch` `phase=upload → analyze` aşamalarından geçer ve
 dosya başına başarısızlıklar tüm işi durdurmaz (per-dosya `ERROR` satırı).
 Yükleme aşamasında duraklatma/durdurma denetimleri devre dışıdır
 (denetimler ilk checkpoint'te etkinleşir). Duraklatma sırasında iş kaydı meşgul kalır;
@@ -209,7 +210,7 @@ sürecinin ortamında zorlanır. Tespit mantığı `speaker_recognition.resource
 | `POST /v1/jobs/resume` | Duraklatılmış işi devam ettirir; meşgul değilse veya iş `paused` değilse `409`. |
 | `POST /v1/jobs/stop` | İşi sonraki checkpoint'te iptal eder (`409 JOB_CANCELLED` ile kapanır); meşgul değilse `409`. |
 | `GET /v1/benchmark-datasets` | Kullanılabilir manifestleri ve yerleşik hızlı doğrulamayı listeler. |
-| `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler (`speakerIdPattern` opsiyonel). |
+| `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler (`speakerIdPattern` opsiyonel). Liste, ek olarak benzetilmiş (sentetik) `active-database` (SQLite kataloğu) ve `library-store` (`paths.enrollment` altındaki saklanan referans kayıtları; `sourceType=library`, `enabled` alanı `store_reference_audio` yansıtır) girdilerini içerir — arayüzler bunları listenin geri kalanı gibi tüketir. |
 | `GET /v1/data-sources/preview-speakers` | Yol+desen için benzersiz konuşmacı ve atlanan klasör önizlemesi (kök korumalı). |
 | `POST /v1/data-sources/select-path` | Sistem dosya penceresiyle yerel klasör/SQLite yolu seçer; `api.allow_local_file_dialog=true` (varsayılan) gerekir. |
 | `GET /v1/data-sources/browse` | `api.allowed_data_roots` içinde klasör/SQLite listesi; uzak veya headless istemciler için ek ucu. |
@@ -217,9 +218,9 @@ sürecinin ortamında zorlanır. Tespit mantığı `speaker_recognition.resource
 | `GET /v1/data-sources/{id}/inventory` | Kaynaktaki kişi, profil ve ses dosyalarını listeler. |
 | `POST /v1/data-sources/{id}/enroll` | Kaynaktan tüm/ilk N/seçili kişileri aktif kataloğa kaydeder. GSM kaynaklarında `gsmMode: "split"` kanal yerine diyarlaşarak kaydeder. |
 | `POST /v1/data-sources/{id}/process` | Klasör kaynağındaki güvenli göreli yolla tekil ses işlemi yapar. |
-| `POST /v1/data-sources/{id}/process-batch` | Klasör kaynağındaki güvenli göreli yollarla toplu analiz yapar (JSON: `operation`, `paths`; opsiyonel `speakerId`, `metric`, `allMetrics`). Sonuçlar `/v1/analysis/batch` ile aynı dosya başına `{total, completed, failed, results}` biçimindedir. |
+| `POST /v1/data-sources/{id}/process-batch` | Klasör kaynağındaki güvenli göreli yollarla toplu analiz yapar (JSON: `operation`, `paths`; opsiyonel `speakerId`, `metric`, `allMetrics`). Kaynak kimliği URL'de verildiği için gövdede `source` aranmaz; sözleşme ve yanıt biçimi `/v1/analysis/batch` JSON gövdesiyle aynıdır (ince takma ad). |
 | `GET /v1/library/recordings` | Aktif konuşmacı kataloğunun kayıt deposunda saklanan referans kayıtlarını listeler (`enrollment.store_reference_audio` açıksa); her konuşmacı için `sha256(kimlik)[:24]/model/…` altındaki korunan ses dosyalarını döner, kapalı/boşsa `storeReferenceAudio: false` ve boş liste. |
-| `POST /v1/library/process` | `paths` ile verilen saklanan referans kayıtları üzerinde toplu analiz yapar (yollar yalnızca `paths.enrollment` kökü içinden kabul edilir); yanıt biçimi `/v1/analysis/batch` ile aynıdır. |
+| `POST /v1/library/process` | `paths` ile verilen saklanan referans kayıtları üzerinde toplu analiz yapar (yollar yalnızca `paths.enrollment` kökü içinden kabul edilir); JSON gövdeye `source: {"type": "library"}` ekleyen ince takma addır, sözleşme `/v1/analysis/batch` JSON gövdesiyle aynıdır. |
 | `GET /v1/data-sources/{id}/files` | Klasör kaynağındaki ses dosyalarını konuşmacıya göre gruplu listeler (çalma seçici için). |
 | `GET /v1/data-sources/{id}/audio?path=…` | Klasör kaynağındaki göreli yolu doğrulayıp sesi MIME türüyle akıtır; `Range` istekleri (arama) desteklenir. |
 | `POST /v1/playback/retain` | Yüklenen tekil sesi kısa ömürlü belirteçle saklar ve `playbackToken` döner. |
