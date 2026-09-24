@@ -60,12 +60,18 @@
 Sayfalar artık satır içi `<style>` bloğu taşımaz; dört katman linklenir:
 
 1. `/ui/base.css` — tüm ekranların paylaştığı yerleşim (kabuk, kart, form, dosya listesi,
-   mesaj kutusu, koyu/açık tema karşılıkları).
+   mesaj kutusu, açık tema karşılıkları). Tasarım belirteçleri (`:root`) burada **tanımlanmaz**;
+   yalnızca `theme.css` içindeki belirteçleri `var(...)` ile tüketir.
 2. `/ui/library.css` — kayıt bileşeni, katalog ve bütünlük kuralları; `/ui/tools.css` —
    analiz paneli ekleri (dar kabuk, `identify` iki sütun düzeni, benzerlik halkası);
    `/ui/workspace.css` — çalışma alanına özel kurallar (panel başlık boyutları, ses
    çalar stilleri, `#panel-sources` kapsamında veri kaynağı kartları).
 3. `/ui/theme.css` — her sayfada yüklenen, sistem temasına duyarlı son geçersiz kılma katmanı.
+
+Önerilen hedef sıra `theme.css` (belirteçler + üst kısım) → `base.css` (yalnız yerleşim) →
+sayfa CSS'i → küçük kapsamalı geçersiz kılmalardır. Bugünkü sırayla `theme.css` en son
+yüklenir ve ~40 `!important` ile kazanır; sırayı tersine çevirmek için `!important`
+temizliği görsel QA ile birlikte yapılmalıdır (şimdilik ertelidir).
 
 Kural kümesi eşitliği commit sırasında betikle doğrulandı: her sayfanın önceki satır içi
 kurallarının tamamı yeni katmanlarda mevcut, kaldırılan kural yok. Katalog sekmesi katalogun yönetimini taşır: arama, durum filtresi

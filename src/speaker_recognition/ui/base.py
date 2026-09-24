@@ -5,11 +5,16 @@ Both the Library and Tools pages used to inline an almost identical ~80-line
 layout block. The rules live here so the two pages cannot drift; page-specific
 rules (catalog, coherence, analysis extras) stay in their own pages and
 ``theme.css`` remains the final, system-aware override layer.
+
+Layering contract: design tokens (``:root``) live only in ``theme.css``; this
+sheet is layout-only and consumes them via ``var(...)``. The recommended target
+order is ``theme.css`` (tokens + chrome) → ``base.css`` (layout) → page CSS →
+scoped overrides. Today the workspace links them in the opposite order and
+``theme.css`` wins through ``!important``; flipping the order without removing
+those ``!important`` rules needs a visual QA pass and is deferred.
 """
 
 BASE_CSS = r"""
-    :root { color-scheme: dark; --bg:#07111f; --panel:#101d30; --panel2:#16263c; --line:#2a3d58; --text:#eef4fb; --muted:#9fb0c5; --accent:#49bdff; --accent2:#177db5; --good:#50d39a; --warn:#ffc963; --bad:#ff7585; }
-    :root[data-theme="light"] { color-scheme:light; --bg:#f3f7fb; --panel:#fff; --panel2:#e8f0f8; --line:#c8d6e5; --text:#15243a; --muted:#5c6f85; --accent:#087db4; --accent2:#126da3; --good:#087a53; --warn:#9a6300; --bad:#bd3145; }
     * { box-sizing:border-box; }
     [hidden] { display:none !important; }
     body { margin:0; min-height:100vh; background:radial-gradient(circle at 12% 0,#173657 0,var(--bg) 38%); color:var(--text); font-family:Inter,ui-sans-serif,system-ui,sans-serif; }
