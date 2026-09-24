@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.30.0] - 2026-09-24
+
+- feat: UIfix.md 3.1: settings search box filters fields as you type. Adds an 'Ayarlarda ara' search input to the settings page that matches field labels, dotted config paths and help text. While searching, category tabs hide and matches span every section; the match count is announced via role=status, Escape and the Temizle button reset the query, and an empty result explains itself. Renames the render() array guard to a filter predicate (equivalent behavior, keeps malformed literals from creating stray inputs) and updates the unit/integration assertions accordingly.
+
 ## [0.29.3] - 2026-09-24
 
 - maint: UIfix.md 2.1-2.2: base.css token dedup, layering docs, coherence builder note. 2.1: base.css no longer re-declares the :root design tokens (they live only in theme.css); the recommended theme-then-base link order is documented with the !important sweep deferred pending visual QA. 2.2: coherence panel's three inline onclick builders (reEnrollButton, issue merge action, dupcard/mergeAll/mergePair) documented as deferred to a combined CSP pass.

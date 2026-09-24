@@ -645,8 +645,10 @@ def test_configuration_ui_and_validation(demo_config):
         assert "Model ve ses işleme yapılandırmasını yönetin." in response.text
         assert "enrollment.gsm_use_channel_sides" in response.text
         assert "enrollment.gsm_extract_roles" in response.text
-        assert "if(!Array.isArray(spec)) return;" in response.text
+        assert "group.fields.filter(spec=>Array.isArray(spec)" in response.text
         assert "input.dataset.path||''" in response.text
+        # Settings search: filter-as-you-type over labels, paths and help text.
+        assert '<input id="search" type="search"' in response.text
 
         response = client.get("/v1/config")
         assert response.status_code == 200
