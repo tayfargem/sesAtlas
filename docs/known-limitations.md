@@ -58,7 +58,6 @@ Durum doğrulaması: 0.23.1 çalışma ağacı (2026-09-24).
 
 ## Test ve gözlemlenebilirlik
 
-- Registry eşzamanlı yazma ve bozuk JSON testleri.
 - Uyumsuz model ve bozuk vektör içe aktarma entegrasyon testleri.
 - Benchmark geçici dosya temizleme hata testi.
 - Playwright erişilebilirlik/keyboard ve responsive görsel regresyon testi.

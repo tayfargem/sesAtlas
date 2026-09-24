@@ -34,7 +34,7 @@ class PathsConfig(StrictModel):
     models: Path = Path("models")
     enrollment: Path = Path("data/enrollment")
     calibration: Path = Path("data/calibration/matching.json")
-    data_sources: Path = Path("data/data-sources.json")
+    data_sources: Path = Path("data/data-sources.db")
 
 
 class AudioConfig(StrictModel):

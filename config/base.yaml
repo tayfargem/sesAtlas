@@ -1,6 +1,6 @@
 # Complete shared schema. Profile files override only intentional differences.
 app: {mode: identify, device: auto}
-paths: {database: data/database/speakers.db, index: data/indexes/speakers.faiss, models: models, enrollment: data/enrollment, calibration: data/calibration/matching.json}
+paths: {database: data/database/speakers.db, index: data/indexes/speakers.faiss, models: models, enrollment: data/enrollment, calibration: data/calibration/matching.json, data_sources: data/data-sources.db}
 audio:
   target_sample_rate: 16000
   # mono + prefer_channel_separation=true is contradictory; auto lets the loader

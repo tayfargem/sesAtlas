@@ -1,10 +1,8 @@
 feat: API güvenlik ve veri yönetişimi — auth, rol kontrolü, rate limit, CORS, retention/hard-delete, encryption-at-rest, embedding silme doğrulaması ve audit olayları
 
 feat: api/app.py (~2050 satır) orkestrasyonunu application/ servislerine böl (benchmark config override, veri kaynağı importu, ses kaynağı çözümleme)
-feat: veri kaynağı registry'sini SQLite'a taşı (çok worker güvenliği; süreç içi RLock yeterli değil)
 feat: kalıcı job tablosu, progress endpoint, iptal ve kalıcı hata raporu (arka plan işleri)
 
-test: registry eşzamanlı yazma ve bozuk JSON testleri
 test: uyumsuz model ve bozuk vektör içe aktarma entegrasyon testleri
 test: benchmark geçici dosya temizleme hata testi
 test: Playwright erişilebilirlik/keyboard ve responsive görsel regresyon testi

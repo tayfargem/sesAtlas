@@ -118,8 +118,11 @@ devam etmesidir.
 ## Ortak veri kaynağı akışı
 
 `DataSourceRegistry`, uygulama veritabanından ayrı bir kontrol düzlemi olarak
-`data/data-sources.json` içinde yalnız kaynak kimliği, türü, yolu, etkinlik durumu ve özet
-istatistikleri tutar. Ses dosyalarını kopyalamaz. Etkin klasör kaynakları üç tüketiciye açılır:
+`data/data-sources.db` içinde yalnız kaynak kimliği, türü, yolu, etkinlik durumu ve özet
+istatistikleri tutar. Aynı dizindeki eski `data-sources.json` boş bir veritabanı açılışında
+otomatik aktarılır (dosya `.migrated` olarak arşivlenir, bozuksa `.corrupt` olarak karantinaya
+alınır). WAL modu ve `busy_timeout`, birden çok uvicorn çalışanının kayıt defterini eşzamanlı
+paylaşmasını sağlar. Ses dosyalarını kopyalamaz. Etkin klasör kaynakları üç tüketiciye açılır:
 
 1. Toplu enrollment, ilk klasör seviyesini `speaker_id` kabul ederek tüm/ilk N/seçili kişileri
    doğrudan işler.

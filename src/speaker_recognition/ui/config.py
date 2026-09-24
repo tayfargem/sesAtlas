@@ -88,7 +88,7 @@ const groups = [
     ['paths.models','Model klasörü','text','İnternetsiz çalışma için model cache kökü.'],
     ['paths.enrollment','Enrollment klasörü','text','Referans ses saklama açıksa kullanılacak klasör.'],
     ['paths.calibration','Eşleme kalibrasyonu','text','Skorlama kalibrasyon artefaktının yolu; kalibrasyon zorunluysa güncel olmaması aramayı durdurur.'],
-    ['paths.data_sources','Veri kaynakları kaydı','text','Klasör/SQLite kaynak envanterinin tutulduğu JSON dosyası.']
+    ['paths.data_sources','Veri kaynakları kaydı','text','Klasör/SQLite kaynak envanterinin tutulduğu SQLite veritabanı.']
   ]},
   {title:'Ses işleme', fields:[
     ['audio.target_sample_rate','Hedef örnekleme','number','Modeller için 16000 Hz önerilir.', null, 1, null, 1],

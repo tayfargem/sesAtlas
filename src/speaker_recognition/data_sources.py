@@ -418,17 +418,138 @@ def database_inventory(path: Path) -> list[dict[str, Any]]:
         connection.close()
 
 
+_REGISTRY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS data_sources (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    path TEXT NOT NULL UNIQUE,
+    source_type TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL,
+    stats TEXT NOT NULL,
+    speaker_id_pattern TEXT,
+    folder_layout TEXT
+);
+"""
+
+
+def _is_sqlite(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        with path.open("rb") as handle:
+            return handle.read(16) == b"SQLite format 3\x00"
+    except OSError:
+        return False
+
+
+def _row_to_source(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "path": row["path"],
+        "sourceType": row["source_type"],
+        "enabled": bool(row["enabled"]),
+        "updatedAt": row["updated_at"],
+        "stats": json.loads(row["stats"]),
+        "speakerIdPattern": row["speaker_id_pattern"],
+        "folderLayout": row["folder_layout"],
+    }
+
+
+def _source_to_row(source: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        source["id"],
+        source["name"],
+        source["path"],
+        source["sourceType"],
+        int(bool(source.get("enabled", True))),
+        source["updatedAt"],
+        json.dumps(source.get("stats") or {}, ensure_ascii=False),
+        source.get("speakerIdPattern"),
+        source.get("folderLayout"),
+    )
+
+
 class DataSourceRegistry:
     def __init__(self, path: Path):
         self.path = path
         self._lock = RLock()
         self.warning: str | None = None
+        self._connection: sqlite3.Connection | None = None
+        path.parent.mkdir(parents=True, exist_ok=True)
 
-    def _quarantine(self, detail: str) -> None:
-        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-        backup = self.path.with_name(f"{self.path.name}.{stamp}.corrupt")
+    def _ensure_connection(self) -> sqlite3.Connection:
+        if self._connection is not None:
+            return self._connection
+        with self._lock:
+            if self._connection is not None:
+                return self._connection
+            path = self.path
+            in_place_legacy = path.is_file() and not _is_sqlite(path)
+            legacy_records = self._consume_legacy(path) if in_place_legacy else []
+            connection = sqlite3.connect(path, check_same_thread=False)
+            connection.row_factory = sqlite3.Row
+            # WAL plus a busy timeout let several uvicorn workers share the
+            # registry database; read-only requests never block the single writer.
+            connection.execute("PRAGMA journal_mode = WAL")
+            connection.execute("PRAGMA busy_timeout = 5000")
+            connection.executescript(_REGISTRY_SCHEMA)
+            for record in legacy_records:
+                self._insert(connection, record)
+            if not in_place_legacy and path.suffix != ".json":
+                legacy = path.with_suffix(".json")
+                if (
+                    legacy.is_file()
+                    and not _is_sqlite(legacy)
+                    and self._entry_count(connection) == 0
+                ):
+                    for record in self._consume_legacy(legacy):
+                        self._insert(connection, record)
+            connection.commit()
+            self._connection = connection
+            return connection
+
+    def _entry_count(self, connection: sqlite3.Connection) -> int:
+        row = connection.execute("SELECT COUNT(*) AS count FROM data_sources").fetchone()
+        return int(row["count"])
+
+    def _insert(self, connection: sqlite3.Connection, source: dict[str, Any]) -> None:
+        connection.execute(
+            """INSERT INTO data_sources
+               (id, name, path, source_type, enabled, updated_at, stats,
+                speaker_id_pattern, folder_layout)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            _source_to_row(source),
+        )
+
+    def _consume_legacy(self, legacy: Path) -> list[dict[str, Any]]:
         try:
-            self.path.replace(backup)
+            value = json.loads(legacy.read_text(encoding="utf-8"))
+            if isinstance(value, list):
+                value = {"schemaVersion": REGISTRY_SCHEMA_VERSION, "sources": value}
+            catalog = DataSourceCatalog.model_validate(value)
+            if catalog.schemaVersion != REGISTRY_SCHEMA_VERSION:
+                raise ValueError(f"unsupported schemaVersion {catalog.schemaVersion}")
+        except (OSError, json.JSONDecodeError, ValidationError, ValueError) as exc:
+            self._quarantine(legacy, str(exc))
+            return []
+        records = [source.model_dump() for source in catalog.sources]
+        renamed = legacy.with_name(legacy.name + ".migrated")
+        try:
+            legacy.replace(renamed)
+        except OSError as exc:
+            self.warning = f"Data-source registry migrated but could not archive {legacy}: {exc}"
+            logger.error(self.warning)
+        else:
+            self.warning = None
+        return records
+
+    def _quarantine(self, path: Path, detail: str) -> None:
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+        backup = path.with_name(f"{path.name}.{stamp}.corrupt")
+        try:
+            path.replace(backup)
             self.warning = f"Invalid data-source registry moved to {backup}: {detail}"
         except OSError as exc:
             self.warning = f"Invalid data-source registry could not be quarantined: {exc}"
@@ -436,32 +557,9 @@ class DataSourceRegistry:
 
     def list(self) -> list[dict[str, Any]]:
         with self._lock:
-            if not self.path.is_file():
-                return []
-            try:
-                value = json.loads(self.path.read_text(encoding="utf-8"))
-                if isinstance(value, list):
-                    value = {"schemaVersion": REGISTRY_SCHEMA_VERSION, "sources": value}
-                catalog = DataSourceCatalog.model_validate(value)
-                if catalog.schemaVersion != REGISTRY_SCHEMA_VERSION:
-                    raise ValueError(f"unsupported schemaVersion {catalog.schemaVersion}")
-            except (OSError, json.JSONDecodeError, ValidationError, ValueError) as exc:
-                self._quarantine(str(exc))
-                return []
-            self.warning = None
-            return [source.model_dump() for source in catalog.sources]
-
-    def _write(self, sources: list_type[dict[str, Any]]) -> None:
-        catalog = DataSourceCatalog.model_validate(
-            {"schemaVersion": REGISTRY_SCHEMA_VERSION, "sources": sources}
-        )
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(self.path.suffix + ".tmp")
-        temporary.write_text(
-            json.dumps(catalog.model_dump(), indent=2, ensure_ascii=False), encoding="utf-8"
-        )
-        temporary.replace(self.path)
-        self.warning = None
+            connection = self._ensure_connection()
+            rows = connection.execute("SELECT * FROM data_sources").fetchall()
+            return [_row_to_source(row) for row in rows]
 
     def get(self, source_id: str, *, enabled_only: bool = True) -> dict[str, Any]:
         source = next((item for item in self.list() if item.get("id") == source_id), None)
@@ -491,6 +589,15 @@ class DataSourceRegistry:
             raise ValueError("Selected file is not a supported audio file")
         return candidate
 
+    def _duplicate(self, registered_path: Path, exclude: str | None) -> dict[str, Any] | None:
+        for item in self.list():
+            if (
+                item.get("id") != exclude
+                and Path(item.get("path", "")).resolve() == registered_path
+            ):
+                return item
+        return None
+
     def add(
         self,
         name: str,
@@ -510,16 +617,8 @@ class DataSourceRegistry:
             layout = None
         inspected = inspect_source(path, source_type, compiled, layout if layout == "gsm" else None)
         with self._lock:
-            sources = self.list()
-            duplicate = next(
-                (
-                    item
-                    for item in sources
-                    if Path(item.get("path", "")).resolve() == Path(inspected["path"])
-                ),
-                None,
-            )
-            if duplicate is not None:
+            connection = self._ensure_connection()
+            if self._duplicate(Path(inspected["path"]), exclude=None) is not None:
                 raise ValueError(f"Data source path is already registered: {inspected['path']}")
             source = {
                 "id": uuid4().hex,
@@ -530,8 +629,13 @@ class DataSourceRegistry:
                 "folderLayout": layout,
                 **inspected,
             }
-            sources.append(source)
-            self._write(sources)
+            try:
+                with connection:
+                    self._insert(connection, source)
+            except sqlite3.IntegrityError:
+                raise ValueError(
+                    f"Data source path is already registered: {inspected['path']}"
+                ) from None
             return source
 
     def update(
@@ -548,8 +652,7 @@ class DataSourceRegistry:
         folder_layout: str | None = None,
     ):
         with self._lock:
-            sources = self.list()
-            source = next((item for item in sources if item.get("id") == source_id), None)
+            source = next((item for item in self.list() if item.get("id") == source_id), None)
             if source is None:
                 raise KeyError(source_id)
             target_type = source_type or source["sourceType"]
@@ -587,17 +690,12 @@ class DataSourceRegistry:
                     compiled,
                     resolved_layout if resolved_layout == "gsm" else None,
                 )
-                duplicate = next(
-                    (
-                        item
-                        for item in sources
-                        if item.get("id") != source_id
-                        and Path(item.get("path", "")).resolve() == Path(inspected["path"])
-                    ),
-                    None,
-                )
-                if duplicate is not None:
-                    raise ValueError(f"Data source path is already registered: {inspected['path']}")
+                if (
+                    self._duplicate(Path(inspected["path"]), exclude=source_id) is not None
+                ):
+                    raise ValueError(
+                        f"Data source path is already registered: {inspected['path']}"
+                    )
                 source.update(inspected)
                 source["folderLayout"] = resolved_layout
             if name is not None:
@@ -610,13 +708,38 @@ class DataSourceRegistry:
             if pattern_changed:
                 source["speakerIdPattern"] = (speaker_id_pattern or "").strip() or None
             source["updatedAt"] = _now()
-            self._write(sources)
+            connection = self._ensure_connection()
+            try:
+                with connection:
+                    connection.execute(
+                        """UPDATE data_sources SET
+                           name = ?, path = ?, source_type = ?, enabled = ?, updated_at = ?,
+                           stats = ?, speaker_id_pattern = ?, folder_layout = ?
+                           WHERE id = ?""",
+                        (
+                            source["name"],
+                            source["path"],
+                            source["sourceType"],
+                            int(bool(source.get("enabled", True))),
+                            source["updatedAt"],
+                            json.dumps(source.get("stats") or {}, ensure_ascii=False),
+                            source.get("speakerIdPattern"),
+                            source.get("folderLayout"),
+                            source_id,
+                        ),
+                    )
+            except sqlite3.IntegrityError:
+                raise ValueError(
+                    f"Data source path is already registered: {source['path']}"
+                ) from None
             return source
 
     def delete(self, source_id: str) -> None:
         with self._lock:
-            sources = self.list()
-            remaining = [item for item in sources if item.get("id") != source_id]
-            if len(remaining) == len(sources):
+            connection = self._ensure_connection()
+            with connection:
+                cursor = connection.execute(
+                    "DELETE FROM data_sources WHERE id = ?", (source_id,)
+                )
+            if cursor.rowcount == 0:
                 raise KeyError(source_id)
-            self._write(remaining)
