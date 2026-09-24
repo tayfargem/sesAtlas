@@ -58,6 +58,7 @@ from speaker_recognition.data_sources import (
     detect_folder_layout,
     folder_inventory,
     inspect_source,
+    library_store_stats,
 )
 from speaker_recognition.embedding.registry import known_embedding_models
 from speaker_recognition.enrollment import (
@@ -716,6 +717,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 "managed": False,
                 "sourceType": "library",
                 "path": str(store_root),
+                "stats": library_store_stats(store_root),
             }
         )
         return {"sources": sources}

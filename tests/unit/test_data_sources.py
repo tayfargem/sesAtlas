@@ -1,6 +1,34 @@
 import pytest
 
-from speaker_recognition.data_sources import DataSourceRegistry, folder_inventory
+from speaker_recognition.data_sources import (
+    DataSourceRegistry,
+    folder_inventory,
+    library_store_stats,
+)
+
+
+def test_library_store_stats_count_files_and_speaker_folders(tmp_path, tone_factory):
+    root = tmp_path / "store"
+    for speaker in ("s1", "s2"):
+        nested = root / speaker / "model"
+        nested.mkdir(parents=True)
+        tone_factory(f"{speaker}.wav", 300).replace(nested / "sample.wav")
+
+    stats = library_store_stats(root)
+
+    assert stats["fileCount"] == 2
+    assert stats["speakerCount"] == 2
+    assert stats["totalBytes"] > 0
+    assert stats["totalDurationSeconds"] == 0.0
+
+
+def test_library_store_stats_are_zero_when_store_is_missing(tmp_path):
+    assert library_store_stats(tmp_path / "missing") == {
+        "fileCount": 0,
+        "speakerCount": 0,
+        "totalBytes": 0,
+        "totalDurationSeconds": 0.0,
+    }
 
 
 def test_folder_data_source_statistics_are_persisted(tmp_path, tone_factory):

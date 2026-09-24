@@ -304,6 +304,35 @@ def _database_stats(path: Path) -> dict[str, Any]:
     return result
 
 
+def library_store_stats(root: Path) -> dict[str, Any]:
+    """Cheap inventory stats for the enrollment reference store.
+
+    Mirrors the folder stats shape (``fileCount``/``speakerCount``/``totalBytes``/
+    ``totalDurationSeconds``) without probing audio headers, so the data-source
+    listing stays fast for large stores; first-level folders count as speakers,
+    matching :func:`_audio_stats`. ``totalDurationSeconds`` stays 0 because a
+    real value would require a header probe of every recording.
+    """
+    resolved = root.expanduser()
+    if not resolved.is_dir():
+        return {
+            "fileCount": 0,
+            "speakerCount": 0,
+            "totalBytes": 0,
+            "totalDurationSeconds": 0.0,
+        }
+    files = [p for p in resolved.rglob("*") if p.is_file() and p.suffix.lower() in AUDIO_SUFFIXES]
+    speakers = {
+        p.relative_to(resolved).parts[0] for p in files if len(p.relative_to(resolved).parts) > 1
+    }
+    return {
+        "fileCount": len(files),
+        "speakerCount": len(speakers),
+        "totalBytes": sum(p.stat().st_size for p in files),
+        "totalDurationSeconds": 0.0,
+    }
+
+
 def inspect_source(
     path: Path,
     source_type: str,

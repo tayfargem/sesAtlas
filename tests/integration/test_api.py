@@ -1591,6 +1591,15 @@ def test_data_sources_list_reports_library_store(demo_config):
         assert store["managed"] is False
         assert store["enabled"] is demo_config.enrollment.store_reference_audio
         assert store["path"] == str(demo_config.paths.enrollment.resolve())
+        # The listing contract (and the Kaynaklar panel) expects every item to
+        # carry the stats shape; the store is informational and unprobed.
+        assert set(store["stats"]) == {
+            "fileCount",
+            "speakerCount",
+            "totalBytes",
+            "totalDurationSeconds",
+        }
+        assert all(isinstance(store["stats"][key], (int, float)) for key in store["stats"])
 
 
 def test_library_recordings_empty_when_store_disabled(demo_config):
