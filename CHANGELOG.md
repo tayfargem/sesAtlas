@@ -2,6 +2,18 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.38.5] - 2026-09-25
+
+- fix: benchmark and API error handling. Unknown-speaker rows that yield no detected
+  speaker now count as correctly rejected instead of silently vanishing, scaling runs
+  pass their warm-up count through the benchmark call (no more mutating shared config,
+  which could race concurrent requests) and reject empty scales, the CLI parses
+  `--scales` safely, the JSON batch analyzer accepts string-form `allMetrics`
+  ("true"/"false"/"yes"/"on"/"1"), and the API's per-endpoint duplicate exception
+  handlers were removed in favor of the single centralized mapping in
+  `exception_handlers.py`, which now also surfaces VAD diagnostics on 422 no-speech
+  responses.
+
 ## [0.38.4] - 2026-09-25
 
 - fix: batch/CLI error handling and plumbing. Directory batch enrollment now honors
