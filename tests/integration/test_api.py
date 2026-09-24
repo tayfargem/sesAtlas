@@ -1611,7 +1611,7 @@ def test_data_sources_list_reports_library_store(demo_config):
             "totalBytes",
             "totalDurationSeconds",
         }
-        assert all(isinstance(store["stats"][key], (int, float)) for key in store["stats"])
+        assert all(isinstance(store["stats"][key], int | float) for key in store["stats"])
 
 
 def test_library_recordings_empty_when_store_disabled(demo_config):
