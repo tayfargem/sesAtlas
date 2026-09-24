@@ -2,6 +2,13 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.38.7] - 2026-09-25
+
+- maint: quality-gate cleanup. CPU affinity probing now dereferences
+  `os.sched_getaffinity` through `getattr` so type checking passes on platforms
+  whose stubs lack the POSIX-only attribute, and the integration suite's data-store
+  assertion uses `int | float` in `isinstance` instead of the tuple form.
+
 ## [0.38.6] - 2026-09-25
 
 - fix: model-lifecycle of optional backends. The sherpa-onnx diarizer loads the ONNX

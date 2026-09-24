@@ -58,9 +58,12 @@ def _read_int(path: Path) -> int | None:
 
 def _affinity_cpus() -> int:
     """CPU affinity is the authoritative per-process limit when it exists."""
+    get_affinity = getattr(os, "sched_getaffinity", None)
+    if get_affinity is None:
+        return os.cpu_count() or 1
     try:
-        return len(os.sched_getaffinity(0))
-    except (AttributeError, OSError):  # Windows/macOS and restricted sandboxes
+        return len(get_affinity(0))
+    except OSError:  # restricted sandboxes
         return os.cpu_count() or 1
 
 
