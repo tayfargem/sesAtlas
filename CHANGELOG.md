@@ -2,6 +2,11 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.24.0] - 2026-09-24
+
+- feat: toplu analiz altyapısı. `POST /v1/analysis/batch` (multipart), `POST /v1/data-sources/{id}/process-batch` ve `POST /v1/library/process` uçları beş işlemi de (identify/verify/process/emotion/transcribe) dosya başına `{total, completed, failed, results}` satırlarıyla koşturur; per-dosya hatalar satır olarak `ERROR` döner ve tek ağır iş slotunda `phase=upload → analyze` ilerlemesiyle (checkpoint, duraklat/durdur) çalışır. Toplu döngü, job slotunu her dosya için bir kez yakalayan yol yerine executor'ı doğrudan çağırır.
+- feat: `GET /v1/library/recordings` — `enrollment.store_reference_audio` açıkken kataloğun saklanan referans kayıtlarını (kişi → `sha256(kimlik)[:24]/model/…` dosyaları) listeler; kapalı/boşsa `storeReferenceAudio: false` ve boş liste döner. İş şeridi `analyze` aşaması ("Sesler analiz ediliyor") etiketi kazanır.
+
 ## [0.23.6] - 2026-09-24
 
 - fix: give hybrid retrieval a zero-evidence default and aggregate each score matrix

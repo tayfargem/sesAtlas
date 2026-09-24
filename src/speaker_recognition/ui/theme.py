@@ -39,7 +39,7 @@ VERSION_JS = r"""(()=>{const footer=document.querySelector('.app-footer');if(!fo
 
 THEME_JS += VERSION_JS
 
-JOB_WATCHER_JS = r"""window.sesatlasJobPhase={upload:'Dosyalar yükleniyor',enroll:'Konuşmacı kaydediliyor'};
+JOB_WATCHER_JS = r"""window.sesatlasJobPhase={upload:'Dosyalar yükleniyor',enroll:'Konuşmacı kaydediliyor',analyze:'Sesler analiz ediliyor'};
 window.sesatlasJobBar=function(job){const pct=Number(job.percent||0);const state=job.state&&job.state!=='running'?`<span class="job-state">${job.state==='paused'?'⏸ Duraklatıldı':'⛔ Durduruldu'}</span> `:'';const phase=(window.sesatlasJobPhase[job.phase]||'');const phaseTag=phase?`<span class="job-phase">${phase}</span> · `:'';const idle=job.state&&job.state!=='running';const stale=idle||Number(job.lastUpdateAgeSeconds||0)<=4?'':` · son ilerleme ${Number(job.lastUpdateAgeSeconds).toFixed(0)} sn önce`;return `<div class="jobbar"><div class="jobbar-track"><div class="jobbar-fill" style="width:${Math.max(2,pct)}%"></div></div><span class="jobbar-text">${state}${phaseTag}${job.done}/${job.total} · %${pct.toFixed?pct.toFixed(1):pct} · ${Number(job.elapsedSeconds||0).toFixed(0)} sn${job.errors?` · ${job.errors} hata`:''}${stale}</span></div>${job.currentFile?`<div class="jobbar-current">${String(job.currentFile)}</div>`:''}`};
 window.sesatlasRunWithProgress=function(postPromise,onTick,onSettled,onIdleTick){let settled=false;const t0=Date.now();const timer=setInterval(async()=>{if(settled)return;try{const d=await(await fetch('/v1/jobs/active')).json();if(settled)return;if(d.active){onTick(d)}else if(onIdleTick){onIdleTick((Date.now()-t0)/1000)}}catch(e){}},700);const finish=(value,error)=>{if(settled)return;settled=true;setTimeout(()=>{clearInterval(timer);onSettled(value,error)},200)};postPromise.then(v=>finish(v,null)).catch(e=>finish(null,e))};"""
 
@@ -49,7 +49,7 @@ JOB_STRIP_JS = r"""window.sesatlasJobStrip=(function(){
 const ID='appJobStrip',POLL=1000;
 let host=null,timer=null,lastActionKey='',lastAnnounce='',errorTimer=0;
 const esc=window.sesatlasEsc||(v=>String(v??''));
-const labels={upload:'Dosyalar yükleniyor',enroll:'Konuşmacı kaydediliyor'};
+const labels={upload:'Dosyalar yükleniyor',enroll:'Konuşmacı kaydediliyor',analyze:'Sesler analiz ediliyor'};
 function errorNode(){return host.querySelector('.app-job-error')}
 function say(text){const node=errorNode();node.textContent=text;if(errorTimer)clearTimeout(errorTimer);if(text)errorTimer=setTimeout(()=>{node.textContent=''},6000)}
 function friendly(message){const text=String(message||'');if(text==='Job was stopped')return 'Kayıt durduruldu; tamamlanan konuşmacılar kataloğa kaydedildi.';if(/already running/i.test(text))return 'Sistemde başka bir ağır iş sürüyor; lütfen onun bitmesini bekleyin.';if(/^No active job/i.test(text))return'Çalışan bir iş yok.';return text}

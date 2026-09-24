@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager, contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import asdict
 from functools import partial
+from hashlib import sha256
 from pathlib import Path
 from threading import RLock
 from typing import Annotated, Any, Literal, cast
@@ -48,6 +49,7 @@ from speaker_recognition.config.models import (
     extract_extraction_config,
 )
 from speaker_recognition.data_sources import (
+    AUDIO_SUFFIXES,
     DataSourceRegistry,
     collect_speakers,
     compile_speaker_pattern,
@@ -108,7 +110,12 @@ from speaker_recognition.versions import ALGORITHM_VERSIONS
 
 from .exception_handlers import register_handlers
 from .helpers import temp_upload_file
-from .inference_executor import InferenceRequest, create_inference_executor
+from .inference_executor import (
+    InferenceCrashError,
+    InferenceRequest,
+    InferenceTimeoutError,
+    create_inference_executor,
+)
 from .jobs import JobBusyError, JobHandle, JobManager
 from .local_path_picker import select_local_path
 from .playback import PlaybackStore, audio_media_type
@@ -266,6 +273,11 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             holder.update(manager=manager, runtime=runtime)
         return runtime
 
+    def _execute_request(request: InferenceRequest) -> dict[str, Any]:
+        """Run one analysis request through the configured (isolated) executor."""
+        executor = create_inference_executor(state.config, services=services)
+        return executor.run(request, config=state.config)
+
     def _run_inference(request: InferenceRequest) -> dict[str, Any]:
         """Run one analysis request outside the API process when configured.
 
@@ -276,10 +288,68 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         """
         job_manager.begin("analysis", 0, "Ses analizi çalışıyor…")
         try:
-            executor = create_inference_executor(state.config, services=services)
-            return executor.run(request, config=state.config)
+            return _execute_request(request)
         finally:
             job_manager.finish()
+
+    def _run_analysis_batch(
+        handle: JobHandle,
+        entries: list[tuple[str, Path]],
+        operation: str,
+        *,
+        speaker_id: str | None = None,
+        metric: str | None = None,
+    ) -> dict[str, Any]:
+        """Run one operation over many audio files under a shared job handle.
+
+        Entries are ``(label, path)`` pairs; the label is the file name/relative
+        path shown in the UI. A per-file failure (invalid audio, worker crash or
+        timeout, missing model) becomes an ``ERROR`` row instead of aborting the
+        batch. A user stop surfaces as ``409 JOB_CANCELLED`` at the next
+        :meth:`JobHandle.checkpoint`. The batch loop runs the executor directly
+        so it can checkpoint between files instead of claiming the analysis slot
+        once per file like :func:`_run_inference`.
+        """
+        results: list[dict[str, Any]] = []
+        for label, path in entries:
+            handle.checkpoint()
+            item: dict[str, Any] = {"file": label, "path": str(path)}
+            try:
+                payload = _execute_request(
+                    InferenceRequest(
+                        operation=operation,
+                        path=str(path),
+                        metric=metric,
+                        speaker_id=speaker_id,
+                        filename=path.name,
+                    )
+                )
+                item.update({"status": "COMPLETED", **payload})
+            except (
+                SpeakerRecognitionError,
+                InferenceCrashError,
+                InferenceTimeoutError,
+                ValueError,
+                OSError,
+            ) as exc:
+                handle.advance(current=label, error=True)
+                item["status"] = "ERROR"
+                item["error"] = str(exc)
+            else:
+                handle.advance(current=label)
+            results.append(item)
+        completed = sum(1 for item in results if item["status"] == "COMPLETED")
+        return {
+            "total": len(results),
+            "completed": completed,
+            "failed": len(results) - completed,
+            "results": results,
+        }
+
+    def _begin_analysis_batch(entries: list[tuple[str, Path]]) -> JobHandle:
+        return job_manager.begin(
+            "analysis", len(entries), "Sesler analiz ediliyor…", phase="analyze", controllable=True
+        )
 
     def validated_config(payload: dict[str, Any]) -> ApplicationConfig:
         try:
@@ -874,6 +944,177 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             filename=path.name,
         )
         return _run_inference(request)
+
+    @application.post("/v1/data-sources/{source_id}/process-batch")
+    def process_data_source_audio_batch(source_id: str, payload: Annotated[dict[str, Any], Body()]):
+        operation = str(payload.get("operation", "identify"))
+        if operation not in {"identify", "verify", "process", "emotion", "transcribe"}:
+            raise HTTPException(status_code=422, detail="Unsupported operation")
+        metric = payload.get("metric")
+        if metric not in {None, "cosine", "l2", "hamming", "hybrid"}:
+            raise HTTPException(status_code=422, detail="Unsupported metric")
+        speaker_id = str(payload.get("speakerId", "")).strip() or None
+        if operation == "verify" and not speaker_id:
+            raise HTTPException(status_code=422, detail="speakerId is required for verify")
+        raw_paths = payload.get("paths")
+        if not isinstance(raw_paths, list) or not raw_paths:
+            raise HTTPException(status_code=422, detail="paths must be a non-empty list")
+        try:
+            source = data_sources.get(source_id)
+            ensure_allowed_data_path(source["path"])
+            resolved = [data_sources.resolve_audio(source_id, str(item)) for item in raw_paths]
+        except (KeyError, OSError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        root = Path(source["path"]).resolve()
+        entries = [(str(path.relative_to(root)).replace("\\", "/"), path) for path in resolved]
+        handle = _begin_analysis_batch(entries)
+        try:
+            return _run_analysis_batch(
+                handle,
+                entries,
+                "identify_metrics"
+                if operation == "identify" and payload.get("allMetrics")
+                else operation,
+                speaker_id=speaker_id,
+                metric=metric,
+            )
+        finally:
+            job_manager.finish()
+
+    @application.get("/v1/library/recordings")
+    def library_recordings():
+        """Retained reference recordings of the enrolled speaker library.
+
+        The enrollment audio store keeps one folder per speaker
+        (``sha256(speaker_id)[:24]``) with a subfolder per embedding model; only
+        speakers that still have at least one retained audio file are listed.
+        """
+        store_root = state.config.paths.enrollment.resolve()
+        speakers: list[dict[str, Any]] = []
+        for row in services().repository.list_speakers(include_inactive=False):
+            external_id = str(row["external_id"])
+            folder = store_root / sha256(external_id.encode("utf-8")).hexdigest()[:24]
+            if not folder.is_dir():
+                continue
+            recordings = [
+                {"path": str(path), "model": model_dir.name}
+                for model_dir in sorted(item for item in folder.iterdir() if item.is_dir())
+                for path in sorted(
+                    item
+                    for item in model_dir.rglob("*")
+                    if item.is_file() and item.suffix.lower() in AUDIO_SUFFIXES
+                )
+            ]
+            if recordings:
+                speakers.append(
+                    {
+                        "speakerId": external_id,
+                        "displayName": row.get("display_name"),
+                        "recordings": recordings,
+                    }
+                )
+        speakers.sort(key=lambda item: item["speakerId"])
+        return {
+            "storeReferenceAudio": state.config.enrollment.store_reference_audio,
+            "root": str(store_root),
+            "speakers": speakers,
+        }
+
+    @application.post("/v1/library/process")
+    def process_library_recordings(payload: Annotated[dict[str, Any], Body()]):
+        operation = str(payload.get("operation", "identify"))
+        if operation not in {"identify", "verify", "process", "emotion", "transcribe"}:
+            raise HTTPException(status_code=422, detail="Unsupported operation")
+        metric = payload.get("metric")
+        if metric not in {None, "cosine", "l2", "hamming", "hybrid"}:
+            raise HTTPException(status_code=422, detail="Unsupported metric")
+        speaker_id = str(payload.get("speakerId", "")).strip() or None
+        if operation == "verify" and not speaker_id:
+            raise HTTPException(status_code=422, detail="speakerId is required for verify")
+        raw_paths = payload.get("paths")
+        if not isinstance(raw_paths, list) or not raw_paths:
+            raise HTTPException(status_code=422, detail="paths must be a non-empty list")
+        store_root = state.config.paths.enrollment.resolve()
+        resolved: list[Path] = []
+        for raw in raw_paths:
+            candidate = Path(str(raw)).expanduser().resolve()
+            if store_root not in candidate.parents or not candidate.is_file():
+                raise HTTPException(
+                    status_code=422, detail="Recording path is outside the enrollment store"
+                )
+            if candidate.suffix.lower() not in AUDIO_SUFFIXES:
+                raise HTTPException(
+                    status_code=422, detail="Recording is not a supported audio file"
+                )
+            resolved.append(candidate)
+        entries = [(path.name, path) for path in resolved]
+        handle = _begin_analysis_batch(entries)
+        try:
+            return _run_analysis_batch(
+                handle,
+                entries,
+                "identify_metrics"
+                if operation == "identify" and payload.get("allMetrics")
+                else operation,
+                speaker_id=speaker_id,
+                metric=metric,
+            )
+        finally:
+            job_manager.finish()
+
+    @application.post("/v1/analysis/batch")
+    async def batch_analysis(
+        operation: Annotated[
+            Literal["identify", "verify", "process", "emotion", "transcribe"], Form()
+        ],
+        audio_files: Annotated[list[UploadFile], File()],
+        relative_paths: Annotated[list[str], Form()],
+        speaker_id: Annotated[str | None, Form()] = None,
+        metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
+        all_metrics: Annotated[bool, Form()] = False,
+    ):
+        if not audio_files:
+            raise HTTPException(status_code=422, detail="At least one audio file is required")
+        if len(audio_files) != len(relative_paths):
+            raise EnrollmentValidationError(
+                "audio_files and relative_paths must contain the same number of items"
+            )
+        if operation == "verify" and not str(speaker_id or "").strip():
+            raise HTTPException(status_code=422, detail="speaker_id is required for verify")
+        handle = job_manager.begin(
+            "analysis",
+            len(audio_files),
+            "Yüklemeler hazırlanıyor…",
+            phase="upload",
+            controllable=True,
+        )
+        try:
+            with tempfile.TemporaryDirectory(prefix="speaker-batch-analysis-") as temporary:
+                upload_root = Path(temporary)
+                entries: list[tuple[str, Path]] = []
+                for index, (upload, relative_path) in enumerate(
+                    zip(audio_files, relative_paths, strict=True), start=1
+                ):
+                    handle.update(done=index - 1, current=relative_path, phase="upload")
+                    destination = batch_upload_destination(upload_root, relative_path)
+                    payload = await upload.read(state.config.api.max_upload_bytes + 1)
+                    if len(payload) > state.config.api.max_upload_bytes:
+                        raise HTTPException(
+                            status_code=413, detail="Uploaded audio exceeds max_upload_bytes"
+                        )
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    destination.write_bytes(payload)
+                    entries.append((relative_path, destination))
+                handle.update(done=len(audio_files), current="", phase="analyze")
+                return _run_analysis_batch(
+                    handle,
+                    entries,
+                    "identify_metrics" if operation == "identify" and all_metrics else operation,
+                    speaker_id=speaker_id,
+                    metric=metric,
+                )
+        finally:
+            job_manager.finish()
 
     @application.get("/v1/data-sources/{source_id}/files")
     def list_data_source_files(source_id: str):
