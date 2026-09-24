@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.29.3] - 2026-09-24
+
+- maint: UIfix.md 2.1-2.2: base.css token dedup, layering docs, coherence builder note. 2.1: base.css no longer re-declares the :root design tokens (they live only in theme.css); the recommended theme-then-base link order is documented with the !important sweep deferred pending visual QA. 2.2: coherence panel's three inline onclick builders (reEnrollButton, issue merge action, dupcard/mergeAll/mergePair) documented as deferred to a combined CSP pass.
+
 ## [0.29.2] - 2026-09-24
 
 - fix: UIfix.md 2.3: Playwright workspace smoke test plus dev dependency. Adds tests/integration/test_ui_smoke.py: boots a real uvicorn server over the demo config, loads /ui/workspace, clicks through all five tabs, checks the enrollment/analysis submit buttons are not stuck disabled, and exercises the player-modal Esc/focus-restore path. Skips when Playwright or a Chromium binary is unavailable. Adds playwright to the dev extra. The new test surfaced a pre-existing display bug: the player modal was a child of #sesatlasPlayer (display:none) so browse() could never show it; the modal is now a separate sibling host element so it renders independently of the bar.

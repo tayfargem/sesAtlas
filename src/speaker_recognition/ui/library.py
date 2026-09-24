@@ -195,6 +195,12 @@ _COH_HTML = """<div class="coh-toolbar">
 <div id="coh-checks"></div>"""
 
 
+# Coherence panel script. This IIFE exposes ``window.sesatlasCoh`` and uses the
+# same delegated/debounced pattern as the catalog. Three builders still emit
+# inline ``onclick=`` strings (reEnrollButton, the renderIssue merge action and
+# the dupcard/mergeAll/mergePair buttons) because they interpolate escaped ids
+# and would need a delegated data-action rewrite plus a CSP pass together; that
+# rewrite is deferred, not forgotten.
 _COH_JS = r"""(()=>{
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
