@@ -12,7 +12,7 @@ calls :func:`preselectSource` for that deep link.
 ENROLLMENT_WIDGET_HTML = r"""<div class="modes en-modes" id="en-modes" role="tablist" aria-label="Kayıt türü">
   <button class="mode active" type="button" role="tab" id="en-mode-enroll" aria-controls="en-workFormPanel" aria-selected="true" tabindex="0" data-en-mode="enroll"><strong>Konuşmacı Kaydet</strong><span>Bir kişiyi referans sesleriyle sisteme ekler.</span></button>
   <button class="mode" type="button" role="tab" id="en-mode-bulk" aria-controls="en-workFormPanel" aria-selected="false" tabindex="-1" data-en-mode="bulk"><strong>Toplu Kayıt</strong><span>Klasör/CSV manifesti veya kayıtlı veri kaynağından çoklu ekleme.</span></button>
-  <button class="mode" type="button" role="tab" id="en-mode-register" aria-controls="en-workFormPanel" aria-selected="false" tabindex="-1" data-en-mode="register"><strong>Kayıt Kaydet</strong><span>Tek ses kaydını diyarlaşıp her konuşmacıyı ayrı ayrı kaydeder.</span></button>
+  <button class="mode" type="button" role="tab" id="en-mode-register" aria-controls="en-workFormPanel" aria-selected="false" tabindex="-1" data-en-mode="register"><strong>Çok Konuşmacılı Kayıt</strong><span>Tek ses kaydını diyarlaşıp her konuşmacıyı ayrı ayrı kaydeder.</span></button>
 </div>
 <section class="card quick-settings" id="en-quickSettings" hidden>
   <div class="card-head">
@@ -104,7 +104,7 @@ ENROLLMENT_WIDGET_HTML = r"""<div class="modes en-modes" id="en-modes" role="tab
         <div id="en-batchSpeakersField" class="field" hidden>
           <label for="en-speakerFilter">Tespit edilen kişiler</label>
           <input id="en-speakerFilter" type="search" class="filter-input" placeholder="Ada veya kimliğe göre filtrele" autocomplete="off">
-          <div class="picker-actions"><button type="button" id="en-speakerAll">Tümünü seç</button><button type="button" id="en-speakerNone">Seçimi kaldır</button><span id="en-inventoryCount" class="hint"></span></div>
+          <div class="picker-actions" id="en-speakerActions"><button type="button" id="en-speakerAll">Tümünü seç</button><button type="button" id="en-speakerNone">Seçimi kaldır</button><span id="en-inventoryCount" class="hint"></span></div>
           <div id="en-batchSpeakers" class="choices" aria-live="polite"></div>
           <small>Kaynak içeriğini kontrollü şekilde kaydedin; liste binlerce kişiyi barındırabilir.</small>
         </div>
@@ -157,10 +157,10 @@ ENROLLMENT_WIDGET_HTML = r"""<div class="modes en-modes" id="en-modes" role="tab
 ENROLLMENT_WIDGET_JS = r"""(()=>{
 const modeInfo={
   enroll:{title:'Konuşmacı kaydet',hint:'Tek veya birden fazla dosyada toplam 20 saniye–5 dakika gerçek konuşma sağlayın.',button:'Konuşmacıyı Kaydet',multiple:true,needsId:true},
-  register:{title:'Kayıt kaydet',hint:'Tek bir ses kaydı diyarlaşır; her konuşmacı kayıt türevli kimliklerle kaydedilir.',button:'Kaydı Kaydet',multiple:false,needsId:false},
+  register:{title:'Çok konuşmacılı kayıt',hint:'Tek bir ses kaydı diyarlaşır; her konuşmacı kayıt türevli kimliklerle kaydedilir.',button:'Konuşmacıları Kaydet',multiple:false,needsId:false},
   bulk:{title:'Toplu konuşmacı kaydı',hint:'Kullanıcı klasörlerini veya CSV manifestini seçin; kayıtlı veri kaynağı da kullanılabilir.',button:'Toplu Kaydı Başlat',multiple:true,needsId:false}
 };
-let mode='enroll',selectedFiles=[],speakers=[],dataSources=[],sourceInventory=[],gsmInventory=null,quickConfig=null,quickSaving=0,quickStatusTimer=0,skippedFiles=0,selectedSpeakerIds=new Set(),selectedPhones=new Set(),inventoryState='idle';
+let mode='enroll',selectedFiles=[],speakers=[],dataSources=[],sourceInventory=[],gsmInventory=null,quickConfig=null,quickSaving=0,quickStatusTimer=0,skippedFiles=0,selectedSpeakerIds=new Set(),selectedPhones=new Set(),inventoryState='idle',loadedSourceId='';
 // Client-side audio precheck: AudioContext-decoded durations keyed by a stable
 // file identity, plus the verdict that keeps an upload from failing server-side.
 const fileChecks=new Map();
@@ -194,18 +194,35 @@ function updateBulkControls(){
   const registered=mode==='bulk'&&$('en-batchOrigin').value==='source';
   const manifest=$('en-batchSource').value==='manifest';
   const gsm=!!gsmInventory;
+  const sourceId=$('en-batchDataSource').value;
+  const selectable=$('en-batchSelection').value==='selected';
   $('en-batchSource').parentElement.hidden=registered;
   $('en-batchManifestField').hidden=mode!=='bulk'||registered||!manifest;
   $('en-batchDataSourceField').hidden=!registered;
   $('en-batchSelectionField').hidden=!registered||gsm;
   $('en-batchLimitField').hidden=!registered||gsm||$('en-batchSelection').value!=='count';
-  $('en-batchSpeakersField').hidden=!registered||gsm||($('en-batchSelection').value!=='selected'&&inventoryState!=='error');
+  // The inventory is shown whenever a source is actually being scanned, resolved
+  // or failed — not only in the explicit "Listeden seç" mode — so the selected
+  // source's content is always visible instead of a silent zero count.
+  $('en-batchSpeakersField').hidden=!registered||gsm||!selectable&&inventoryState==='idle';
+  $('en-speakerActions').hidden=!selectable;
   $('en-gsmField').hidden=!registered||!gsm;
   $('en-drop').hidden=mode==='bulk'||registered;
   $('en-folderPickerField').hidden=mode!=='bulk'||registered;
   if(registered)$('en-formHint').textContent='Seçili veri kaynağındaki mevcut içerik yeniden yüklenmeden kataloğa kaydedilir.';
-  $('en-submit').disabled=mode==='bulk'&&registered&&inventoryState==='loading';
+  if(registered){
+    // The data-source select is pre-populated, so waiting for a change event
+    // would leave the summary at "0 konuşmacı" even though the folder is full.
+    if(sourceId&&sourceId!==loadedSourceId&&inventoryState!=='loading')loadBatchInventory();
+  }else if(loadedSourceId){
+    loadedSourceId='';sourceInventory=[];gsmInventory=null;selectedSpeakerIds=new Set();selectedPhones=new Set();inventoryState='idle';
+  }
+  $('en-submit').disabled=mode==='bulk'&&registered&&bulkPending();
   renderBulkPreview();
+}
+function bulkPending(){
+  if(mode!=='bulk'||$('en-batchOrigin').value!=='source'||gsmInventory)return false;
+  return inventoryState==='loading'||(inventoryState==='idle'&&!!$('en-batchDataSource').value);
 }
 function bulkPlan(){
   if(mode!=='bulk')return null;
@@ -218,7 +235,7 @@ function bulkPlan(){
     const phones=[...selectedPhones];
     return{speakers:phones.length,files:gsmInventory.phones.filter(p=>phones.includes(p.phone)).reduce((sum,p)=>sum+p.validCount,0),ids:phones,scope:'GSM telefonları'};
   }
-  if(inventoryState==='loading')return{speakers:0,files:0,ids:[],scope:'Envanter taranıyor…',pending:true};
+  if(bulkPending())return{speakers:0,files:0,ids:[],scope:'Envanter taranıyor…',pending:true};
   if(inventoryState==='error')return null;
   const selection=$('en-batchSelection').value;
   const limit=Number($('en-batchLimit').value)||10;
@@ -365,12 +382,22 @@ function renderSpeakerChoices(){
   const term=$('en-speakerFilter').value.trim().toLowerCase();
   const items=sourceInventory.filter(item=>!term||`${item.speakerId} ${item.displayName||''}`.toLowerCase().includes(term));
   const shown=items.slice(0,300);
-  $('en-batchSpeakers').innerHTML=shown.length?shown.map(item=>`<label class="pick"><input type="checkbox" class="en-speaker-choice" value="${escapeAttr(item.speakerId)}"${selectedSpeakerIds.has(item.speakerId)?' checked':''}> <b>${escapeHtml(item.displayName||item.speakerId)}</b><span class="muted">${escapeHtml(item.speakerId)} · ${item.fileCount??item.profileCount??0} dosya</span></label>`).join('')+(items.length>shown.length?`<div class="empty">… ve ${items.length-shown.length} kişi daha (arama ile daraltın)</div>`:''):'<div class="empty">Eşleşen kişi yok.</div>';
+  // Outside "Listeden seç" the inventory is a read-only overview: checkboxes
+  // would imply a selection that the plan ignores.
+  const selectable=$('en-batchSelection').value==='selected';
+  const row=item=>{
+    const body=`<b>${escapeHtml(item.displayName||item.speakerId)}</b><span class="muted">${escapeHtml(item.speakerId)} · ${item.fileCount??item.profileCount??0} dosya</span>`;
+    return selectable?`<label class="pick"><input type="checkbox" class="en-speaker-choice" value="${escapeAttr(item.speakerId)}"${selectedSpeakerIds.has(item.speakerId)?' checked':''}> ${body}</label>`:`<div class="pick">${body}</div>`;
+  };
+  $('en-batchSpeakers').innerHTML=shown.length?shown.map(row).join('')+(items.length>shown.length?`<div class="empty">… ve ${items.length-shown.length} kişi daha (arama ile daraltın)</div>`:''):'<div class="empty">Eşleşen kişi yok.</div>';
   $('en-inventoryCount').textContent=`Seçili ${selectedSpeakerIds.size}/${sourceInventory.length} kişi${term?` · ${items.length} eşleşme`:''}`;
 }
 function setInventoryState(next){inventoryState=next;renderSpeakerChoices();updateBulkControls();renderBulkPreview()}
 async function loadBatchInventory(){
   const id=$('en-batchDataSource').value;
+  // Marked before the await so the re-entrant updateBulkControls() call from
+  // setInventoryState() does not start a second identical request.
+  loadedSourceId=id;
   sourceInventory=[];gsmInventory=null;selectedSpeakerIds=new Set();selectedPhones=new Set();
   $('en-speakerFilter').value='';$('en-gsmFilter').value='';
   $('en-gsmList').innerHTML='';$('en-gsmInfo').textContent='';$('en-gsmCount').textContent='';
@@ -514,7 +541,7 @@ $('en-workForm').addEventListener('submit',async event=>{
   if(info.needsId&&!speakerId){showMessage('Lütfen konuşmacı kimliğini girin.');return}
   if(mode==='bulk'&&!registeredBulk&&$('en-batchSource').value==='manifest'&&!$('en-batchManifest').files.length){showMessage('Lütfen CSV manifestini seçin.');return}
   if(registeredBulk&&!$('en-batchDataSource').value){showMessage('Lütfen bir veri kaynağı seçin.');return}
-  if(registeredBulk&&inventoryState==='loading'){showMessage('Envanter taranıyor; lütfen bir saniye bekleyin.');return}
+  if(registeredBulk&&bulkPending()){showMessage('Envanter taranıyor; lütfen bir saniye bekleyin.');return}
   if(registeredBulk&&inventoryState==='error'){showMessage('Envanter alınamadı; listeyi yeniden deneyin.');return}
   if(registeredBulk&&gsmInventory&&!selectedPhones.size){showMessage('Lütfen en az bir telefon numarası seçin.');return}
   if(registeredBulk&&!gsmInventory&&$('en-batchSelection').value==='selected'&&!selectedSpeakerIds.size){showMessage('Listeden seç modunda en az bir kişi seçin.');return}
@@ -583,7 +610,7 @@ $('en-fileList').addEventListener('click',event=>{const button=event.target.clos
 ['dragover','drop'].forEach(type=>$('en-drop').addEventListener(type,event=>{event.preventDefault();if(type==='drop')addFiles(event.dataTransfer.files)}));
 $('en-batchOrigin').addEventListener('change',updateBulkControls);
 $('en-batchSource').addEventListener('change',updateBulkControls);
-$('en-batchSelection').addEventListener('change',updateBulkControls);
+$('en-batchSelection').addEventListener('change',()=>{updateBulkControls();renderSpeakerChoices()});
 $('en-batchDataSource').addEventListener('change',loadBatchInventory);
 $('en-batchLimit').addEventListener('input',renderBulkPreview);
 $('en-speakerFilter').addEventListener('input',renderSpeakerChoices);
@@ -601,13 +628,15 @@ $('en-hardTail').addEventListener('change',saveQuickSettings);
 async function preselectSource(id){
   setMode('bulk');
   $('en-batchOrigin').value='source';
-  updateBulkControls();
   if(!dataSources.length)await loadDataSources();
   const select=$('en-batchDataSource');
   const known=[...select.options].some(option=>option.value===id);
   if(known)select.value=id;
   else showMessage(`"${id}" veri kaynağı bulunamadı veya etkin değil; listeden bir kaynak seçin.`);
-  await loadBatchInventory();
+  updateBulkControls();
+  // updateBulkControls() already starts the inventory request for the selected
+  // source; only step in when it could not (e.g. the id was not known).
+  if($('en-batchDataSource').value!==loadedSourceId)await loadBatchInventory();
 }
 window.sesatlasEnrollment={preselectSource};
 setMode('enroll');loadSpeakers();loadDataSources();loadQuickSettings();
