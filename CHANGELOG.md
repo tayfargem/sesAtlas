@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.25.1] - 2026-09-24
+
+- fix: fix Folder batch: one relative_paths entry per file. Toplu dosya/klasör kaynağı relative_paths'i FormData'ya tek bir dizi olarak ekliyordu (virgülle birleşik tek alan); sunucu len(audio_files) != len(relative_paths) görünce 422 dönüyordu. Artık her dosya için ayrı alan eklenir. Yeni entegrasyon testi: virgülle birleşik değerle 422 beklenir.
+
 ## [0.25.0] - 2026-09-24
 
 - feat: Araçlar ekranı kaynak-önce akışa geçti. Kullanıcı önce ses kaynağını seçer

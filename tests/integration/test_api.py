@@ -1296,6 +1296,23 @@ def test_analysis_batch_upload_validation(demo_config, tone_factory):
         assert misaligned.status_code == 422
 
 
+def test_analysis_batch_rejects_stringified_relative_paths(demo_config, tone_factory):
+    """Browsers must send one relative_paths field per file; a single comma-joined
+    value (what FormData.append(array, ...) produces) must not be accepted."""
+    audio = tone_factory("a.wav", 300)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        joined = client.post(
+            "/v1/analysis/batch",
+            data={"operation": "identify", "relative_paths": ["a.wav,other.wav"]},
+            files=[
+                ("audio_files", ("a.wav", audio.read_bytes(), "audio/wav")),
+                ("audio_files", ("other.wav", audio.read_bytes(), "audio/wav")),
+            ],
+        )
+        assert joined.status_code == 422
+
+
 def test_data_source_process_batch(monkeypatch, tmp_path, demo_config, tone_factory):
     monkeypatch.chdir(tmp_path)
     dataset = tmp_path / "batch-dataset"
