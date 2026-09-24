@@ -1,5 +1,6 @@
 import json
 from enum import StrEnum
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal
 
@@ -528,9 +529,14 @@ def extract_extraction_config(config: ApplicationConfig) -> dict[str, Any]:
 
 
 def compute_fingerprint(config_dict: dict[str, Any]) -> str:
-    """Compute a simple fingerprint from config dict using built-in hash."""
+    """Compute a deterministic fingerprint of a config dict using SHA-256.
+
+    The built-in ``hash()`` is salted per process (PYTHONHASHSEED), so values
+    persisted by one server process could never be reproduced by the next; a
+    content hash keeps the fingerprint stable across restarts.
+    """
     serialized = json.dumps(config_dict, sort_keys=True, ensure_ascii=False)
-    return format(abs(hash(serialized)), "x")[:16]
+    return sha256(serialized.encode("utf-8")).hexdigest()[:16]
 
 
 def compare_configs(

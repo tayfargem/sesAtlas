@@ -65,3 +65,26 @@ def test_valid_calibration_updates_supported_metric_thresholds(tmp_path):
     assert config.identification.metric_profiles["hybrid"].similarity_threshold == 0.91
     assert config.verification.metric_profiles["hybrid"].similarity_threshold == 0.91
     assert calibration_scope(config, "model")["modelKey"] == "model"
+
+
+def test_valid_calibration_applies_cosine_threshold_to_compatibility_fields(tmp_path):
+    config = ApplicationConfig()
+    config.search.metric = "cosine"
+    config.paths.calibration = tmp_path / "matching.json"
+    fingerprint = calibration_fingerprint(config, "model")
+    config.paths.calibration.write_text(
+        json.dumps(
+            {
+                "fingerprint": fingerprint,
+                "metrics": {"cosine": {"targetFarThreshold": 0.63}},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert apply_calibration(config, "model") is True
+    # Cosine thresholds are consumed from the top-level compatibility fields.
+    assert config.identification.similarity_threshold == 0.63
+    assert config.verification.similarity_threshold == 0.63
+    assert config.identification.profile_for("cosine").similarity_threshold == 0.63
+    assert config.verification.threshold_for("cosine") == 0.63

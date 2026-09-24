@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.38.2] - 2026-09-25
+
+- fix: make config fingerprints deterministic and metric thresholds consistent. `compute_fingerprint` now uses SHA-256 instead of the per-process salted built-in `hash()`, so extraction-config fingerprints persisted at enrollment no longer spuriously mismatch after a server restart (the coherence report and library configMismatch flags stopped trusting cross-process values). `apply_calibration` now writes cosine thresholds to the top-level `identification.similarity_threshold` / `verification.similarity_threshold` fields that `profile_for("cosine")` and `threshold_for("cosine")` actually read, making calibrated cosine limits effective (l2/hamming/hybrid profiles were already applied). FAISS centroid hits now apply the configured `l2_transform` exactly like reference hits instead of always scoring as "linear". Regression tests pin the fingerprint algorithm, the cosine calibration write path, and the centroid L2 transform.
+
 ## [0.38.1] - 2026-09-24
 
 - maint: Apply ruff formatting to the detected-speaker files. Formatting-only: collapses wrapped HTTPException and generate_unique_speaker_id calls in api/app.py, joins the detected_speaker_clips signature in pipeline.py, reflows the detected-speaker tests in test_api.py, and adds the missing trailing newline in test_playback.py. No behavior change; ruff check, ruff format --check, mypy and the unit/integration suites all pass.
