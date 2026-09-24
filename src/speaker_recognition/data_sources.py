@@ -283,7 +283,7 @@ def _database_stats(path: Path) -> dict[str, Any]:
         "totalBytes": path.stat().st_size,
         "totalDurationSeconds": 0.0,
     }
-    connection = sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True)
+    connection = sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True, timeout=5.0)
     try:
         tables = {
             row[0]
@@ -389,7 +389,7 @@ def folder_inventory(
 
 
 def database_inventory(path: Path) -> list[dict[str, Any]]:
-    connection = sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True)
+    connection = sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True, timeout=5.0)
     connection.row_factory = sqlite3.Row
     try:
         tables = {

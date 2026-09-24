@@ -86,6 +86,12 @@ class Database:
         path.parent.mkdir(parents=True, exist_ok=True)
         self._connection = sqlite3.connect(path, check_same_thread=False)
         self._connection.row_factory = sqlite3.Row
+        # The API serves reads from several threads and data-source inventory
+        # opens a second read-only connection to the same file while writes are
+        # running; WAL lets readers and the single writer proceed without
+        # SQLITE_BUSY, and the busy timeout absorbs checkpoint contention.
+        self._connection.execute("PRAGMA journal_mode = WAL")
+        self._connection.execute("PRAGMA busy_timeout = 5000")
         self._connection.executescript(SCHEMA)
         self._migrate()
         self._connection.commit()
