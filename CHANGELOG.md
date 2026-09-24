@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.26.0] - 2026-09-24
+
+- feat: Inline batch progress with pause/stop-aware jobbar. Toplu kaynaklarda (dosya/klasör, veri kaynağı, kütüphane) sonuç kartı artık iş sürerken sahada görünür: sesatlasRunWithProgress ile iş şeridi aynası (faz, dosya/ilerleme, süre, hata sayısı) #batchProgress panelinde akar, #batchResults aria-busy olur, toplu iş hataları tek-dosya sonuç bölmesi yerine toplu kartta gösterilir. Tek dosya akışı değişmedi; ortak yardımcı yüklenmezse sade fetch geri dönüşü vardır.
+
 ## [0.25.3] - 2026-09-24
 
 - fix: Light theme: theme the Tools source cards, file checks and choices. theme.css artık açık temada Tools sayfası öğelerini de tema simgeleriyle boyar: .source span muted, .file-check surface-input arka planı, .choices yarı saydam surface-input; koyu temada görsel fark yok (değerler aynı simge değerleri).
