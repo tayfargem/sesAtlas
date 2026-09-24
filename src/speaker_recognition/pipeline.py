@@ -214,9 +214,7 @@ class SpeakerPipeline:
             warnings=warnings,
         )
 
-    def detected_speaker_clips(
-        self, path: str | Path, speaker_label: str
-    ) -> dict[str, Any]:
+    def detected_speaker_clips(self, path: str | Path, speaker_label: str) -> dict[str, Any]:
         """Return the audio clips of one detected speaker from a re-run analysis.
 
         Analysis is deterministic for the same file and configuration (VAD and

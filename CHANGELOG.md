@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.38.1] - 2026-09-24
+
+- maint: Apply ruff formatting to the detected-speaker files. Formatting-only: collapses wrapped HTTPException and generate_unique_speaker_id calls in api/app.py, joins the detected_speaker_clips signature in pipeline.py, reflows the detected-speaker tests in test_api.py, and adds the missing trailing newline in test_playback.py. No behavior change; ruff check, ruff format --check, mypy and the unit/integration suites all pass.
+
 ## [0.38.0] - 2026-09-24
 
 - feat: UIfix.md 3.9: accessibility sweep for nested tabpanels, focus return and muted contrast. Drops the nested role=tabpanel from the analysis mode panel (workFormPanel) and the enrollment mode wrapper (en-workFormPanel) so the five workspace panels are the only panels announced; the outer panel keeps its role and the mode aria-controls still resolve. Catalog focus handling: cancelling a rename returns focus to that row's rename button, a completed rename does the same, opening the merge panel moves focus to the source select and closing it returns focus to the merge toggle, so keyboard flow survives the re-render. Player muted fallbacks move from #9fb0c5 to the theme's #a9b9cc (contrast on #07111f measured 8.56:1 -> 9.47:1, comfortably above AA). Note: the original review estimated the old value at ~4.4:1, which measurement disproved. Verified in a browser with a real enrolled speaker.
