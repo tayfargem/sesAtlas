@@ -6,7 +6,9 @@ from pathlib import Path
 
 
 def load_download_script():
-    script_path = Path(__file__).parents[2] / "scripts" / "download_models.py"
+    scripts_dir = Path(__file__).parents[2] / "scripts"
+    sys.path.insert(0, str(scripts_dir))
+    script_path = scripts_dir / "download_models.py"
     spec = importlib.util.spec_from_file_location("download_models", script_path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
