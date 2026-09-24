@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.25.3] - 2026-09-24
+
+- fix: Light theme: theme the Tools source cards, file checks and choices. theme.css artık açık temada Tools sayfası öğelerini de tema simgeleriyle boyar: .source span muted, .file-check surface-input arka planı, .choices yarı saydam surface-input; koyu temada görsel fark yok (değerler aynı simge değerleri).
+
 ## [0.25.2] - 2026-09-24
 
 - fix: Tools source switch: honor selection state, keep skip warning. setFiles artık 'Desteklenmeyen dosya türleri atlandı.' uyarısını clearMessage'dan sonra gösteriyor (önce siliniyordu). setSource, kaynak değişiminde seçim durumunu hizaya getiriyor: upload'a geçerken seçim tek dosyaya iner, source/library için dosya listesi gizlenir ve liste her geçişte yeniden çizilir.
