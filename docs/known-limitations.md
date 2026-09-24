@@ -63,9 +63,6 @@ Durum doğrulaması: 0.23.1 çalışma ağacı (2026-09-24).
 
 ## Taşınabilirlik ve bakım
 
-- `docs/assets/mermaid-diagram.svg` hiçbir dosyada referans verilmez ve içeriği eskidir;
-  silinmeli veya tüketicisi belgelenmelidir.
-
 ## Test ve gözlemlenebilirlik
 
 - Registry eşzamanlı yazma ve bozuk JSON testleri.

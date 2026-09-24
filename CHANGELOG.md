@@ -2,6 +2,12 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.23.5] - 2026-09-24
+
+- maint: delete the orphaned `docs/assets/mermaid-diagram.svg`. The file had no
+  consumers anywhere in the repository and its content was stale, so it is removed
+  instead of documented.
+
 ## [0.23.4] - 2026-09-24
 
 - fix: replace `audioop` with a bit-exact numpy G.711 codec. The new
