@@ -63,9 +63,6 @@ Durum doğrulaması: 0.23.1 çalışma ağacı (2026-09-24).
 
 ## Taşınabilirlik ve bakım
 
-- `scripts/make_telephone_variant.py` Python 3.13'te kaldırılan `audioop` modülünü kullanır;
-  proje sözleşmesi `<3.13`. 3.13 desteği, bit düzeyinde G.711 referans vektörleriyle birlikte
-  ele alınmalıdır.
 - `docs/assets/mermaid-diagram.svg` hiçbir dosyada referans verilmez ve içeriği eskidir;
   silinmeli veya tüketicisi belgelenmelidir.
 
