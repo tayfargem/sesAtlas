@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.29.1] - 2026-09-24
+
+- fix: UIfix.md bugs B1-B6: duplicate ids, inline handlers, nav fallback, player focus. B1: bulk inventory counter renamed to en-inventoryCount (en-speakerCount unique). B2: bulk-speakers field auto-shows on inventory error so the retry button renders. B3: catalog script is an IIFE exposing window.sesatlasCatalog with delegated data-action handlers; workspace tab refresh uses sesatlasCatalog.load(). B4: theme nav falls back to parent entry for /ui/benchmark-details. B5: player modal Esc, focus-in, tab trap and focus restore. B6: dead ternary in tools drop handler, trailing junk in config field specs, distinct id for disabled duplicates section, bulk-folder root files skip with a message. Adds deterministic regression tests in tests/unit/test_ui_fixes.py.
+
 ## [0.29.0] - 2026-09-24
 
 - feat: Detected-speaker save/match/merge actions for process results. POST /v1/process/enroll, folder-batch retentionToken retention, per-speaker catalog actions in all result views; enrollment apply_hard_filter opt-out for vetted speech slices

@@ -8,12 +8,13 @@ Katalog / Bütünlük) and the composition of the data-source inventory
 (``tools.py``) and the catalog/coherence panels (``library.py``). Legacy routes
 redirect here with a ``?tab=`` deep link; the default tab is ``register``.
 
-Every piece of JavaScript is an IIFE except the catalog script, which must stay
-global because its inline onclick handlers reference it directly. The tab
-manager is exposed as ``window.sesatlasWorkspace`` so panels can switch tabs
-(``switchTab``) or refresh the catalog (``refreshCatalog``). The player stylesheet
-is bundled into :data:`WORKSPACE_CSS` so the delivered page ships no inline
-``<style>`` block.
+Every piece of JavaScript is an IIFE; the catalog panel exposes
+``window.sesatlasCatalog`` (with ``load`` etc.) so the tab manager and other
+panels refresh it through that namespace instead of the old global ``load``.
+The tab manager is exposed as ``window.sesatlasWorkspace`` so panels can switch
+tabs (``switchTab``) or refresh the catalog (``refreshCatalog``). The player
+stylesheet is bundled into :data:`WORKSPACE_CSS` so the delivered page ships no
+inline ``<style>`` block.
 """
 
 from speaker_recognition.ui.audio_player import player_css, player_js
@@ -48,12 +49,12 @@ function switchTab(name){
   document.querySelectorAll('.tabpanel').forEach(p=>p.classList.toggle('active',p.id==='panel-'+name));
   params.set('tab',name);
   history.replaceState(null,'',location.pathname+'?'+params.toString());
-  if(name==='catalog'&&typeof window.load==='function')window.load();
+  if(name==='catalog'&&window.sesatlasCatalog)window.sesatlasCatalog.load();
   if(name==='coherence'&&window.sesatlasCoh)window.sesatlasCoh.refresh();
   if(name==='analysis'&&window.sesatlasAnalysis)window.sesatlasAnalysis.refresh();
   if(name==='sources'&&window.sesatlasSources)window.sesatlasSources.refresh();
 }
-function refreshCatalog(){if(typeof window.load==='function')window.load()}
+function refreshCatalog(){if(window.sesatlasCatalog)window.sesatlasCatalog.load()}
 async function loadStatus(){
   try{
     const response=await fetch('/ready');

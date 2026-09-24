@@ -55,6 +55,7 @@ _PLAYER_JS = """\
   const bar=document.getElementById('spLabel'),audio=document.getElementById('spAudio'),
         modal=document.getElementById('spModal'),list=document.getElementById('spList'),
         info=document.getElementById('spInfo'),titleEl=document.getElementById('spModalTitle');
+  let lastFocus=null;
   function esc(v){return String(v==null?'':v).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
   function showBar(label){document.getElementById('sesatlasPlayer').classList.add('visible');bar.textContent=label||'Kayıt';}
   function hideBar(){const p=document.getElementById('sesatlasPlayer');p.classList.remove('visible');audio.pause();audio.removeAttribute('src');audio.load();}
@@ -62,10 +63,23 @@ _PLAYER_JS = """\
   function fileRow(sourceId,file,label){
     return '<div class="sp-file" data-url="/v1/data-sources/'+encodeURIComponent(sourceId)+'/audio?path='+encodeURIComponent(file)+'" data-label="'+esc(label).replace(/"/g,'&quot;')+'"><span class="sp-play">&#9654;</span><span class="sp-fn">'+esc(file)+'</span></div>';
   }
-  function openModal(){modal.classList.add('visible');}
-  function closeModal(){modal.classList.remove('visible');}
+  function openModal(){modal.classList.add('visible');lastFocus=document.activeElement;const first=modal.querySelector('button,[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])');if(first)first.focus();}
+  function closeModal(){modal.classList.remove('visible');if(lastFocus&&typeof lastFocus.focus==='function')lastFocus.focus();lastFocus=null;}
   document.getElementById('spClose').onclick=hideBar;
   document.getElementById('spModalClose').onclick=closeModal;
+  modal.addEventListener('keydown',function(e){
+    if(e.key!=='Tab')return;
+    const focusable=modal.querySelectorAll('button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])');
+    if(!focusable.length){e.preventDefault();return;}
+    const first=focusable[0],last=focusable[focusable.length-1];
+    if(e.shiftKey&&(document.activeElement===first||!modal.contains(document.activeElement))){e.preventDefault();last.focus();}
+    else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+  });
+  document.addEventListener('keydown',function(e){
+    if(e.key!=='Escape')return;
+    if(modal.classList.contains('visible')){closeModal();return;}
+    if(document.getElementById('sesatlasPlayer').classList.contains('visible')){hideBar();}
+  });
   modal.addEventListener('click',function(e){
     if(e.target===modal){closeModal();return;}
     const row=e.target.closest('.sp-file');
