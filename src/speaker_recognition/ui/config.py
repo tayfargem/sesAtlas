@@ -149,7 +149,7 @@ const groups = [
     ['search.hybrid.cosine_weight','Hibrit cosine ağırlığı','number','Hibrit skordaki normalize cosine payı.', null, 0, 1, 0.01],
     ['search.hybrid.hamming_weight','Hibrit Hamming ağırlığı','number','Hibrit skordaki SimHash Hamming payı.', null, 0, 1, 0.01],
     ['search.require_calibration','Kalibrasyonu zorunlu kıl','boolean','Etkin model için güncel eşleme kalibrasyonu bulunamazsa arama hata verir.'],
-    ['search.score_calibration.enabled','Skor kalibrasyonu (Platt)','boolean','Ham eşleşme skorunu olasılık aralığına haritalar. Açtıktan sonra benzerlik eşiği ve margin değerlerini yeniden değerlendirin — eski eşikler ham skorlara göre ayarlıdır.', null, null, null, null, true],
+    ['search.score_calibration.enabled','Skor kalibrasyonu (Platt)','boolean','Ham eşleşme skorunu olasılık aralığına haritalar. Açtıktan sonra benzerlik eşiği ve margin değerlerini yeniden değerlendirin — eski eşikler ham skorlara göre ayarlıdır.'],
     ['search.score_calibration.sigmoid_a','Kalibrasyon eğimi (a)','number','Platt scaling doğrusunun eğimi; validation verisiyle öğrenilmelidir.', null, -20, 20, 0.1],
     ['search.score_calibration.sigmoid_b','Kalibrasyon kayması (b)','number','Platt scaling doğrusunun kesişmesi; tipik olarak karar sınırına göre seçilir.', null, -10, 10, 0.05],
     ['search.on_mismatch','İndeks uyuşmazlığı','select','Fail durur; rebuild SQLite profillerinden indeksi yeniden kurar.', ['fail','rebuild']],
@@ -178,7 +178,7 @@ const groups = [
     ['enrollment.sub_center_split_threshold','Alt merkez ayrışma eşiği','number','sub_center modunda iki grubun bölünmesi için gereken minimum cosine mesafesi; referanslar bu eşiğin altında kalırsa tek merkeze dönülür.', null, 0, 1, 0.01],
     ['enrollment.min_total_speech_seconds','Minimum toplam konuşma (sn)','number','Dosya sayısından bağımsız, enrollment için gereken toplam gerçek konuşma.', null, 0.1, null, 0.1],
     ['enrollment.max_total_speech_seconds','Maksimum toplam konuşma (sn)','number','Tek enrollment çağrısında kabul edilen toplam gerçek konuşma üst sınırı.', null, 0.1, null, 0.1],
-    ['enrollment.spread_sampling','Yayılmalı örnekleme','boolean','Çok dosyalı konuşmacıda (örn. GSM kanalı) sesi her dosyadan azar azar, sırayla yayarak toplar.', null, 0, 1, 1],
+    ['enrollment.spread_sampling','Yayılmalı örnekleme','boolean','Çok dosyalı konuşmacıda (örn. GSM kanalı) sesi her dosyadan azar azar, sırayla yayarak toplar.'],
     ['enrollment.spread_window_seconds','Yayılma penceresi (sn)','number','Her dosyadan taranan ve örneklenecek ilk bölümün uzunluğu.', null, 1, null, 1],
     ['enrollment.spread_per_file_seconds','Dosya başına ses (sn)','number','Her dosyanın penceresinden alınan maksimum gerçek konuşma süresi.', null, 1, null, 0.5],
     ['enrollment.min_reference_speech_seconds','Minimum reference konuşması','number','Tek kanal kaydında gerekli minimum konuşma.', null, 0.1, null, 0.1],
@@ -189,19 +189,19 @@ const groups = [
     ['enrollment.quality_selection_weight','Kalite seçim ağırlığı','number','Aktif reference seçiminde kalite payı.', null, 0, 1, 0.01],
     ['enrollment.diversity_selection_weight','Çeşitlilik seçim ağırlığı','number','Aktif reference seçiminde embedding çeşitliliği payı.', null, 0, 1, 0.01],
     ['enrollment.store_reference_audio','Ham referansı sakla','boolean','Gizlilik nedeniyle varsayılan olarak kapalıdır.'],
-    ['enrollment.hard_filtering','Sert kayıt filtreleme','boolean','Açıkken kayıt öncesi sert filtre uygulanır: `enrollment.hard_filter_min_seconds` altındaki kayıtlar atlanır ve kalan her kaydın yalnız son `enrollment.hard_filter_tail_seconds` bölümü analiz edilir. Böylece çağrı başındaki telesekreter/robot anonsları elenir ve gerçek insan sesi hedeflenir. Yalnız konuşmacı kaydında etkindir; analiz/tekil işlemler etkilenmez.', null, 0, 1, 1],
+    ['enrollment.hard_filtering','Sert kayıt filtreleme','boolean','Açıkken kayıt öncesi sert filtre uygulanır: `enrollment.hard_filter_min_seconds` altındaki kayıtlar atlanır ve kalan her kaydın yalnız son `enrollment.hard_filter_tail_seconds` bölümü analiz edilir. Böylece çağrı başındaki telesekreter/robot anonsları elenir ve gerçek insan sesi hedeflenir. Yalnız konuşmacı kaydında etkindir; analiz/tekil işlemler etkilenmez.'],
     ['enrollment.hard_filter_min_seconds','Min. kayıt süresi (sn)','number','Sert filtrelemede bu sürenin altındaki kayıtlar atlanır (varsayılan 120 = 2 dk).', null, 1, null, 5],
     ['enrollment.hard_filter_tail_seconds','Son bölüm (sn)','number','Sert filtrelemede her kaydın yalnızca son bu süresi analiz edilir (varsayılan 60).', null, 1, null, 5],
-    ['enrollment.register_recordings_split','Kayıtları konuşmacılarına böl','boolean','Açıkken tek bir ses kaydı önce diyarlaşır; her konuşmacı `544111_s1`, `544111_s2` ... gibi kayıt türevli kimliklerle kaydedilir. Tek konuşmacı bulunursa düz `544111` kullanılır. Yeniden kayıt aynı kayda ait mevcut kimlikleri ekler; başka kayda ait çakışan kimlik benzersiz bir ek alır. Yalnız kayıt (registration) akışında etkindir; klasik/GSM kaydı etkilenmez.', null, 0, 1, 1],
+    ['enrollment.register_recordings_split','Kayıtları konuşmacılarına böl','boolean','Açıkken tek bir ses kaydı önce diyarlaşır; her konuşmacı `544111_s1`, `544111_s2` ... gibi kayıt türevli kimliklerle kaydedilir. Tek konuşmacı bulunursa düz `544111` kullanılır. Yeniden kayıt aynı kayda ait mevcut kimlikleri ekler; başka kayda ait çakışan kimlik benzersiz bir ek alır. Yalnız kayıt (registration) akışında etkindir; klasik/GSM kaydı etkilenmez.'],
     ['enrollment.registration_split_analysis','Bölme analiz penceresi','select','`full` tüm kaydı analiz eder; `tail` sert filtre penceresini yeniden kullanır (kısa kayıtları atlar, yalnız son bölümü okur) — açılış telesekreter anonslarını elemek için, ana sert filtre anahtarından bağımsızdır.', ['full','tail']],
     ['enrollment.registration_max_personas','Maks. kayıtlı konuşmacı','number','Bir kayıtta en çok konuşan bu kadar kişi kaydedilir; fazlası atlanır (varsayılan 4).', null, 1, null, 1],
     ['enrollment.registration_min_persona_speech_seconds','Min. konuşma süresi (sn)','number','Bölme sonrası bir konuşmacının kaydedilebilmesi için gereken en küçük toplam konuşma süresi.', null, 0.1, null, 0.1],
     ['enrollment.registration_id_suffix','Kimlik sonek','text','Çok konuşmacılı kayıtlarda kimliğe eklenen sonek: `544111` + sonek + `1`.'],
-    ['enrollment.gsm_use_channel_sides','GSM kanal ayrımı (sol/sağ)','boolean','Açıkken GSM stereo kayıtlarında sol/sağ kanallar çoğunluk oylamasıyla ayrılır; kapalıyken (önerilen) dosya adındaki gelen/giden etiketi kullanılır.', null, 0, 1, 1],
-    ['enrollment.gsm_extract_roles','GSM çıkarılacak roller','list','Virgülle ayırın: customer, cc. Varsayılan yalnız müşteri; çağrı merkezi tarafı için cc ekleyin.', null, null, null, null, true]
+    ['enrollment.gsm_use_channel_sides','GSM kanal ayrımı (sol/sağ)','boolean','Açıkken GSM stereo kayıtlarında sol/sağ kanallar çoğunluk oylamasıyla ayrılır; kapalıyken (önerilen) dosya adındaki gelen/giden etiketi kullanılır.'],
+    ['enrollment.gsm_extract_roles','GSM çıkarılacak roller','list','Virgülle ayırın: customer, cc. Varsayılan yalnız müşteri; çağrı merkezi tarafı için cc ekleyin.'],
   ]},
   {title:'Konuşmacı yönetimi', fields:[
-    ['speaker_management.dedup_enabled','Kopya tespiti','boolean','Açıkken katalogdaki aktif konuşmacılar birbirleriyle karşılaştırılır; yüksek benzerlik çiftleri Katalog sekmesindeki "Yinelenenleri bul…" aracıyla gruplanır ve mevcut birleştirme akışına beslenir.', null, 0, 1, 1],
+    ['speaker_management.dedup_enabled','Kopya tespiti','boolean','Açıkken katalogdaki aktif konuşmacılar birbirleriyle karşılaştırılır; yüksek benzerlik çiftleri Katalog sekmesindeki "Yinelenenleri bul…" aracıyla gruplanır ve mevcut birleştirme akışına beslenir.'],
     ['speaker_management.duplicate_score_threshold','Otomatik birleştirme eşiği','number','Bu benzerliğin (0–1) üzerindeki çiftler aynı kişi kabul edilir ve tek tıkla tüm gruba otomatik olarak birleştirilebilir (varsayılan 0.95).', null, 0, 1, 0.01],
     ['speaker_management.suggestion_score_threshold','Öneri eşiği','number','Bu benzerlik ile otomatik birleştirme eşiği arasındaki çiftler manuel birleştirme önerisi olarak listelenir (varsayılan 0.80). Otomatik eşiği geçemez.', null, 0, 1, 0.01],
     ['speaker_management.dedup_metric','Benzerlik metriği','select','`auto` arama ayarındaki metriği (`search.metric`) kullanır; isterseniz kosinüs, L2, hamming veya hibriti sabitleyin.', ['auto','cosine','l2','hamming','hybrid']],
@@ -217,11 +217,11 @@ const groups = [
   {title:'API, güvenlik ve günlükleme', fields:[
     ['api.max_upload_bytes','Maksimum yükleme (byte)','number','API’nin kabul edeceği en büyük ses dosyası.', null, 1, null, 1],
     ['api.expose_embeddings','Embedding döndür','boolean','Ham vektörlerin API’den alınmasına izin verir; gizlilik riski taşır.'],
-    ['api.allow_local_file_dialog','Dosya yöneticisi (Gözat)','boolean','Veri Kaynakları ekranındaki “Dosya yöneticisi” düğmesiyle sistem penceresinden klasör/SQLite seçimini açar. Kapalıyken Gözat 403 döndürür. Uygulamayı güvenilmeyen ağa açacaksanız kapatın.', null, null, null, null, true],
+    ['api.allow_local_file_dialog','Dosya yöneticisi (Gözat)','boolean','Veri Kaynakları ekranındaki “Dosya yöneticisi” düğmesiyle sistem penceresinden klasör/SQLite seçimini açar. Kapalıyken Gözat 403 döndürür. Uygulamayı güvenilmeyen ağa açacaksanız kapatın.'],
     ['api.allowed_data_roots','İzinli veri kökleri','list','Veri kaynağı olarak eklenebilecek dosya sistemi kökleri; virgülle ayırın (örn. data, D:\\sesarsiv). Dosya yöneticisinden seçilen yollar da bu köklerin içinde olmalıdır. Değişiklik “Uygula” ile anında geçerli olur.'],
     ['api.playback_ttl_seconds','Ses çalar saklama (saniye)','number','Sonuç ekranlarında yeniden dinlenebilmesi için yüklenen sesin geçici olarak saklandığı süre; süre dolunca kayıt silinir.', null, 1, null, 1],
     ['logging.save_intermediate_results','Ara sonuçları kaydet','boolean','Teşhis çıktılarının saklanmasına izin verir.'],
-    ['logging.save_embeddings','Embeddingleri kaydet','boolean','Gizlilik nedeniyle varsayılan olarak kapalıdır.', null, null, null, null, true]
+    ['logging.save_embeddings','Embeddingleri kaydet','boolean','Gizlilik nedeniyle varsayılan olarak kapalıdır.']
   ]}
 ];
 let config = null;

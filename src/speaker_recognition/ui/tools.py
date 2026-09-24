@@ -353,7 +353,7 @@ wireSpeakerActions($('result'));
 wireSpeakerActions($('batchResults'));
 ['dragenter','dragover'].forEach(name=>$('drop').addEventListener(name,event=>{event.preventDefault();$('drop').classList.add('drag');}));
 ['dragleave','drop'].forEach(name=>$('drop').addEventListener(name,event=>{event.preventDefault();$('drop').classList.remove('drag');}));
-$('drop').addEventListener('drop',event=>setFiles(sourceKind==='upload'?event.dataTransfer.files:event.dataTransfer.files));
+$('drop').addEventListener('drop',event=>setFiles(event.dataTransfer.files));
 $('workForm').onsubmit=async event=>{
   event.preventDefault();clearMessage();const info=modeInfo[mode];
   const speakerId=$('speakerId').value.trim();

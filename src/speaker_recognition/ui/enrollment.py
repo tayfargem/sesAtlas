@@ -104,7 +104,7 @@ ENROLLMENT_WIDGET_HTML = r"""<div class="modes en-modes" id="en-modes" role="tab
         <div id="en-batchSpeakersField" class="field" hidden>
           <label for="en-speakerFilter">Tespit edilen kişiler</label>
           <input id="en-speakerFilter" type="search" class="filter-input" placeholder="Ada veya kimliğe göre filtrele" autocomplete="off">
-          <div class="picker-actions"><button type="button" id="en-speakerAll">Tümünü seç</button><button type="button" id="en-speakerNone">Seçimi kaldır</button><span id="en-speakerCount" class="hint"></span></div>
+          <div class="picker-actions"><button type="button" id="en-speakerAll">Tümünü seç</button><button type="button" id="en-speakerNone">Seçimi kaldır</button><span id="en-inventoryCount" class="hint"></span></div>
           <div id="en-batchSpeakers" class="choices" aria-live="polite"></div>
           <small>Kaynak içeriğini kontrollü şekilde kaydedin; liste binlerce kişiyi barındırabilir.</small>
         </div>
@@ -193,7 +193,7 @@ function updateBulkControls(){
   $('en-batchDataSourceField').hidden=!registered;
   $('en-batchSelectionField').hidden=!registered||gsm;
   $('en-batchLimitField').hidden=!registered||gsm||$('en-batchSelection').value!=='count';
-  $('en-batchSpeakersField').hidden=!registered||gsm||$('en-batchSelection').value!=='selected';
+  $('en-batchSpeakersField').hidden=!registered||gsm||($('en-batchSelection').value!=='selected'&&inventoryState!=='error');
   $('en-gsmField').hidden=!registered||!gsm;
   $('en-drop').hidden=mode==='bulk'||registered;
   $('en-folderPickerField').hidden=mode!=='bulk'||registered;
@@ -259,6 +259,10 @@ function renderFiles(){
   const folders=mode==='bulk'?speakerFolders():[];
   if(folders.length)notes.push(`${folders.length} konuşmacı klasörü`);
   if(skippedFiles)notes.push(`${skippedFiles} desteklenmeyen dosya atlandı`);
+  if(mode==='bulk'&&$('en-batchSource').value==='directory'){
+    const unattributed=selectedFiles.filter(file=>relativePathOf(file).split('/').filter(Boolean).length<3).length;
+    if(unattributed)notes.push(`${unattributed} dosya ana klasör kökünde (konuşmacı klasörü yok); kaydedilmeyecek`);
+  }
   summary.hidden=!notes.length;summary.textContent=notes.join(' · ');
   if(!selectedFiles.length){box.innerHTML='';return}
   box.innerHTML=selectedFiles.slice(0,120).map((file,index)=>{const rel=relativePathOf(file);const path=rel.includes('/')?rel:null;return `<div class="file"><span class="file-name"><strong>${escapeHtml(file.name)}</strong>${path?`<em>${escapeHtml(path)}</em>`:''}</span><span class="file-size">${(file.size/1024/1024).toFixed(1)} MB</span><button type="button" class="iconbtn" data-remove-file="${index}" title="Dosyayı listeden çıkar">✕</button></div>`}).join('')+(selectedFiles.length>120?`<div class="file">… ve ${selectedFiles.length-120} dosya daha</div>`:'');
@@ -298,13 +302,13 @@ function renderGsmChoices(){
   $('en-gsmInfo').textContent=`${gsmInventory.phones.length} telefon · ${totalValid} geçerli kayıt${warnings.length?` · ⚠ ${warnings.length} uyarı (ilk: ${warnings[0]})`:''}`;
 }
 function renderSpeakerChoices(){
-  if(inventoryState==='loading'){$('en-batchSpeakers').innerHTML='<div class="empty">Envanter taranıyor…</div>';$('en-speakerCount').textContent='';return}
-  if(inventoryState==='error'){$('en-batchSpeakers').innerHTML='<div class="empty">Envanter alınamadı. <button type="button" id="en-retryInventory">Yeniden dene</button></div>';$('en-speakerCount').textContent='';return}
+  if(inventoryState==='loading'){$('en-batchSpeakers').innerHTML='<div class="empty">Envanter taranıyor…</div>';$('en-inventoryCount').textContent='';return}
+  if(inventoryState==='error'){$('en-batchSpeakers').innerHTML='<div class="empty">Envanter alınamadı. <button type="button" id="en-retryInventory">Yeniden dene</button></div>';$('en-inventoryCount').textContent='';return}
   const term=$('en-speakerFilter').value.trim().toLowerCase();
   const items=sourceInventory.filter(item=>!term||`${item.speakerId} ${item.displayName||''}`.toLowerCase().includes(term));
   const shown=items.slice(0,300);
   $('en-batchSpeakers').innerHTML=shown.length?shown.map(item=>`<label class="pick"><input type="checkbox" class="en-speaker-choice" value="${escapeAttr(item.speakerId)}"${selectedSpeakerIds.has(item.speakerId)?' checked':''}> <b>${escapeHtml(item.displayName||item.speakerId)}</b><span class="muted">${escapeHtml(item.speakerId)} · ${item.fileCount??item.profileCount??0} dosya</span></label>`).join('')+(items.length>shown.length?`<div class="empty">… ve ${items.length-shown.length} kişi daha (arama ile daraltın)</div>`:''):'<div class="empty">Eşleşen kişi yok.</div>';
-  $('en-speakerCount').textContent=`Seçili ${selectedSpeakerIds.size}/${sourceInventory.length} kişi${term?` · ${items.length} eşleşme`:''}`;
+  $('en-inventoryCount').textContent=`Seçili ${selectedSpeakerIds.size}/${sourceInventory.length} kişi${term?` · ${items.length} eşleşme`:''}`;
 }
 function setInventoryState(next){inventoryState=next;renderSpeakerChoices();updateBulkControls();renderBulkPreview()}
 async function loadBatchInventory(){
@@ -477,12 +481,27 @@ $('en-workForm').addEventListener('submit',async event=>{
     endpoint='/v1/enrollment/batch';
     form.append('source_type',$('en-batchSource').value);
     if($('en-batchSource').value==='manifest')form.append('manifest_file',$('en-batchManifest').files[0]);
-    selectedFiles.forEach(file=>{
-      const parts=(file.webkitRelativePath||file.name).replaceAll('\\','/').split('/').filter(Boolean);
-      const relativePath=parts.length>1?parts.slice(1).join('/'):parts[0];
-      form.append('audio_files',file,file.name);
-      form.append('relative_paths',relativePath);
-    });
+    if($('en-batchSource').value==='directory'){
+      // Klasör kökündeki dosyaların konuşmacı klasörü yoktur; arka uç yalnız
+      // alt klasörleri konuşmacı saydığından bunları atlayıp kullanıcıya bildir.
+      let unattributed=0;
+      selectedFiles.forEach(file=>{
+        const parts=(file.webkitRelativePath||file.name).replaceAll('\\','/').split('/').filter(Boolean);
+        if(parts.length<3){unattributed++;return}
+        form.append('audio_files',file,file.name);
+        form.append('relative_paths',parts.slice(1).join('/'));
+      });
+      if(unattributed){
+        if(selectedFiles.length>unattributed){showMessage(`${unattributed} dosya ana klasör kökünde (konuşmacı klasörü yok) olduğu için atlandı; ${selectedFiles.length-unattributed} dosya ile kayıt sürüyor.`);}
+        else{showMessage('Seçilen dosyaların tümü ana klasör kökünde; en az bir konuşmacı klasörü içeren dosya seçin.');return}
+      }
+    }else{
+      selectedFiles.forEach(file=>{
+        const parts=(file.webkitRelativePath||file.name).replaceAll('\\','/').split('/').filter(Boolean);
+        form.append('audio_files',file,file.name);
+        form.append('relative_paths',parts.length>1?parts.slice(1).join('/'):parts[0]);
+      });
+    }
     responsePromise=fetch(endpoint,{method:'POST',body:form});
   }
   $('en-submit').disabled=true;$('en-submit').textContent='İşleniyor…';
@@ -510,7 +529,7 @@ $('en-batchLimit').addEventListener('input',renderBulkPreview);
 $('en-speakerFilter').addEventListener('input',renderSpeakerChoices);
 $('en-speakerAll').addEventListener('click',()=>{renderSpeakerChoices();const term=$('en-speakerFilter').value.trim().toLowerCase();sourceInventory.filter(item=>!term||`${item.speakerId} ${item.displayName||''}`.toLowerCase().includes(term)).forEach(item=>selectedSpeakerIds.add(item.speakerId));renderSpeakerChoices();renderBulkPreview()});
 $('en-speakerNone').addEventListener('click',()=>{selectedSpeakerIds.clear();renderSpeakerChoices();renderBulkPreview()});
-$('en-batchSpeakers').addEventListener('change',event=>{const box=event.target.closest('.en-speaker-choice');if(!box)return;if(box.checked)selectedSpeakerIds.add(box.value);else selectedSpeakerIds.delete(box.value);$('en-speakerCount').textContent=`Seçili ${selectedSpeakerIds.size}/${sourceInventory.length} kişi`;renderBulkPreview()});
+$('en-batchSpeakers').addEventListener('change',event=>{const box=event.target.closest('.en-speaker-choice');if(!box)return;if(box.checked)selectedSpeakerIds.add(box.value);else selectedSpeakerIds.delete(box.value);$('en-inventoryCount').textContent=`Seçili ${selectedSpeakerIds.size}/${sourceInventory.length} kişi`;renderBulkPreview()});
 $('en-batchSpeakers').addEventListener('click',event=>{if(event.target.id==='en-retryInventory')loadBatchInventory()});
 $('en-gsmFilter').addEventListener('input',renderGsmChoices);
 $('en-gsmAll').addEventListener('click',()=>{if(!gsmInventory)return;gsmInventory.phones.forEach(phone=>{if(phone.validCount)selectedPhones.add(phone.phone)});renderGsmChoices();renderBulkPreview()});
