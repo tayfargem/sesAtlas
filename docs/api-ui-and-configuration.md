@@ -108,7 +108,10 @@ kurallarının tamamı yeni katmanlarda mevcut, kaldırılan kural yok. Katalog 
 - `/ui/architecture`: Dinamik veri akışı, blok ayrıntıları ve opsiyonel aşama anahtarları.
 - `/ui/settings`: Model, VAD, diarization, arama, threshold, enrollment, benchmark, API güvenliği
   (`allow_local_file_dialog`, `allowed_data_roots`), konuşmacı yönetimi (kopya tespiti ve
-  birleştirme eşikleri) ve günlükleme ayarları.
+  birleştirme eşikleri) ve günlükleme ayarları. **Ayarlarda ara** kutusu yazarken etiket,
+  noktalı yol ve açıklama metni üzerinden filtreler; arama sırasında kategori sekmeleri
+  gizlenir ve tüm bölümlerde eşleşen alanlar gösterilir (`Escape` veya **Temizle** aramayı
+  sıfırlar).
 - `/docs`: FastAPI/OpenAPI teknik ekranı.
 
 Tüm ekranlar aynı sabit ürün başlığı, ana gezinme, tema anahtarı ve yardımcı bağlantıları

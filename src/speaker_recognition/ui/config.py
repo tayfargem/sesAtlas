@@ -21,6 +21,11 @@ CONFIG_UI_HTML = r"""<!doctype html>
     button:disabled { opacity: .5; cursor: wait; }
     #status { flex: 1; min-width: 280px; color: var(--muted); padding-left: 8px; }
     #status.good { color: var(--good); } #status.bad { color: var(--bad); } #status.warn { color: var(--warn); }
+    #searchWrap { flex: 1 1 100%; display: flex; align-items: center; gap: 10px; }
+    #searchWrap label { font-weight: 700; font-size: 14px; white-space: nowrap; }
+    #search { flex: 1; max-width: 420px; }
+    #searchCount { color: var(--muted); font-size: 13px; }
+    .empty { color: var(--muted); padding: 24px 4px; font-size: 14px; }
     .summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
     .chip { background: #0d1728; border: 1px solid var(--line); border-radius: 999px; padding: 7px 11px; color: #c7d7e9; font-size: 13px; }
     .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr)); gap: 18px; align-items: start; }
@@ -53,6 +58,14 @@ CONFIG_UI_HTML = r"""<!doctype html>
       <button id="apply" class="success">Uygula</button>
       <button id="save">Kaydet ve uygula</button>
       <span id="status">Ayarlar yükleniyor…</span>
+    </div>
+    <div class="toolbar">
+      <div id="searchWrap">
+        <label for="search">Ayarlarda ara</label>
+        <input id="search" type="search" placeholder="Etiket, yol veya açıklama (örn. faiss, eşik, kalibrasyon)" autocomplete="off">
+        <button id="searchClear" type="button">Temizle</button>
+        <span id="searchCount" role="status" aria-live="polite"></span>
+      </div>
     </div>
     <pre id="details"></pre>
     <div id="tabs" class="tabs"></div><div id="groups" class="groups"></div>
@@ -240,11 +253,18 @@ function putPath(obj,path,value){ const p=path.split('.'); let x=obj; p.slice(0,
 function render(){
   const root=document.getElementById('groups'); root.innerHTML='';
   const tabs=document.getElementById('tabs'); tabs.innerHTML='';
+  const term=(document.getElementById('search').value||'').trim().toLowerCase();
+  const searching=term.length>0;
+  tabs.hidden=searching;
   Object.keys(categories).forEach(name=>{const button=document.createElement('button');button.textContent=name;button.className=name===activeCategory?'active':'';button.onclick=()=>{readForm();activeCategory=name;render()};tabs.appendChild(button)});
-  groups.filter(group=>categories[activeCategory].includes(group.title)).forEach(group=>{
+  const matches=spec=>{const [path,label,,help]=spec;return !searching||`${path} ${label} ${help||''}`.toLowerCase().includes(term)};
+  let total=0;
+  groups.filter(group=>searching||categories[activeCategory].includes(group.title)).forEach(group=>{
+    const visible=group.fields.filter(spec=>Array.isArray(spec)&&matches(spec));
+    if(!visible.length)return;
+    total+=visible.length;
     const section=document.createElement('section'); section.innerHTML=`<h2>${group.title}</h2>`;
-    group.fields.forEach(spec=>{
-      if(!Array.isArray(spec)) return;
+    visible.forEach(spec=>{
       const [path,label,type,help,options,min,max,step]=spec;
       const row=document.createElement('div'); row.className='field';
       const danger=dangerousPaths.has(path)?' class="danger-note"':'';
@@ -273,7 +293,11 @@ function render(){
       });
       row.appendChild(input); section.appendChild(row);
     }); root.appendChild(section);
-  }); updateSummary();
+  });
+  const count=document.getElementById('searchCount');
+  if(searching){count.textContent=total?`${total} ayar eşleşti`:'Eşleşen ayar yok';if(!total){const empty=document.createElement('div');empty.className='empty';empty.textContent='Aramanla eşleşen ayar yok. Farklı bir etiket, yol veya açıklama deneyin.';root.appendChild(empty)}}
+  else count.textContent='';
+  updateSummary();
 }
 function readForm(){
   document.querySelectorAll('[data-path]').forEach(input=>{
@@ -301,6 +325,12 @@ async function request(url,method='GET'){
   } finally { buttons.forEach(b=>b.disabled=false); }
 }
 async function load(){ try { const data=await request('/v1/config'); config=data.config; render(); setStatus('Etkin yapılandırma yüklendi.','good'); document.getElementById('details').style.display='none'; } catch(e){ setStatus('Yapılandırma yüklenemedi.','bad'); details(e); } }
+const searchInput=document.getElementById('search');
+let searchTimer=null;
+function onSearch(){searchTimer=setTimeout(()=>{readForm();render()},120)}
+searchInput.addEventListener('input',onSearch);
+searchInput.addEventListener('keydown',e=>{if(e.key==='Escape'){searchInput.value='';readForm();render();searchInput.focus()}});
+document.getElementById('searchClear').onclick=()=>{searchInput.value='';readForm();render();searchInput.focus()};
 document.getElementById('reload').onclick=load;
 document.getElementById('validate').onclick=async()=>{ try { const d=await request('/v1/config/validate','POST'); config=d.config; render(); setStatus('Yapılandırma geçerli.','good'); details(d); } catch(e){ setStatus('Doğrulama başarısız.','bad'); details(e); } };
 document.getElementById('apply').onclick=async()=>{ try { const d=await request('/v1/config/apply','POST'); config=d.config; render(); const message=d.requiresEnrollment?'Yeni model aktif. Bu model için kayıtlı profil bulunmadığından konuşmacıları yeniden kaydedin.':`Yeni ayarlar çalışan servise uygulandı (${d.components.embedding}, ${d.components.device}).`; setStatus(message,d.requiresEnrollment?'warn':'good'); details(d); } catch(e){ const reason=e.detail||e.error||'Bilinmeyen hata'; setStatus(`Ayarlar uygulanamadı: ${reason}. Önceki servis çalışmaya devam ediyor.`,'bad'); details(e); } };

@@ -142,9 +142,22 @@ def test_ui_paths_exist_in_config_model() -> None:
         )
 
 
+def test_settings_search_filters_fields_as_you_type() -> None:
+    html = CONFIG_UI_HTML
+    assert '<input id="search" type="search"' in html
+    assert "const term=(document.getElementById('search').value||'').trim().toLowerCase()" in html
+    # The match covers label, dotted path and help text, and searching spans
+    # every category rather than only the active tab.
+    assert "${path} ${label} ${help||''}".replace("${", "${") in html
+    assert "searching||categories[activeCategory].includes(group.title)" in html
+    assert "searchInput.addEventListener('input',onSearch)" in html
+    # An unmatched search explains itself instead of rendering an empty page.
+    assert "Eşleşen ayar yok" in html
+
+
 def test_client_guards_against_garbage_specs() -> None:
     script = _script()
-    assert "if(!Array.isArray(spec)) return;" in script, (
+    assert "group.fields.filter(spec=>Array.isArray(spec)" in script, (
         "render() must skip non-array field specs so a malformed literal cannot create stray inputs"
     )
     assert ".test(input.dataset.path" in script and "input.dataset.path||''" in script, (
