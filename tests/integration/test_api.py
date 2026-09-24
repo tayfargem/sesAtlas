@@ -522,8 +522,10 @@ def test_configuration_ui_and_validation(demo_config):
         assert 'class="card batch-results" id="batchResults" hidden' in tools.text
         assert 'id="exportCsv" class="csv-export"' in tools.text
         assert "/v1/analysis/batch" in tools.text
-        assert "/process-batch" in tools.text
-        assert "/v1/library/process" in tools.text
+        # 0.27.0: source/library batch kinds call the unified /v1/analysis/batch
+        # (JSON body) instead of the legacy data-source/library aliases.
+        assert "/process-batch" not in tools.text
+        assert "/v1/library/process" not in tools.text
         assert "CSV olarak dışa aktar" in tools.text
         # 0.22.0: inline validation messages were never displayed (missing .error rule).
         assert ".message.error,.message.info{display:block}" in theme_css.text
@@ -1418,6 +1420,145 @@ def test_library_recordings_list_retained_references_and_process_them(
         )
         assert outside.status_code == 422
         assert expected_folder.is_dir()
+
+
+def test_analysis_batch_json_data_source_kind(monkeypatch, tmp_path, demo_config, tone_factory):
+    """JSON batch bodies on /v1/analysis/batch resolve registered data sources."""
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "json-dataset"
+    speaker = dataset / "SPK_001"
+    speaker.mkdir(parents=True)
+    one = tone_factory("one.wav", 510)
+    one_bytes = one.read_bytes()
+    one.replace(speaker / "session-a.wav")
+    tone_factory("two.wav", 510).replace(speaker / "session-b.wav")
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Batch", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "SPK_001"},
+            files=[("audio_files", ("session-a.wav", one_bytes, "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+        batch = client.post(
+            "/v1/analysis/batch",
+            json={
+                "operation": "identify",
+                "source": {"type": "data-source", "id": added["id"]},
+                "paths": ["SPK_001/session-a.wav", "SPK_001/session-b.wav"],
+            },
+        )
+        assert batch.status_code == 200, batch.text
+        body = batch.json()
+        assert body["total"] == 2
+        assert body["completed"] == 2
+        assert {item["file"] for item in body["results"]} == {
+            "SPK_001/session-a.wav",
+            "SPK_001/session-b.wav",
+        }
+        assert all(item["status"] == "COMPLETED" for item in body["results"])
+        assert all(item["identity"] == "SPK_001" for item in body["results"])
+
+        verify_without_speaker = client.post(
+            "/v1/analysis/batch",
+            json={
+                "operation": "verify",
+                "source": {"type": "data-source", "id": added["id"]},
+                "paths": ["SPK_001/session-a.wav"],
+            },
+        )
+        assert verify_without_speaker.status_code == 422
+
+        missing_id = client.post(
+            "/v1/analysis/batch",
+            json={
+                "operation": "identify",
+                "source": {"type": "data-source"},
+                "paths": ["SPK_001/session-a.wav"],
+            },
+        )
+        assert missing_id.status_code == 422
+
+        no_source = client.post(
+            "/v1/analysis/batch",
+            json={"operation": "identify", "paths": ["SPK_001/session-a.wav"]},
+        )
+        assert no_source.status_code == 422
+
+        bad_type = client.post(
+            "/v1/analysis/batch",
+            json={"operation": "identify", "source": {"type": "database"}, "paths": ["x.wav"]},
+        )
+        assert bad_type.status_code == 422
+
+        traversal = client.post(
+            "/v1/analysis/batch",
+            json={
+                "operation": "identify",
+                "source": {"type": "data-source", "id": added["id"]},
+                "paths": ["../outside.wav"],
+            },
+        )
+        assert traversal.status_code == 422
+
+
+def test_analysis_batch_json_library_kind(tmp_path, demo_config, tone_factory):
+    """JSON batch bodies on /v1/analysis/batch resolve enrollment store paths."""
+    config = demo_config.model_copy(deep=True)
+    config.enrollment.store_reference_audio = True
+    audio = tone_factory("lib-json.wav", 510)
+    app = create_app(config)
+
+    with TestClient(app) as client:
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "LIBB"},
+            files=[("audio_files", ("lib-json.wav", audio.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+        listing = client.get("/v1/library/recordings").json()
+        recording = listing["speakers"][0]["recordings"][0]["path"]
+
+        processed = client.post(
+            "/v1/analysis/batch",
+            json={
+                "operation": "identify",
+                "source": {"type": "library"},
+                "paths": [recording],
+            },
+        )
+        assert processed.status_code == 200, processed.text
+        body = processed.json()
+        assert body["completed"] == 1
+        assert body["results"][0]["identity"] == "LIBB"
+
+        outside = client.post(
+            "/v1/analysis/batch",
+            json={
+                "operation": "identify",
+                "source": {"type": "library"},
+                "paths": [str(tmp_path / "other.wav")],
+            },
+        )
+        assert outside.status_code == 422
+
+
+def test_data_sources_list_reports_library_store(demo_config):
+    """GET /v1/data-sources exposes the enrollment store as a library source."""
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        sources = client.get("/v1/data-sources").json()["sources"]
+        store = next(item for item in sources if item["id"] == "library-store")
+        assert store["sourceType"] == "library"
+        assert store["managed"] is False
+        assert store["enabled"] is demo_config.enrollment.store_reference_audio
+        assert store["path"] == str(demo_config.paths.enrollment.resolve())
 
 
 def test_library_recordings_empty_when_store_disabled(demo_config):

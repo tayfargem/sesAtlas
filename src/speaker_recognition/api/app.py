@@ -32,6 +32,7 @@ from fastapi import (
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from speaker_recognition import __version__
 from speaker_recognition.audio import TelephonyLiveStreamHandler, parse_stream_command
@@ -108,6 +109,13 @@ from speaker_recognition.utils.request_context import request_id_context
 from speaker_recognition.utils.speaker_ids import generate_unique_speaker_id
 from speaker_recognition.versions import ALGORITHM_VERSIONS
 
+from .analysis import (
+    ANALYSIS_METRICS,
+    ANALYSIS_OPERATIONS,
+    batch_worker_operation,
+    resolve_batch_entries,
+    validate_json_batch,
+)
 from .exception_handlers import register_handlers
 from .helpers import temp_upload_file
 from .inference_executor import (
@@ -699,6 +707,17 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     **active,
                 },
             )
+        store_root = state.config.paths.enrollment.resolve()
+        sources.append(
+            {
+                "id": "library-store",
+                "name": "Kütüphane (saklanan referans kayıtları)",
+                "enabled": state.config.enrollment.store_reference_audio,
+                "managed": False,
+                "sourceType": "library",
+                "path": str(store_root),
+            }
+        )
         return {"sources": sources}
 
     @application.get("/v1/data-sources/{source_id}/inventory")
@@ -927,17 +946,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         except (KeyError, OSError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         operation = str(payload.get("operation", "identify"))
-        worker_operations = {
-            "identify": "identify_metrics",
-            "verify": "verify",
-            "process": "process",
-            "emotion": "emotion",
-            "transcribe": "transcribe",
-        }
-        if operation not in worker_operations:
+        if operation not in ANALYSIS_OPERATIONS:
             raise HTTPException(status_code=422, detail="Unsupported operation")
         request = InferenceRequest(
-            operation=worker_operations[operation],
+            operation=ANALYSIS_OPERATIONS[operation],
             path=str(path),
             metric=payload.get("metric"),
             speaker_id=str(payload.get("speakerId", "")).strip() or None,
@@ -945,41 +957,37 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         )
         return _run_inference(request)
 
-    @application.post("/v1/data-sources/{source_id}/process-batch")
-    def process_data_source_audio_batch(source_id: str, payload: Annotated[dict[str, Any], Body()]):
-        operation = str(payload.get("operation", "identify"))
-        if operation not in {"identify", "verify", "process", "emotion", "transcribe"}:
-            raise HTTPException(status_code=422, detail="Unsupported operation")
-        metric = payload.get("metric")
-        if metric not in {None, "cosine", "l2", "hamming", "hybrid"}:
-            raise HTTPException(status_code=422, detail="Unsupported metric")
-        speaker_id = str(payload.get("speakerId", "")).strip() or None
-        if operation == "verify" and not speaker_id:
-            raise HTTPException(status_code=422, detail="speakerId is required for verify")
-        raw_paths = payload.get("paths")
-        if not isinstance(raw_paths, list) or not raw_paths:
-            raise HTTPException(status_code=422, detail="paths must be a non-empty list")
-        try:
-            source = data_sources.get(source_id)
-            ensure_allowed_data_path(source["path"])
-            resolved = [data_sources.resolve_audio(source_id, str(item)) for item in raw_paths]
-        except (KeyError, OSError, ValueError) as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        root = Path(source["path"]).resolve()
-        entries = [(str(path.relative_to(root)).replace("\\", "/"), path) for path in resolved]
+    def _run_json_batch(payload: dict[str, Any]) -> dict[str, Any]:
+        """Run one JSON batch body (upload batches stay multipart).
+
+        Shared by ``POST /v1/analysis/batch`` (JSON bodies), the legacy
+        ``POST /v1/data-sources/{id}/process-batch`` and
+        ``POST /v1/library/process`` aliases so every batch task resolves
+        through the same validation, source resolution and worker operation.
+        """
+        operation, metric, speaker_id, all_metrics, source = validate_json_batch(payload)
+        entries = resolve_batch_entries(
+            source,
+            payload["paths"],
+            data_sources=data_sources,
+            ensure_allowed_data_path=ensure_allowed_data_path,
+            store_root=state.config.paths.enrollment.resolve(),
+        )
         handle = _begin_analysis_batch(entries)
         try:
             return _run_analysis_batch(
                 handle,
                 entries,
-                "identify_metrics"
-                if operation == "identify" and payload.get("allMetrics")
-                else operation,
+                batch_worker_operation(operation, all_metrics),
                 speaker_id=speaker_id,
                 metric=metric,
             )
         finally:
             job_manager.finish()
+
+    @application.post("/v1/data-sources/{source_id}/process-batch")
+    def process_data_source_audio_batch(source_id: str, payload: Annotated[dict[str, Any], Body()]):
+        return _run_json_batch({**payload, "source": {"type": "data-source", "id": source_id}})
 
     @application.get("/v1/library/recordings")
     def library_recordings():
@@ -1022,57 +1030,40 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.post("/v1/library/process")
     def process_library_recordings(payload: Annotated[dict[str, Any], Body()]):
-        operation = str(payload.get("operation", "identify"))
-        if operation not in {"identify", "verify", "process", "emotion", "transcribe"}:
-            raise HTTPException(status_code=422, detail="Unsupported operation")
-        metric = payload.get("metric")
-        if metric not in {None, "cosine", "l2", "hamming", "hybrid"}:
-            raise HTTPException(status_code=422, detail="Unsupported metric")
-        speaker_id = str(payload.get("speakerId", "")).strip() or None
-        if operation == "verify" and not speaker_id:
-            raise HTTPException(status_code=422, detail="speakerId is required for verify")
-        raw_paths = payload.get("paths")
-        if not isinstance(raw_paths, list) or not raw_paths:
-            raise HTTPException(status_code=422, detail="paths must be a non-empty list")
-        store_root = state.config.paths.enrollment.resolve()
-        resolved: list[Path] = []
-        for raw in raw_paths:
-            candidate = Path(str(raw)).expanduser().resolve()
-            if store_root not in candidate.parents or not candidate.is_file():
-                raise HTTPException(
-                    status_code=422, detail="Recording path is outside the enrollment store"
-                )
-            if candidate.suffix.lower() not in AUDIO_SUFFIXES:
-                raise HTTPException(
-                    status_code=422, detail="Recording is not a supported audio file"
-                )
-            resolved.append(candidate)
-        entries = [(path.name, path) for path in resolved]
-        handle = _begin_analysis_batch(entries)
-        try:
-            return _run_analysis_batch(
-                handle,
-                entries,
-                "identify_metrics"
-                if operation == "identify" and payload.get("allMetrics")
-                else operation,
-                speaker_id=speaker_id,
-                metric=metric,
-            )
-        finally:
-            job_manager.finish()
+        return _run_json_batch({**payload, "source": {"type": "library"}})
 
     @application.post("/v1/analysis/batch")
-    async def batch_analysis(
-        operation: Annotated[
-            Literal["identify", "verify", "process", "emotion", "transcribe"], Form()
-        ],
-        audio_files: Annotated[list[UploadFile], File()],
-        relative_paths: Annotated[list[str], Form()],
-        speaker_id: Annotated[str | None, Form()] = None,
-        metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
-        all_metrics: Annotated[bool, Form()] = False,
-    ):
+    async def batch_analysis(request: Request):
+        """Run one operation over many audio files.
+
+        Multipart bodies upload the audio (the folder source kind). JSON bodies
+        reference known paths in a registered data source or the enrollment
+        audio store — the same contract as the legacy
+        ``/v1/data-sources/{id}/process-batch`` and ``/v1/library/process``
+        aliases, which both funnel through :func:`_run_json_batch`.
+        """
+        if request.headers.get("content-type", "").startswith("application/json"):
+            try:
+                payload = await request.json()
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=422, detail="JSON body is required for JSON batch analysis"
+                ) from exc
+            return _run_json_batch(payload)
+        form = await request.form()
+        operation = str(form.get("operation", "identify"))
+        all_metrics = str(form.get("all_metrics", "")).lower() in {"1", "true", "yes", "on"}
+        batch_worker_operation(operation, all_metrics)
+        raw_metric = form.get("metric")
+        metric = raw_metric if isinstance(raw_metric, str) else None
+        if metric not in ANALYSIS_METRICS:
+            raise HTTPException(status_code=422, detail="Unsupported metric")
+        audio_files = [
+            item for item in form.getlist("audio_files") if isinstance(item, StarletteUploadFile)
+        ]
+        relative_paths = [str(item) for item in form.getlist("relative_paths")]
+        raw_speaker_id = form.get("speaker_id")
+        speaker_id = raw_speaker_id if isinstance(raw_speaker_id, str) else None
         if not audio_files:
             raise HTTPException(status_code=422, detail="At least one audio file is required")
         if len(audio_files) != len(relative_paths):
@@ -1109,7 +1100,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 return _run_analysis_batch(
                     handle,
                     entries,
-                    "identify_metrics" if operation == "identify" and all_metrics else operation,
+                    batch_worker_operation(operation, all_metrics),
                     speaker_id=speaker_id,
                     metric=metric,
                 )
