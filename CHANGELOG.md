@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.26.1] - 2026-09-24
+
+- maint: Tools page uses shared.js helpers; one summary source for batch rows. tools.py artık shared.js'in sesatlasDollar/sesatlasEsc/sesatlasRequest yardımcılarını kullanıyor (yerel $, escapeHtml ve parseResponse kopyaları silindi). batchSummary+overviewText ikilisi tek summarizeRow'a birleşti: hem tablo hücresi hem CSV aynı kaynaktan türetilir.
+
 ## [0.26.0] - 2026-09-24
 
 - feat: Inline batch progress with pause/stop-aware jobbar. Toplu kaynaklarda (dosya/klasör, veri kaynağı, kütüphane) sonuç kartı artık iş sürerken sahada görünür: sesatlasRunWithProgress ile iş şeridi aynası (faz, dosya/ilerleme, süre, hata sayısı) #batchProgress panelinde akar, #batchResults aria-busy olur, toplu iş hataları tek-dosya sonuç bölmesi yerine toplu kartta gösterilir. Tek dosya akışı değişmedi; ortak yardımcı yüklenmezse sade fetch geri dönüşü vardır.
