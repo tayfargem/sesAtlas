@@ -1,3 +1,4 @@
+import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -32,14 +33,14 @@ def _encode_config(config: dict | None) -> str | None:
     """Encode extraction config dict to JSON string."""
     if config is None:
         return None
-    return __import__("json").dumps(config, sort_keys=True, ensure_ascii=False)
+    return json.dumps(config, sort_keys=True, ensure_ascii=False)
 
 
 def _decode_config(value: str | None) -> dict | None:
     """Decode JSON string to extraction config dict."""
     if value is None:
         return None
-    return __import__("json").loads(value)
+    return json.loads(value)
 
 
 class SpeakerRepository:

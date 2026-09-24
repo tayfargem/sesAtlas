@@ -131,3 +131,15 @@ def test_delete_reference_removes_single_row_and_reports_missing(tmp_path):
             repository.delete_reference("other", "m1", second.internal_id)
     finally:
         repository.close()
+
+
+def test_database_uses_wal_and_busy_timeout(tmp_path):
+    repository = SpeakerRepository(tmp_path / "db.sqlite")
+    try:
+        connection = repository.db.connection
+        journal_mode = connection.execute("PRAGMA journal_mode").fetchone()[0]
+        busy_timeout = connection.execute("PRAGMA busy_timeout").fetchone()[0]
+        assert journal_mode == "wal"
+        assert busy_timeout == 5000
+    finally:
+        repository.close()

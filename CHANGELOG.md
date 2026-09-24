@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.38.3] - 2026-09-25
+
+- fix: harden SQLite for concurrent access. The shared database connection now enables WAL journaling and an explicit 5 s busy timeout, and every read-only `mode=ro` connection that inventories or imports the live database carries the same timeout, so data-source stats/import no longer race the write path with "database is locked". Replaces the `__import__("json")` indirection in the repository's config encode/decode with a plain module import. Adds a deterministic test asserting WAL + busy timeout on new databases.
+
 ## [0.38.2] - 2026-09-25
 
 - fix: make config fingerprints deterministic and metric thresholds consistent. `compute_fingerprint` now uses SHA-256 instead of the per-process salted built-in `hash()`, so extraction-config fingerprints persisted at enrollment no longer spuriously mismatch after a server restart (the coherence report and library configMismatch flags stopped trusting cross-process values). `apply_calibration` now writes cosine thresholds to the top-level `identification.similarity_threshold` / `verification.similarity_threshold` fields that `profile_for("cosine")` and `threshold_for("cosine")` actually read, making calibrated cosine limits effective (l2/hamming/hybrid profiles were already applied). FAISS centroid hits now apply the configured `l2_transform` exactly like reference hits instead of always scoring as "linear". Regression tests pin the fingerprint algorithm, the cosine calibration write path, and the centroid L2 transform.

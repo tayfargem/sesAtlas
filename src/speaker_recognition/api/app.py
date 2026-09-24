@@ -929,7 +929,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 )
 
             runtime = services()
-            connection = sqlite3.connect(f"file:{Path(source['path']).resolve()}?mode=ro", uri=True)
+            connection = sqlite3.connect(
+                f"file:{Path(source['path']).resolve()}?mode=ro", uri=True, timeout=5.0
+            )
             connection.row_factory = sqlite3.Row
             imported: list[dict[str, Any]] = []
             handle.update(total=len(selected), current="Veritabanından içe aktarılıyor…")
