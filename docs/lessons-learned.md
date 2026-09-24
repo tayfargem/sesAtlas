@@ -28,3 +28,10 @@ sürece taşı (varsayılan `api.inference_executor=subprocess`), sonucu makul b
 zamanlayıp eşle; ölen çocuk yalnızca o isteği kaybettirir. Yanıtı hataları bir `X-Request-ID`
 korrelasyon kimliğiyle raporla. Sınırsız "tüm dosyada çalışan" adımları (tam dosya diarization)
 yalnız alt süreçle değil, bir tavan parametresiyle (`diarization.max_stream_seconds`) de sınırla.
+
+## Modül seviyesi cache'ler iş parçacığı güvenliğiyle doğmalı
+
+API'de paylaşılan modül seviyesi mutable cache'ler (örn. `matching._simhash_cache` gibi global
+bir `dict`) çok iş parçacıklı yol üzerinde yarış durumu üretir. Elle `dict` yerine baştan
+`threading.Lock` (veya CPython'da `functools.lru_cache`) kullanmak neredeyse bedavadır; sonradan
+sarmalamak kullanım sözleşmesini de değiştirmek zorunda bırakabilir.

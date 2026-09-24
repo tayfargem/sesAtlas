@@ -1,5 +1,0 @@
-# Core system packages required by SesAtlas on Debian/Ubuntu.
-# Install with:  sudo xargs -a system-requirements.txt apt-get install -y
-libsndfile1
-ffmpeg
-git

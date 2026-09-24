@@ -129,7 +129,8 @@ Yeni bir commit gönderildiğinde önceki onay geçersiz sayılır ve tekrar inc
 
 ## Dokümantasyon düzeni
 
-- Tasarım kararı notları `docs/design/` altında tutulur.
-- PR review bulguları `docs/reviews/` altında tutulur.
 - Canlı görev listesi kök dizindeki `todo.list` dosyasıdır; tamamlanan işler her commit'ten
   önce bu listeden çıkarılır.
+- Açık teknik borç ve bilinen sınırların bağlamı `docs/known-limitations.md`'de toplanır.
+  Ayrı `docs/design/` / `docs/reviews/` notları artık tutulmaz; değerli kararlar ilgili modül
+  dokümanına taşınır, eski içerik git geçmişinde kalır.

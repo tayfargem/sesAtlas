@@ -1,1 +1,28 @@
-fix 0.23.1: move shared JS helpers out of deferred /ui/theme.js into a synchronous /ui/shared.js so page wiring (mode tabs, drop keys, lib tabs, enrollment modes) always runs; drop the `if(window.sesatlasX)` guards and add load-order regression coverage
+feat: API güvenlik ve veri yönetişimi — auth, rol kontrolü, rate limit, CORS, retention/hard-delete, encryption-at-rest, embedding silme doğrulaması ve audit olayları
+
+feat: api/app.py (~2050 satır) orkestrasyonunu application/ servislerine böl (benchmark config override, veri kaynağı importu, ses kaynağı çözümleme)
+feat: veri kaynağı registry'sini SQLite'a taşı (çok worker güvenliği; süreç içi RLock yeterli değil)
+feat: kalıcı job tablosu, progress endpoint, iptal ve kalıcı hata raporu (arka plan işleri)
+maint: sağlayıcı listelerini ortak katalogda tekilleştir (scripts/install_project.py, scripts/download_models.py, argparse)
+fix: audioop yerine bit düzeyinde G.711 referans vektörleri (Python 3.13 desteği)
+maint: docs/assets/mermaid-diagram.svg'yi sil veya tüketicisini belgele
+
+test: registry eşzamanlı yazma ve bozuk JSON testleri
+test: uyumsuz model ve bozuk vektör içe aktarma entegrasyon testleri
+test: benchmark geçici dosya temizleme hata testi
+test: Playwright erişilebilirlik/keyboard ve responsive görsel regresyon testi
+feat: request-ID ↔ job-ID korelasyonu ve yapılandırılmış audit logu
+
+feat: FAISS approximate indeksler (IndexIVFFlat/IndexHNSW, IndexBinaryIVF) + nlist/nprobe config (FaissConfig.index_type)
+feat: SimHash cache'ini threading.Lock ile koru (API yolunda global dict yarış riski)
+fix: hybrid_retrieval_score her iki ortalama eksikken varsayılan dönsün ve score_speaker top-m indeks cache'i
+feat: referans kalite ağırlığına vad_activity_ratio / snr ekle; sigmoid kalibrasyonunu metrik başına ayır
+feat: hybrid/evidence ağırlıklarını validation verisiyle otomatik ayarla (optuna / scikit-optimize)
+feat: reference/centroid evidence için öğrenilmiş non-linear birleştirici (logistic/MLP)
+feat: simhash_codes yerine öğrenilmiş ikili kodlar (triplet loss / product quantization)
+
+feat: robot/IVR seslerini ön bilgi olarak kaydet (rezerve profil + ROBOT etiketi)
+feat: analysis_window_seconds önerisini (120–180 sn) gerçek çağrı kayıtlarıyla doğrula
+feat: transfer/sayıcı tespiti için ayrı ses analiz modülü
+
+feat: domain kalibrasyonu, klasör benchmark sızıntısı, stereo eşik, zengin kalite ölçüsü, pencere örnekleme, Hybrid ablation, SER frame-level birleştirme ve VAD/config alternatifleri (FireRedVAD, EEND-VC, VBx, PLDA) gerçek veri matrisiyle doğrula

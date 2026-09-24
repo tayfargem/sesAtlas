@@ -28,6 +28,25 @@ and documentation from disk. Preserve unrelated user changes.
 - Never add secrets, downloaded model weights, recordings, transcripts, databases, or indexes.
 - Update relevant docs when configuration, behavior, CLI/API, or artifact layouts change.
 
+
+## Behavioral Rules
+
+Bias toward caution over speed. Use judgment on trivial tasks.
+
+1. **Think before coding.** State assumptions. Present alternatives and their
+   tradeoffs, do not pick silently. Push back when warranted. If unclear, stop and
+   ask - never hide confusion.
+2. **Simplicity first.** Minimum code that solves the problem. No speculative features,
+   no abstractions for single-use code, no handling for impossible cases.
+3. **Surgical changes.** Touch only what the task requires. Do not "improve" adjacent
+   code, comments, or formatting. Every changed line traces to the request.
+4. **Root causes only.** No temporary patches, no workarounds around a hook.
+5. **Dead code.** Leave pre-existing dead code alone - mention it, do not delete it.
+   Remove only orphans your own change created.
+6. **Prove it runs.** Name the success check before you start, not after. Convert a
+   task into a verifiable goal, then loop until that check passes. Never mark work
+   done on a claim; mark it done on an observation.
+
 ## Versioning and commits
 
 The project version is synchronized in `pyproject.toml` and

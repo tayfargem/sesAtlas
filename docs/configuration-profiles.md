@@ -244,6 +244,22 @@ speaker_management:
 backend'ini (dolayısıyla aynı `search.metric` ölçeğini) kullanır; skorlar ham benzerliktir,
 calibrasyon kapalıyken olasılık değildir.
 
+## Karar kayıtları (config tasarımı)
+
+- **Harici merge bağımlılığı — reddedildi:** `deepmerge` önerisi kabul edilmedi. Config
+  merge'inin tek belirleyici kuralı "mapping'leri özyinelemeli birleştir, liste dahil diğer her
+  değeri değiştir"dir; yerel uygulama küçük, tipli ve cycle-testlidir ve projeye özgü politikayı
+  yine de gerektirecek davranış için ekstra runtime bağımlılığı eklemez.
+- **Kamuya açık profil dosyalarının kaldırılması — reddedildi:** Mevcut profil yolları CLI
+  örnekleri, script'ler, testler, Docker ve kullanıcı otomasyonunda referanslıdır. Silmek veya
+  örtük bir ortam anahtarına geçmek kırıcı ve daha az tekrarlanabilir bir arayüz olur; profiller
+  küçük hiyerarşik override'lar olarak korunur, Türkçe benchmark ortak benchmark profilini
+  genişletir.
+- **Profil dizin taşıması — ertelendi:** Mevcut `config/application-*.yaml` adları kararlı
+  kalır; içerikleri önerilen base-plus-overrides modelini uygular. Bir sonraki major sürüm
+  deprecation penceresiyle `profiles/` altına taşıyabilir; tek başına dizin düzeni şu an
+  belgelenmiş yolları kırmayı gerekçelendirmez.
+
 ## Migration notes (1.0 breaking)
 
 * `config/application.yaml`, `application-benchmark*.yaml`, `application-demo.yaml`,
