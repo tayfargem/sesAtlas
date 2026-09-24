@@ -175,6 +175,22 @@ TOOLS_CSS = r"""
     .score-number small { display:block; margin-top:-2px; color:var(--muted); font-size:10px; font-weight:700; letter-spacing:0; }
     .score-copy strong { display:block; margin-bottom:5px; font-size:15px; }
     .score-copy span { display:block; color:var(--muted); font-size:12px; line-height:1.45; }
+    .speaker-actions { margin-top:12px; padding-top:11px; border-top:1px dashed var(--line); }
+    .sa-buttons { display:flex; gap:8px; flex-wrap:wrap; }
+    .speaker-actions button { padding:6px 12px; font-size:12.5px; border:1px solid var(--line-strong); border-radius:9px; background:var(--panel2); color:var(--text); cursor:pointer; }
+    .speaker-actions button:hover { border-color:var(--accent); }
+    .speaker-actions button.primary { border-color:var(--accent); background:rgba(73,189,255,.12); color:var(--accent); font-weight:800; }
+    .sa-panel { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:9px; padding:9px; border:1px solid var(--line); border-radius:10px; background:rgba(7,18,32,.4); }
+    .sa-panel[hidden] { display:none; }
+    .sa-panel input,.sa-panel select { flex:1 1 210px; }
+    .sa-candidates { display:grid; gap:6px; width:100%; }
+    .sa-cand { display:flex; gap:8px; align-items:center; justify-content:space-between; padding:6px 9px; border:1px solid var(--line); border-radius:8px; background:#091625; font-size:12.5px; overflow-wrap:anywhere; }
+    .sa-cand strong { color:var(--accent); }
+    .sa-status { width:100%; font-size:12.5px; line-height:1.5; }
+    .sa-status.good { color:#7ee2a8; }
+    .sa-status.bad { color:#ff9c9c; }
+    .batch-row-speakers { margin-bottom:10px; padding:10px; border:1px solid var(--line); border-radius:10px; background:rgba(9,22,37,.55); }
+    .batch-row-title { margin:0 0 4px; font-size:13px; font-weight:800; }
     @media(max-width:850px){ .sources{grid-template-columns:1fr 1fr} .batch-table .batch-file{max-width:160px} }
     @media(max-width:590px){ .sources{grid-template-columns:1fr} }
 """

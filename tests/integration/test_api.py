@@ -362,6 +362,14 @@ def test_configuration_ui_and_validation(demo_config):
         assert 'data-libtab="sources"' in response.text
         assert 'data-libtab="analysis"' in response.text
         assert "window.sesatlasWorkspace" in response.text
+        # 0.29.0: multi-speaker results expose save/match/merge actions.
+        assert "Kataloğa kaydet" in response.text
+        assert "Birleştir…" in response.text
+        assert "Eşleşme ara" in response.text
+        assert "/v1/process/enroll" in response.text
+        tools_css = client.get("/ui/tools.css")
+        assert tools_css.status_code == 200
+        assert ".speaker-actions" in tools_css.text
         assert 'href="/ui/workspace.css"' in response.text
         assert "Çalışma Alanı" in client.get("/ui/theme.js").text
         assert 'href="/ui/theme.css"' in response.text
@@ -2131,3 +2139,221 @@ def test_switching_to_centroid_clears_persisted_sub_centers(demo_config, tone_fa
     with sqlite3.connect(demo_config.paths.database) as connection:
         count = connection.execute("SELECT COUNT(*) FROM speaker_sub_centers").fetchone()[0]
     assert count == 0
+
+
+def test_process_enroll_saves_detected_speaker_and_merges_into_existing(
+    demo_config, tone_factory
+):
+    path = tone_factory("detected.wav", 300)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "TARGET"},
+            files=[("audio_files", ("target.wav", path.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+        processed = client.post(
+            "/v1/process",
+            files={"audio_file": ("detected.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert processed.status_code == 200, processed.text
+        token = processed.json()["playbackToken"]
+        label = processed.json()["speakers"][0]["speakerLabel"]
+
+        saved = client.post(
+            "/v1/process/enroll",
+            json={
+                "source": {"token": token},
+                "speakerLabel": label,
+                "mode": "newPerson",
+                "displayName": "Detected Ali",
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        payload = saved.json()
+        assert payload["generatedId"] is True
+        assert payload["speakerId"].startswith("detected-ali")
+        assert payload["referenceCount"] >= 1
+        assert payload["clipCount"] >= 1
+
+        merged = client.post(
+            "/v1/process/enroll",
+            json={
+                "source": {"token": token},
+                "speakerLabel": label,
+                "mode": "existing",
+                "speakerId": "TARGET",
+            },
+        )
+        assert merged.status_code == 200, merged.text
+        assert merged.json()["speakerId"] == "TARGET"
+        assert merged.json()["addedReferenceCount"] >= 1
+
+        unknown_label = client.post(
+            "/v1/process/enroll",
+            json={
+                "source": {"token": token},
+                "speakerLabel": "NOT_A_LABEL",
+                "mode": "newPerson",
+            },
+        )
+        assert unknown_label.status_code == 422
+
+        missing_target = client.post(
+            "/v1/process/enroll",
+            json={
+                "source": {"token": token},
+                "speakerLabel": label,
+                "mode": "existing",
+                "speakerId": "DOES_NOT_EXIST",
+            },
+        )
+        assert missing_target.status_code == 404
+
+    with TestClient(app) as client:
+        missing = client.post(
+            "/v1/process/enroll",
+            json={
+                "source": {"token": "no-such-token"},
+                "speakerLabel": "SPEAKER_00",
+                "mode": "newPerson",
+            },
+        )
+        assert missing.status_code == 410
+
+        invalid_mode = client.post(
+            "/v1/process/enroll",
+            json={
+                "source": {"token": "no-such-token"},
+                "speakerLabel": "SPEAKER_00",
+                "mode": "sideways",
+            },
+        )
+        assert invalid_mode.status_code == 422
+
+        no_source = client.post(
+            "/v1/process/enroll",
+            json={"speakerLabel": "SPEAKER_00", "mode": "newPerson"},
+        )
+        assert no_source.status_code == 422
+
+
+def test_process_enroll_bypasses_registration_hard_filter(demo_config, tone_factory):
+    # The 120s registration floor normally rejects short recordings; the
+    # detected-speaker save feeds already-vetted speech slices, so the hard
+    # filter must not apply to it.
+    demo_config.enrollment.hard_filtering = True
+    path = tone_factory("short-detect.wav", 300)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        processed = client.post(
+            "/v1/process",
+            files={"audio_file": ("short-detect.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert processed.status_code == 200, processed.text
+        token = processed.json()["playbackToken"]
+        label = processed.json()["speakers"][0]["speakerLabel"]
+
+        saved = client.post(
+            "/v1/process/enroll",
+            json={"source": {"token": token}, "speakerLabel": label, "mode": "newPerson"},
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["referenceCount"] >= 1
+
+
+def test_folder_batch_process_retains_tree_for_detected_speaker_enroll(
+    demo_config, tone_factory
+):
+    path = tone_factory("batch-process.wav", 300)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        batch = client.post(
+            "/v1/analysis/batch",
+            data={
+                "operation": "process",
+                "relative_paths": ["subfolder/batch-process.wav"],
+            },
+            files=[("audio_files", ("batch-process.wav", path.read_bytes(), "audio/wav"))],
+        )
+        assert batch.status_code == 200, batch.text
+        body = batch.json()
+        assert body["retentionToken"]
+        assert body["results"][0]["status"] == "COMPLETED"
+        row = body["results"][0]
+        label = row["speakers"][0]["speakerLabel"]
+
+        saved = client.post(
+            "/v1/process/enroll",
+            json={
+                "source": {"token": body["retentionToken"], "path": row["sourcePath"]},
+                "speakerLabel": label,
+                "mode": "newPerson",
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["generatedId"] is True
+
+        path_escape = client.post(
+            "/v1/process/enroll",
+            json={
+                "source": {"token": body["retentionToken"], "path": "../outside.wav"},
+                "speakerLabel": label,
+                "mode": "newPerson",
+            },
+        )
+        assert path_escape.status_code == 422
+
+
+def test_process_enroll_accepts_library_store_path_reference(
+    tmp_path, demo_config, tone_factory
+):
+    config = demo_config.model_copy(deep=True)
+    config.enrollment.store_reference_audio = True
+    audio = tone_factory("lib-detected.wav", 300)
+    app = create_app(config)
+
+    with TestClient(app) as client:
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "LIBSAVE"},
+            files=[("audio_files", ("lib-detected.wav", audio.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+        processed = client.post("/v1/process", files={
+            "audio_file": ("lib-detected.wav", audio.read_bytes(), "audio/wav")
+        })
+        assert processed.status_code == 200, processed.text
+        assert processed.json()["playbackToken"]
+        label = processed.json()["speakers"][0]["speakerLabel"]
+
+        stored = client.get("/v1/library/recordings").json()["speakers"][0]["recordings"][0][
+            "path"
+        ]
+        saved = client.post(
+            "/v1/process/enroll",
+            json={
+                "source": {"path": stored},
+                "speakerLabel": label,
+                "mode": "newPerson",
+                "displayName": "Lib Path Save",
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["speakerId"].startswith("lib-path-save")
+
+        outside = client.post(
+            "/v1/process/enroll",
+            json={
+                "source": {"path": str(tmp_path / "outside.wav")},
+                "speakerLabel": label,
+                "mode": "newPerson",
+            },
+        )
+        assert outside.status_code == 422
