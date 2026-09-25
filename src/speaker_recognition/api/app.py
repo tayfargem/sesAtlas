@@ -39,6 +39,7 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from speaker_recognition import __version__
 from speaker_recognition.application.benchmark_config import apply_benchmark_overrides
+from speaker_recognition.application.benchmark_sources import write_benchmark_manifest
 from speaker_recognition.application.source_resolution import (
     SourceExpiredError,
     SourcePathError,
@@ -706,21 +707,13 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 with tempfile.NamedTemporaryFile(
                     mode="w", delete=False, suffix=".csv", encoding="utf-8", newline=""
                 ) as handle:
-                    writer = csv.writer(handle)
-                    writer.writerow(["path", "speaker_id", "is_known"])
-                    speaker_pattern = data_sources.speaker_pattern(source_id)
-                    for speaker in folder_inventory(Path(source["path"]), speaker_pattern):
-                        if speaker["speakerId"] == "unassigned":
-                            continue
-                        for relative_path in speaker["files"]:
-                            writer.writerow(
-                                [
-                                    str(Path(source["path"]) / relative_path),
-                                    speaker["speakerId"],
-                                    "true",
-                                ]
-                            )
                     generated_manifest = Path(handle.name)
+                speaker_pattern = data_sources.speaker_pattern(source_id)
+                write_benchmark_manifest(
+                    generated_manifest,
+                    Path(source["path"]),
+                    folder_inventory(Path(source["path"]), speaker_pattern),
+                )
                 manifest = generated_manifest
             except (KeyError, OSError, ValueError) as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc

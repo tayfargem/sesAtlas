@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.44.0] - 2026-09-25
+
+- feat: extract benchmark source materialization. Move registered-folder benchmark CSV generation into the application layer and cover speaker mapping and unassigned-file filtering.
+
 ## [0.43.0] - 2026-09-25
 
 - feat: extract benchmark configuration overrides. Move validated dashboard benchmark option handling into the application layer without mutating live configuration, with focused regression tests.
