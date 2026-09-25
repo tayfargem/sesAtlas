@@ -173,9 +173,7 @@ def _query_flag(request: Request, name: str) -> bool:
     return request.query_params.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _catalog_page(
-    request: Request, *, error: str | None = None, status_code: int = 200
-) -> Any:
+def _catalog_page(request: Request, *, error: str | None = None, status_code: int = 200) -> Any:
     state = request.app.state.service_state
     query = request.query_params.get("q", "").strip()
     include_inactive = _query_flag(request, "includeInactive")
@@ -323,9 +321,7 @@ def _admin_page(
             state.config.benchmark.history_directory, limit=100
         )
         context["selected_run"] = (
-            load_benchmark_run(state.config.benchmark.history_directory, run_id)
-            if run_id
-            else None
+            load_benchmark_run(state.config.benchmark.history_directory, run_id) if run_id else None
         )
     elif section == "system":
         system, system_error = _system_snapshot(request)
@@ -388,9 +384,7 @@ def _enroll_page(
     )
 
 
-def _run_ui_enrollment(
-    app: Any, source_id: str, payload: dict[str, Any], handle: Any
-) -> None:
+def _run_ui_enrollment(app: Any, source_id: str, payload: dict[str, Any], handle: Any) -> None:
     """Run a source enrollment after the response and persist its result."""
 
     state = app.state.service_state
@@ -444,9 +438,7 @@ def _run_ui_analysis(
                 handle=handle,
             )
         handle.set_result(
-            safe_ui_result(
-                serialize(result), source_id=source_id, relative_path=relative_path
-            )
+            safe_ui_result(serialize(result), source_id=source_id, relative_path=relative_path)
         )
     except Exception as exc:
         handle.fail(str(exc))
@@ -624,9 +616,7 @@ def admin_benchmark_detail_ui(request: Request, run_id: str):
         is None
     ):
         raise HTTPException(status_code=404, detail="Benchmark run was not found")
-    return RedirectResponse(
-        f"/ui/admin/benchmarks?{urlencode({'run': run_id})}", status_code=307
-    )
+    return RedirectResponse(f"/ui/admin/benchmarks?{urlencode({'run': run_id})}", status_code=307)
 
 
 @router.get("/ui/admin/system", response_class=HTMLResponse, include_in_schema=False)
@@ -869,9 +859,7 @@ async def bulk_catalog_speakers(request: Request):
                     error=f"Bilinmeyen konuşmacı: {', '.join(missing)}",
                     status_code=404,
                 )
-            runtime.repository.set_speakers_active(
-                speaker_ids, active=action == "restore"
-            )
+            runtime.repository.set_speakers_active(speaker_ids, active=action == "restore")
             runtime.enrollment.rebuild_search_index()
     except SpeakerNotFoundError as exc:
         return _catalog_page(request, error=str(exc), status_code=404)
@@ -889,9 +877,7 @@ def delete_catalog_reference(request: Request, speaker_id: str, reference_id: in
             runtime.enrollment.remove_reference(speaker_id, reference_id)
     except (EnrollmentValidationError, SpeakerNotFoundError) as exc:
         return _catalog_page(request, error=str(exc), status_code=422)
-    return RedirectResponse(
-        f"/ui/catalog?includeInactive=1&speaker={speaker_id}", status_code=303
-    )
+    return RedirectResponse(f"/ui/catalog?includeInactive=1&speaker={speaker_id}", status_code=303)
 
 
 @router.post("/ui/admin/settings", include_in_schema=False)
@@ -917,9 +903,7 @@ async def apply_admin_settings(request: Request):
                 form.get("allow_local_file_dialog", "")
             ).lower() in {"1", "true", "yes", "on"}
         if "inference_executor" in form:
-            candidate.api.inference_executor = str(
-                form.get("inference_executor", "subprocess")
-            )
+            candidate.api.inference_executor = str(form.get("inference_executor", "subprocess"))
         if "allowed_data_roots" in form:
             roots = [
                 Path(line.strip()).expanduser()
@@ -946,9 +930,7 @@ def delete_admin_benchmark(request: Request, run_id: str):
         return _admin_page(
             request, "benchmarks", error="Benchmark kaydı bulunamadı.", status_code=404
         )
-    return RedirectResponse(
-        "/ui/admin/benchmarks?notice=benchmarks_deleted", status_code=303
-    )
+    return RedirectResponse("/ui/admin/benchmarks?notice=benchmarks_deleted", status_code=303)
 
 
 @router.post("/ui/admin/benchmarks/{run_id}/restore", include_in_schema=False)
@@ -961,9 +943,7 @@ def restore_admin_benchmark(request: Request, run_id: str):
         return _admin_page(
             request, "benchmarks", error="Benchmark kaydı bulunamadı.", status_code=404
         )
-    return RedirectResponse(
-        "/ui/admin/benchmarks?notice=benchmarks_restored", status_code=303
-    )
+    return RedirectResponse("/ui/admin/benchmarks?notice=benchmarks_restored", status_code=303)
 
 
 @router.post("/ui/enroll", response_class=HTMLResponse, include_in_schema=False)
@@ -1038,12 +1018,8 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
         )
     except JobBusyError as exc:
         return _enroll_page(request, source_id=source_id, error=str(exc), status_code=409)
-    background_tasks.add_task(
-        _run_ui_enrollment, request.app, source_id, payload, handle
-    )
-    return RedirectResponse(
-        f"/ui/jobs?job={handle.job_id}&notice=queued", status_code=303
-    )
+    background_tasks.add_task(_run_ui_enrollment, request.app, source_id, payload, handle)
+    return RedirectResponse(f"/ui/jobs?job={handle.job_id}&notice=queued", status_code=303)
 
 
 @router.post("/ui/analyze", response_class=HTMLResponse, include_in_schema=False)
@@ -1111,9 +1087,7 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
         payload,
         handle,
     )
-    return RedirectResponse(
-        f"/ui/jobs?job={handle.job_id}&notice=queued", status_code=303
-    )
+    return RedirectResponse(f"/ui/jobs?job={handle.job_id}&notice=queued", status_code=303)
 
 
 @router.get("/ui/jobs/{job_id}/export.csv", include_in_schema=False)
@@ -1158,11 +1132,7 @@ def export_job_csv(request: Request, job_id: str):
             rows = ((index, value) for index, value in enumerate(result))
         else:
             writer.writerow(["key", "value"])
-            rows = (
-                (key, value)
-                for key, value in result.items()
-                if key != "audioUrl"
-            )
+            rows = ((key, value) for key, value in result.items() if key != "audioUrl")
         for key, value in rows:
             if isinstance(value, dict | list):
                 rendered_value = json.dumps(value, ensure_ascii=False)

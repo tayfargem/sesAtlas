@@ -74,9 +74,12 @@ def test_new_workspace_is_responsive_and_navigation_works(live_server: str) -> N
             assert page.evaluate(
                 "() => document.documentElement.scrollWidth <= window.innerWidth + 1"
             )
-            assert page.locator(".workflow").evaluate(
-                "(node) => getComputedStyle(node).gridTemplateColumns.split(' ').length"
-            ) == 1
+            assert (
+                page.locator(".workflow").evaluate(
+                    "(node) => getComputedStyle(node).gridTemplateColumns.split(' ').length"
+                )
+                == 1
+            )
 
             for width in (768, 1280):
                 page.set_viewport_size({"width": width, "height": 900})
@@ -132,18 +135,12 @@ def test_source_workflow_adds_source_and_loads_inventory(
             page.get_by_role("link", name="Klasörleri aç").click()
             page.wait_for_selector("#source-browser .browser-entry")
             page.get_by_role("button", name="Bu klasörü seç").first.click()
-            assert page.locator("#source-form input[name='path']").input_value() == str(
-                tmp_path
-            )
+            assert page.locator("#source-form input[name='path']").input_value() == str(tmp_path)
             page.get_by_role("link", name="Veritabanlarını aç").click()
             page.wait_for_selector("#source-browser .browser-entry")
             page.locator("#source-browser a").first.click()
-            page.wait_for_selector(
-                "#source-browser button[data-source-select-type='database']"
-            )
-            page.locator(
-                f"#source-browser button[data-source-select='{database_file}']"
-            ).click()
+            page.wait_for_selector("#source-browser button[data-source-select-type='database']")
+            page.locator(f"#source-browser button[data-source-select='{database_file}']").click()
             assert page.locator("#source-form input[name='path']").input_value() == str(
                 database_file
             )

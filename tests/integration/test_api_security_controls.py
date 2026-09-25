@@ -32,13 +32,16 @@ def test_bearer_auth_is_opt_in_and_keeps_health_public(demo_config, monkeypatch)
     with TestClient(create_app(demo_config)) as client:
         assert client.get("/health").status_code == 200
         assert client.get("/v1/jobs/active").status_code == 401
-        assert client.get(
-            "/v1/jobs/active", headers={"Authorization": "Bearer wrong"}
-        ).status_code == 401
-        assert client.get(
-            "/v1/jobs/active", headers={"Authorization": "Bearer secret-value"}
-        ).status_code == 200
-
+        assert (
+            client.get("/v1/jobs/active", headers={"Authorization": "Bearer wrong"}).status_code
+            == 401
+        )
+        assert (
+            client.get(
+                "/v1/jobs/active", headers={"Authorization": "Bearer secret-value"}
+            ).status_code
+            == 200
+        )
 
     with TestClient(create_app(demo_config)) as client:
         for _ in range(5):

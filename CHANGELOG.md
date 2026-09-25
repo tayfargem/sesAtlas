@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.50.1] - 2026-09-25
+
+- docs: condense the completed operator UI migration plan into a current delivery and compatibility status record.
+
 ## [0.50.0] - 2026-09-25
 
 - feat: retire the legacy Python-generated UI stack. Remove old inline HTML/CSS/JavaScript modules, redirect legacy pages and asset URLs to the packaged operator UI, replace old string-level tests with route and asset retirement coverage, and update operator documentation.

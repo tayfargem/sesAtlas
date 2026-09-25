@@ -534,8 +534,7 @@ class SpeakerRepository:
             raise ValueError("The reserved ROBOT profile cannot be untagged")
         with self._lock, self.db.connection as connection:
             cursor = connection.execute(
-                "UPDATE speakers SET speaker_type=?, updated_at=? "
-                "WHERE external_id=? AND active=1",
+                "UPDATE speakers SET speaker_type=?, updated_at=? WHERE external_id=? AND active=1",
                 (normalized, _now(), external_id),
             )
             if cursor.rowcount != 1:

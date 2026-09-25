@@ -68,13 +68,9 @@ def test_serialize_and_ui_sanitizer_handle_path_values():
 
 def test_legacy_tab_links_redirect_to_path_based_pages(demo_config):
     with TestClient(create_app(demo_config)) as client:
-        register = client.get(
-            "/ui/workspace?tab=register&source=source-1", follow_redirects=False
-        )
+        register = client.get("/ui/workspace?tab=register&source=source-1", follow_redirects=False)
         analysis = client.get("/ui/tools", follow_redirects=False)
-        integrity = client.get(
-            "/ui/library?tab=coherence&source=source-1", follow_redirects=False
-        )
+        integrity = client.get("/ui/library?tab=coherence&source=source-1", follow_redirects=False)
 
     assert register.status_code == 307
     assert register.headers["location"] == "/ui/enroll?source=source-1"
@@ -156,12 +152,8 @@ def test_source_page_adds_and_renders_inventory_partial(demo_config, tmp_path):
 
         source_id = client.get("/v1/data-sources").json()["sources"][0]["id"]
         inventory = client.get(f"/ui/partials/sources/{source_id}/inventory")
-        toggled = client.post(
-            f"/ui/sources/{source_id}/toggle", follow_redirects=False
-        )
-        deleted = client.post(
-            f"/ui/sources/{source_id}/delete", follow_redirects=False
-        )
+        toggled = client.post(f"/ui/sources/{source_id}/toggle", follow_redirects=False)
+        deleted = client.post(f"/ui/sources/{source_id}/delete", follow_redirects=False)
 
     assert inventory.status_code == 200
     assert "alice" in inventory.text
@@ -233,7 +225,7 @@ def test_source_registration_and_analysis_submit_durable_ui_jobs(demo_config, tm
         assert job_page.status_code == 200
         assert "completed" in job_page.text
         assert "İş sonucu" in job_page.text
-        assert "hx-trigger=\"load delay:1s\"" not in job_page.text
+        assert 'hx-trigger="load delay:1s"' not in job_page.text
 
         analysis = client.post(
             "/ui/analyze",
@@ -290,7 +282,7 @@ def test_failed_ui_analysis_is_recorded_as_a_terminal_job(demo_config, tmp_path)
 
     assert job_page.status_code == 200
     assert "failed" in job_page.text
-    assert "hx-trigger=\"load delay:1s\"" not in job_page.text
+    assert 'hx-trigger="load delay:1s"' not in job_page.text
     assert partial.status_code == 200
     assert "failed" in partial.text
     assert "audioUrl" not in partial.text

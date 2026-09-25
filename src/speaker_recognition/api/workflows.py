@@ -78,9 +78,7 @@ def source_audio_choices(
     source = registry.get(source_id)
     if source["sourceType"] != "folder":
         return []
-    inventory = folder_inventory(
-        Path(source["path"]), registry.speaker_pattern(source_id)
-    )
+    inventory = folder_inventory(Path(source["path"]), registry.speaker_pattern(source_id))
     choices: list[dict[str, str]] = []
     for item in inventory:
         speaker_id = str(item.get("speakerId", ""))
@@ -157,9 +155,7 @@ def enroll_data_source(
         )
         if not entries:
             raise ValueError("No selected phone number has enrollable recordings")
-        handle.update(
-            done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll"
-        )
+        handle.update(done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll")
         return serialize(
             enroll_batch(
                 runtime.enrollment,
@@ -186,9 +182,7 @@ def enroll_data_source(
         ]
         if not entries:
             raise ValueError("No selected speaker has audio files in this source")
-        handle.update(
-            done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll"
-        )
+        handle.update(done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll")
         return serialize(
             enroll_batch(
                 runtime.enrollment,
@@ -221,9 +215,7 @@ def enroll_data_source(
                     (speaker_id, runtime.embedder.model_key),
                 ).fetchone()
                 if row is None:
-                    imported.append(
-                        {"speakerId": speaker_id, "status": "INCOMPATIBLE_MODEL"}
-                    )
+                    imported.append({"speakerId": speaker_id, "status": "INCOMPATIBLE_MODEL"})
                     continue
                 embedding = np.frombuffer(row["embedding"], dtype="<f4").copy()
                 if embedding.size != int(row["dimension"]):
@@ -281,11 +273,7 @@ def safe_ui_result(
             }
         if isinstance(item, list):
             return [clean(child, key) for child in item]
-        if (
-            key is not None
-            and (key in path_keys or key.endswith("path"))
-            and isinstance(item, str)
-        ):
+        if key is not None and (key in path_keys or key.endswith("path")) and isinstance(item, str):
             return item.replace("\\", "/").rsplit("/", 1)[-1]
         return item
 

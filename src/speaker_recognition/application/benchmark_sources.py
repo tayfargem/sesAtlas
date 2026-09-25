@@ -21,7 +21,5 @@ def write_benchmark_manifest(
             if speaker["speakerId"] == "unassigned":
                 continue
             for relative_path in speaker["files"]:
-                writer.writerow(
-                    [str(source_path / relative_path), speaker["speakerId"], "true"]
-                )
+                writer.writerow([str(source_path / relative_path), speaker["speakerId"], "true"])
     return destination

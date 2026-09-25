@@ -191,8 +191,7 @@ class ScoreCalibrationConfig(StrictModel):
     sigmoid_b: float = Field(0.0, description="Legacy default Platt scaling intercept")
     metric_profiles: dict[str, SigmoidCalibrationProfile] = Field(
         default_factory=lambda: {
-            metric: SigmoidCalibrationProfile()
-            for metric in ("cosine", "l2", "hamming", "hybrid")
+            metric: SigmoidCalibrationProfile() for metric in ("cosine", "l2", "hamming", "hybrid")
         }
     )
 
@@ -201,8 +200,7 @@ class ScoreCalibrationConfig(StrictModel):
         missing = {"cosine", "l2", "hamming", "hybrid"} - set(self.metric_profiles)
         if missing:
             raise ValueError(
-                "search.score_calibration.metric_profiles is missing: "
-                + ", ".join(sorted(missing))
+                "search.score_calibration.metric_profiles is missing: " + ", ".join(sorted(missing))
             )
         return self
 
