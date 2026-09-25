@@ -26,8 +26,7 @@ def available_data_sources(
     database = config.paths.database
     database_path = database.expanduser()
     already_registered = any(
-        Path(item["path"]).expanduser().resolve() == database_path.resolve()
-        for item in sources
+        Path(item["path"]).expanduser().resolve() == database_path.resolve() for item in sources
     )
     if database_path.is_file() and not already_registered:
         active = inspect_source(database_path, "database")

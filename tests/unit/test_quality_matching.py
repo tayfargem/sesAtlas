@@ -13,9 +13,7 @@ def _reference(
         speaker_internal_id=1,
         speaker_id="A",
         display_name="A",
-        embedding=np.asarray(
-            embedding if embedding is not None else [1.0, 0.0], dtype=np.float32
-        ),
+        embedding=np.asarray(embedding if embedding is not None else [1.0, 0.0], dtype=np.float32),
         model_key="fake",
         dimension=2,
         audio_sha256="a",
@@ -51,9 +49,7 @@ def test_reference_quality_uses_vad_activity_and_snr():
     )
     config.search.vad_activity_weight = 0.0
     config.search.snr_weight = 0.0
-    unweighted = score_speaker(
-        query, np.array([1.0, 0.0]), references, "cosine", config.search
-    )
+    unweighted = score_speaker(query, np.array([1.0, 0.0]), references, "cosine", config.search)
 
     assert quality_weighted.reference_evidence > unweighted.reference_evidence
     assert quality_weighted.score > 0.99

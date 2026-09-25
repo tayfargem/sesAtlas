@@ -353,7 +353,7 @@ def test_server_rendered_ui_and_compatibility_routes(demo_config):
         assert sources.status_code == 200
         assert "Veri kaynakları" in sources.text
         assert "Kaynak ekle" in sources.text
-        assert "hx-post=\"/ui/sources\"" in sources.text
+        assert 'hx-post="/ui/sources"' in sources.text
 
         asset = client.get("/ui/assets/app.css")
         assert asset.status_code == 200
@@ -372,9 +372,7 @@ def test_server_rendered_ui_and_compatibility_routes(demo_config):
             assert redirected.status_code == 307, url
             assert redirected.headers["location"] == target, url
 
-        redirected = client.get(
-            "/ui/workspace?tab=register&source=abc123", follow_redirects=False
-        )
+        redirected = client.get("/ui/workspace?tab=register&source=abc123", follow_redirects=False)
         assert redirected.status_code == 307
         assert redirected.headers["location"] == "/ui/enroll?source=abc123"
         redirected = client.get("/ui/library?tab=coherence", follow_redirects=False)

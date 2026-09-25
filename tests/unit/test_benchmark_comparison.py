@@ -6,9 +6,7 @@ from speaker_recognition.benchmark import comparison
 from speaker_recognition.config.models import ApplicationConfig
 
 
-def test_compare_models_cleans_temporary_files_when_runtime_creation_fails(
-    tmp_path, monkeypatch
-):
+def test_compare_models_cleans_temporary_files_when_runtime_creation_fails(tmp_path, monkeypatch):
     enrollment = tmp_path / "enrollment.csv"
     test = tmp_path / "test.csv"
     enrollment.write_text("speaker_id,path\nA,a.wav\n", encoding="utf-8")
