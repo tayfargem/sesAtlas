@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.44.1] - 2026-09-25
+
+- test: add responsive keyboard regression coverage. Exercise workspace tab keyboard navigation, focus movement, narrow viewport layout, and horizontal overflow guards with Playwright.
+
 ## [0.44.0] - 2026-09-25
 
 - feat: extract benchmark source materialization. Move registered-folder benchmark CSV generation into the application layer and cover speaker mapping and unassigned-file filtering.

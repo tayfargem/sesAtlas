@@ -71,7 +71,47 @@ def _active_panel(page: Page, tab: str) -> bool:
     return page.evaluate(f"document.getElementById('panel-{tab}').classList.contains('active')")
 
 
-def test_workspace_load_tabs_submits_player_esc(live_server: str) -> None:
+def test_workspace_keyboard_and_responsive_layout_regression(live_server: str) -> None:
+    """Keyboard tabs and narrow layouts remain usable without page overflow."""
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        context = browser.new_context(viewport={"width": 390, "height": 844})
+        page = context.new_page()
+        try:
+            page.goto(live_server + "/ui/workspace", wait_until="load")
+            page.wait_for_selector("#libtab-register")
+
+            # The tablist is keyboard navigable and moves focus with selection.
+            page.focus("#libtab-register")
+            page.keyboard.press("ArrowRight")
+            assert page.evaluate("document.activeElement.id") == "libtab-analysis"
+            assert page.get_attribute("#libtab-analysis", "aria-selected") == "true"
+            page.keyboard.press("End")
+            assert page.evaluate("document.activeElement.id") == "libtab-coherence"
+
+            # At phone width the workspace collapses to one column and does not
+            # create an accidental horizontal scroll region.
+            assert page.evaluate(
+                "() => getComputedStyle(document.querySelector('.workspace'))"
+                ".gridTemplateColumns.split(' ').length"
+            ) == 1
+            assert page.evaluate(
+                "() => document.documentElement.scrollWidth <= window.innerWidth + 1"
+            )
+
+            # The compact layout keeps primary controls inside the viewport.
+            page.click("#libtab-register")
+            assert page.locator("#en-submit").bounding_box()["width"] <= 390
+            page.click("#libtab-analysis")
+            assert page.locator("#submit").bounding_box()["width"] <= 390
+        finally:
+            context.close()
+            browser.close()
+
+
     with sync_playwright() as playwright:
         try:
             browser = playwright.chromium.launch()
