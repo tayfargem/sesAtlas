@@ -6,7 +6,11 @@ from threading import RLock
 
 import numpy as np
 
-from speaker_recognition.config.models import ScoreCalibrationConfig, SearchConfig
+from speaker_recognition.config.models import (
+    ScoreCalibrationConfig,
+    SearchConfig,
+    SigmoidCalibrationProfile,
+)
 from speaker_recognition.domain.models import QueryEmbeddingSet, SpeakerReference
 from speaker_recognition.utils.normalization import normalize_l2, normalize_l2_batch
 
@@ -152,12 +156,38 @@ def score_speaker(
         centroid_values = {name: float(np.max(sub_matrices[name])) for name in sub_matrices}
     else:
         centroid_values = {name: float(centroid_matrices[name][0, 0]) for name in centroid_matrices}
+    vad_factor = np.clip(
+        [
+            (1.0 - config.vad_activity_weight)
+            + config.vad_activity_weight * float(np.clip(ref.vad_activity_ratio, 0.0, 1.0))
+            for ref in references
+        ],
+        0.0,
+        1.0,
+    )
+    snr_factor = np.array(
+        [
+            1.0
+            / (
+                1.0
+                + np.exp(
+                    -float(np.clip(ref.snr_db, -60.0, config.snr_saturation_db))
+                    / max(config.snr_saturation_db / 4.0, 1e-6)
+                )
+            )
+            for ref in references
+        ],
+        dtype=np.float32,
+    )
+    snr_factor = (1.0 - config.snr_weight) + config.snr_weight * snr_factor
     ref_quality = np.array(
         [
             ref.quality_score
             * min(ref.speech_duration_seconds / max(saturation, 1e-6), 1.0)
             * (1.0 - ref.clipping_ratio)
-            for ref in references
+            * vad_factor[index]
+            * snr_factor[index]
+            for index, ref in enumerate(references)
         ],
         dtype=np.float32,
     )
@@ -174,18 +204,21 @@ def score_speaker(
         config.reference_evidence_weight * reference_evidence
         + config.centroid_evidence_weight * centroid_evidence
     )
-    final = calibrate_score(final, config.score_calibration)
+    calibration = config.score_calibration.for_metric(metric)
+    final = calibrate_score(final, calibration)
     component_values: dict[str, float] = {}
     for name in matrices:
         component_values[name] = calibrate_score(
             config.reference_evidence_weight * aggregated[name]
             + config.centroid_evidence_weight * centroid_values[name],
-            config.score_calibration,
+            calibration,
         )
     return SpeakerScore(final, reference_evidence, centroid_evidence, component_values)
 
 
-def calibrate_score(score: float, config: ScoreCalibrationConfig) -> float:
+def calibrate_score(
+    score: float, config: ScoreCalibrationConfig | SigmoidCalibrationProfile
+) -> float:
     if not config.enabled:
         return score
     return 1.0 / (1.0 + exp(-(config.sigmoid_a * score + config.sigmoid_b)))

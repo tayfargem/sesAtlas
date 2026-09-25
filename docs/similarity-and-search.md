@@ -78,7 +78,20 @@ sıra korunur (yarık yeniden yazma gerekmez).
 FAISS dokümanında `IndexFlatIP` normalize vektörlerde exact cosine araması olarak belirtilir:
 [FAISS index türleri](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes).
 
-## Aday seçimi ve hybrid skorlama
+## Referans kalitesi ve metrik bazlı kalibrasyon
+
+`search.vad_activity_weight` ve `search.snr_weight` sırasıyla VAD konuşma oranı ile
+SNR'nin reference rerank ağırlığına katkısını kontrol eder. `snr_saturation_db` SNR
+katkısının doyduğu seviyedir. Ağırlıklar `0` olduğunda mevcut kalite/süre/clipping davranışı
+korunur. Referans başına `snr_db` veritabanında saklanır ve API yanıtında `snrDb` olarak
+görünür.
+
+`search.score_calibration.metric_profiles`, `cosine`, `l2`, `hamming` ve `hybrid`
+metrikleri için ayrı Platt sigmoid eğim/kayma değerlerini tutar. Eşleme sırasında
+kalibrasyon seçilen metriğin profilinden alınır; eski global `enabled`, `sigmoid_a` ve
+`sigmoid_b` alanları geriye uyumlu varsayılanlar olarak korunur. Bu ayarlar calibration
+fingerprint'ine de dahil edilir.
+
 
 Her iki backend de aday konuşmacıları belirlerken **ağırlıklı ortalama** kullanır (max yerine).
 Bu, tek bir aykırı pencerenin sıralamayı bozma riskini azaltır.
