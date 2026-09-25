@@ -1,10 +1,12 @@
 import asyncio
 import csv
+import hmac
 import json
 import logging
 import os
 import sqlite3
 import tempfile
+import time
 import uuid
 from contextlib import asynccontextmanager, contextmanager, suppress
 from contextvars import ContextVar
@@ -29,6 +31,7 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
@@ -110,6 +113,7 @@ from .analysis import (
     resolve_batch_entries,
     validate_json_batch,
 )
+from .audit import emit_audit_event
 from .exception_handlers import register_handlers
 from .helpers import temp_upload_file
 from .inference_executor import (
@@ -120,6 +124,7 @@ from .inference_executor import (
 )
 from .jobs import JobHandle, JobManager
 from .local_path_picker import select_local_path
+from .persistent_jobs import JobStore
 from .playback import PlaybackStore, audio_media_type
 from .routers.ui import router as ui_router
 from .serializers import processing_payload, serialize, serialize_reference
@@ -206,7 +211,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     selected = config or load_config()
     state = ServiceState(selected)
     data_sources = DataSourceRegistry(selected.paths.data_sources)
-    job_manager = JobManager()
+    job_store = JobStore(selected.paths.database.with_name("jobs.db"))
+    job_manager = JobManager(job_store)
     playback = PlaybackStore(selected.api.playback_ttl_seconds)
     request_lease: ContextVar[dict[str, Any] | None] = ContextVar("request_lease", default=None)
 
@@ -285,12 +291,69 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     application = FastAPI(title="SesAtlas", version=__version__, lifespan=lifespan)
     application.state.service_state = state
     application.state.job_manager = job_manager
+    application.state.job_store = job_store
+    if selected.api.cors_origins:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=selected.api.cors_origins,
+            allow_credentials=False,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
+    rate_limit_state: dict[str, list[float]] = {}
+    rate_limit_lock = RLock()
+
+    @application.middleware("http")
+    async def rate_limit_middleware(request: Request, call_next):
+        if request.method == "OPTIONS":
+            return await call_next(request)
+        limit = state.config.api.rate_limit_requests
+        if limit <= 0:
+            return await call_next(request)
+        now = time.monotonic()
+        window = state.config.api.rate_limit_window_seconds
+        client = request.client.host if request.client else "unknown"
+        with rate_limit_lock:
+            timestamps = [item for item in rate_limit_state.get(client, []) if item > now - window]
+            if len(timestamps) >= limit:
+                retry_after = max(1, int(now - timestamps[0] + window))
+                response = JSONResponse(
+                    status_code=429,
+                    content={"error": "RATE_LIMITED", "detail": "Too many requests"},
+                    headers={"Retry-After": str(retry_after)},
+                )
+                return response
+            timestamps.append(now)
+            rate_limit_state[client] = timestamps
+        return await call_next(request)
+
+    @application.middleware("http")
+    async def bearer_auth_middleware(request: Request, call_next):
+        if not state.config.api.auth_required or request.url.path in {
+            "/health",
+            "/ready",
+            "/openapi.json",
+            "/docs",
+        }:
+            return await call_next(request)
+        expected = os.environ.get(state.config.api.auth_token_env, "")
+        authorization = request.headers.get("Authorization", "")
+        supplied = authorization.removeprefix("Bearer ").strip()
+        if not expected or not supplied or not hmac.compare_digest(supplied, expected):
+            return JSONResponse(
+                status_code=401,
+                content={"error": "UNAUTHORIZED", "detail": "A valid bearer token is required"},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return await call_next(request)
+
     application.include_router(ui_router)
     register_handlers(application)
 
     @application.middleware("http")
     async def request_id_middleware(request: Request, call_next):
         request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
+        started = time.perf_counter()
         token = request_id_context.set(request_id)
         holder: dict[str, Any] = {}
         runtime_token = request_lease.set(holder)
@@ -303,6 +366,14 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 request.method,
                 request.url.path,
                 response.status_code,
+            )
+            emit_audit_event(
+                event="http_request_complete",
+                request_id=request_id,
+                method=request.method,
+                path=request.url.path,
+                status_code=response.status_code,
+                duration_ms=(time.perf_counter() - started) * 1000,
             )
             return response
         finally:
@@ -2106,6 +2177,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         finally:
             job_manager.finish()
 
+    @application.get("/v1/jobs")
+    def job_history(limit: Annotated[int, Query(ge=1, le=200)] = 50):
+        return {"jobs": job_store.list(limit)}
+
     @application.get("/v1/jobs/active")
     def active_job():
         snapshot = job_manager.snapshot()
@@ -2138,6 +2213,13 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raise HTTPException(status_code=409, detail="No active job to stop")
         job_manager.stop()
         return job_manager.snapshot()
+
+    @application.get("/v1/jobs/{job_id}")
+    def job_detail(job_id: str):
+        snapshot = job_store.get(job_id)
+        if snapshot is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return snapshot
 
     @application.delete("/v1/speakers/{speaker_id}", status_code=204)
     def delete_speaker(speaker_id: str):

@@ -451,6 +451,11 @@ class ApiConfig(StrictModel):
     allow_local_file_dialog: bool = True
     allowed_data_roots: list[Path] = Field(default_factory=lambda: [Path("data")])
     playback_ttl_seconds: int = Field(1800, gt=0)
+    cors_origins: list[str] = Field(default_factory=list)
+    rate_limit_requests: int = Field(0, ge=0)
+    rate_limit_window_seconds: float = Field(60.0, gt=0)
+    auth_required: bool = False
+    auth_token_env: str = "SESATLAS_API_TOKEN"
     # Where native inference runs. "subprocess" isolates every analysis call in
     # a supervised child process so a segfault / CUDA abort in the native stack
     # can never take the API worker down; "inline" runs in-process (tests, or an

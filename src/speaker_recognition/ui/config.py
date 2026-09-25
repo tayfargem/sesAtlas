@@ -241,6 +241,11 @@ const groups = [
     ['api.allow_local_file_dialog','Dosya yöneticisi (Gözat)','boolean','Veri Kaynakları ekranındaki “Dosya yöneticisi” düğmesiyle sistem penceresinden klasör/SQLite seçimini açar. Kapalıyken Gözat 403 döndürür. Uygulamayı güvenilmeyen ağa açacaksanız kapatın.'],
     ['api.allowed_data_roots','İzinli veri kökleri','list','Veri kaynağı olarak eklenebilecek dosya sistemi kökleri; virgülle ayırın (örn. data, D:\\sesarsiv). Dosya yöneticisinden seçilen yollar da bu köklerin içinde olmalıdır. Değişiklik “Uygula” ile anında geçerli olur.'],
     ['api.playback_ttl_seconds','Ses çalar saklama (saniye)','number','Sonuç ekranlarında yeniden dinlenebilmesi için yüklenen sesin geçici olarak saklandığı süre; süre dolunca kayıt silinir.', null, 1, null, 1],
+    ['api.cors_origins','CORS origin listesi','list','Tarayıcı tabanlı istemcilere izin verilecek origin’leri virgülle ayırın. Boş bırakılırsa CORS kapalıdır.'],
+    ['api.rate_limit_requests','Dakikadaki istek limiti','number','0 kapalıdır; pozitif değer IP başına pencere içindeki istek sayısını sınırlar.', null, 0, null, 1],
+    ['api.rate_limit_window_seconds','Rate-limit penceresi (saniye)','number','İstek sayımının tutulacağı kayan pencere uzunluğu.', null, 1, null, 1],
+    ['api.auth_required','Bearer kimlik doğrulama','boolean','Açıkken /v1 istekleri ortam değişkenindeki bearer token ile korunur; /health ve /ready herkese açık kalır.'],
+    ['api.auth_token_env','Token ortam değişkeni','text','Bearer token’ın okunacağı ortam değişkeninin adı; token’ın kendisi YAML’a yazılmaz.'],
     ['logging.save_intermediate_results','Ara sonuçları kaydet','boolean','Teşhis çıktılarının saklanmasına izin verir.'],
     ['logging.save_embeddings','Embeddingleri kaydet','boolean','Gizlilik nedeniyle varsayılan olarak kapalıdır.']
   ]}

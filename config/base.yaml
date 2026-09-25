@@ -84,6 +84,11 @@ api:
   allow_local_file_dialog: true
   allowed_data_roots: [data]
   playback_ttl_seconds: 1800
+  cors_origins: []
+  rate_limit_requests: 0
+  rate_limit_window_seconds: 60.0
+  auth_required: false
+  auth_token_env: SESATLAS_API_TOKEN
   inference_executor: subprocess
   inference_timeout_seconds: 600
   thread_budget: null
