@@ -1,0 +1,76 @@
+{% set is_terminal = job.get('state') in ['completed', 'failed', 'cancelled'] %}
+<article id="job-detail-{{ job.get('jobId', 'unknown') }}" class="card job-detail"{% if not is_terminal %} hx-get="/ui/partials/jobs/{{ job.get('jobId', '') }}" hx-trigger="load delay:1s" hx-swap="outerHTML"{% endif %}>
+  <div class="card-heading">
+    <div>
+      <p class="eyebrow">{{ job.get('kind', 'İş') }}</p>
+      <h2>{{ job.get('current') or job.get('phase') or 'İş ilerlemesi' }}</h2>
+    </div>
+    <span class="status status-{{ job.get('state', 'unknown') }}">{{ job.get('state', 'unknown') }}</span>
+  </div>
+  <div class="job-detail-body">
+    {% if job.get('total') %}
+      <progress value="{{ job.get('done', 0) }}" max="{{ job.get('total') }}">{{ job.get('done', 0) }} / {{ job.get('total') }}</progress>
+      <p class="muted">{{ job.get('done', 0) }} / {{ job.get('total') }} · {{ job.get('percent', 0) }}%</p>
+    {% endif %}
+    {% if job.get('error') %}
+      <div class="notice error" role="alert">{{ job.get('error') }}</div>
+    {% endif %}
+    {% set result = job.get('result') %}
+    {% if result is not none %}
+      {% if result is mapping %}
+        {% if result.get('audioUrl') %}
+        <div class="media-preview">
+          <div class="waveform" data-audio-src="{{ result.get('audioUrl') }}" aria-label="Ses dalgası"></div>
+          <audio class="audio-preview" controls preload="metadata" src="{{ result.get('audioUrl') }}">Tarayıcınız ses oynatmayı desteklemiyor.</audio>
+        </div>
+      {% endif %}
+      {% if result.get('speakers') or result.get('candidates') %}
+        <div class="analysis-chart" data-analysis-chart aria-label="Eşleşme skorları"></div>
+        <script type="application/json" class="analysis-result">{{ result | tojson }}</script>
+        <div class="table-wrap result-table">
+          <table>
+            <caption class="sr-only">Eşleşme sonuçları</caption>
+            <thead><tr><th scope="col">Konuşmacı</th><th scope="col">Karar</th><th scope="col">Benzerlik</th><th scope="col">Aday</th><th scope="col">Skor</th></tr></thead>
+            <tbody>
+              {% if result.get('speakers') %}
+                {% for speaker in result.get('speakers') %}
+                  {% if speaker.get('candidates') %}
+                    {% for candidate in speaker.get('candidates') %}
+                      <tr><td>{{ speaker.get('identity') or speaker.get('speakerLabel', '—') }}</td><td>{{ speaker.get('decision', '—') }}</td><td>{{ speaker.get('similarity', '—') }}</td><td>{{ candidate.get('speakerId', '—') }}</td><td>{{ candidate.get('similarity', '—') }}</td></tr>
+                    {% endfor %}
+                  {% else %}
+                    <tr><td>{{ speaker.get('identity') or speaker.get('speakerLabel', '—') }}</td><td>{{ speaker.get('decision', '—') }}</td><td>{{ speaker.get('similarity', '—') }}</td><td>—</td><td>—</td></tr>
+                  {% endif %}
+                {% endfor %}
+              {% else %}
+                {% for candidate in result.get('candidates', []) %}
+                  <tr><td>{{ candidate.get('speakerId', '—') }}</td><td>—</td><td>{{ candidate.get('similarity', '—') }}</td><td>{{ candidate.get('speakerId', '—') }}</td><td>{{ candidate.get('similarity', '—') }}</td></tr>
+                {% endfor %}
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+      {% endif %}
+      <details class="result-details">
+        <summary>İş sonucu</summary>
+        <pre class="result-json">{{ result | tojson(indent=2) }}</pre>
+      </details>
+      <a class="link-button" href="/ui/jobs/{{ job.get('jobId') }}/export.csv">CSV indir</a>
+    {% elif job.get('state') in ['completed', 'failed', 'cancelled'] %}
+      <p class="muted">Bu iş için kaydedilmiş bir sonuç yok.</p>
+    {% else %}
+      <p class="muted" aria-live="polite">İş arka planda çalışıyor; bu kart otomatik güncellenir.</p>
+    {% endif %}
+  </div>
+  {% if job.get('controllable') and job.get('state') in ['running', 'paused'] %}
+    <div class="button-row">
+      {% if job.get('state') == 'running' %}
+        <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/pause"><button class="button secondary" type="submit">Duraklat</button></form>
+      {% else %}
+        <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/resume"><button class="button secondary" type="submit">Devam et</button></form>
+      {% endif %}
+      <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/stop"><button class="button danger" type="submit">Durdur</button></form>
+    </div>
+  {% endif %}
+</article>

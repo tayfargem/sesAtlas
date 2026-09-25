@@ -33,6 +33,7 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as StarletteUploadFile
@@ -69,8 +70,6 @@ from speaker_recognition.data_sources import (
     database_inventory,
     detect_folder_layout,
     folder_inventory,
-    inspect_source,
-    library_store_stats,
 )
 from speaker_recognition.embedding.registry import known_embedding_models
 from speaker_recognition.enrollment import (
@@ -117,7 +116,6 @@ from speaker_recognition.versions import ALGORITHM_VERSIONS
 
 from .analysis import (
     ANALYSIS_METRICS,
-    ANALYSIS_OPERATIONS,
     batch_worker_operation,
     resolve_batch_entries,
     validate_json_batch,
@@ -135,8 +133,11 @@ from .jobs import JobHandle, JobManager
 from .local_path_picker import select_local_path
 from .persistent_jobs import JobStore
 from .playback import PlaybackStore, audio_media_type
+from .routers.ui import STATIC_DIR
 from .routers.ui import router as ui_router
 from .serializers import processing_payload, serialize, serialize_reference
+from .source_inventory import available_data_sources
+from .workflows import analyze_data_source_file, enroll_data_source
 
 logger = logging.getLogger("speaker_recognition.api")
 
@@ -268,6 +269,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     application.state.service_state = state
     application.state.job_manager = job_manager
     application.state.job_store = job_store
+    application.state.data_sources = data_sources
     if selected.api.cors_origins:
         application.add_middleware(
             CORSMiddleware,
@@ -323,6 +325,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             )
         return await call_next(request)
 
+    application.mount("/ui/assets", StaticFiles(directory=STATIC_DIR), name="ui_assets")
     application.include_router(ui_router)
     register_handlers(application)
 
@@ -742,44 +745,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.get("/v1/data-sources")
     def list_data_sources():
-        sources = [
-            item
-            for item in data_sources.list()
-            if any(
-                Path(item["path"]).resolve() == root
-                or Path(item["path"]).resolve().is_relative_to(root)
-                for root in (
-                    path.expanduser().resolve() for path in state.config.api.allowed_data_roots
-                )
-            )
-        ]
-        database = state.config.paths.database
-        already_registered = any(Path(item["path"]) == database.resolve() for item in sources)
-        if database.is_file() and not already_registered:
-            active = inspect_source(database, "database")
-            sources.insert(
-                0,
-                {
-                    "id": "active-database",
-                    "name": "Aktif konuşmacı veritabanı",
-                    "enabled": True,
-                    "managed": False,
-                    **active,
-                },
-            )
-        store_root = state.config.paths.enrollment.resolve()
-        sources.append(
-            {
-                "id": "library-store",
-                "name": "Kütüphane (saklanan referans kayıtları)",
-                "enabled": state.config.enrollment.store_reference_audio,
-                "managed": False,
-                "sourceType": "library",
-                "path": str(store_root),
-                "stats": library_store_stats(store_root),
-            }
-        )
-        return {"sources": sources}
+        return {"sources": available_data_sources(data_sources, state.config)}
 
     @application.get("/v1/data-sources/{source_id}/inventory")
     def data_source_inventory(source_id: str):
@@ -787,7 +753,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             return {
                 "sourceId": source_id,
                 "sourceType": "database",
-                "items": database_inventory(state.config.paths.database),
+                "items": database_inventory(state.config.paths.database.expanduser()),
             }
         try:
             source = data_sources.get(source_id)
@@ -848,147 +814,15 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         ) as exc:
             raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
 
-    def selected_speaker_ids(payload: dict[str, Any], available: list[str]) -> list[str]:
-        from .helpers import selected_speaker_ids as _helpers_select
-
-        return _helpers_select(payload, available)
-
     @application.post("/v1/data-sources/{source_id}/enroll")
     def enroll_from_data_source(source_id: str, payload: Annotated[dict[str, Any], Body()]):
         handle = job_manager.begin(
             "enroll", 0, "Envanter taranıyor…", phase="enroll", controllable=True
         )
         try:
-            source = data_sources.get(source_id)
-            ensure_allowed_data_path(source["path"])
-            runtime = services()
-            if source["sourceType"] == "folder" and source.get("folderLayout") == "gsm":
-                enrollment_config = state.config.enrollment
-                if str(payload.get("gsmMode", "roles")) == "split":
-                    selected_phones = {
-                        str(item) for item in payload.get("speakerIds", []) if str(item)
-                    }
-                    reports = register_gsm_recordings_split(
-                        Path(source["path"]),
-                        runtime.enrollment,
-                        selected_phones=selected_phones or None,
-                        progress_cb=partial(_checkpoint_update, handle),
-                    )
-                    return serialize(reports)
-                phones, _warnings = gsm_inventory(
-                    Path(source["path"]),
-                    preprocessor=runtime.enrollment.preprocessor,
-                    vad=runtime.enrollment.vad,
-                    use_channel_sides=enrollment_config.gsm_use_channel_sides,
-                    extract_roles=enrollment_config.gsm_extract_roles,
-                    max_correlation=enrollment_config.gsm_max_correlation,
-                    min_energy=enrollment_config.gsm_min_channel_energy,
-                )
-                available_phones = [str(item["phone"]) for item in phones]
-                selected = set(selected_speaker_ids(payload, available_phones))
-                entries = filter_entries_by_phones(
-                    entries_from_gsm_directory(
-                        Path(source["path"]),
-                        preprocessor=runtime.enrollment.preprocessor,
-                        vad=runtime.enrollment.vad,
-                        use_channel_sides=enrollment_config.gsm_use_channel_sides,
-                        extract_roles=enrollment_config.gsm_extract_roles,
-                        max_correlation=enrollment_config.gsm_max_correlation,
-                        min_energy=enrollment_config.gsm_min_channel_energy,
-                        customer_label=enrollment_config.gsm_customer_label,
-                        cc_label=enrollment_config.gsm_cc_label,
-                    ),
-                    selected,
-                )
-                if not entries:
-                    raise ValueError("No selected phone number has enrollable recordings")
-                handle.update(
-                    done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll"
-                )
-                return serialize(
-                    enroll_batch(
-                        runtime.enrollment,
-                        entries,
-                        source["path"],
-                        progress_cb=partial(_checkpoint_advance, handle),
-                    )
-                )
-            inventory = data_sources.inventory(source_id)
-            available = [str(item["speakerId"]) for item in inventory]
-            selected = set(selected_speaker_ids(payload, available))
-            if source["sourceType"] == "folder":
-                entries = [
-                    item
-                    for item in entries_from_directory(
-                        Path(source["path"]),
-                        payload.get("fixedChannelIndex"),
-                        data_sources.speaker_pattern(source_id),
-                    )
-                    if item.speaker_id in selected
-                ]
-                if not entries:
-                    raise ValueError("No selected speaker has audio files in this source")
-                handle.update(
-                    done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll"
-                )
-                return serialize(
-                    enroll_batch(
-                        services().enrollment,
-                        entries,
-                        source["path"],
-                        progress_cb=partial(_checkpoint_advance, handle),
-                    )
-                )
-
-            runtime = services()
-            connection = sqlite3.connect(
-                f"file:{Path(source['path']).resolve()}?mode=ro", uri=True, timeout=5.0
+            return enroll_data_source(
+                services(), data_sources, state.config, source_id, payload, handle
             )
-            connection.row_factory = sqlite3.Row
-            imported: list[dict[str, Any]] = []
-            handle.update(total=len(selected), current="Veritabanından içe aktarılıyor…")
-            try:
-                for speaker_id in sorted(selected):
-                    handle.checkpoint()
-                    try:
-                        row = connection.execute(
-                            """SELECT s.external_id, s.display_name, p.embedding, p.dimension,
-                                      p.reference_count
-                               FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
-                               WHERE s.external_id=? AND s.active=1 AND p.model_key=?""",
-                            (speaker_id, runtime.embedder.model_key),
-                        ).fetchone()
-                        if row is None:
-                            imported.append(
-                                {"speakerId": speaker_id, "status": "INCOMPATIBLE_MODEL"}
-                            )
-                            continue
-                        embedding = np.frombuffer(row["embedding"], dtype="<f4").copy()
-                        if embedding.size != int(row["dimension"]):
-                            imported.append({"speakerId": speaker_id, "status": "INVALID_VECTOR"})
-                            continue
-                        runtime.repository.upsert_profile(
-                            speaker_id,
-                            row["display_name"],
-                            runtime.embedder.model_key,
-                            embedding,
-                            int(row["reference_count"]),
-                            [],
-                        )
-                        imported.append({"speakerId": speaker_id, "status": "ENROLLED"})
-                    finally:
-                        handle.advance(current=speaker_id)
-            finally:
-                connection.close()
-            runtime.enrollment.rebuild_search_index()
-            enrolled = sum(item["status"] == "ENROLLED" for item in imported)
-            return {
-                "status": "COMPLETED" if enrolled == len(imported) else "PARTIAL",
-                "totalSpeakers": len(imported),
-                "enrolledCount": enrolled,
-                "failedCount": len(imported) - enrolled,
-                "items": imported,
-            }
         except (
             KeyError,
             OSError,
@@ -996,29 +830,39 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             ValueError,
             sqlite3.DatabaseError,
         ) as exc:
+            handle.fail(str(exc))
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except Exception as exc:
+            handle.fail(str(exc))
+            raise
         finally:
             job_manager.finish()
 
     @application.post("/v1/data-sources/{source_id}/process")
     def process_data_source_audio(source_id: str, payload: Annotated[dict[str, Any], Body()]):
-        try:
-            source = data_sources.get(source_id)
-            ensure_allowed_data_path(source["path"])
-            path = data_sources.resolve_audio(source_id, str(payload.get("relativePath", "")))
-        except (KeyError, OSError, ValueError) as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        operation = str(payload.get("operation", "identify"))
-        if operation not in ANALYSIS_OPERATIONS:
-            raise HTTPException(status_code=422, detail="Unsupported operation")
-        request = InferenceRequest(
-            operation=ANALYSIS_OPERATIONS[operation],
-            path=str(path),
-            metric=payload.get("metric"),
-            speaker_id=str(payload.get("speakerId", "")).strip() or None,
-            filename=path.name,
+        handle = job_manager.begin(
+            "analysis", 1, "Ses analizi çalışıyor…", phase="analyze", controllable=False
         )
-        return _run_inference(request)
+        try:
+            return analyze_data_source_file(
+                services(),
+                data_sources,
+                state.config,
+                source_id,
+                str(payload.get("relativePath", "")),
+                operation=str(payload.get("operation", "identify")),
+                metric=str(payload.get("metric") or "") or None,
+                speaker_id=str(payload.get("speakerId") or "").strip() or None,
+                handle=handle,
+            )
+        except (KeyError, OSError, SpeakerRecognitionError, ValueError) as exc:
+            handle.fail(str(exc))
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except Exception as exc:
+            handle.fail(str(exc))
+            raise
+        finally:
+            job_manager.finish()
 
     def _run_json_batch(payload: dict[str, Any]) -> dict[str, Any]:
         """Run one JSON batch body (upload batches stay multipart).
@@ -1856,6 +1700,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {"status": "UPDATED", "speaker": serialize(speaker)}
 
+    @application.post("/v1/speakers/{speaker_id}/restore", status_code=204)
     def restore_speaker(speaker_id: str):
         runtime = services()
         try:

@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}SesAtlas · Yönetim{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">Yönetim</p>
+    <h1>{% if admin_section == 'settings' %}Ayarlar{% elif admin_section == 'benchmarks' %}Benchmark'lar{% else %}Sistem durumu{% endif %}</h1>
+    <p class="lede">Operatör akışından ayrı, sunucu tarafında çalışan yönetim alanı.</p>
+  </div>
+</section>
+<nav class="admin-tabs" aria-label="Yönetim bölümleri">
+  <a href="/ui/admin/settings" {% if admin_section == 'settings' %}aria-current="page"{% endif %}>Ayarlar</a>
+  <a href="/ui/admin/benchmarks" {% if admin_section == 'benchmarks' %}aria-current="page"{% endif %}>Benchmark geçmişi</a>
+  <a href="/ui/admin/system" {% if admin_section == 'system' %}aria-current="page"{% endif %}>Sistem durumu</a>
+</nav>
+
+{% if admin_section == 'settings' %}
+  <section class="card narrow-card">
+    <div class="card-heading"><div><p class="eyebrow">Çalışma zamanı</p><h2>Servis ayarları</h2></div></div>
+    <form method="post" action="/ui/admin/settings" class="stack-form">
+      <div class="form-grid">
+        <div><label for="app-device">Uygulama cihazı</label><input id="app-device" name="app_device" value="{{ settings_values.app_device }}"></div>
+        <div><label for="embedding-provider">Embedding sağlayıcısı</label><input id="embedding-provider" name="embedding_provider" value="{{ settings_values.embedding_provider }}"></div>
+        <div><label for="embedding-model">Embedding modeli</label><input id="embedding-model" name="embedding_model" value="{{ settings_values.embedding_model }}"></div>
+        <div><label for="search-backend">Arama arka ucu</label><select id="search-backend" name="search_backend"><option value="numpy" {% if settings_values.search_backend == 'numpy' %}selected{% endif %}>NumPy</option><option value="faiss" {% if settings_values.search_backend == 'faiss' %}selected{% endif %}>FAISS</option></select></div>
+        <div><label for="search-metric">Eşleşme ölçütü</label><select id="search-metric" name="search_metric"><option value="cosine" {% if settings_values.search_metric == 'cosine' %}selected{% endif %}>Cosine</option><option value="l2" {% if settings_values.search_metric == 'l2' %}selected{% endif %}>L2</option><option value="hamming" {% if settings_values.search_metric == 'hamming' %}selected{% endif %}>Hamming</option><option value="hybrid" {% if settings_values.search_metric == 'hybrid' %}selected{% endif %}>Hybrid</option></select></div>
+        <div><label for="inference-executor">Inference yürütücüsü</label><select id="inference-executor" name="inference_executor"><option value="subprocess" {% if settings_values.inference_executor == 'subprocess' %}selected{% endif %}>Alt süreç</option><option value="inline" {% if settings_values.inference_executor == 'inline' %}selected{% endif %}>Satır içi</option></select></div>
+      </div>
+      <label for="max-upload-bytes">Azami yükleme boyutu (bayt)</label>
+      <input id="max-upload-bytes" name="max_upload_bytes" type="number" min="1" value="{{ settings_values.max_upload_bytes }}">
+      <label class="choice"><input type="checkbox" name="allow_local_file_dialog" value="1" {% if settings_values.allow_local_file_dialog %}checked{% endif %}> Yerel dosya seçiciyi etkinleştir</label>
+      <label for="allowed-roots">İzinli veri kökleri <small>Her satır bir kök yol olmalı.</small></label>
+      <textarea id="allowed-roots" name="allowed_data_roots" rows="3">{{ settings_values.allowed_data_roots }}</textarea>
+      <div class="button-row"><button class="button primary" type="submit">Çalışma zamanına uygula</button><a class="button secondary" href="/ui/admin/settings">Vazgeç</a></div>
+      <p class="form-status">Bu işlem etkin servisleri yeniden oluşturur; model değişiklikleri kayıt uyumluluğunu etkileyebilir.</p>
+    </form>
+  </section>
+  <section class="card config-summary-card">
+    <div class="card-heading"><div><p class="eyebrow">Etkin yapılandırma</p><h2>Özet</h2></div></div>
+    <dl class="source-summary">
+      <div><dt>Veritabanı</dt><dd>{{ config.paths.database }}</dd></div>
+      <div><dt>İndeks</dt><dd>{{ config.paths.index }}</dd></div>
+      <div><dt>Veri kaynakları</dt><dd>{{ config.paths.data_sources }}</dd></div>
+      <div><dt>Model dizini</dt><dd>{{ config.paths.models }}</dd></div>
+    </dl>
+  </section>
+{% elif admin_section == 'benchmarks' %}
+  <section class="card">
+    <div class="card-heading"><div><p class="eyebrow">Geçmiş</p><h2>Benchmark kayıtları</h2></div><a class="button secondary" href="/v1/benchmarks">JSON API</a></div>
+    {% if benchmark_runs %}
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">Benchmark geçmişi</caption>
+          <thead><tr><th scope="col">Kimlik</th><th scope="col">Tür</th><th scope="col">Başlangıç</th><th scope="col">Süre</th><th scope="col"></th></tr></thead>
+          <tbody>
+            {% for run in benchmark_runs %}
+              <tr><th scope="row"><a href="/ui/admin/benchmarks?run={{ run.id | urlencode }}">{{ run.id }}</a></th><td>{{ run.kind }}</td><td>{{ run.startedAt }}</td><td>{{ run.durationSeconds | duration }}</td><td><form method="post" action="/ui/admin/benchmarks/{{ run.id | urlencode }}/delete"><button class="button danger compact-button" type="submit">Sil</button></form></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}<div class="empty-state"><h2>Henüz benchmark kaydı yok</h2><p>Benchmark çalıştırma kapsamı ayrıca netleştirilecek.</p></div>{% endif %}
+  </section>
+  {% if selected_run %}
+    <section class="card benchmark-detail-card">
+      <div class="card-heading"><div><p class="eyebrow">Detay</p><h2>{{ selected_run.id }}</h2></div><a class="button secondary" href="/ui/admin/benchmarks">Kapat</a></div>
+      <pre class="result-json">{{ selected_run | tojson(indent=2) }}</pre>
+    </section>
+  {% endif %}
+{% else %}
+  <section class="card narrow-card">
+    <div class="card-heading"><div><p class="eyebrow">Tanılama</p><h2>Sistem durumu</h2></div><span class="status status-{{ 'completed' if system_status else 'failed' }}">{{ 'Hazır' if system_status else 'Hazır değil' }}</span></div>
+    {% if system_status %}
+      <dl class="source-summary">
+        {% for key, value in system_status.items() %}<div><dt>{{ key }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+      </dl>
+    {% else %}<p class="muted">Servis başlatılamadı veya hazırlık kontrolü başarısız oldu.</p>{% endif %}
+    <dl class="source-summary">
+      <div><dt>Uygulama</dt><dd>{{ app_version }}</dd></div>
+      <div><dt>Veri kaynağı uyarısı</dt><dd>{{ source_warning or 'Yok' }}</dd></div>
+      <div><dt>API kimlik doğrulaması</dt><dd>Tarayıcı oturumu sonraki aşamada</dd></div>
+    </dl>
+  </section>
+{% endif %}
+{% endblock %}

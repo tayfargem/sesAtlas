@@ -1,0 +1,12 @@
+<div class="inventory-content">
+  {% if items %}
+    <ul class="inventory-list">
+      {% for item in items[:20] %}
+        <li><strong>{{ item.speakerId }}</strong><span>{{ item.fileCount }} dosya{% if item.profileCount is defined %} · {{ item.profileCount }} profil{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+    {% if items|length > 20 %}<small class="muted">İlk 20 kayıt gösteriliyor.</small>{% endif %}
+  {% else %}
+    <p class="muted">Bu kaynakta listelenebilir konuşmacı bulunamadı.</p>
+  {% endif %}
+</div>

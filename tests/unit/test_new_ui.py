@@ -1,0 +1,341 @@
+"""Route and progressive-enhancement tests for the Jinja operator UI."""
+
+from urllib.parse import parse_qs, urlparse
+
+import numpy as np
+import soundfile as sf
+from fastapi.testclient import TestClient
+
+from speaker_recognition.api.app import create_app
+from speaker_recognition.api.workflows import safe_ui_result
+
+
+def test_new_workspace_renders_packaged_shell_and_asset(demo_config):
+    with TestClient(create_app(demo_config)) as client:
+        response = client.get("/ui/workspace")
+
+    assert response.status_code == 200
+    assert "Operatör çalışma alanı" in response.text
+    assert "/ui/sources" in response.text
+    assert "/ui/assets/app.css" in response.text
+    assert "<style>" not in response.text
+    assert "window.sesatlasWorkspace" not in response.text
+
+    with TestClient(create_app(demo_config)) as client:
+        asset = client.get("/ui/assets/app.css")
+    assert asset.status_code == 200
+    assert asset.headers["content-type"].startswith("text/css")
+    assert ".workflow" in asset.text
+
+
+def test_ui_result_sanitizer_removes_paths_from_nested_job_results():
+    result = safe_ui_result(
+        {
+            "source": "/srv/private/recordings",
+            "items": [{"artifactPath": "/srv/private/one.wav"}],
+        },
+        source_id="source-1",
+        relative_path="alice/one.wav",
+    )
+
+    assert result["source"] == "recordings"
+    assert result["items"][0]["artifactPath"] == "one.wav"
+    assert result["audioUrl"].endswith("path=alice%2Fone.wav")
+
+    enrollment = safe_ui_result(
+        {"source": "/srv/private/recordings"},
+        source_id="source-1",
+        relative_path="",
+        include_audio_url=False,
+    )
+    assert enrollment == {"source": "recordings"}
+
+
+def test_legacy_tab_links_redirect_to_path_based_pages(demo_config):
+    with TestClient(create_app(demo_config)) as client:
+        register = client.get(
+            "/ui/workspace?tab=register&source=source-1", follow_redirects=False
+        )
+        analysis = client.get("/ui/tools", follow_redirects=False)
+        integrity = client.get(
+            "/ui/library?tab=coherence&source=source-1", follow_redirects=False
+        )
+
+    assert register.status_code == 307
+    assert register.headers["location"] == "/ui/enroll?source=source-1"
+    assert analysis.headers["location"] == "/ui/analyze"
+    assert integrity.headers["location"] == "/ui/catalog?source=source-1#integrity"
+
+
+def test_job_detail_renders_list_results_and_exports_them(demo_config):
+    with TestClient(create_app(demo_config)) as client:
+        app = client.app
+        app.state.job_store.save(
+            "list-result",
+            "-",
+            "enroll",
+            {
+                "jobId": "list-result",
+                "kind": "enroll",
+                "state": "completed",
+                "current": "done",
+                "result": [{"status": "ENROLLED", "speakerId": "alice"}],
+            },
+        )
+        page = client.get("/ui/jobs?job=list-result")
+        export = client.get("/ui/jobs/list-result/export.csv")
+
+    assert page.status_code == 200
+    assert "İş sonucu" in page.text
+    assert export.status_code == 200
+    assert "alice" in export.text
+
+
+def test_source_page_adds_and_renders_inventory_partial(demo_config, tmp_path):
+    source_root = tmp_path / "recordings"
+    (source_root / "alice").mkdir(parents=True)
+    (source_root / "alice" / "sample.wav").write_bytes(b"not-decoded-audio")
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/ui/sources",
+            data={
+                "name": "Demo recordings",
+                "path": str(source_root),
+                "source_type": "folder",
+                "folder_layout": "flat",
+            },
+            follow_redirects=False,
+        )
+        assert added.status_code == 303
+        assert added.headers["location"] == "/ui/sources?notice=added"
+
+        page = client.get("/ui/sources")
+        assert page.status_code == 200
+        assert "Demo recordings" in page.text
+        assert "Kayıtlı kaynaklar" in page.text
+        assert str(demo_config.paths.enrollment.resolve()) not in page.text
+
+        source_id = client.get("/v1/data-sources").json()["sources"][0]["id"]
+        inventory = client.get(f"/ui/partials/sources/{source_id}/inventory")
+        toggled = client.post(
+            f"/ui/sources/{source_id}/toggle", follow_redirects=False
+        )
+        deleted = client.post(
+            f"/ui/sources/{source_id}/delete", follow_redirects=False
+        )
+
+    assert inventory.status_code == 200
+    assert "alice" in inventory.text
+    assert "1 dosya" in inventory.text
+    assert toggled.status_code == 303
+    assert deleted.status_code == 303
+
+
+def test_source_add_rejects_path_outside_allowed_root(demo_config, tmp_path):
+    outside = tmp_path.parent / "outside-ui-source"
+    outside.mkdir(exist_ok=True)
+
+    with TestClient(create_app(demo_config)) as client:
+        response = client.post(
+            "/ui/sources",
+            data={"name": "Outside", "path": str(outside), "source_type": "folder"},
+        )
+
+    assert response.status_code == 422
+    assert "izinli veri kökleri" in response.text
+
+
+def test_source_add_returns_an_htmx_error_partial(demo_config):
+    with TestClient(create_app(demo_config)) as client:
+        response = client.post(
+            "/ui/sources",
+            headers={"HX-Request": "true"},
+            data={"name": "Invalid", "path": ".", "source_type": "unknown"},
+        )
+
+    assert response.status_code == 422
+    assert 'id="source-list"' in response.text
+    assert "folder veya database" in response.text
+
+
+def test_source_registration_and_analysis_submit_durable_ui_jobs(demo_config, tmp_path):
+    source_root = tmp_path / "recordings"
+    speaker_root = source_root / "alice"
+    speaker_root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate * 2, dtype=np.float32) / sample_rate
+    tone = (0.25 * np.sin(2 * np.pi * 220 * time)).astype(np.float32)
+    sf.write(speaker_root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "UI recordings", "path": str(source_root), "sourceType": "folder"},
+        )
+        assert added.status_code == 200
+        source_id = added.json()["source"]["id"]
+
+        enroll_page = client.get(f"/ui/enroll?source={source_id}")
+        analyze_page = client.get(f"/ui/analyze?source={source_id}")
+        assert enroll_page.status_code == 200
+        assert "Kaydı başlat" in enroll_page.text
+        assert "alice" in enroll_page.text
+        assert analyze_page.status_code == 200
+        assert "alice/sample.wav" in analyze_page.text
+
+        enrollment = client.post(
+            "/ui/enroll",
+            data={"source_id": source_id, "selection": "all"},
+            follow_redirects=False,
+        )
+        assert enrollment.status_code == 303
+        job_id = parse_qs(urlparse(enrollment.headers["location"]).query)["job"][0]
+        job_page = client.get(f"/ui/jobs?job={job_id}")
+        assert job_page.status_code == 200
+        assert "completed" in job_page.text
+        assert "İş sonucu" in job_page.text
+        assert "hx-trigger=\"load delay:1s\"" not in job_page.text
+
+        analysis = client.post(
+            "/ui/analyze",
+            data={
+                "source_id": source_id,
+                "relative_path": "alice/sample.wav",
+                "operation": "process",
+            },
+            follow_redirects=False,
+        )
+        assert analysis.status_code == 303
+        job_id = parse_qs(urlparse(analysis.headers["location"]).query)["job"][0]
+        job_page = client.get(f"/ui/jobs?job={job_id}")
+        assert job_page.status_code == 200
+        assert "audioUrl" in job_page.text
+        assert "waveform" in job_page.text
+
+        export = client.get(f"/ui/jobs/{job_id}/export.csv")
+        assert export.status_code == 200
+        assert export.headers["content-type"].startswith("text/csv")
+        assert "speaker" in export.text
+
+        with client.stream("GET", f"/ui/jobs/{job_id}/events") as events:
+            event_text = "".join(events.iter_text())
+        assert "event: job" in event_text
+
+
+def test_failed_ui_analysis_is_recorded_as_a_terminal_job(demo_config, tmp_path):
+    source_root = tmp_path / "broken-recordings"
+    speaker_root = source_root / "alice"
+    speaker_root.mkdir(parents=True)
+    (speaker_root / "broken.wav").write_bytes(b"not-audio")
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Broken recordings", "path": str(source_root), "sourceType": "folder"},
+        )
+        assert added.status_code == 200
+        source_id = added.json()["source"]["id"]
+        queued = client.post(
+            "/ui/analyze",
+            data={
+                "source_id": source_id,
+                "relative_path": "alice/broken.wav",
+                "operation": "identify",
+            },
+            follow_redirects=False,
+        )
+        assert queued.status_code == 303
+        job_id = parse_qs(urlparse(queued.headers["location"]).query)["job"][0]
+        job_page = client.get(f"/ui/jobs?job={job_id}")
+        partial = client.get(f"/ui/partials/jobs/{job_id}")
+
+    assert job_page.status_code == 200
+    assert "failed" in job_page.text
+    assert "hx-trigger=\"load delay:1s\"" not in job_page.text
+    assert partial.status_code == 200
+    assert "failed" in partial.text
+    assert "audioUrl" not in partial.text
+
+
+def test_catalog_and_admin_views_render_and_manage_speaker(demo_config, tmp_path):
+    source_root = tmp_path / "recordings"
+    speaker_root = source_root / "alice"
+    speaker_root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate * 2, dtype=np.float32) / sample_rate
+    tone = (0.2 * np.sin(2 * np.pi * 180 * time)).astype(np.float32)
+    sf.write(speaker_root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Catalog recordings", "path": str(source_root), "sourceType": "folder"},
+        )
+        source_id = added.json()["source"]["id"]
+        enrollment = client.post(
+            "/ui/enroll",
+            data={"source_id": source_id, "selection": "all"},
+            follow_redirects=False,
+        )
+        assert enrollment.status_code == 303
+
+        catalog = client.get("/ui/catalog")
+        assert catalog.status_code == 200
+        assert "alice" in catalog.text
+        assert "Bütünlük" in catalog.text
+
+        renamed = client.post(
+            "/ui/catalog/speakers/alice/rename",
+            data={"display_name": "Alice Example"},
+            follow_redirects=False,
+        )
+        assert renamed.status_code == 303
+        tagged = client.post(
+            "/ui/catalog/speakers/alice/tag",
+            data={"speaker_type": "ROBOT"},
+            follow_redirects=False,
+        )
+        assert tagged.status_code == 303
+        catalog = client.get("/ui/catalog?q=Alice")
+        assert "Alice Example" in catalog.text
+        assert "ROBOT" in catalog.text
+
+        deleted = client.post(
+            "/ui/catalog/speakers/alice/delete",
+            follow_redirects=False,
+        )
+        assert deleted.status_code == 303
+        inactive = client.get("/ui/catalog?includeInactive=1")
+        assert "Pasif" in inactive.text
+        restored = client.post(
+            "/ui/catalog/speakers/alice/restore",
+            follow_redirects=False,
+        )
+        assert restored.status_code == 303
+
+        settings = client.get("/ui/admin/settings")
+        system = client.get("/ui/admin/system")
+        benchmarks = client.get("/ui/admin/benchmarks")
+        assert settings.status_code == 200
+        assert "Servis ayarları" in settings.text
+        assert system.status_code == 200
+        assert "Sistem durumu" in system.text
+        assert benchmarks.status_code == 200
+        assert "Benchmark kayıtları" in benchmarks.text
+
+        applied = client.post(
+            "/ui/admin/settings",
+            data={
+                "app_device": "cpu",
+                "embedding_provider": "fake",
+                "embedding_model": "deterministic",
+                "search_backend": "numpy",
+                "search_metric": "cosine",
+                "inference_executor": "inline",
+                "max_upload_bytes": str(demo_config.api.max_upload_bytes),
+                "allowed_data_roots": str(tmp_path),
+            },
+            follow_redirects=False,
+        )
+        assert applied.status_code == 303

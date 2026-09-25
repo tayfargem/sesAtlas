@@ -2,7 +2,7 @@
 
 ## Kalıcı arka plan işleri
 
-Ağır analiz, kayıt ve benchmark işleri `data/` içindeki `jobs.db` SQLite tablosunda
+Ağır analiz, kayıt ve toplu işler `data/` içindeki `jobs.db` SQLite tablosunda
 `jobId`, `requestId`, durum, ilerleme ve hata snapshot'ı olarak saklanır. Aktif iş
 `GET /v1/jobs/active`, son işler `GET /v1/jobs` ve tek iş ayrıntısı
 `GET /v1/jobs/{jobId}` üzerinden okunur. `X-Request-ID` isteğiyle başlatılan işlerde
@@ -18,8 +18,10 @@ yazar: `requestId`, method, path, status, duration ve mevcutsa `jobId` alanları
 veya kimlik bilgisi içermez.
 
 `api.auth_required` açıkken `/v1/*` istekleri `Authorization: Bearer ...` başlığıyla
-korunur. Token `api.auth_token_env` ile belirtilen ortam değişkeninden okunur ve
-YAML'da saklanmaz. `/health`, `/ready`, OpenAPI ve docs yolları public kalır.
+korunur. Aynı koruma middleware'i bugün `/ui/*` sayfalarını da kapsar; tarayıcı
+için ayrı session-cookie akışı bu aşamada yoktur. Token `api.auth_token_env` ile
+belirtilen ortam değişkeninden okunur ve YAML'da saklanmaz. `/health`, `/ready`,
+OpenAPI ve docs yolları public kalır.
 
 `api.cors_origins` dolu olduğunda yalnızca listelenen origin'lere CORS yanıt
 başlıkları eklenir. `api.rate_limit_requests` sıfırdan büyükse IP başına pencere
@@ -29,188 +31,81 @@ geliştirme/demo modunda bu kontrolleri kapalı tutar.
 
 ## Web ekranları
 
-- `/` ve `/ui` (307 yönlendirme): tek çalışma alanı sayfasına (`/ui/workspace`) gider.
-- `/ui/workspace`: **Çalışma Alanı** — tüm görevlerin tek ekranı. Beş sekme: **Kaynaklar**
-  (veri kaynağı envanteri), **Kayıt** (paylaşılan kayıt bileşeni, varsayılan sekme),
-  **Analiz** (kaynak-önce analiz araçları), **Katalog** (konuşmacı kataloğu) ve **Bütünlük**
-  (ortak sağlık raporu). `?tab=sources|register|analysis|catalog|coherence` derin bağlantısı
-  sekmeyi açar; sekme verilmezse varsayılan **Kayıt**'tır. `?tab=register&source=<id>` kayıt
-  sekmesini bu veri kaynağı ön seçili açan derin bağlantıdır (Kaynaklar sekmesindeki "Kayıt"
-  düğmesinden gelir). Eski sayfalar 307 ile buraya yönlenir (`/ui/tools`→`?tab=analysis`,
-  `/ui/data`→`?tab=sources`, `/ui/speakers`→`?tab=catalog`, `/ui/library`→sekmeli
-  eşleme `register|catalog|coherence`, `source` korunur).
-  Son açılan sekme `sesatlas-last-tab` ile `localStorage`'da saklanır ve düz yeniden yüklemede
-  geri gelir; ancak açık bir `?tab=` bağlantısı (yukarıdaki derin bağlantılar) hatırlanan
-  değeri ezip o sekmeyi açar, `?tab=` yoksa varsayılan `register` yerine son sekme açılır.
-- **Analiz** sekmesi: identify, verify, çoklu konuşmacı, duygu analizi ve transcribe modları tek
-  panelde; **kaynak-önce** akışla çalışır: önce ses kaynağı seçilir (**1 · Ses kaynağı**: tek
-  dosya, toplu dosya/klasör, kayıtlı veri kaynağı veya kütüphanenin saklanan referans kayıtları),
-  ardından işlem seçilir (**2 · İşlem**). Tek dosya tekil sonuç üretir; diğer kaynaklar her
-  dosyayı ayrı analiz eder ve sonuçları dosya başına tabloda (genişletilebilir detay + CSV dışa
-  aktarma) gösterir. Sayfanın sağ üstündeki "Konuşmacı kaydet" eylemi Kayıt sekmesine doğrudan
-  bağlanır. **Çoklu konuşmacı (process)** sonuçlarında her konuşmacı kartı katalog eylemleri
-  sunar: **Kataloğa kaydet** (seçili konuşmacıyı yeni kişi olarak — isteğe bağlı görünen ad,
-  otomatik `slug-xxxx` kimlik), **Birleştir…** (seçili konuşmacıyı kayıtlı bir kişiye
-  kaydeder; en yakın aday ön seçilidir) ve **Eşleşme ara** (analiz aday listesini gösterir,
-  her aday tek tıkla birleştirilebilir). Eşleşen konuşmacılar doğrudan **Referans ekle →
-  kimlik** düğmesi sunar. Eylemler hem tek dosya sonucunda hem de tüm toplu kaynaklarda
-  (klasör yüklemesi dahil) çalışır: klasör yüklemesi analiz sonrası sunucuda kısa ömürlü
-  tutulur ve her satırın kaydı o dosya üzerinden çözülür.
-- **Kayıt** sekmesi paylaşılan kayıt bileşenini (`ui/enrollment.py`) kullanır: tekli
-  enrollment, "Çok Konuşmacılı Kayıt"
-  (`register_recordings_split`; `544111_s1`, …), klasör/CSV ile toplu enrollment ve kayıtlı veri
-  kaynağından toplu enrollment. Üç kayıt türü de aynı formda, aynı "Hızlı ayarlar" panelinde ve
-  aynı gönderim akışıyla çalışır. Kayıt sekmesi tüm kayıt türlerinde geçerli bir uygulama ayarı
-  olan **Hızlı ayarlar** panelini sunar: tek bir "Sert kayıt filtreleme" anahtarı ve düzenlenebilir
-  preset alanları (`hard_filter_min_seconds` varsayılan 120, `hard_filter_tail_seconds` varsayılan
-  60); değişiklikler `POST /v1/config/save` ile yapılandırmaya yazılır, süren bir ağır iş varken
-  panel kilitlenir ve kayıt hatasında alanlar kayıtlı değerlere döner. Toplu kayıt formu
-  gönderimden önce **ön kontrol özeti** üretir (konuşmacı/dosya sayısı, toplam boyut, ilk sekiz
-  kimlik ve kapsam) ve bu özetle onay ister; envanter taranırken veya boş seçimde gönderim
-  kilitlidir. Konuşmacı seçimi arama kutusu, "Tümünü seç"/"Seçimi kaldır" ve canlı seçim sayacıyla
-  sunulur (GSM telefon listesi dahil), envanter hatasında "Yeniden dene" görünür ve seçilen dosya
-  listesi toplam boyut, konuşmacı klasörü sayısı, göreli yol, dosya çıkarma ve atlanan dosya
-  notu gösterir. Seçilen dosyalar yüklenmeden önce tarayıcıda ön kontrolden geçer: her dosya
-  `AudioContext.decodeAudioData` ile çözülür, süresi listede gösterilir ve
-  `audio.min_file_duration_seconds` altındaki dosyalar ile `audio.max_duration_seconds`
-  üstündeki dosyalar (politika `truncate` değilse) gönderimden çıkarılıp sayıları görünür
-  biçimde bildirilir. `truncate` politikasında uzun dosyalar "baştan kesilecek" notuyla
-  yüklemeye devam eder. Süre belirteçleri canlı yapılandırmadan okunur; kod içinde sabit
-  süre yoktur. Tarayıcı çözemediği biçimler sessizce atlanır (sunucu doğrulaması geçerlidir).
+Web sunucusu artık operatör akışı için Jinja2 şablonları ve paketlenmiş statik
+varlıkları kullanır. Büyük gezinme bağlantıları normal sunucu tarafı sayfa
+istekleridir; HTMX yalnızca küçük envanter/parça güncellemeleri için kullanılır.
+Pico CSS, HTMX ve Alpine.js sabit sürüm CDN bağlantılarından yüklenir. Node.js veya
+bir frontend derleme adımı yoktur.
 
-### Erişilebilirlik
+### Birincil operatör akışı
 
-- Tüm sekme çubukları (Çalışma Alanı, Kayıt türü, Analiz işlem türü) gerçek tab semantiği
-  kullanır: `role=tablist/tab/tabpanel`, `aria-selected`, `aria-controls`/`aria-labelledby`,
-  yalnız seçili sekmede `tabindex=0` olan "roving" yapı ve `←`/`→`/`Home`/`End` ile gezinme.
-  Klavye ile seçimde odak seçilen sekmeye taşınır, fare tıklamasında odak yerinde kalır.
-- Dosya bırakma alanları `role=button` + `tabindex=0` kazanır; `Enter`/`Space` dosya seçiciyi
-  açar (klavye kullanıcıları için daha önce dosya seçmenin yolu yoktu).
-- İlerleme çubuğu `aria-live="off"` ile sessizdir (her tik yeniden okunmaz); durum değişimleri
-  ayrı bir `role=status` bölgesine bir kez yazılır, hata mesajları `role=alert` ile bildirilir.
-- İşlem bitince odak sonuç kutusuna, hata durumunda mesaj kutusuna taşınır.
-- `theme.js` içindeki paylaşılan yardımcılar: `window.sesatlasTabs` (sekme davranışı),
-  `window.sesatlasDropKeys` (klavye ile dosya seçici), `window.sesatlasJobStrip` (iş şeridi).
-- İç içe `role="tabpanel"` kullanılmaz: çalışma alanının beş paneli dış sekmelerin
-  `tabpanel`'idir; analiz modları (`workFormPanel`) ve kayıt modları (`en-workFormPanel`) bu
-  panelin içinde düz bölüm olarak kalır, ekran okuyucuya çift panel ilan edilmez.
-- Yeniden adlandırma iptal edilince veya birleştirme paneli kapatılınca odak, işlemin
-  başlatıldığı düğmeye geri döner (`start-rename` / `toggle-merge`); birleştirme paneli
-  açıldığında odak ilk seçim alanına taşınır.
+- `/` ve `/ui` 307 ile `/ui/workspace` adresine gider.
+- `/ui/workspace`: kaynak → kayıt → analiz sırasını gösteren yeni server-rendered
+  çalışma alanı.
+- `/ui/sources`: izinli veri köklerinden klasör/SQLite kaynağı ekleme, etkinleştirme,
+  kaldırma ve envanter önizleme ekranıdır. Formlar JavaScript olmadan da POST edilebilir;
+  HTMX etkinse liste parçası yenilenir. Kaynak güvenlik kontrolü mevcut
+  `api.allowed_data_roots` ve `/v1/data-sources` mantığını yeniden kullanır.
+- `/ui/enroll?source=<id>`: kaynak envanterinden tüm, ilk N veya seçili
+  konuşmacıları arka planda kaydeder; GSM kaynaklarında rol/kanal ve split
+  kayıt modlarını destekler.
+- `/ui/analyze?source=<id>`: kaynak içinden göreli bir ses dosyası seçerek
+  `identify`, `verify`, `process`, `emotion` veya `transcribe` işlemini başlatır.
+- `/ui/jobs`: kalıcı iş geçmişi, terminal sonuçları, ilerleme kontrolleri ve CSV
+  dışa aktarımını sunar. Çalışan kartlar HTMX ile yaklaşık bir saniyede bir
+  güncellenir; `/ui/jobs/{jobId}/events` aynı snapshot için SSE alternatifi sunar.
+- `/ui/catalog`: konuşmacı kataloğu, arama/filtreleme, referans işlemleri ve
+  bütünlük/coherence özetini sunar.
+- `/ui/admin/settings`, `/ui/admin/benchmarks` ve `/ui/admin/system`: operatör
+  akışından ayrılmış yönetim alanlarıdır. Ayarlar çalışma zamanına uygulanır;
+  benchmark ekranı geçmiş, detay, silme ve geri alma yönetir (koşu başlatma
+  kontrolleri ayrı bir servis sözleşmesi olarak ertelenmiştir); sistem ekranı
+  veritabanı, model, arama ve isteğe bağlı servis durumunu gösterir.
 
-### Stil katmanları
+Seçili kaynak URL'de taşınır; böylece sayfa yenilendiğinde veya tablet üzerinde
+paylaşıldığında kayıt/analiz bağlamı kaybolmaz. UI ve JSON API aynı kaynak
+envanteri, izinli kök, göreli yol ve ortak enrollment/analysis yardımcılarını
+kullanır; bu nedenle kaynak kaydı veya dosya değiştiğinde çalıştırma anında yeniden
+çözümleme ve güvenlik kontrolü yapılır. UI iş sonuçları `JobStore` snapshot'ına
+JSON-safe olarak yazılır; ham ses, embedding veya mutlak kaynak yolu snapshot'a
+eklenmez. Tamamlanan, başarısız ve iptal edilen işler kalıcı terminal durumda
+tutulur.
 
-Sayfalar artık satır içi `<style>` bloğu taşımaz; dört katman linklenir:
+### Geçiş uyumluluğu
 
-1. `/ui/base.css` — tüm ekranların paylaştığı yerleşim (kabuk, kart, form, dosya listesi,
-   mesaj kutusu, açık tema karşılıkları). Tasarım belirteçleri (`:root`) burada **tanımlanmaz**;
-   yalnızca `theme.css` içindeki belirteçleri `var(...)` ile tüketir.
-2. `/ui/library.css` — kayıt bileşeni, katalog ve bütünlük kuralları; `/ui/tools.css` —
-   analiz paneli ekleri (dar kabuk, `identify` iki sütun düzeni, benzerlik halkası);
-   `/ui/workspace.css` — çalışma alanına özel kurallar (panel başlık boyutları, ses
-   çalar stilleri, `#panel-sources` kapsamında veri kaynağı kartları).
-3. `/ui/theme.css` — her sayfada yüklenen, sistem temasına duyarlı son geçersiz kılma katmanı.
+Eski adresler yeni yol tabanlı sayfalara 307 yönlendirir:
 
-Önerilen hedef sıra `theme.css` (belirteçler + üst kısım) → `base.css` (yalnız yerleşim) →
-sayfa CSS'i → küçük kapsamalı geçersiz kılmalardır. Bugünkü sırayla `theme.css` en son
-yüklenir ve ~40 `!important` ile kazanır; sırayı tersine çevirmek için `!important`
-temizliği görsel QA ile birlikte yapılmalıdır (şimdilik ertelidir).
+- `/ui/tools` → `/ui/analyze`
+- `/ui/data` → `/ui/sources`
+- `/ui/speakers` → `/ui/catalog`
+- `/ui/library?tab=register` → `/ui/enroll`
+- `/ui/library?tab=catalog` → `/ui/catalog`
+- `/ui/library?tab=coherence` → `/ui/catalog#integrity`
+- `/ui/workspace?tab=...` → ilgili yeni adres
 
-Kural kümesi eşitliği commit sırasında betikle doğrulandı: her sayfanın önceki satır içi
-kurallarının tamamı yeni katmanlarda mevcut, kaldırılan kural yok. Katalog sekmesi katalogun yönetimini taşır: arama, durum filtresi
-  (Aktif/Silinenler/Tümü), sıralanabilir kolonlar, sayfalama (200'er), CSV dışa aktarma, satır içi
-  yeniden adlandırma, çoklu seçim ile toplu silme/geri açma, kişi birleştirme; kişi başına model
-  rozetleri (embedding modeli, referans sayısı, boyut ipucuyla) ve referans listesi/tekil referans
-  silme (aktif set + centroid otomatik yeniden hesaplanır). Kimlik benzersizdir; görünen adlar
-  serbestçe tekrarlanabilir. "Yinelenenleri bul…" aracı katalogdaki birbirine çok benzeyen aktif
-  kişileri tarar: otomatik birleştirme eşiğinin (varsayılan 0.95) üzerindeki çiftleri gruplar
-  hâlinde tek tıkla birleştirme sunar, eşik altı çiftleri satır satır manuel birleştirme önerisi
-  olarak listeler. Bütünlük sekmesi ortak `/v1/coherence` raporunu gösterir (yapılandırma
-  uyumsuzlukları, yinelenen gruplar, ince kayıtlar, model kapsamı); merge eylemleri Katalog
-  sekmesinin birleştirme akışına, "Yeniden kaydet" eylemleri Kayıt sekmesine bağlanır.
-- `/ui/speakers`: Eski katalog adresi; `/ui/workspace?tab=catalog` öğesine yönlendirir.
-- `/ui/dashboard`: Veri seti seçimi, yeni deney çalıştırma, kalıcı benchmark geçmişi ve seçili
-  koşumun başarısızlık noktası özeti (katalog kapsamı, eşik-engelli sorgular, karışıklıklar).
-  **Metrik, benzerlik eşiği ve Top1–Top2 farkı veri seti başına `localStorage`'da saklanır**
-  (`sesatlas-benchmark-prefs`); sayfa her yeniden yüklendiğinde `applyMetricProfile()` bunları
-  sıfırladığı için bu değerler profil varsayılanlarının üzerine yeniden uygulanır. Koşu
-  geçmişinden iki koşum işaretlendiğinde **İki koşum karşılaştırması** paneli açılır: Top-1,
-  known recall, unknown red, hata oranı, RTF, P95 gecikme, dosya/sn ve süre için önceki → sonraki
-  değeri ve ▲/▼ ile yön deltası gösterilir (düşük olanın iyi olduğu metrikler ters işaretlenir).
-- `/ui/benchmark-details?id=<koşu>`: Tek koşumun ayrıntılı görünümü — kişi başına isabet tablosu,
-  karar gerekçe dağılımı, eksik konuşmacılar, karışıklık çiftleri, işlenemeyen dosyalar ve
-  koşumlar arası top1/kapsam trend grafiği.
-- **Kaynaklar** sekmesi (eski `/ui/data` adresi artık `?tab=sources`'a yönlendirir): Klasör/SQLite
-  veri kaynakları ile dosya, konuşmacı, boyut ve süre istatistikleri;
-  yol elle girilebilir veya masaüstü dosya yöneticisinden (sistem penceresi) seçilebilir.
-  Taşınan/yeniden adlandırılan kaynakların adı, türü ve yolu düzenlenebilir. Klasör kaynakları
-  için "Yerleşim" seçeneği sunar: **Düz konuşmacı klasörleri** (her alt klasör tek kişi) veya
-  **GSM stereo telefon kayıtları** (numara adlı alt klasörler). Varsayılan modda her kayıt
-  dosyasının adındaki `gelen`/`giden` etiketi müşteri/çağrı merkezi kanalını seçer
-  (`gelen`→sol müşteri, `giden`→sağ müşteri); `gsm_use_channel_sides: true` ise stereo sol/sağ
-  kanallar ayrı konuşmacı sayılır. "Otomatik algıla" önizlemede ilk alt klasörlerin ses
-  başlıklarını, kanal korelasyonunu ve dosya adı etiketlerini inceleyip yerleşimi önerir; GSM
-  olmayan alt klasörler uyarıyla atlanır. Kaynak kartlarındaki "Kayıt" bağlantısı derin bağlantıdır:
-  `/ui/workspace?tab=register&source=<id>` kayıt sekmesini açıp bu kaynağı ön seçer; toplu enrollment
-  ve GSM "Kayıt biçimi" seçimi (`gsmMode: "split"` ile `{telefon}_s1`, … diyarlama) kayıt
-  sekmesinden çalıştırılır.
-- `/ui/architecture`: Dinamik veri akışı, blok ayrıntıları ve opsiyonel aşama anahtarları.
-  Sayfa ayrıca `GET /ready` uç noktasını 10 saniyede bir yoklayarak canlı bir durum satırı
-  gösterir: ölçülen gidiş-dönüş gecikmesi (`Canlı · 42 ms`), etkin blok kapsamı
-  (`8/10 blok etkin`) ve çalışan cihaz. Böylece diyagramın çizimi ile gerçekten koşan hattın
-  uyuşup uyuşmadığı görülür; uç hazır değilse satır kırmızıya döner.
-- `/ui/settings`: Model, VAD, diarization, arama, threshold, enrollment, benchmark, API güvenliği
-  (`allow_local_file_dialog`, `allowed_data_roots`), konuşmacı yönetimi (kopya tespiti ve
-  birleştirme eşikleri) ve günlükleme ayarları. **Ayarlarda ara** kutusu yazarken etiket,
-  noktalı yol ve açıklama metni üzerinden filtreler; arama sırasında kategori sekmeleri
-  gizlenir ve tüm bölümlerde eşleşen alanlar gösterilir (`Escape` veya **Temizle** aramayı
-  sıfırlar). Her bölüm başlığında kalıcı bir çapa (`#`) bulunur: `/ui/settings#cfg-arama`
-  gibi bir bağlantı hedef bölümün ait olduğu kategori sekmesini açıp o bölümü `:target` ile
-  vurgular. Bölüm içindeki alanlar geniş ekranda iki sütunlu ızgarada dizilir, dar ekranda
-  tek sütuna döner.
-- `/docs`: FastAPI/OpenAPI teknik ekranı.
+`source` sorgu parametresi uygun yeni adreslere korunur. `/ui/settings`,
+`/ui/architecture`, `/ui/dashboard` ve `/ui/benchmark-details` gibi uzman sayfaları
+geçiş tamamlanana kadar eski sunumlarıyla erişilebilir kalır; yeni gezinme
+öncelikli olarak yol tabanlı operatör sayfalarını kullanır.
 
-Tüm ekranlar aynı sabit ürün başlığı, ana gezinme, tema anahtarı ve yardımcı bağlantıları
-içeren altlığı kullanır. Dar ekranlarda gezinme ve altlık dikey düzene geçer.
-Renk, yüzey, sınır, durum ve odak değerleri `ui/theme.py` içindeki ortak semantik tasarım
-token'larından gelir. Sayfaya özel stiller yerleşimi yönetir; tema rengi tanımlamaz. Böylece kart,
-form, mimari düğüm, metrik ve kod yüzeyleri açık/koyu modda aynı kontrast kurallarını izler.
-Altlık proje sürümünü doğrudan gösterir. “Backend sürümleri” ayrıntısı algoritma sözleşmesi
-sürümleriyle çalışan embedding, arama, VAD, diarization, duygu ve STT backend kimliklerini
-`GET /v1/version` üzerinden gösterir.
+### Erişilebilirlik ve responsive davranış
 
-Tema anahtarı bir düğme durumu olarak `aria-pressed` (açık tema etkin mi) ve erişilebilir
-bir `aria-label` yayımlar. Kullanıcı bir tema seçip `localStorage`'a yazdıysa bu seçim
-kazanır; henüz seçim yoksa sayfa işletim sisteminin `prefers-color-scheme` tercihini izler ve
-tercih çalışma sırasında değişirse temayı anında günceller.
+Yeni kabuk semantik `header`, `nav`, `main`, `footer` ve `aria-live` bölgeleri
+kullanır. Tüm form alanlarının etiketi vardır, hata mesajları `role=alert`, durum
+mesajları `role=status` ile sunulur. Odak görünür, dokunma hedefleri en az 44px'dir,
+mobil genişlikte yatay sayfa taşması yerine tek sütun düzeni uygulanır. HTMX
+başarısız olduğunda standart form gönderimi ve tam sayfa gezinmesi çalışır.
+Şu aşamada session-cookie web kimlik doğrulaması eklenmemiştir; JSON API için
+mevcut bearer-token sözleşmesi korunur.
 
-Analyze ekranının Analiz sekmesi identify, verify, multi-speaker process, emotion ve transcribe
-işlemlerini mod düğmeleriyle tek panelde sunar; enrollment akışları Kayıt
-sekmesindeki paylaşılan kayıt bileşenindedir. Panel kaynak-önce çalışır: **Tek dosya** ile tekil
-sonuç, **Toplu dosya/klasör**, kayıtlı **veri kaynağı** veya **Kütüphane** (kataloğun `store_reference_audio`
-ile saklanan referans kayıtları) ile dosya başına tablo + CSV dışa aktarma üreten toplu analiz
-yapılır; toplu sonuçlarda tek bir dosyanın hatası tüm işi durdurmaz ve `ERROR` satırı olarak
-görünür. Sonuç tablosu **Sütun filtresi** kutusuyla dosya adı, özet ve hata metni üzerinden
-anında daraltılır (eşleşen/toplam satır sayısı canlı gösterilir). Hatalı satırlar varsa
-**Yalnız hatalıları yeniden dene** düğmesi belirir; aynı istek kurucusu üzerinden yalnız
-başarısız satırların dosyaları (klasör yüklemesinde `relative_paths`, kayıtlı kaynak ve
-kütüphanede `sourcePath`) yeniden gönderilir, böylece hatalı bir dosya yüzünden tüm top
-işinin yeniden koşulması gerekmez. "Çok Konuşmacılı Kayıt" modu tek bir kaydı
-`register_recordings_split` kuralıyla diyarlaşıp her konuşmacıyı `544111_s1`, `544111_s2`, …
-kimlikleriyle kaydeder; sonuç ekranı konuşmacı başına tespit edilen süre ve kayıt durumunu
-listeler. Benzerlik `92.7 puan` gibi 0–100 sunum
-ölçeğinde görselleştirilse de ham `0.9266` skorunu ve bunun olasılık olmadığını gösterir.
-Toplu kayıt, bilgisayardan klasör/CSV yüklemeye ek olarak kayıtlı klasör veya uyumlu SQLite
-kaynağından tüm, ilk N ya da açıkça seçilen kişileri alabilir. Kayıtlı kaynak seçildiği anda
-envanter kendiliğinden taranır (kullanıcının kaynak listesinde ayrıca bir işlem yapması
-gerekmez): kaynak içeriği "Tüm kişiler"/"İlk N" modlarında salt okunur bir liste olarak, "Listeden
-seç" modunda seçim kutularıyla gösterilir; taranan kaynak, boş liste veya hata durumları
-"taranıyor / 0 kişi" gibi sessiz sıfırlar yerine açıkça yazılır.
+### Stil ve paketleme
 
-“Kişiyi Tanı” tek ön işleme/embedding çalıştırmasıyla Hybrid, Cosine, L2 ve Hamming sonuçlarını
-yan yana gösterir; UNKNOWN kararında en yakın adayın kimliği ve ham skoru da korunur. Tüm web
-ekranları sistem temasını varsayılan alır; tema düğmesiyle seçilen açık/koyu tercih tarayıcıda
-kalıcı tutulur.
+Yeni sayfalar satır içi `<style>` veya Python'da üretilen HTML kullanmaz. Ortak
+kabuk, responsive düzen ve durum stilleri `src/speaker_recognition/ui/static/app.css`
+içinde; küçük progressive enhancement davranışı `app.js` içindedir. Şablonlar
+`src/speaker_recognition/ui/templates/` altında paketlenir ve FastAPI uygulaması
+`/ui/assets` yolunu statik olarak sunar. CDN kütüphaneleri yalnızca sunum katmanında
+kullanılır; alan hesaplama veya dosya erişimi tarayıcıya bırakılmaz.
 
 ## Temel endpointler
 
@@ -272,12 +167,10 @@ yeni ağır işler `409 JOB_BUSY` döner. Anlık görüntüdeki `state` alanı
 `running|paused|cancelled`, `controllable` alanı ise checkpoint alan işlerde `true` olur.
 
 Tüm sayfalarda sabit başlık içinde bir **iş şeridi** bulunur: `GET /v1/jobs/active`
-yoklanır, aşama etiketi (Dosyalar yükleniyor / Konuşmacı kaydediliyor / Sesler
-analiz ediliyor), yüzde,
-geçen süre, geçerli dosya ve — yalnızca `controllable` işlerde — Duraklat/Devam/Durdur
-denetimleri gösterilir. Böylece sekme veya sayfa değiştirmek çalışan bir kaydın
-denetimlerini gizlemez; şerit her sayfada aynı `POST /v1/jobs/pause|resume|stop`
-uçlarını kullanır ve denetim hatalarını şeridin içinde gösterir.
+yoklanır ve aşama etiketi (Dosyalar yükleniyor / Konuşmacı kaydediliyor / Sesler
+analiz ediliyor), yüzde, geçen süre ve geçerli dosya gösterilir. Tam kontroller
+(`/ui/jobs` içindeki Duraklat/Devam/Durdur düğmeleri) ayrıntılı iş kartında yer alır;
+her iki görünüm de aynı `POST /v1/jobs/pause|resume|stop` uçlarını kullanır.
 
 Yoklama temposu işe göre uyarlanır: bir iş sürerken `1 sn`, hiç iş yokken `5 sn`
 (boştayken her saniye istek atılmaz; bir iş başladığında bir sonraki turda hızlıya döner)
@@ -404,8 +297,9 @@ liste/scalar değerler override ile tamamen değiştirilir.
 `api.allowed_data_roots`, veri kaynağı olarak kaydedilebilecek güvenilir dosya sistemi
 köklerini sınırlar; varsayılan yalnız `data/` dizinidir. Kaynak ekleme, envanter, enrollment
 ve benchmark veri seti yolları bu köklerin dışına çıkamaz. `api.allow_local_file_dialog`
-varsayılan açıktır; Kaynaklar sekmesindeki "Dosya yöneticisi" düğmesi sistem penceresinden
-yol seçtirir. Uygulamayı güvenilmeyen bir ağa açacaksanız bu anahtarı kapatın.
+varsayılan açıktır; Kaynaklar ekranındaki "Klasörleri aç" bağlantısı yalnızca izinli
+köklerde sunucu tarafı klasör/SQLite listesi gösterir. Uygulamayı güvenilmeyen bir
+ağa açacaksanız bu anahtarı kapatın.
 `api.playback_ttl_seconds` (varsayılan 1800), sonuç ekranlarında yeniden dinlenebilmesi için
 yüklenen sesin geçici saklanma süresini belirler.
 Her iki ayar da Ayarlar ekranından düzenlenip "Uygula"/"Kaydet" ile anında geçerli olur;
@@ -454,6 +348,8 @@ embedding, search, decision ve total süreleri toplar.
 
 ## Güvenlik sınırı
 
-PoC'ta authentication yoktur. Sunucu `127.0.0.1` üzerinde veya güvenilen ağda çalıştırılmalıdır.
-İnternete açmadan önce authentication, TLS, rate limit, audit, upload zararlı içerik kontrolleri
-ve biyometrik veri saklama politikası eklenmelidir.
+Bu aşamada tarayıcı için session-cookie authentication ve rol zorunluluğu
+eklenmemiştir. `/v1/*` API ise `api.auth_required` açıkken mevcut bearer-token
+sözleşmesini korur; varsayılan geliştirme/demo yapılandırması bunu kapalı tutar.
+UI'yi internete açmadan önce ek olarak TLS, audit saklama/erişim politikası,
+upload zararlı içerik kontrolleri ve biyometrik veri saklama politikası eklenmelidir.

@@ -1,0 +1,341 @@
+"""Shared long-running workflows for JSON endpoints and the server-rendered UI.
+
+The API has two presentation surfaces: JSON clients and the Jinja operator UI.
+This module keeps their source enrollment and source-file analysis behavior in
+one place so a UI submission cannot drift from the established ``/v1/*``
+contracts. It deliberately contains no FastAPI route definitions; callers own
+HTTP parsing and durable-job lifecycle.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlencode
+
+import numpy as np
+
+from speaker_recognition.config.models import ApplicationConfig
+from speaker_recognition.data_sources import DataSourceRegistry, folder_inventory
+from speaker_recognition.enrollment import (
+    enroll_batch,
+    entries_from_directory,
+    entries_from_gsm_directory,
+    filter_entries_by_phones,
+    gsm_inventory,
+    register_gsm_recordings_split,
+)
+from speaker_recognition.pipeline import ApplicationServices
+
+from .analysis import ANALYSIS_OPERATIONS
+from .helpers import ensure_allowed_data_path, selected_speaker_ids
+from .inference_executor import InferenceRequest, create_inference_executor
+from .jobs import JobHandle
+from .serializers import serialize
+
+
+def _checkpoint_update(handle: JobHandle, done: int, total: int, current: str) -> None:
+    """Update a counted phase and honor pause/stop at each item boundary."""
+
+    handle.checkpoint()
+    handle.update(done=done, total=total, current=current)
+
+
+def _gsm_phone_names(root: Path) -> list[str]:
+    """Return the phone-folder names used by the source enrollment UI."""
+
+    return sorted(item.name for item in root.iterdir() if item.is_dir())
+
+
+def _selected_gsm_phones(payload: dict[str, Any], root: Path) -> set[str]:
+    """Resolve the shared selection contract for split GSM enrollment.
+
+    The UI sends ``selection``/``speakerIds`` just like the regular folder
+    source. Older API callers may omit ``selection`` and provide ``speakerIds``
+    (or ``phoneNumbers``) as an explicit split filter, so retain that form.
+    """
+
+    available = _gsm_phone_names(root)
+    if "selection" not in payload:
+        legacy_values = payload.get("phoneNumbers") or payload.get("speakerIds") or []
+        if isinstance(legacy_values, str):
+            legacy_values = [legacy_values]
+        return {str(item) for item in legacy_values if str(item)}
+    return set(selected_speaker_ids(payload, available))
+
+
+def source_audio_choices(
+    registry: DataSourceRegistry, source_id: str, *, limit: int = 1000
+) -> list[dict[str, str]]:
+    """Return safe, source-relative audio choices for a folder source.
+
+    Only relative paths are returned to templates. The registry resolves each
+    choice again at execution time, so changing or replacing a file between
+    page render and submission cannot escape the configured source root.
+    """
+
+    source = registry.get(source_id)
+    if source["sourceType"] != "folder":
+        return []
+    inventory = folder_inventory(
+        Path(source["path"]), registry.speaker_pattern(source_id)
+    )
+    choices: list[dict[str, str]] = []
+    for item in inventory:
+        speaker_id = str(item.get("speakerId", ""))
+        for relative_path in item.get("files", []):
+            choices.append(
+                {
+                    "relativePath": str(relative_path),
+                    "speakerId": speaker_id,
+                    "fileName": Path(str(relative_path)).name,
+                }
+            )
+            if len(choices) >= limit:
+                return choices
+    return choices
+
+
+def enroll_data_source(
+    runtime: ApplicationServices,
+    registry: DataSourceRegistry,
+    config: ApplicationConfig,
+    source_id: str,
+    payload: dict[str, Any],
+    handle: JobHandle,
+) -> dict[str, Any]:
+    """Enroll selected speakers from a registered source.
+
+    The function is the single implementation used by the JSON source-enroll
+    endpoint and by the UI's background submission. It updates ``handle`` at
+    the same phase boundaries as the existing batch services and returns a
+    JSON-safe result suitable for a durable job snapshot.
+    """
+
+    source = registry.get(source_id)
+    ensure_allowed_data_path(source["path"], config.api.allowed_data_roots)
+
+    if source["sourceType"] == "folder" and source.get("folderLayout") == "gsm":
+        enrollment_config = config.enrollment
+        if str(payload.get("gsmMode", "roles")) == "split":
+            selected_phones = _selected_gsm_phones(payload, Path(source["path"]))
+            reports = register_gsm_recordings_split(
+                Path(source["path"]),
+                runtime.enrollment,
+                selected_phones=selected_phones or None,
+                progress_cb=lambda done, total, current: _checkpoint_update(
+                    handle, done, total, current
+                ),
+            )
+            return serialize(reports)
+
+        phones, _warnings = gsm_inventory(
+            Path(source["path"]),
+            preprocessor=runtime.enrollment.preprocessor,
+            vad=runtime.enrollment.vad,
+            use_channel_sides=enrollment_config.gsm_use_channel_sides,
+            extract_roles=enrollment_config.gsm_extract_roles,
+            max_correlation=enrollment_config.gsm_max_correlation,
+            min_energy=enrollment_config.gsm_min_channel_energy,
+        )
+        available_phones = [str(item["phone"]) for item in phones]
+        selected = set(selected_speaker_ids(payload, available_phones))
+        entries = filter_entries_by_phones(
+            entries_from_gsm_directory(
+                Path(source["path"]),
+                preprocessor=runtime.enrollment.preprocessor,
+                vad=runtime.enrollment.vad,
+                use_channel_sides=enrollment_config.gsm_use_channel_sides,
+                extract_roles=enrollment_config.gsm_extract_roles,
+                max_correlation=enrollment_config.gsm_max_correlation,
+                min_energy=enrollment_config.gsm_min_channel_energy,
+                customer_label=enrollment_config.gsm_customer_label,
+                cc_label=enrollment_config.gsm_cc_label,
+            ),
+            selected,
+        )
+        if not entries:
+            raise ValueError("No selected phone number has enrollable recordings")
+        handle.update(
+            done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll"
+        )
+        return serialize(
+            enroll_batch(
+                runtime.enrollment,
+                entries,
+                source["path"],
+                progress_cb=lambda done, total, current: _checkpoint_update(
+                    handle, done, total, current
+                ),
+            )
+        )
+
+    inventory = registry.inventory(source_id)
+    available = [str(item["speakerId"]) for item in inventory]
+    selected = set(selected_speaker_ids(payload, available))
+    if source["sourceType"] == "folder":
+        entries = [
+            item
+            for item in entries_from_directory(
+                Path(source["path"]),
+                payload.get("fixedChannelIndex"),
+                registry.speaker_pattern(source_id),
+            )
+            if item.speaker_id in selected
+        ]
+        if not entries:
+            raise ValueError("No selected speaker has audio files in this source")
+        handle.update(
+            done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll"
+        )
+        return serialize(
+            enroll_batch(
+                runtime.enrollment,
+                entries,
+                source["path"],
+                progress_cb=lambda done, total, current: _checkpoint_update(
+                    handle, done, total, current
+                ),
+            )
+        )
+
+    if source["sourceType"] != "database":
+        raise ValueError("Enrollment is not supported for this source type")
+
+    connection = sqlite3.connect(
+        f"file:{Path(source['path']).resolve()}?mode=ro", uri=True, timeout=5.0
+    )
+    connection.row_factory = sqlite3.Row
+    imported: list[dict[str, Any]] = []
+    handle.update(total=len(selected), current="Veritabanından içe aktarılıyor…")
+    try:
+        for speaker_id in sorted(selected):
+            handle.checkpoint()
+            try:
+                row = connection.execute(
+                    """SELECT s.external_id, s.display_name, p.embedding, p.dimension,
+                              p.reference_count
+                       FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
+                       WHERE s.external_id=? AND s.active=1 AND p.model_key=?""",
+                    (speaker_id, runtime.embedder.model_key),
+                ).fetchone()
+                if row is None:
+                    imported.append(
+                        {"speakerId": speaker_id, "status": "INCOMPATIBLE_MODEL"}
+                    )
+                    continue
+                embedding = np.frombuffer(row["embedding"], dtype="<f4").copy()
+                if embedding.size != int(row["dimension"]):
+                    imported.append({"speakerId": speaker_id, "status": "INVALID_VECTOR"})
+                    continue
+                runtime.repository.upsert_profile(
+                    speaker_id,
+                    row["display_name"],
+                    runtime.embedder.model_key,
+                    embedding,
+                    int(row["reference_count"]),
+                    [],
+                )
+                imported.append({"speakerId": speaker_id, "status": "ENROLLED"})
+            finally:
+                handle.advance(current=speaker_id)
+    finally:
+        connection.close()
+    runtime.enrollment.rebuild_search_index()
+    enrolled = sum(item["status"] == "ENROLLED" for item in imported)
+    return {
+        "status": "COMPLETED" if enrolled == len(imported) else "PARTIAL",
+        "totalSpeakers": len(imported),
+        "enrolledCount": enrolled,
+        "failedCount": len(imported) - enrolled,
+        "items": imported,
+    }
+
+
+def safe_ui_result(
+    value: Any,
+    *,
+    source_id: str,
+    relative_path: str,
+    include_audio_url: bool = True,
+) -> Any:
+    """Remove server filesystem paths before a result enters an HTML job view."""
+
+    path_keys = {
+        "file",
+        "path",
+        "source",
+        "sourcepath",
+        "source_path",
+        "filepath",
+        "textpath",
+        "metadatapath",
+    }
+
+    def clean(item: Any, key: str | None = None) -> Any:
+        if isinstance(item, dict):
+            return {
+                str(child_key): clean(child_value, str(child_key).lower())
+                for child_key, child_value in item.items()
+            }
+        if isinstance(item, list):
+            return [clean(child, key) for child in item]
+        if (
+            key is not None
+            and (key in path_keys or key.endswith("path"))
+            and isinstance(item, str)
+        ):
+            return item.replace("\\", "/").rsplit("/", 1)[-1]
+        return item
+
+    cleaned = clean(value)
+    if include_audio_url and isinstance(cleaned, dict):
+        cleaned["audioUrl"] = (
+            f"/v1/data-sources/{source_id}/audio?{urlencode({'path': relative_path})}"
+        )
+    return cleaned
+
+
+def analyze_data_source_file(
+    runtime: ApplicationServices,
+    registry: DataSourceRegistry,
+    config: ApplicationConfig,
+    source_id: str,
+    relative_path: str,
+    *,
+    operation: str = "identify",
+    metric: str | None = None,
+    speaker_id: str | None = None,
+    handle: JobHandle | None = None,
+) -> dict[str, Any]:
+    """Run one analysis operation against a registered source-relative file."""
+
+    if operation not in ANALYSIS_OPERATIONS:
+        raise ValueError("Unsupported operation")
+    source = registry.get(source_id)
+    ensure_allowed_data_path(source["path"], config.api.allowed_data_roots)
+    path = registry.resolve_audio(source_id, relative_path)
+    effective_speaker = str(speaker_id or "").strip() or None
+    if operation == "verify" and not effective_speaker:
+        raise ValueError("speakerId is required for verify")
+    request = InferenceRequest(
+        operation=ANALYSIS_OPERATIONS[operation],
+        path=str(path),
+        metric=metric,
+        speaker_id=effective_speaker,
+        filename=path.name,
+    )
+    executor = create_inference_executor(config, services=lambda: runtime)
+    if handle is not None:
+        handle.checkpoint()
+        handle.update(
+            done=0,
+            total=1,
+            current=f"{operation} · {Path(relative_path).name}",
+            phase="analyze",
+        )
+    result = executor.run(request, config=config)
+    if handle is not None:
+        handle.advance(current=Path(relative_path).name)
+    return result

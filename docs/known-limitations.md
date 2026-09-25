@@ -5,18 +5,21 @@ tek yerde toplar. Çalıştırılacak görevlerin güncel listesi kök dizindeki
 tamamlanan bulguların tarihçesi için git geçmişi esastır, uygulama ayrıntıları için kod ve
 modül dokümanları geçerlidir.
 
-Durum doğrulaması: 0.23.1 çalışma ağacı (2026-09-24).
+Durum doğrulaması: 0.46.0 çalışma ağacı (2026-09-25).
 
 ## Güvenlik ve veri yönetişimi
 
-- Kimlik doğrulama, rate limit ve CORS yoktur; Docker imajı `0.0.0.0` adresine bağlanır.
-  Uygulama güvenilmeyen ağa doğrudan açılmamalı; reverse proxy veya özel ağ sınırında
-  çalıştırılmalıdır (README güvenlik notu).
+- `api.auth_required`, `api.rate_limit_requests` ve `api.cors_origins` ile API
+  güvenlik kontrolleri yapılandırılabilir; varsayılan demo profilinde bunlar kapalıdır.
+  Tarayıcı session-cookie kimlik doğrulaması ve rol zorunluluğu henüz yoktur.
+  Docker imajı `0.0.0.0` adresine bağlanabildiğinden uygulama güvenilmeyen ağa
+  doğrudan açılmamalı; reverse proxy veya özel ağ sınırında çalıştırılmalıdır.
 - `api.allow_local_file_dialog` masaüstü kullanım kolaylığı için varsayılan `true` gelir;
   güvenilmeyen kurulumlarda kapatılmalıdır. Yerel yol erişimi `api.allowed_data_roots`
   (varsayılan `data/`) beyaz listesiyle sınırlıdır.
-- Retention/hard-delete politikası, audit olayı ve encryption-at-rest yoktur; embedding
-  silme doğrulaması eklenmemiştir.
+- Retention/hard-delete politikası ve encryption-at-rest yoktur; request audit
+  kaydı ile konuşmacı silme doğrulaması vardır, ancak biyometrik veri saklama
+  politikası ve işlemler arası hukuki/operasyonel yönetişüm eklenmelidir.
 - SQLite kaynak aktarımı yalnız aktif modele ait uyumlu centroid profillerini kopyalar;
   reference embedding ve kalite geçmişini taşımaz. Bu, "profil kopyası/aktarımı" olarak
   etiketlenmelidir (semantik için `docs/architecture.md`). Tam aktarım, transaction içinde
@@ -26,12 +29,16 @@ Durum doğrulaması: 0.23.1 çalışma ağacı (2026-09-24).
 ## Mimari ve eşzamanlılık
 
 - `api/app.py` (~2050 satır) yaklaşık 40 closure route, `ServiceState`, serileştirme ve
-  benchmark orkestrasyonunu tek dosyada tutar; `api/routers/` yalnız `ui.py` içerir.
-  Benchmark/DataSource/Configuration uygulama servislerine bölünmesi bekliyor.
-- Veri kaynağı registry'si süreç içi `RLock` kullanır; çok worker güvenliği için SQLite'a
-  taşınmalıdır.
-- `JobManager` tek slotlu ve yoklamalıdır; job tablosu, iptal ve kalıcı hata raporu yoktur.
-  Ağır işler hâlâ senkron istek olarak çalışır.
+  benchmark orkestrasyonunun bir bölümünü tek dosyada tutar; yeni operatör sunumu
+  `api/routers/ui.py`, Jinja şablonları ve ortak `api/workflows.py` yardımcılarına
+  ayrıldı. Benchmark/DataSource/Configuration uygulama servislerine bölünmesi
+  daha ileri bir bakım işidir.
+- Veri kaynağı registry'si SQLite kontrol düzlemi ve süreç içi `RLock` kullanır; bu
+  güvenlik ve eşzamanlılık sınırı çok worker dağıtımında yeniden değerlendirilmelidir.
+- `JobManager` tek slotlu kalıcı `JobStore` ile çalışır; ilerleme, duraklatma/devam,
+  iptal ve terminal hata/sonuç snapshot'ları vardır. UI işleri `BackgroundTasks` ile
+  başlatılır; dış kuyruk, restart sonrası worker claim mekanizması ve dağıtık
+  kilit yoktur. Ağır JSON API işleri hâlâ senkron istek olarak çalışır.
 
 ## Arama ve eşleştirme
 
@@ -56,7 +63,8 @@ Durum doğrulaması: 0.23.1 çalışma ağacı (2026-09-24).
 
 - Uyumsuz model ve bozuk vektör içe aktarma entegrasyon testleri eklendi.
 - Benchmark geçici dosya temizleme hata testi eklendi.
-- Playwright erişilebilirlik/keyboard ve responsive görsel regresyon testi eklendi.
+- Playwright responsive kabuk, legacy redirect ve kaynak → kayıt → analiz akışı
+  smoke testleri eklendi.
 - Request ID ile benchmark/enrollment job ID korelasyonu ve yapılandırılmış audit logu eklendi.
 
 ## Araştırma ve deney (gerçek veri gerektirir)

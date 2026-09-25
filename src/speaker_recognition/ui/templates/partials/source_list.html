@@ -1,0 +1,25 @@
+<div id="source-list" class="source-list">
+  {% if error %}
+    <div class="notice error" role="alert">{{ error }}</div>
+  {% endif %}
+  {% if sources %}
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">Kayıtlı veri kaynakları</caption>
+        <thead>
+          <tr><th scope="col">Kaynak</th><th scope="col">Tür</th><th scope="col">Özet</th><th scope="col">İşlem</th></tr>
+        </thead>
+        <tbody>
+          {% for source in sources %}
+            {% include "partials/source_row.html" %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h3>Henüz kaynak yok</h3>
+      <p>Başlamak için yukarıdaki formdan bir klasör veya SQLite veritabanı ekleyin.</p>
+    </div>
+  {% endif %}
+</div>

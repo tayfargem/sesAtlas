@@ -1,0 +1,23 @@
+<div class="browser-toolbar">
+  {% if parent_path %}
+    <a class="button secondary" href="{{ url_for('browse_sources_partial', sourceType=source_type, path=parent_path) }}" hx-get="{{ url_for('browse_sources_partial', sourceType=source_type, path=parent_path) }}" hx-target="#source-browser" hx-swap="innerHTML">← Üst klasör</a>
+  {% endif %}
+  {% if current_path %}<code>{{ current_path }}</code>{% endif %}
+</div>
+{% if entries %}
+  <ul class="browser-list">
+    {% for entry in entries %}
+      <li>
+        {% if entry.kind == 'directory' %}
+          <a href="{{ url_for('browse_sources_partial', sourceType=source_type, path=entry.path) }}"
+             hx-get="{{ url_for('browse_sources_partial', sourceType=source_type, path=entry.path) }}"
+             hx-target="#source-browser" hx-swap="innerHTML">📁 {{ entry.name }}</a>
+        {% else %}
+          <span>▣ {{ entry.name }}</span>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="muted">Bu klasörde gösterilecek öğe yok.</p>
+{% endif %}
