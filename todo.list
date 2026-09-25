@@ -5,7 +5,6 @@ feat: hybrid/evidence ağırlıklarını validation verisiyle otomatik ayarla (o
 feat: reference/centroid evidence için öğrenilmiş non-linear birleştirici (logistic/MLP)
 feat: simhash_codes yerine öğrenilmiş ikili kodlar (triplet loss / product quantization)
 
-feat: robot/IVR seslerini ön bilgi olarak kaydet (rezerve profil + ROBOT etiketi)
 feat: analysis_window_seconds önerisini (120–180 sn) gerçek çağrı kayıtlarıyla doğrula
 feat: transfer/sayıcı tespiti için ayrı ses analiz modülü
 

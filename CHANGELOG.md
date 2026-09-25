@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.46.0] - 2026-09-25
+
+- feat: add reserved robot IVR profiles. Persist a protected ROBOT catalog identity with ROBOT tagging, expose speaker tag updates through the API, and document robot/IVR enrollment.
+
 ## [0.45.0] - 2026-09-25
 
 - feat: add quality-aware reference weighting and metric calibration. Persist SNR metadata, include VAD activity and SNR in reference reranking, and support per-metric sigmoid calibration profiles with fingerprinting and regression tests.

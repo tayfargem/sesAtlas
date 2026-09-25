@@ -59,7 +59,15 @@ aksi halde yapılandırma reddedilir. Sert filtre etkinken embedding provenance 
 kuyruk penceresini yansıtır; bu ayarın değiştirilmesi mevcut kayıtlarda uyumsuzluk rozeti
 gösterir (yeniden enrollment gerekir).
 
-## Kayıt bazlı registration (diyarlaşarak)
+## Robot/IVR rezerve profili
+
+Telefon robotu veya IVR için `speaker_id=ROBOT` kullanılarak profil kaydedilebilir.
+Bu rezerve kimlik katalogda otomatik olarak `ROBOT` etiketiyle saklanır ve normal insan
+profili etiketinden ayrılır. `POST /v1/speakers/ROBOT/tag` isteğiyle etiket doğrulanabilir;
+rezerve profil `HUMAN` etiketine geri çevrilemez. Etiket, insan konuşmacı adaylarını ve robot
+tespitini ayırmak için kullanılacak temel metadata'dır; eşik/algoritma davranışı bu etiket
+olmadan da mevcut eşleşme kurallarını kullanır.
+
 
 `enrollment.register_recordings_split` (varsayılan `false`) açıkken tek bir ses kaydı
 `EnrollmentService.enroll_recording` ile önce VAD·diyarizasyon kesişiminden geçirilir ve her

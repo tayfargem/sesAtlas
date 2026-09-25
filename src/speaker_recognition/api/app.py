@@ -1843,7 +1843,19 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return {"status": "UPDATED", "speaker": serialize(speaker)}
 
-    @application.post("/v1/speakers/{speaker_id}/restore", status_code=204)
+    @application.post("/v1/speakers/{speaker_id}/tag")
+    def tag_speaker(speaker_id: str, payload: Annotated[dict[str, Any], Body()]):
+        speaker_type = str(payload.get("type", "")).strip().upper()
+        if speaker_type not in {"HUMAN", "ROBOT"}:
+            raise HTTPException(status_code=422, detail="type must be HUMAN or ROBOT")
+        try:
+            speaker = services().repository.set_speaker_type(speaker_id, speaker_type)
+        except SpeakerNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"status": "UPDATED", "speaker": serialize(speaker)}
+
     def restore_speaker(speaker_id: str):
         runtime = services()
         try:
