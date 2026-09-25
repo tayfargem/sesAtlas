@@ -157,6 +157,29 @@ def test_source_workflow_adds_source_and_loads_inventory(
             browser.close()
 
 
+def test_htmx_source_errors_render_in_place(live_server: str, tmp_path) -> None:
+    """HTMX validation errors stay in the source list without a full reload."""
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            page.goto(live_server + "/ui/sources", wait_until="load")
+            page.evaluate("window.__uiMarker = 'kept'")
+            page.locator("#source-form input[name='name']").fill("Outside")
+            page.locator("#source-form input[name='path']").fill(
+                str(tmp_path.parent / "outside-ui-source")
+            )
+            page.locator("#source-form button[type='submit']").click()
+            page.wait_for_selector("#source-list .notice.error")
+            assert "outside api.allowed_data_roots" in page.inner_text("#source-list")
+            assert page.evaluate("window.__uiMarker") == "kept"
+        finally:
+            browser.close()
+
+
 def test_operator_registration_and_analysis_workflow(
     live_server: str, tone_factory, tmp_path
 ) -> None:
