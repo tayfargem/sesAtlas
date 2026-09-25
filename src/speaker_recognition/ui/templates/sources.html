@@ -42,13 +42,18 @@
   <div class="card-heading">
     <div>
       <p class="eyebrow">Tablet uyumlu seçim</p>
-      <h2>İzinli klasörler</h2>
+      <h2>İzinli kaynaklar</h2>
     </div>
-    <a class="button secondary" href="{{ url_for('browse_sources_partial') }}?sourceType=folder"
-       hx-get="{{ url_for('browse_sources_partial') }}?sourceType=folder"
-       hx-target="#source-browser" hx-swap="innerHTML">Klasörleri aç</a>
+    <div class="button-row compact">
+      <a class="button secondary" href="{{ url_for('browse_sources_partial') }}?sourceType=folder"
+         hx-get="{{ url_for('browse_sources_partial') }}?sourceType=folder"
+         hx-target="#source-browser" hx-swap="innerHTML">Klasörleri aç</a>
+      <a class="button secondary" href="{{ url_for('browse_sources_partial') }}?sourceType=database"
+         hx-get="{{ url_for('browse_sources_partial') }}?sourceType=database"
+         hx-target="#source-browser" hx-swap="innerHTML">Veritabanlarını aç</a>
+    </div>
   </div>
-  <p class="muted">Sunucudaki dosya seçme penceresine ihtiyaç duymadan izinli kökler içinde gezinin.</p>
+  <p class="muted">Sunucudaki dosya seçme penceresine ihtiyaç duymadan izinli kökler içinde klasör ve SQLite veritabanı gezinin.</p>
   <div id="source-browser" class="source-browser" aria-live="polite"></div>
 </aside>
 {% endblock %}

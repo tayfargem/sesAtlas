@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.49.0] - 2026-09-25
+
+- feat: add SQLite source browsing to the operator UI. Expose folder and database browser modes, automatically select the matching source type when a path is chosen, retain direct path entry without JavaScript, and add route and Playwright coverage.
+
 ## [0.48.0] - 2026-09-25
 
 - feat: improve allowed-root source browsing. Add accessible path-selection controls that populate the source form with JavaScript, preserve direct path entry without JavaScript, fix query-string links in the browser partial, and add unit and Playwright coverage.

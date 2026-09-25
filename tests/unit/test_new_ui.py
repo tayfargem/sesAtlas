@@ -121,6 +121,7 @@ def test_source_page_adds_and_renders_inventory_partial(demo_config, tmp_path):
     source_root = tmp_path / "recordings"
     (source_root / "alice").mkdir(parents=True)
     (source_root / "alice" / "sample.wav").write_bytes(b"not-decoded-audio")
+    (tmp_path / "catalog.sqlite3").touch()
 
     with TestClient(create_app(demo_config)) as client:
         added = client.post(
@@ -140,11 +141,18 @@ def test_source_page_adds_and_renders_inventory_partial(demo_config, tmp_path):
         assert page.status_code == 200
         assert "Demo recordings" in page.text
         assert "Kayıtlı kaynaklar" in page.text
+        assert "Veritabanlarını aç" in page.text
         assert str(demo_config.paths.enrollment.resolve()) not in page.text
 
         browser = client.get("/ui/partials/sources/browse?sourceType=folder")
         assert browser.status_code == 200
         assert "data-source-select" in browser.text
+        database_browser = client.get(
+            "/ui/partials/sources/browse",
+            params={"sourceType": "database", "path": str(tmp_path)},
+        )
+        assert database_browser.status_code == 200
+        assert 'data-source-select-type="database"' in database_browser.text
 
         source_id = client.get("/v1/data-sources").json()["sources"][0]["id"]
         inventory = client.get(f"/ui/partials/sources/{source_id}/inventory")
