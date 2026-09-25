@@ -161,6 +161,11 @@
         const input = document.querySelector("#source-form input[name='path']");
         if (!(input instanceof HTMLInputElement)) return;
         input.value = button.dataset.sourceSelect || "";
+        const typeSelect = document.querySelector("#source-type");
+        const selectedType = button.dataset.sourceSelectType;
+        if (typeSelect instanceof HTMLSelectElement && selectedType) {
+          typeSelect.value = selectedType;
+        }
         input.focus();
         const status = document.querySelector("#source-path-status");
         if (status) status.textContent = "Yol forma alındı; kaynağı eklemek için adı da doldurun.";

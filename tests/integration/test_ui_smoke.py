@@ -105,6 +105,8 @@ def test_source_workflow_adds_source_and_loads_inventory(
     """A source can be added through the server route and inspected progressively."""
     source_root = tmp_path / "browser-source"
     (source_root / "alice").mkdir(parents=True)
+    database_file = tmp_path / "catalog.sqlite3"
+    database_file.touch()
     tone_factory("browser-source/alice/one.wav", 300)
     tone_factory("browser-source/alice/two.wav", 420)
 
@@ -126,12 +128,26 @@ def test_source_workflow_adds_source_and_loads_inventory(
             )
             assert response.ok, response.text()
             page.goto(live_server + "/ui/sources", wait_until="load")
+            assert page.get_by_role("link", name="Veritabanlarını aç").count() == 1
             page.get_by_role("link", name="Klasörleri aç").click()
             page.wait_for_selector("#source-browser .browser-entry")
             page.get_by_role("button", name="Bu klasörü seç").first.click()
             assert page.locator("#source-form input[name='path']").input_value() == str(
                 tmp_path
             )
+            page.get_by_role("link", name="Veritabanlarını aç").click()
+            page.wait_for_selector("#source-browser .browser-entry")
+            page.locator("#source-browser a").first.click()
+            page.wait_for_selector(
+                "#source-browser button[data-source-select-type='database']"
+            )
+            page.locator(
+                f"#source-browser button[data-source-select='{database_file}']"
+            ).click()
+            assert page.locator("#source-form input[name='path']").input_value() == str(
+                database_file
+            )
+            assert page.locator("#source-type").input_value() == "database"
             assert "Browser source" in page.inner_text("#source-list")
             page.get_by_role("link", name="Envanteri göster").first.click()
             page.wait_for_selector(".inventory-list")
