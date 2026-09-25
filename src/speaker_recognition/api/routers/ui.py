@@ -45,19 +45,6 @@ from speaker_recognition.config.models import ApplicationConfig
 from speaker_recognition.data_sources import database_inventory
 from speaker_recognition.enrollment.coherence import build_coherence_report
 from speaker_recognition.exceptions import EnrollmentValidationError, SpeakerNotFoundError
-from speaker_recognition.ui import (
-    ARCHITECTURE_UI_HTML,
-    BASE_CSS,
-    BENCHMARK_DETAILS_UI_HTML,
-    CONFIG_UI_HTML,
-    DASHBOARD_UI_HTML,
-    LIBRARY_PAGE_CSS,
-    SHARED_JS,
-    THEME_CSS,
-    THEME_JS,
-    TOOLS_CSS,
-    WORKSPACE_CSS,
-)
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 UI_ROOT = PACKAGE_ROOT / "ui"
@@ -1273,40 +1260,40 @@ def data_legacy():
     return RedirectResponse("/ui/sources", status_code=307)
 
 
-# Keep the old specialist pages available until their replacements are cut over.
+# Legacy presentation URLs remain redirects while downstream links age out.
 @router.get("/ui/workspace.css", include_in_schema=False)
 def workspace_css():
-    return Response(WORKSPACE_CSS, media_type="text/css")
+    return RedirectResponse("/ui/assets/app.css", status_code=307)
 
 
 @router.get("/ui/theme.css", include_in_schema=False)
 def theme_css():
-    return Response(THEME_CSS, media_type="text/css")
+    return RedirectResponse("/ui/assets/app.css", status_code=307)
 
 
 @router.get("/ui/base.css", include_in_schema=False)
 def base_css():
-    return Response(BASE_CSS, media_type="text/css")
+    return RedirectResponse("/ui/assets/app.css", status_code=307)
 
 
 @router.get("/ui/library.css", include_in_schema=False)
 def library_css():
-    return Response(LIBRARY_PAGE_CSS, media_type="text/css")
+    return RedirectResponse("/ui/assets/app.css", status_code=307)
 
 
 @router.get("/ui/tools.css", include_in_schema=False)
 def tools_css():
-    return Response(TOOLS_CSS, media_type="text/css")
+    return RedirectResponse("/ui/assets/app.css", status_code=307)
 
 
 @router.get("/ui/theme.js", include_in_schema=False)
 def theme_js():
-    return Response(THEME_JS, media_type="application/javascript")
+    return RedirectResponse("/ui/assets/app.js", status_code=307)
 
 
 @router.get("/ui/shared.js", include_in_schema=False)
 def shared_js():
-    return Response(SHARED_JS, media_type="application/javascript")
+    return RedirectResponse("/ui/assets/app.js", status_code=307)
 
 
 @router.get("/ui/logo", include_in_schema=False)
@@ -1316,19 +1303,23 @@ def project_logo():
 
 @router.get("/ui/settings", response_class=HTMLResponse, include_in_schema=False)
 def configuration_ui():
-    return CONFIG_UI_HTML
+    return RedirectResponse("/ui/admin/settings", status_code=307)
 
 
 @router.get("/ui/architecture", response_class=HTMLResponse, include_in_schema=False)
 def architecture_ui():
-    return ARCHITECTURE_UI_HTML
+    return RedirectResponse("/ui/admin/system", status_code=307)
 
 
 @router.get("/ui/dashboard", response_class=HTMLResponse, include_in_schema=False)
 def dashboard_ui():
-    return DASHBOARD_UI_HTML
+    return RedirectResponse("/ui/workspace", status_code=307)
 
 
 @router.get("/ui/benchmark-details", response_class=HTMLResponse, include_in_schema=False)
-def benchmark_details_ui():
-    return BENCHMARK_DETAILS_UI_HTML
+def benchmark_details_ui(request: Request):
+    run = request.query_params.get("run", "").strip()
+    target = "/ui/admin/benchmarks"
+    if run:
+        target = f"{target}?{urlencode({'run': run})}"
+    return RedirectResponse(target, status_code=307)

@@ -381,8 +381,17 @@ def test_server_rendered_ui_and_compatibility_routes(demo_config):
         assert redirected.status_code == 307
         assert redirected.headers["location"] == "/ui/catalog#integrity"
 
-        # Specialist pages remain available while their replacements are phased in.
-        assert client.get("/ui/settings").status_code == 200
+        # Retired presentation URLs remain safe redirects for one compatibility window.
+        legacy_pages = {
+            "/ui/settings": "/ui/admin/settings",
+            "/ui/architecture": "/ui/admin/system",
+            "/ui/dashboard": "/ui/workspace",
+            "/ui/benchmark-details?run=run-1": "/ui/admin/benchmarks?run=run-1",
+        }
+        for legacy, target in legacy_pages.items():
+            redirected = client.get(legacy, follow_redirects=False)
+            assert redirected.status_code == 307, legacy
+            assert redirected.headers["location"] == target, legacy
         assert client.get("/ui/logo").headers["content-type"] == "image/jpeg"
 
 

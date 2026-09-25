@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.50.0] - 2026-09-25
+
+- feat: retire the legacy Python-generated UI stack. Remove old inline HTML/CSS/JavaScript modules, redirect legacy pages and asset URLs to the packaged operator UI, replace old string-level tests with route and asset retirement coverage, and update operator documentation.
+
 ## [0.49.1] - 2026-09-25
 
 - fix: render HTMX validation failures in place. Swap HTML error partials into the source list without a full-page reload while preserving the native form fallback, with Playwright coverage.
