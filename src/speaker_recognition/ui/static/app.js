@@ -173,6 +173,15 @@
     });
   };
 
+  document.addEventListener("htmx:beforeSwap", (event) => {
+    const xhr = event.detail.xhr;
+    if (!xhr || xhr.status < 400 || !xhr.responseText) return;
+    const contentType = xhr.getResponseHeader("content-type") || "";
+    if (!contentType.includes("text/html")) return;
+    event.detail.shouldSwap = true;
+    event.detail.isError = true;
+  });
+
   document.addEventListener("click", closeTransientDetails);
   document.addEventListener("focusout", (event) => {
     const details = event.target.closest("details.menu-dropdown");

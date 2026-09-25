@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.49.1] - 2026-09-25
+
+- fix: render HTMX validation failures in place. Swap HTML error partials into the source list without a full-page reload while preserving the native form fallback, with Playwright coverage.
+
 ## [0.49.0] - 2026-09-25
 
 - feat: add SQLite source browsing to the operator UI. Expose folder and database browser modes, automatically select the matching source type when a path is chosen, retain direct path entry without JavaScript, and add route and Playwright coverage.

@@ -46,8 +46,10 @@ bir frontend derleme adımı yoktur.
   kaldırma ve envanter önizleme ekranıdır. Formlar JavaScript olmadan da POST edilebilir;
   HTMX etkinse liste parçası yenilenir. İzinli kök gezginindeki klasör/veritabanı
   seçimleri JavaScript ile forma yol taşıyabilir; JavaScript olmadan form yolu
-  doğrudan düzenlenebilir. Klasör ve SQLite gezginleri aynı güvenli kök
-  doğrulamasını kullanır. Kaynak güvenlik kontrolü mevcut
+  doğrudan düzenlenebilir. HTMX doğrulama hataları da liste parçası içinde
+  gösterilir; JavaScript olmadan tam sayfa form yanıtı kullanılır. Klasör ve
+  SQLite gezginleri aynı güvenli kök doğrulamasını kullanır. Kaynak güvenlik
+  kontrolü mevcut
   `api.allowed_data_roots` ve `/v1/data-sources` mantığını yeniden kullanır.
 - `/ui/enroll?source=<id>`: kaynak envanterinden tüm, ilk N veya seçili
   konuşmacıları arka planda kaydeder; GSM kaynaklarında rol/kanal ve split
