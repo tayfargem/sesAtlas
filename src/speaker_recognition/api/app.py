@@ -38,6 +38,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from speaker_recognition import __version__
+from speaker_recognition.application.benchmark_config import apply_benchmark_overrides
 from speaker_recognition.application.source_resolution import (
     SourceExpiredError,
     SourcePathError,
@@ -663,29 +664,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def execute_benchmark(manifest: Path, options: dict[str, Any]) -> dict[str, Any]:
         handle = job_manager.begin("benchmark", 0, "Yapılandırma hazırlanıyor…")
         try:
-            candidate = state.config.model_copy(deep=True)
             try:
-                if "metric" in options:
-                    candidate.search.metric = options["metric"]
-                if "similarityThreshold" in options:
-                    profile = candidate.identification.profile_for(candidate.search.metric)
-                    profile.similarity_threshold = float(options["similarityThreshold"])
-                    if candidate.search.metric == "cosine":
-                        candidate.identification.similarity_threshold = profile.similarity_threshold
-                    else:
-                        candidate.identification.metric_profiles[candidate.search.metric] = profile
-                if "margin" in options:
-                    profile = candidate.identification.profile_for(candidate.search.metric)
-                    profile.min_top1_top2_margin = float(options["margin"])
-                    if candidate.search.metric == "cosine":
-                        candidate.identification.min_top1_top2_margin = profile.min_top1_top2_margin
-                    else:
-                        candidate.identification.metric_profiles[candidate.search.metric] = profile
-                # Every manifest row runs exactly once; test_runs/warmup_runs are legacy
-                # knobs that no longer influence dashboard-driven runs.
-                candidate.benchmark.warmup_runs = 0
-                candidate = ApplicationConfig.model_validate(candidate.model_dump())
-            except (TypeError, ValueError, ValidationError) as exc:
+                candidate = apply_benchmark_overrides(state.config, options)
+            except (TypeError, ValueError) as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
             handle.update(current="Servisler/model yükleniyor…")
             runtime = create_services(candidate)
