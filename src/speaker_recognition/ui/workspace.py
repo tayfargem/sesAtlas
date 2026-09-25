@@ -40,7 +40,7 @@ _WORKSPACE_EXTRAS_CSS = r"""
 .workspace-tools{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);margin:0 0 var(--space-2);color:var(--muted);font-size:12px}.workspace-tools strong{color:var(--text)}
 .libtabs{margin-top:4px}.libtab.secondary{color:var(--muted);font-size:12px;opacity:.82}.libtab.secondary.active{opacity:1}
 .language-picker{display:flex;align-items:center;gap:var(--space-2);color:var(--muted);font-size:12px}.language-picker select{width:auto;padding:6px var(--space-2);font-size:12px}
-@media(max-width:590px){.workflow{grid-template-columns:1fr}.workspace-tools{align-items:flex-start;flex-direction:column}}
+@media(max-width:590px){.workflow{grid-template-columns:1fr}.en-modes{grid-template-columns:1fr!important}#panel-register .workspace,#panel-analysis .workspace{grid-template-columns:1fr!important}.workspace-tools{align-items:flex-start;flex-direction:column}}
 """
 
 # Bundled at /ui/workspace.css: the player snippet no longer carries an inline

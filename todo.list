@@ -1,7 +1,6 @@
 feat: API güvenlik ve veri yönetişimi — auth, rol kontrolü, rate limit, CORS, retention/hard-delete, encryption-at-rest, embedding silme doğrulaması ve audit olayları
 
 feat: api/app.py (~2050 satır) orkestrasyonunu application/ servislerine böl (benchmark config override, veri kaynağı importu, ses kaynağı çözümleme)
-test: Playwright erişilebilirlik/keyboard ve responsive görsel regresyon testi
 feat: referans kalite ağırlığına vad_activity_ratio / snr ekle; sigmoid kalibrasyonunu metrik başına ayır
 feat: hybrid/evidence ağırlıklarını validation verisiyle otomatik ayarla (optuna / scikit-optimize)
 feat: reference/centroid evidence için öğrenilmiş non-linear birleştirici (logistic/MLP)
