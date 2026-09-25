@@ -44,7 +44,9 @@ bir frontend derleme adımı yoktur.
   çalışma alanı.
 - `/ui/sources`: izinli veri köklerinden klasör/SQLite kaynağı ekleme, etkinleştirme,
   kaldırma ve envanter önizleme ekranıdır. Formlar JavaScript olmadan da POST edilebilir;
-  HTMX etkinse liste parçası yenilenir. Kaynak güvenlik kontrolü mevcut
+  HTMX etkinse liste parçası yenilenir. İzinli kök gezginindeki klasör/veritabanı
+  seçimleri JavaScript ile forma yol taşıyabilir; JavaScript olmadan form yolu
+  doğrudan düzenlenebilir. Kaynak güvenlik kontrolü mevcut
   `api.allowed_data_roots` ve `/v1/data-sources` mantığını yeniden kullanır.
 - `/ui/enroll?source=<id>`: kaynak envanterinden tüm, ilk N veya seçili
   konuşmacıları arka planda kaydeder; GSM kaynaklarında rol/kanal ve split

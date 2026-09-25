@@ -1,19 +1,28 @@
+{% set browse_base = url_for('browse_sources_partial') %}
 <div class="browser-toolbar">
   {% if parent_path %}
-    <a class="button secondary" href="{{ url_for('browse_sources_partial', sourceType=source_type, path=parent_path) }}" hx-get="{{ url_for('browse_sources_partial', sourceType=source_type, path=parent_path) }}" hx-target="#source-browser" hx-swap="innerHTML">← Üst klasör</a>
+    <a class="button secondary" href="{{ browse_base }}?{{ {'sourceType': source_type, 'path': parent_path}|urlencode }}" hx-get="{{ browse_base }}?{{ {'sourceType': source_type, 'path': parent_path}|urlencode }}" hx-target="#source-browser" hx-swap="innerHTML">← Üst klasör</a>
   {% endif %}
-  {% if current_path %}<code>{{ current_path }}</code>{% endif %}
+  {% if current_path %}
+    <code>{{ current_path }}</code>
+    <button class="button secondary compact" type="button"
+            data-source-select="{{ current_path }}">Bu konumu seç</button>
+  {% endif %}
 </div>
 {% if entries %}
   <ul class="browser-list">
     {% for entry in entries %}
-      <li>
+      <li class="browser-entry">
         {% if entry.kind == 'directory' %}
-          <a href="{{ url_for('browse_sources_partial', sourceType=source_type, path=entry.path) }}"
-             hx-get="{{ url_for('browse_sources_partial', sourceType=source_type, path=entry.path) }}"
+          <a href="{{ browse_base }}?{{ {'sourceType': source_type, 'path': entry.path}|urlencode }}"
+             hx-get="{{ browse_base }}?{{ {'sourceType': source_type, 'path': entry.path}|urlencode }}"
              hx-target="#source-browser" hx-swap="innerHTML">📁 {{ entry.name }}</a>
+          <button class="button secondary compact" type="button"
+                  data-source-select="{{ entry.path }}">Bu klasörü seç</button>
         {% else %}
           <span>▣ {{ entry.name }}</span>
+          <button class="button secondary compact" type="button"
+                  data-source-select="{{ entry.path }}">Bu veritabanını seç</button>
         {% endif %}
       </li>
     {% endfor %}
@@ -21,3 +30,4 @@
 {% else %}
   <p class="muted">Bu klasörde gösterilecek öğe yok.</p>
 {% endif %}
+<p class="muted">JavaScript kullanılamıyorsa yolu Kaynak ekleme formuna yazabilirsiniz.</p>

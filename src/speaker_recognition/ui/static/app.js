@@ -153,6 +153,21 @@
     });
   };
 
+  const bindSourcePicker = () => {
+    document.querySelectorAll("[data-source-select]").forEach((button) => {
+      if (!(button instanceof HTMLButtonElement) || button.dataset.bound === "true") return;
+      button.dataset.bound = "true";
+      button.addEventListener("click", () => {
+        const input = document.querySelector("#source-form input[name='path']");
+        if (!(input instanceof HTMLInputElement)) return;
+        input.value = button.dataset.sourceSelect || "";
+        input.focus();
+        const status = document.querySelector("#source-path-status");
+        if (status) status.textContent = "Yol forma alındı; kaynağı eklemek için adı da doldurun.";
+      });
+    });
+  };
+
   document.addEventListener("click", closeTransientDetails);
   document.addEventListener("focusout", (event) => {
     const details = event.target.closest("details.menu-dropdown");
@@ -163,10 +178,12 @@
   document.addEventListener("DOMContentLoaded", () => {
     initMedia();
     bindAudioPicker();
+    bindSourcePicker();
   });
   document.addEventListener("htmx:afterSwap", () => {
     initMedia();
     bindAudioPicker();
+    bindSourcePicker();
   });
 
   // Keep the global strip useful when a job is already running. The full job
