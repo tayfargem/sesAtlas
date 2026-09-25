@@ -16,7 +16,12 @@ from __future__ import annotations
 
 import threading
 import time
+import uuid
 from typing import Any
+
+from speaker_recognition.utils.request_context import request_id_context
+
+from .persistent_jobs import JobStore
 
 
 class JobBusyError(RuntimeError):
@@ -42,7 +47,13 @@ class JobHandle:
         current: str = "",
         phase: str = "",
         controllable: bool = False,
+        job_id: str | None = None,
+        request_id: str = "-",
+        store: JobStore | None = None,
     ):
+        self.job_id = job_id or uuid.uuid4().hex
+        self.request_id = request_id
+        self._store = store
         self.kind = kind
         self.total = max(int(total), 0)
         self.done = 0
@@ -58,6 +69,10 @@ class JobHandle:
         self.cancelled = False
         self._lock = threading.Lock()
         self._condition = threading.Condition(self._lock)
+
+    def _persist(self) -> None:
+        if self._store is not None:
+            self._store.save(self.job_id, self.request_id, self.kind, self.snapshot())
 
     def update(
         self,
@@ -82,6 +97,7 @@ class JobHandle:
             if phase is not None:
                 self.phase = phase
             self.last_tick = time.monotonic()
+        self._persist()
 
     def advance(self, current: str = "", error: bool = False) -> None:
         with self._lock:
@@ -91,11 +107,20 @@ class JobHandle:
             if error:
                 self.errors += 1
             self.last_tick = time.monotonic()
+        self._persist()
 
     def fail(self, message: str) -> None:
         with self._lock:
             self.error = message
             self.last_tick = time.monotonic()
+        self._persist()
+
+    def complete(self) -> None:
+        with self._condition:
+            if self.state == "running":
+                self.state = "failed" if self.error else "completed"
+            self.last_tick = time.monotonic()
+        self._persist()
 
     def pause(self) -> None:
         with self._condition:
@@ -104,6 +129,7 @@ class JobHandle:
                 self.paused = True
             self.last_tick = time.monotonic()
             self._condition.notify_all()
+        self._persist()
 
     def resume(self) -> None:
         with self._condition:
@@ -112,6 +138,7 @@ class JobHandle:
                 self.paused = False
             self.last_tick = time.monotonic()
             self._condition.notify_all()
+        self._persist()
 
     def stop(self) -> None:
         with self._condition:
@@ -120,6 +147,7 @@ class JobHandle:
                 self.cancelled = True
             self.last_tick = time.monotonic()
             self._condition.notify_all()
+        self._persist()
 
     def checkpoint(self) -> None:
         """Block while paused; raise :class:`JobCancelledError` when stopped.
@@ -141,6 +169,8 @@ class JobHandle:
             age = max(0.0, moment - self.last_tick)
             return {
                 "active": True,
+                "jobId": self.job_id,
+                "requestId": self.request_id,
                 "kind": self.kind,
                 "state": self.state,
                 "paused": self.paused,
@@ -160,9 +190,10 @@ class JobHandle:
 class JobManager:
     """Single-slot registry of the currently running heavy operation."""
 
-    def __init__(self) -> None:
+    def __init__(self, store: JobStore | None = None) -> None:
         self._lock = threading.Lock()
         self._handle: JobHandle | None = None
+        self._store = store
 
     def begin(
         self,
@@ -171,19 +202,32 @@ class JobManager:
         current: str = "",
         phase: str = "",
         controllable: bool = False,
+        request_id: str = "-",
     ) -> JobHandle:
         with self._lock:
             if self._handle is not None:
                 raise JobBusyError(
                     f"'{self._handle.kind}' is already running; wait for it to finish"
                 )
-            handle = JobHandle(kind, total, current, phase, controllable)
+            handle = JobHandle(
+                kind,
+                total,
+                current,
+                phase,
+                controllable,
+                request_id=request_id if request_id != "-" else request_id_context.get(),
+                store=self._store,
+            )
             self._handle = handle
+            handle._persist()
             return handle
 
     def finish(self) -> None:
         with self._lock:
+            handle = self._handle
             self._handle = None
+        if handle is not None:
+            handle.complete()
 
     def pause(self) -> None:
         with self._lock:

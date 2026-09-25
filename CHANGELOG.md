@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.41.0] - 2026-09-25
+
+- feat: add durable jobs and API security controls. Persist background job progress and outcomes with request correlation, add structured audit events, regression coverage, opt-in CORS and rate limiting, and environment-backed bearer authentication.
+
 ## [0.40.3] - 2026-09-25
 
 - fix: Record tab reads coherently and loads a registered source's inventory on entry. The third record mode was labelled 'Kayıt Kaydet', which duplicated the 'Konuşmacı Kaydet' wording while describing something else; it is now 'Çok Konuşmacılı Kayıt' (panel title 'Çok konuşmacılı kayıt', button 'Konuşmacıları Kaydet') and the docs follow. The bulk form only requested a data source's inventory on an explicit select change, so entering the source flow left a pre-selected but full folder summarised as '0 konuşmaci' with the content list hidden; the inventory is now scanned as soon as the flow is entered (deduplicated per source, invalidated when the origin leaves), an unresolved scan reports 'Envanter taraniyor' with submit disabled instead of a confident zero, and the inventory is listed read-only outside 'Listeden sec' with checkboxes only in that mode. .gitignore covers the data-source SQLite sidecars introduced by the 0.40.0 registry port. Regression guards: Playwright test fails on the pre-fix code, plus deterministic unit assertions and the workspace label assertions.

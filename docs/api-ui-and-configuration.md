@@ -1,5 +1,32 @@
 # REST API, web arayüzü ve yapılandırma
 
+## Kalıcı arka plan işleri
+
+Ağır analiz, kayıt ve benchmark işleri `data/` içindeki `jobs.db` SQLite tablosunda
+`jobId`, `requestId`, durum, ilerleme ve hata snapshot'ı olarak saklanır. Aktif iş
+`GET /v1/jobs/active`, son işler `GET /v1/jobs` ve tek iş ayrıntısı
+`GET /v1/jobs/{jobId}` üzerinden okunur. `X-Request-ID` isteğiyle başlatılan işlerde
+job snapshot'ında aynı `requestId` korelasyon anahtarı olarak yer alır. Duraklatma,
+devam ettirme ve iptal mevcut kontrollerle çalışır; iptal edilen işin kalıcı durumu
+`cancelled`, başarısız işin durumu `failed` olarak raporlanır. İş bitince `completed`
+durumu ve mümkünse son hata metni saklanır; ses, embedding veya kimlik bilgisi
+snapshot'a yazılmaz.
+
+`speaker_recognition.audit` logger'ı ayrıca her HTTP isteğini JSON audit kaydı olarak
+yazar: `requestId`, method, path, status, duration ve mevcutsa `jobId` alanları
+`X-Request-ID` ile korelasyon kurar. Kayıtlar istek/response gövdesi, ses, embedding
+veya kimlik bilgisi içermez.
+
+`api.auth_required` açıkken `/v1/*` istekleri `Authorization: Bearer ...` başlığıyla
+korunur. Token `api.auth_token_env` ile belirtilen ortam değişkeninden okunur ve
+YAML'da saklanmaz. `/health`, `/ready`, OpenAPI ve docs yolları public kalır.
+
+`api.cors_origins` dolu olduğunda yalnızca listelenen origin'lere CORS yanıt
+başlıkları eklenir. `api.rate_limit_requests` sıfırdan büyükse IP başına pencere
+bazlı istek sınırı uygulanır; `OPTIONS` preflight istekleri sayılmaz ve limit
+yanıtı `429 RATE_LIMITED` ile `Retry-After` başlığı döner. Varsayılan değerler
+geliştirme/demo modunda bu kontrolleri kapalı tutar.
+
 ## Web ekranları
 
 - `/` ve `/ui` (307 yönlendirme): tek çalışma alanı sayfasına (`/ui/workspace`) gider.
