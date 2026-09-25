@@ -115,6 +115,7 @@ class SpeakerRepository:
         vad_activity_ratio: float,
         clipping_ratio: float,
         quality_score: float,
+        snr_db: float = 0.0,
         extraction_config: dict | None = None,
         config_fingerprint: str | None = None,
     ) -> tuple[SpeakerReference, bool]:
@@ -135,10 +136,10 @@ class SpeakerRepository:
                     INSERT INTO speaker_references(
                       speaker_id, model_key, dimension, embedding, embedding_sha256,
                       audio_sha256, source_name, recording_id, channel_index,
-                      speech_duration_seconds, vad_activity_ratio, clipping_ratio,
+                      speech_duration_seconds, vad_activity_ratio, snr_db, clipping_ratio,
                       quality_score, active, normalized, created_at, updated_at,
                       extraction_config, config_fingerprint
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?)
                     """,
                     (
                         speaker_id,
@@ -152,6 +153,7 @@ class SpeakerRepository:
                         channel_index,
                         speech_duration_seconds,
                         vad_activity_ratio,
+                        snr_db,
                         clipping_ratio,
                         quality_score,
                         timestamp,
@@ -718,6 +720,7 @@ class SpeakerRepository:
             channel_index=int(row["channel_index"]),
             speech_duration_seconds=float(row["speech_duration_seconds"]),
             vad_activity_ratio=float(row["vad_activity_ratio"]),
+            snr_db=float(row["snr_db"]),
             clipping_ratio=float(row["clipping_ratio"]),
             quality_score=float(row["quality_score"]),
             active=bool(row["active"]),

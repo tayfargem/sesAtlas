@@ -53,6 +53,9 @@ search:
   simhash_bits: 256
   simhash_seed: 1701
   require_calibration: false
+  vad_activity_weight: 0.0
+  snr_weight: 0.0
+  snr_saturation_db: 20.0
   hybrid: {cosine_weight: 0.8, hamming_weight: 0.2}
   on_mismatch: fail
   faiss: {index_type: flat_ip, use_gpu: false, nlist: 64, nprobe: 4}

@@ -179,10 +179,45 @@ class HybridMetricConfig(StrictModel):
         return self
 
 
-class ScoreCalibrationConfig(StrictModel):
+class SigmoidCalibrationProfile(StrictModel):
     enabled: bool = False
     sigmoid_a: float = Field(1.0, description="Platt scaling slope")
     sigmoid_b: float = Field(0.0, description="Platt scaling intercept")
+
+
+class ScoreCalibrationConfig(StrictModel):
+    enabled: bool = False
+    sigmoid_a: float = Field(1.0, description="Legacy default Platt scaling slope")
+    sigmoid_b: float = Field(0.0, description="Legacy default Platt scaling intercept")
+    metric_profiles: dict[str, SigmoidCalibrationProfile] = Field(
+        default_factory=lambda: {
+            metric: SigmoidCalibrationProfile()
+            for metric in ("cosine", "l2", "hamming", "hybrid")
+        }
+    )
+
+    @model_validator(mode="after")
+    def validate_metric_profiles(self) -> "ScoreCalibrationConfig":
+        missing = {"cosine", "l2", "hamming", "hybrid"} - set(self.metric_profiles)
+        if missing:
+            raise ValueError(
+                "search.score_calibration.metric_profiles is missing: "
+                + ", ".join(sorted(missing))
+            )
+        return self
+
+    def for_metric(self, metric: str) -> SigmoidCalibrationProfile:
+        profile = self.metric_profiles[metric]
+        if (
+            self.enabled
+            and not profile.enabled
+            and profile.sigmoid_a == 1.0
+            and profile.sigmoid_b == 0.0
+        ):
+            return SigmoidCalibrationProfile(
+                enabled=True, sigmoid_a=self.sigmoid_a, sigmoid_b=self.sigmoid_b
+            )
+        return profile
 
 
 MatchingMetric = Literal["cosine", "l2", "hamming", "hybrid"]
@@ -211,6 +246,9 @@ class SearchConfig(StrictModel):
         gt=0,
         description="Reference quality weighting cap; kept in sync with enrollment setting",
     )
+    vad_activity_weight: float = Field(0.0, ge=0, le=1)
+    snr_weight: float = Field(0.0, ge=0, le=1)
+    snr_saturation_db: float = Field(20.0, gt=0)
     on_mismatch: Literal["fail", "rebuild"] = "fail"
     faiss: FaissConfig = Field(default_factory=FaissConfig)
 

@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS speaker_references (
     channel_index INTEGER NOT NULL DEFAULT 0,
     speech_duration_seconds REAL NOT NULL,
     vad_activity_ratio REAL NOT NULL,
+    snr_db REAL NOT NULL DEFAULT 0,
     clipping_ratio REAL NOT NULL,
     quality_score REAL NOT NULL,
     active INTEGER NOT NULL DEFAULT 0,
@@ -105,6 +106,10 @@ class Database:
         if "extraction_config" not in columns:
             cursor.execute("ALTER TABLE speaker_references ADD COLUMN extraction_config TEXT")
             cursor.execute("ALTER TABLE speaker_references ADD COLUMN config_fingerprint TEXT")
+        if "snr_db" not in columns:
+            cursor.execute(
+                "ALTER TABLE speaker_references ADD COLUMN snr_db REAL NOT NULL DEFAULT 0"
+            )
         # Check if extraction_config column exists in speaker_profiles
         cursor.execute("PRAGMA table_info(speaker_profiles)")
         columns = {row[1] for row in cursor.fetchall()}

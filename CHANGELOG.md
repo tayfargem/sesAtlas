@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.45.0] - 2026-09-25
+
+- feat: add quality-aware reference weighting and metric calibration. Persist SNR metadata, include VAD activity and SNR in reference reranking, and support per-metric sigmoid calibration profiles with fingerprinting and regression tests.
+
 ## [0.44.1] - 2026-09-25
 
 - test: add responsive keyboard regression coverage. Exercise workspace tab keyboard navigation, focus movement, narrow viewport layout, and horizontal overflow guards with Playwright.

@@ -338,6 +338,7 @@ class SpeakerReference:
     quality_score: float
     active: bool
     normalized: bool = True
+    snr_db: float = 0.0
     extraction_config: dict[str, Any] | None = None
     config_fingerprint: str | None = None
 

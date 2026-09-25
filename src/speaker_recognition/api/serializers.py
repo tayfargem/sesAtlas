@@ -36,6 +36,7 @@ def serialize_reference(reference: Any) -> dict[str, Any]:
         "speechDurationSeconds": reference.speech_duration_seconds,
         "qualityScore": reference.quality_score,
         "vadActivityRatio": reference.vad_activity_ratio,
+        "snrDb": reference.snr_db,
         "clippingRatio": reference.clipping_ratio,
         "active": reference.active,
     }

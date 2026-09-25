@@ -28,6 +28,13 @@ def calibration_scope(config: ApplicationConfig, model_key: str) -> dict:
         "scoreCalibrationEnabled": config.search.score_calibration.enabled,
         "scoreCalibrationSigmoidA": config.search.score_calibration.sigmoid_a,
         "scoreCalibrationSigmoidB": config.search.score_calibration.sigmoid_b,
+        "scoreCalibrationMetricProfiles": {
+            metric: profile.model_dump()
+            for metric, profile in config.search.score_calibration.metric_profiles.items()
+        },
+        "vadActivityWeight": config.search.vad_activity_weight,
+        "snrWeight": config.search.snr_weight,
+        "snrSaturationDb": config.search.snr_saturation_db,
     }
 
 
