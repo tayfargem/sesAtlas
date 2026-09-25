@@ -556,6 +556,16 @@ td small {
   overflow-wrap: anywhere;
 }
 
+.browser-entry {
+  display: grid;
+  gap: .35rem;
+}
+
+.browser-entry .button {
+  width: 100%;
+  min-height: 2.75rem;
+}
+
 .narrow-card,
 .source-context-card,
 .placeholder-card {

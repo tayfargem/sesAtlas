@@ -74,6 +74,8 @@ The existing `?tab=` links remain compatibility redirects during the migration.
 - `/ui/sources` shares `DataSourceRegistry` and `api.allowed_data_roots` with
   `/v1/data-sources`; add, toggle, delete, inventory, and server-side folder
   browsing have ordinary form/anchor fallbacks and HTMX partial responses.
+  Browser entries can populate the source form when JavaScript is available;
+  the path remains directly editable without JavaScript.
 - `/ui/enroll` and `/ui/analyze` use the same source-enrollment and source-file
   analysis helpers as the JSON endpoints. Source-relative paths are resolved
   again at execution time, and UI results are sanitized before entering a

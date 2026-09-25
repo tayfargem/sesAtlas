@@ -142,6 +142,10 @@ def test_source_page_adds_and_renders_inventory_partial(demo_config, tmp_path):
         assert "Kayıtlı kaynaklar" in page.text
         assert str(demo_config.paths.enrollment.resolve()) not in page.text
 
+        browser = client.get("/ui/partials/sources/browse?sourceType=folder")
+        assert browser.status_code == 200
+        assert "data-source-select" in browser.text
+
         source_id = client.get("/v1/data-sources").json()["sources"][0]["id"]
         inventory = client.get(f"/ui/partials/sources/{source_id}/inventory")
         toggled = client.post(

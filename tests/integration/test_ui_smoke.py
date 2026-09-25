@@ -126,6 +126,12 @@ def test_source_workflow_adds_source_and_loads_inventory(
             )
             assert response.ok, response.text()
             page.goto(live_server + "/ui/sources", wait_until="load")
+            page.get_by_role("link", name="Klasörleri aç").click()
+            page.wait_for_selector("#source-browser .browser-entry")
+            page.get_by_role("button", name="Bu klasörü seç").first.click()
+            assert page.locator("#source-form input[name='path']").input_value() == str(
+                tmp_path
+            )
             assert "Browser source" in page.inner_text("#source-list")
             page.get_by_role("link", name="Envanteri göster").first.click()
             page.wait_for_selector(".inventory-list")

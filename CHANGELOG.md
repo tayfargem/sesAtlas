@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.48.0] - 2026-09-25
+
+- feat: improve allowed-root source browsing. Add accessible path-selection controls that populate the source form with JavaScript, preserve direct path entry without JavaScript, fix query-string links in the browser partial, and add unit and Playwright coverage.
+
 ## [0.47.1] - 2026-09-25
 
 - fix: harden durable UI job controls and result serialization. Convert filesystem `Path` values before JSON snapshots, reject pause/resume/stop requests for non-controllable jobs, and document the control contract.
