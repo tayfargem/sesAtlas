@@ -165,6 +165,8 @@ Yükleme aşamasında duraklatma/durdurma denetimleri devre dışıdır
 (denetimler ilk checkpoint'te etkinleşir). Duraklatma sırasında iş kaydı meşgul kalır;
 yeni ağır işler `409 JOB_BUSY` döner. Anlık görüntüdeki `state` alanı
 `running|paused|cancelled`, `controllable` alanı ise checkpoint alan işlerde `true` olur.
+`controllable=false` olan bir işe pause/resume/stop gönderilirse denetim uçları ve UI denetim
+uçları `409` döndürür; bu işler gerçekten duraklatılamaz veya iptal edilemez.
 
 Tüm sayfalarda sabit başlık içinde bir **iş şeridi** bulunur: `GET /v1/jobs/active`
 yoklanır ve aşama etiketi (Dosyalar yükleniyor / Konuşmacı kaydediliyor / Sesler
@@ -199,9 +201,9 @@ sürecinin ortamında zorlanır. Tespit mantığı `speaker_recognition.resource
 | `POST /v1/benchmarks/{id}/undelete` | Çöp kutusundaki koşum kaydını geri yükler. |
 | `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır; her manifest satırı tam bir kez koşulur (`testRuns`/`warmupRuns` artık yok sayılır). |
 | `GET /v1/jobs/active` | Çalışan ağır işin (benchmark, batch enrollment, toplu analiz) canlı ilerleme anlık görüntüsü; boşta `{"active":false}`. `state` alanı `running\|paused\|cancelled`, `phase` alanı sayılan birimin ne olduğunu belirtir (`upload` = yüklenen dosya, `enroll` = kaydedilen konuşmacı, `analyze` = analiz edilen ses dosyası), `controllable` alanı ise işin checkpoint aldığını (yani duraklatma/durdurmanın gerçekten etkili olabileceğini) bildirir. |
-| `POST /v1/jobs/pause` | Çalışan işi duraklatır (sonraki checkpoint'te bekler); meşgul değilse veya iş `running` değilse `409`. |
-| `POST /v1/jobs/resume` | Duraklatılmış işi devam ettirir; meşgul değilse veya iş `paused` değilse `409`. |
-| `POST /v1/jobs/stop` | İşi sonraki checkpoint'te iptal eder (`409 JOB_CANCELLED` ile kapanır); meşgul değilse `409`. |
+| `POST /v1/jobs/pause` | Kontrol edilebilir (`controllable=true`) çalışan işi sonraki checkpoint'te bekletir; meşgul değilse, iş `running` değilse veya kontrol edilemiyorsa `409`. |
+| `POST /v1/jobs/resume` | Kontrol edilebilir (`controllable=true`) duraklatılmış işi devam ettirir; meşgul değilse, iş `paused` değilse veya kontrol edilemiyorsa `409`. |
+| `POST /v1/jobs/stop` | Kontrol edilebilir (`controllable=true`) işi sonraki checkpoint'te iptal eder (`409 JOB_CANCELLED` ile kapanır); meşgul değilse veya kontrol edilemiyorsa `409`. |
 | `GET /v1/benchmark-datasets` | Kullanılabilir manifestleri ve yerleşik hızlı doğrulamayı listeler. |
 | `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler (`speakerIdPattern` opsiyonel). Liste, ek olarak benzetilmiş (sentetik) `active-database` (SQLite kataloğu) ve `library-store` (`paths.enrollment` altındaki saklanan referans kayıtları; `sourceType=library`, `enabled` alanı `store_reference_audio` yansıtır) girdilerini içerir — arayüzler bunları listenin geri kalanı gibi tüketir. |
 | `GET /v1/data-sources/preview-speakers` | Yol+desen için benzersiz konuşmacı ve atlanan klasör önizlemesi (kök korumalı). |

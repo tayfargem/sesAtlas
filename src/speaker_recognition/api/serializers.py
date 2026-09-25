@@ -1,6 +1,7 @@
 """Unified serialization helpers for API responses."""
 
 from dataclasses import asdict, is_dataclass
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
@@ -15,6 +16,8 @@ def serialize(value: Any) -> Any:
     """Recursively camelCase dataclass/dict/list; handles Pydantic and Path."""
     if isinstance(value, BaseModel):
         return serialize(value.model_dump(mode="json"))
+    if isinstance(value, Path):
+        return str(value)
     if is_dataclass(value) and not isinstance(value, type):
         value = asdict(value)
     if isinstance(value, dict):

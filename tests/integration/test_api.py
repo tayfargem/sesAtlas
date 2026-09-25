@@ -511,6 +511,15 @@ def test_job_pause_resume_stop_controls(demo_config):
         for action in ("pause", "resume", "stop"):
             assert client.post(f"/v1/jobs/{action}").status_code == 409
 
+        noncontrollable = manager.begin("benchmark", 1, "running")
+        for action in ("pause", "resume", "stop"):
+            response = client.post(f"/v1/jobs/{action}")
+            assert response.status_code == 409
+            assert "does not support controls" in response.text
+        assert noncontrollable.snapshot()["state"] == "running"
+        manager.finish()
+        assert noncontrollable.snapshot()["state"] == "completed"
+
 
 def test_job_cancelled_error_maps_to_409(demo_config):
     from fastapi import FastAPI

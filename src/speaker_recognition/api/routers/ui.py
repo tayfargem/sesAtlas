@@ -1239,6 +1239,8 @@ def control_job(request: Request, job_id: str, action: str):
     active = manager.snapshot()
     if active is None or active.get("jobId") != job_id:
         raise HTTPException(status_code=409, detail="Job is not active")
+    if not active.get("controllable", False):
+        raise HTTPException(status_code=409, detail="This job does not support controls")
     getattr(manager, action)()
     job = request.app.state.job_store.get(job_id) or manager.snapshot()
     if request.headers.get("HX-Request") and job is not None:

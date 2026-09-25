@@ -1,5 +1,6 @@
 """Route and progressive-enhancement tests for the Jinja operator UI."""
 
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import numpy as np
@@ -7,6 +8,7 @@ import soundfile as sf
 from fastapi.testclient import TestClient
 
 from speaker_recognition.api.app import create_app
+from speaker_recognition.api.serializers import serialize
 from speaker_recognition.api.workflows import safe_ui_result
 
 
@@ -51,6 +53,19 @@ def test_ui_result_sanitizer_removes_paths_from_nested_job_results():
     assert enrollment == {"source": "recordings"}
 
 
+def test_serialize_and_ui_sanitizer_handle_path_values():
+    serialized = serialize({"source_path": Path("/srv/private/recordings")})
+
+    assert serialized == {"sourcePath": "/srv/private/recordings"}
+    cleaned = safe_ui_result(
+        serialize({"items": [{"artifact_path": Path("/srv/private/one.wav")}]}),
+        source_id="source-1",
+        relative_path="",
+        include_audio_url=False,
+    )
+    assert cleaned == {"items": [{"artifactPath": "one.wav"}]}
+
+
 def test_legacy_tab_links_redirect_to_path_based_pages(demo_config):
     with TestClient(create_app(demo_config)) as client:
         register = client.get(
@@ -89,6 +104,17 @@ def test_job_detail_renders_list_results_and_exports_them(demo_config):
     assert "İş sonucu" in page.text
     assert export.status_code == 200
     assert "alice" in export.text
+
+
+def test_ui_job_controls_reject_non_controllable_jobs(demo_config):
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        handle = app.state.job_manager.begin("analyze", 1, "running")
+        for action in ("pause", "resume", "stop"):
+            response = client.post(f"/ui/jobs/{handle.job_id}/{action}")
+            assert response.status_code == 409
+            assert "does not support controls" in response.text
+        app.state.job_manager.finish()
 
 
 def test_source_page_adds_and_renders_inventory_partial(demo_config, tmp_path):
