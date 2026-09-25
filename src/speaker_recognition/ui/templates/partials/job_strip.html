@@ -1,0 +1,13 @@
+<section id="job-strip" class="job-strip" aria-live="polite" aria-atomic="true">
+  {% if active_job and active_job.get('active', True) %}
+    <span class="job-dot" aria-hidden="true"></span>
+    <strong>{{ active_job.get('kind', 'İş') }}</strong>
+    <span>{{ active_job.get('current') or active_job.get('phase') or 'Çalışıyor' }}</span>
+    {% if active_job.get('total') %}
+      <span>{{ active_job.get('done', 0) }} / {{ active_job.get('total') }}</span>
+    {% endif %}
+    <a href="/ui/jobs">İş ayrıntıları</a>
+  {% else %}
+    <span class="job-idle">Hazır</span>
+  {% endif %}
+</section>

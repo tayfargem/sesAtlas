@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}SesAtlas · Analiz{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">3 · Analiz</p>
+    <h1>Ses analizi</h1>
+    <p class="lede">Kaynaktan bir dosya seçin, işlemi başlatın ve sonucu kalıcı iş kaydından inceleyin.</p>
+  </div>
+  <a class="button secondary" href="/ui/enroll{% if selected_source %}?source={{ selected_source.id }}{% endif %}">Kayıt adımına dön</a>
+</section>
+
+<section class="card narrow-card">
+  <h2>Kaynak seçimi</h2>
+  <form method="get" action="/ui/analyze" class="stack-form">
+    <label for="analysis-source">Veri kaynağı</label>
+    <select id="analysis-source" name="source">
+      <option value="">Kaynak seçin</option>
+      {% for source in sources if source.enabled %}
+        <option value="{{ source.id }}" {% if selected_source and selected_source.id == source.id %}selected{% endif %}>{{ source.name }}</option>
+      {% endfor %}
+    </select>
+    <button class="button primary" type="submit">Kaynağı kullan</button>
+  </form>
+</section>
+
+{% if selected_source %}
+  <section class="card source-context-card">
+    <div class="card-heading">
+      <div><p class="eyebrow">Seçili kaynak</p><h2>{{ selected_source.name }}</h2></div>
+      <span class="badge">{{ selected_source.sourceType }}</span>
+    </div>
+    <dl class="source-summary">
+      <div><dt>Dosya</dt><dd>{{ selected_source.stats.get('fileCount', 0) }}</dd></div>
+      <div><dt>Konuşmacı</dt><dd>{{ selected_source.stats.get('speakerCount', 0) }}</dd></div>
+      <div><dt>Süre</dt><dd>{{ selected_source.stats.get('totalDurationSeconds', 0) | duration }}</dd></div>
+    </dl>
+
+    {% if analysis_files %}
+      <form method="post" action="/ui/analyze" class="stack-form workflow-form">
+        <input type="hidden" name="source_id" value="{{ selected_source.id }}">
+        <label for="analysis-file">Ses dosyası</label>
+        <select id="analysis-file" name="relative_path" data-audio-picker required>
+          <option value="">Dosya seçin</option>
+          {% for file in analysis_files %}
+            <option value="{{ file.relativePath }}" {% if loop.first %}selected{% endif %}>{{ file.relativePath }}{% if file.speakerId %} · {{ file.speakerId }}{% endif %}</option>
+          {% endfor %}
+        </select>
+        <div class="form-grid">
+          <div>
+            <label for="analysis-operation">İşlem</label>
+            <select id="analysis-operation" name="operation">
+              <option value="identify">Kimlik tespiti</option>
+              <option value="verify">Doğrulama</option>
+              <option value="process">İşleme / segmentler</option>
+              <option value="emotion">Duygu analizi</option>
+              <option value="transcribe">Metne dönüştürme</option>
+            </select>
+          </div>
+          <div>
+            <label for="analysis-metric">Benzetme ölçütü</label>
+            <select id="analysis-metric" name="metric">
+              <option value="">Otomatik</option>
+              <option value="cosine">Cosine</option>
+              <option value="l2">L2</option>
+              <option value="hamming">Hamming</option>
+              <option value="hybrid">Hybrid</option>
+            </select>
+          </div>
+        </div>
+        <label for="analysis-speaker">Doğrulama konuşmacı kimliği <small>Yalnızca “Doğrulama” işleminde zorunludur.</small></label>
+        <input id="analysis-speaker" name="speaker_id" type="text" autocomplete="off">
+        <div class="button-row">
+          <button class="button primary" type="submit">Analizi başlat</button>
+          <a class="button secondary" href="/ui/enroll?source={{ selected_source.id }}">Kayda dön</a>
+        </div>
+        <p class="form-status">İş arka planda çalışır; ilerleme ve sonuç <a href="/ui/jobs">İşler</a> sayfasında saklanır.</p>
+      </form>
+      <div class="notice">
+        <strong>Dosya önizleme:</strong> seçili dosyayı aşağıdaki yerel oynatıcıdan dinleyebilirsiniz.
+        <audio class="audio-preview" controls preload="none" data-source-id="{{ selected_source.id }}" src="/v1/data-sources/{{ selected_source.id }}/audio?path={{ analysis_files[0].relativePath | urlencode }}"></audio>
+      </div>
+    {% else %}
+      <div class="notice warning">Bu kaynakta analiz edilebilir ses dosyası bulunamadı veya kaynak türü dosya analizi desteklemiyor.</div>
+    {% endif %}
+  </section>
+{% else %}
+  <div class="empty-state card"><h2>Analiz için kaynak seçin</h2><p>Kaynak seçtiğinizde dosya ve işlem alanları burada açılacak.</p></div>
+{% endif %}
+{% endblock %}

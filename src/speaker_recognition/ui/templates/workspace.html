@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}SesAtlas · Çalışma Alanı{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <p class="eyebrow">Operatör çalışma alanı</p>
+    <h1>Ses kaynağından sonuca</h1>
+    <p class="lede">Kaynağı hazırlayın, konuşmacıları kaydedin veya mevcut katalogla analiz yapın.</p>
+  </div>
+  <div class="hero-actions">
+    <a class="button primary" href="/ui/sources">Kaynak seç</a>
+    <a class="button secondary" href="/ui/enroll{% if selected_source %}?source={{ selected_source.id }}{% endif %}">Kayıt yap</a>
+  </div>
+</section>
+
+<ol class="workflow" aria-label="Ana iş akışı">
+  <li class="workflow-step {% if active_page == 'workspace' %}current{% endif %}">
+    <a href="/ui/sources">
+      <span class="step-number">1</span>
+      <span><strong>Kaynak</strong><small>Ses dosyalarını hazırlayın</small></span>
+    </a>
+  </li>
+  <li class="workflow-step {% if active_page == 'enroll' %}current{% endif %}">
+    <a href="/ui/enroll{% if selected_source %}?source={{ selected_source.id }}{% endif %}">
+      <span class="step-number">2</span>
+      <span><strong>Kayıt</strong><small>Konuşmacı profilini oluşturun</small></span>
+    </a>
+  </li>
+  <li class="workflow-step {% if active_page == 'analyze' %}current{% endif %}">
+    <a href="/ui/analyze{% if selected_source %}?source={{ selected_source.id }}{% endif %}">
+      <span class="step-number">3</span>
+      <span><strong>Analiz</strong><small>Sonucu inceleyin ve dışa aktarın</small></span>
+    </a>
+  </li>
+</ol>
+
+<div class="dashboard-grid">
+  <section class="card span-2">
+    <div class="card-heading">
+      <div>
+        <p class="eyebrow">Devam eden görev</p>
+        <h2>{% if selected_source %}{{ selected_source.name }}{% else %}Bir kaynak seçin{% endif %}</h2>
+      </div>
+      {% if selected_source %}
+        <a href="/ui/sources">Değiştir</a>
+      {% endif %}
+    </div>
+    {% if selected_source %}
+      <dl class="source-summary">
+        <div><dt>Tür</dt><dd>{{ selected_source.sourceType }}</dd></div>
+        <div><dt>Ses dosyası</dt><dd>{{ selected_source.stats.get('fileCount', 0) }}</dd></div>
+        <div><dt>Konuşmacı</dt><dd>{{ selected_source.stats.get('speakerCount', 0) }}</dd></div>
+        <div><dt>Toplam süre</dt><dd>{{ selected_source.stats.get('totalDurationSeconds', 0) | duration }}</dd></div>
+      </dl>
+      <div class="button-row">
+        <a class="button primary" href="/ui/enroll?source={{ selected_source.id }}">Bu kaynaktan kayıt yap</a>
+        <a class="button secondary" href="/ui/analyze?source={{ selected_source.id }}">Bu kaynağı analiz et</a>
+      </div>
+    {% else %}
+      <p class="muted">Kayıt ve analiz sayfalarında kullanılacak veri kaynağını buradan seçin.</p>
+      <a class="button primary" href="/ui/sources">Kaynakları aç</a>
+    {% endif %}
+  </section>
+
+  <aside class="card">
+    <p class="eyebrow">Sistem</p>
+    <h2>İlk kontrol</h2>
+    <ul class="check-list">
+      <li><span class="check good">✓</span> Veri kaynakları sayfaya bağlandı</li>
+      <li><span class="check">→</span> Kayıt formu bir sonraki adımda</li>
+      <li><span class="check">→</span> Analiz ve işler bir sonraki adımda</li>
+    </ul>
+    {% if source_warning %}
+      <p class="notice warning">{{ source_warning }}</p>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

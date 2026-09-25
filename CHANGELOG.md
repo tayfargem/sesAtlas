@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.47.0] - 2026-09-25
+
+- feat: replace the legacy GUI with a responsive operator UI. Add packaged Jinja pages and static assets for the source, registration, analysis, catalog, job, and admin workflows; share source enrollment and analysis services with the existing API; persist UI job results; preserve legacy deep links; and add browser, unit, packaging, and responsive-layout coverage.
+
 ## [0.46.0] - 2026-09-25
 
 - feat: add reserved robot IVR profiles. Persist a protected ROBOT catalog identity with ROBOT tagging, expose speaker tag updates through the API, and document robot/IVR enrollment.

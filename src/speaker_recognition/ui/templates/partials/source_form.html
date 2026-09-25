@@ -1,0 +1,38 @@
+<form id="source-form" class="stack-form" method="post" action="/ui/sources"
+      hx-post="/ui/sources" hx-target="#source-list" hx-swap="outerHTML" hx-indicator="#source-submit-status">
+  <label>
+    Görünen ad
+    <input name="name" type="text" maxlength="120" placeholder="Ör. Çağrı kayıtları" required>
+  </label>
+  <label>
+    Veri kaynağı yolu
+    <input name="path" type="text" placeholder="/veri/sesler" required>
+    <small>Sunucudaki mutlak yol. Yalnızca izinli veri kökleri kabul edilir.</small>
+  </label>
+  <div class="form-grid">
+    <label>
+      Tür
+      <select name="source_type" id="source-type">
+        <option value="folder">Klasör</option>
+        <option value="database">SQLite veritabanı</option>
+      </select>
+    </label>
+    <label>
+      Klasör düzeni
+      <select name="folder_layout">
+        <option value="auto">Otomatik algıla</option>
+        <option value="flat">Düz / konuşmacı klasörleri</option>
+        <option value="gsm">GSM / iki taraf</option>
+      </select>
+    </label>
+  </div>
+  <label>
+    Konuşmacı kimliği deseni (isteğe bağlı)
+    <input name="speaker_id_pattern" type="text" placeholder="ör. (.*)_customer">
+    <small>Yalnızca bir yakalama grubu olan düzenli ifade kullanın.</small>
+  </label>
+  <div class="button-row">
+    <button id="source-submit-status" class="button primary" type="submit">Kaynağı ekle</button>
+  </div>
+  <p class="form-status" aria-live="polite">Eklenen kaynaklar aşağıdaki listede görünür.</p>
+</form>

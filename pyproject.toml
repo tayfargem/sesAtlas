@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "speaker-recognition-poc"
-version = "0.46.0"
+version = "0.47.0"
 description = "SesAtlas speaker recognition and voice analysis platform"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
@@ -23,6 +23,7 @@ dependencies = [
   "fastapi>=0.115,<1",
   "uvicorn>=0.30,<1",
   "python-multipart>=0.0.12,<1",
+  "Jinja2>=3.1,<4",
 ]
 
 [project.optional-dependencies]

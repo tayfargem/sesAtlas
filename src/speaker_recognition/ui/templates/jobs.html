@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}SesAtlas · İşler{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">Operasyonlar</p>
+    <h1>İşler</h1>
+    <p class="lede">Kalıcı iş geçmişi ve aktif ilerleme burada görünür.</p>
+  </div>
+  <a class="button secondary" href="/ui/workspace">Çalışma alanına dön</a>
+</section>
+
+{% if selected_job %}
+  <section class="job-panel" aria-label="Seçili iş">
+    {% include "partials/job_detail.html" %}
+  </section>
+{% endif %}
+
+<section class="card">
+  {% if jobs %}
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">Son işler</caption>
+        <thead><tr><th scope="col">Tür</th><th scope="col">Durum</th><th scope="col">Aşama</th><th scope="col">İlerleme</th><th scope="col">Güncelleme</th><th scope="col"><span class="sr-only">Aç</span></th></tr></thead>
+        <tbody>
+          {% for job in jobs %}
+            <tr>
+              <th scope="row"><a href="/ui/jobs?job={{ job.get('jobId', '') }}">{{ job.get('kind', '—') }}</a><small>{{ job.get('jobId', '—') }}</small></th>
+              <td><span class="status status-{{ job.get('state', 'unknown') }}">{{ job.get('state', 'unknown') }}</span></td>
+              <td>{{ job.get('phase', '—') }}</td>
+              <td>{% if job.get('total') %}{{ job.get('done', 0) }} / {{ job.get('total') }}{% else %}—{% endif %}</td>
+              <td><time>{{ job.get('updatedAt', '—') }}</time></td>
+              <td><a class="link-button" href="/ui/jobs?job={{ job.get('jobId', '') }}">Görüntüle</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state"><h2>Henüz iş yok</h2><p>Kayıt ve analiz işlemleri başladığında burada listelenecek.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

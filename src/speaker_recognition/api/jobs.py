@@ -14,6 +14,7 @@ operation that cannot act on them.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 import uuid
@@ -62,6 +63,7 @@ class JobHandle:
         self.controllable = controllable
         self.errors = 0
         self.error: str | None = None
+        self._result: Any = None
         self.started_at = time.monotonic()
         self.last_tick = self.started_at
         self.state = "running"
@@ -115,9 +117,18 @@ class JobHandle:
             self.last_tick = time.monotonic()
         self._persist()
 
+    def set_result(self, result: Any) -> None:
+        """Persist a JSON-safe operation result for durable job consumers."""
+
+        json.dumps(result, ensure_ascii=False)
+        with self._lock:
+            self._result = result
+            self.last_tick = time.monotonic()
+        self._persist()
+
     def complete(self) -> None:
         with self._condition:
-            if self.state == "running":
+            if self.state not in {"completed", "failed", "cancelled"}:
                 self.state = "failed" if self.error else "completed"
             self.last_tick = time.monotonic()
         self._persist()
@@ -184,6 +195,7 @@ class JobHandle:
                 "error": self.error,
                 "elapsedSeconds": round(elapsed, 1),
                 "lastUpdateAgeSeconds": round(age, 1),
+                **({"result": self._result} if self._result is not None else {}),
             }
 
 

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}SesAtlas · Kayıt{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">2 · Kayıt</p>
+    <h1>Konuşmacı kaydı</h1>
+    <p class="lede">Kaynak envanterini kontrol edin ve kayıt işini arka planda başlatın.</p>
+  </div>
+  <a class="button secondary" href="/ui/sources">Kaynak değiştir</a>
+</section>
+
+<section class="card narrow-card">
+  <h2>Kaynak seçimi</h2>
+  <form method="get" action="/ui/enroll" class="stack-form">
+    <label for="enroll-source">Veri kaynağı</label>
+    <select id="enroll-source" name="source">
+      <option value="">Kaynak seçin</option>
+      {% for source in sources if source.enabled %}
+        <option value="{{ source.id }}" {% if selected_source and selected_source.id == source.id %}selected{% endif %}>{{ source.name }}</option>
+      {% endfor %}
+    </select>
+    <button class="button primary" type="submit">Kaynağı kullan</button>
+  </form>
+</section>
+
+{% if selected_source %}
+  <section class="card source-context-card">
+    <div class="card-heading">
+      <div><p class="eyebrow">Seçili kaynak</p><h2>{{ selected_source.name }}</h2></div>
+      <span class="badge">{{ selected_source.sourceType }}</span>
+    </div>
+    <dl class="source-summary">
+      <div><dt>Dosya</dt><dd>{{ selected_source.stats.get('fileCount', 0) }}</dd></div>
+      <div><dt>Konuşmacı</dt><dd>{{ selected_source.stats.get('speakerCount', 0) }}</dd></div>
+      <div><dt>Süre</dt><dd>{{ selected_source.stats.get('totalDurationSeconds', 0) | duration }}</dd></div>
+    </dl>
+
+    {% if selected_source.managed is defined and not selected_source.managed %}
+      <div class="notice warning">Bu kaynak türünde kayıt başlatılamaz. Klasör veya veritabanı kaynağı seçin.</div>
+    {% elif inventory %}
+      <form method="post" action="/ui/enroll" class="stack-form workflow-form">
+        <input type="hidden" name="source_id" value="{{ selected_source.id }}">
+        <fieldset>
+          <legend>Konuşmacı kapsamı</legend>
+          <label class="choice"><input type="radio" name="selection" value="all" checked> Tüm konuşmacılar</label>
+          <label class="choice"><input type="radio" name="selection" value="count"> İlk N konuşmacı</label>
+          <label class="choice"><input type="radio" name="selection" value="selected"> Listeden seç</label>
+        </fieldset>
+        <label for="enroll-limit">N değeri <small>Yalnızca “İlk N” seçiliyken kullanılır.</small></label>
+        <input id="enroll-limit" name="limit" type="number" min="1" inputmode="numeric" placeholder="Örneğin 25">
+
+        <fieldset>
+          <legend>Listeden seçim</legend>
+          <div class="choice-grid">
+            {% for item in inventory[:200] %}
+              <label class="choice">
+                <input type="checkbox" name="speaker_ids" value="{{ item.speakerId }}">
+                <span><strong>{{ item.speakerId }}</strong>{% if item.get('displayName') %}<small>{{ item.get('displayName') }}</small>{% endif %}</span>
+              </label>
+            {% endfor %}
+          </div>
+          {% if inventory|length > 200 %}<small class="muted">İlk 200 kayıt gösteriliyor; tümünü almak için “Tüm konuşmacılar” seçeneğini kullanın.</small>{% endif %}
+        </fieldset>
+
+        {% if selected_source.folderLayout == 'gsm' %}
+          <label for="gsm-mode">GSM kayıt modu</label>
+          <select id="gsm-mode" name="gsm_mode">
+            <option value="roles">Kanal / rol bazlı</option>
+            <option value="split">Kayıt bazlı çok konuşmacı</option>
+          </select>
+        {% endif %}
+        <label for="fixed-channel">Sabit kanal indeksi <small>İsteğe bağlı; çoğu kaynakta boş bırakın.</small></label>
+        <input id="fixed-channel" name="fixed_channel_index" type="number" min="0" inputmode="numeric">
+        <div class="button-row">
+          <button class="button primary" type="submit">Kaydı başlat</button>
+          <a class="button secondary" href="/ui/analyze?source={{ selected_source.id }}">Analize geç</a>
+        </div>
+        <p class="form-status">İş arka planda çalışır ve <a href="/ui/jobs">İşler</a> sayfasında kalıcı olarak izlenir.</p>
+      </form>
+    {% else %}
+      <div class="notice warning">Bu kaynakta kaydedilebilir konuşmacı bulunamadı.</div>
+    {% endif %}
+  </section>
+{% else %}
+  <div class="empty-state card"><h2>Önce bir kaynak seçin</h2><p>Kaynak bağlamı olmadan kayıt işlemi başlatılamaz.</p></div>
+{% endif %}
+{% endblock %}

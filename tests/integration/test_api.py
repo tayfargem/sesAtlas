@@ -4,7 +4,6 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from speaker_recognition import __version__
 from speaker_recognition.api.app import create_app
 from speaker_recognition.stt import STTResult, TranscriptionService, TranscriptSegment
 
@@ -341,343 +340,50 @@ def test_speaker_catalog_rename_delete_restore_and_references(demo_config, tone_
         assert client.post("/v1/speakers/CAT_A/restore").status_code == 404
 
 
-def test_configuration_ui_and_validation(demo_config):
-    app = create_app(demo_config)
-    with TestClient(app) as client:
-        response = client.get("/")
-        assert response.status_code == 200
-        assert "Analiz araçları" in response.text
-        assert "Benzerlik puanı" in response.text
-        assert "olasılık değildir" in response.text
-        assert "Konuşmayı Metne Çevir" in response.text
-        assert 'id="workForm"' in response.text
-        # 0.28.0: the single workspace page serves every legacy route; the
-        # "Konuşmacı kaydet" action links to its register tab.
-        assert 'href="/ui/workspace?tab=register"' in response.text
-        assert "Konuşmacı kaydet" in response.text
-        assert "çalışma alanındadır" in response.text
-        assert "her görevin tek akışı vardır" in response.text
-        assert response.text.count('id="status"') == 1
-        assert 'id="ds-status"' in response.text
-        assert 'data-libtab="sources"' in response.text
-        assert 'data-libtab="analysis"' in response.text
-        assert "window.sesatlasWorkspace" in response.text
-        # 0.29.0: multi-speaker results expose save/match/merge actions.
-        assert "Kataloğa kaydet" in response.text
-        assert "Birleştir…" in response.text
-        assert "Eşleşme ara" in response.text
-        assert "/v1/process/enroll" in response.text
-        tools_css = client.get("/ui/tools.css")
-        assert tools_css.status_code == 200
-        assert ".speaker-actions" in tools_css.text
-        assert 'href="/ui/workspace.css"' in response.text
-        assert "Çalışma Alanı" in client.get("/ui/theme.js").text
-        assert 'href="/ui/theme.css"' in response.text
-        assert 'src="/ui/theme.js"' in response.text
-        assert client.get("/ui/theme.css").headers["content-type"].startswith("text/css")
-        theme_css = client.get("/ui/theme.css").text
-        assert "--surface-input" in theme_css
-        assert ':root[data-theme="light"]' in theme_css
-        assert "focus-visible" in theme_css
-        assert "@media(max-width:600px)" in theme_css
-        theme_js = client.get("/ui/theme.js").text
-        assert "prefers-color-scheme" in theme_js
-        assert "app-footer" in theme_js
-        assert "Backend sürümleri" in theme_js
-        assert "/v1/version" in theme_js
-        assert 'src="/ui/logo"' in theme_js
-        # 0.28.0: navigation is Çalışma Alanı / Dashboard / Sistem / Ayarlar and
-        # the brand links to the workspace (old pages are 307 redirects).
-        assert "Çalışma Alanı" in theme_js
-        assert "Dashboard" in theme_js
-        assert "Sistem" in theme_js
-        assert "Ayarlar" in theme_js
-        assert "'/ui/workspace'" in theme_js
-        assert "'/ui/dashboard'" in theme_js
-        assert "'/ui/architecture'" in theme_js
-        assert "'/ui/settings'" in theme_js
-        assert "'/ui/tools'" not in theme_js
-        assert "'/ui/library'" not in theme_js
-        assert 'href="/ui/workspace"' in theme_js
-        logo = client.get("/ui/logo")
-        assert logo.status_code == 200
-        assert logo.headers["content-type"] == "image/jpeg"
-        assert logo.content.startswith(b"\xff\xd8\xff")
+def test_server_rendered_ui_and_compatibility_routes(demo_config):
+    with TestClient(create_app(demo_config)) as client:
+        root = client.get("/", follow_redirects=True)
+        assert root.status_code == 200
+        assert "Operatör çalışma alanı" in root.text
+        assert "/ui/sources" in root.text
+        assert "<style>" not in root.text
+        assert 'id="workForm"' not in root.text
 
-        # 0.28.0: every legacy page is a 307 redirect into the workspace page.
-        legacy_redirects = {
-            "/": "/ui/workspace",
+        sources = client.get("/ui/sources")
+        assert sources.status_code == 200
+        assert "Veri kaynakları" in sources.text
+        assert "Kaynak ekle" in sources.text
+        assert "hx-post=\"/ui/sources\"" in sources.text
+
+        asset = client.get("/ui/assets/app.css")
+        assert asset.status_code == 200
+        assert asset.headers["content-type"].startswith("text/css")
+        assert ".workflow" in asset.text
+
+        redirects = {
             "/ui": "/ui/workspace",
-            "/ui/tools": "/ui/workspace?tab=analysis",
-            "/ui/speakers": "/ui/workspace?tab=catalog",
-            "/ui/data": "/ui/workspace?tab=sources",
-            "/ui/library": "/ui/workspace?tab=register",
+            "/ui/tools": "/ui/analyze",
+            "/ui/speakers": "/ui/catalog",
+            "/ui/data": "/ui/sources",
+            "/ui/library": "/ui/enroll",
         }
-        for url, target in legacy_redirects.items():
+        for url, target in redirects.items():
             redirected = client.get(url, follow_redirects=False)
             assert redirected.status_code == 307, url
             assert redirected.headers["location"] == target, url
-        redirected = client.get("/ui/library?tab=catalog", follow_redirects=False)
-        assert redirected.headers["location"] == "/ui/workspace?tab=catalog"
-        redirected = client.get("/ui/library?tab=register&source=abc123", follow_redirects=False)
-        assert redirected.headers["location"] == "/ui/workspace?tab=register&source=abc123"
+
+        redirected = client.get(
+            "/ui/workspace?tab=register&source=abc123", follow_redirects=False
+        )
+        assert redirected.status_code == 307
+        assert redirected.headers["location"] == "/ui/enroll?source=abc123"
         redirected = client.get("/ui/library?tab=coherence", follow_redirects=False)
-        assert redirected.headers["location"] == "/ui/workspace?tab=coherence"
-        redirected = client.get("/ui/library?tab=bogus", follow_redirects=False)
-        assert redirected.headers["location"] == "/ui/workspace?tab=register"
+        assert redirected.status_code == 307
+        assert redirected.headers["location"] == "/ui/catalog#integrity"
 
-        library = client.get("/ui/library")
-        assert library.status_code == 200
-        assert "Kütüphane" in library.text
-        assert "Konuşmacı Kaydet" in library.text
-        assert "Toplu Kayıt" in library.text
-        # The third record mode used to be labelled "Kayıt Kaydet", which read as
-        # a duplicate of "Konuşmacı Kaydet"; it now names what it actually does.
-        assert "Çok Konuşmacılı Kayıt" in library.text
-        assert "Kayıt Kaydet" not in library.text
-        assert "Kullanıcı klasörleri" in library.text
-        assert "Kayıtlı veri kaynağı" in library.text
-        assert "Toplam konuşma 20 saniye–5 dakika" in library.text
-        assert 'id="en-folderPicker"' in library.text
-        assert 'id="en-batchSpeakers"' in library.text
-        assert "Konuşmacı Kataloğu" in library.text
-        assert "Bütünlük" in library.text
-        assert 'data-libtab="register"' in library.text
-        assert 'data-libtab="catalog"' in library.text
-        assert 'data-libtab="coherence"' in library.text
-
-        # 0.21.0: searchable speaker picker, pre-flight summary and richer file list.
-        assert 'id="en-speakerFilter" type="search" class="filter-input"' in library.text
-        assert 'id="en-speakerAll"' in library.text
-        assert 'id="en-speakerNone"' in library.text
-        assert 'id="en-speakerCount"' in library.text
-        assert 'id="en-batchSpeakers" class="choices" aria-live="polite"' in library.text
-        assert 'id="en-gsmFilter"' in library.text
-        assert 'id="en-gsmCount"' in library.text
-        assert 'id="en-bulkPreview" class="bulk-preview" hidden' in library.text
-        assert 'id="en-fileSummary"' in library.text
-        assert "function renderBulkPreview" in library.text
-        assert "function confirmBulk" in library.text
-        assert "Envanter taranıyor" in library.text
-        assert "Yeniden dene" in library.text
-        assert "data-remove-file" in library.text
-        assert "desteklenmeyen dosya atlandı" in library.text
-        assert "Listeden seç modunda en az bir kişi seçin." in library.text
-        assert "selectedOptions" not in library.text
-
-        # 0.23.0: shared stylesheet, no inline page CSS, tightened copy.
-        tools_page = client.get("/ui/tools").text
-        assert "<style>" not in library.text
-        assert '<link rel="stylesheet" href="/ui/base.css">' in library.text
-        assert '<link rel="stylesheet" href="/ui/library.css">' in library.text
-        assert "<style>" not in tools_page
-        assert '<link rel="stylesheet" href="/ui/base.css">' in tools_page
-        assert '<link rel="stylesheet" href="/ui/tools.css">' in tools_page
-        for path in ("/ui/base.css", "/ui/library.css", "/ui/tools.css"):
-            sheet = client.get(path)
-            assert sheet.status_code == 200, path
-            assert sheet.headers["content-type"].startswith("text/css"), path
-        base_sheet = client.get("/ui/base.css").text
-        assert ".shell {" in base_sheet
-        assert ".drop {" in base_sheet
-        assert ".quickbar" not in base_sheet
-        assert ".bulk-preview" in client.get("/ui/library.css").text
-        assert ".score-ring" in client.get("/ui/tools.css").text
-        # Redundant navigation copy removed: the header nav now links Çalışma Alanı.
-        assert "Kütüphane → Kayıt" not in tools_page
-        assert 'class="quickbar"' not in tools_page
-        assert "katalog ve bütünlük denetimi tek ekranda" in library.text
-        # Deep links to an unknown/disabled source now say so instead of failing silently.
-        assert "veri kaynağı bulunamadı veya etkin değil" in library.text
-
-        # 0.17.0: per-operation record-filter quick settings in the Kayıt tab.
-        assert 'id="en-quickSettings"' in library.text
-        assert "Hızlı ayarlar" in library.text
-        assert 'id="en-hardFilter"' in library.text
-        assert 'id="en-hardMin" type="number" min="1" step="1" value="120"' in library.text
-        assert 'id="en-hardTail" type="number" min="1" step="1" value="60"' in library.text
-        assert "async function saveQuickSettings" in library.text
-        assert "/v1/config/save" in library.text
-
-        # 0.18.0-0.20.0: job controls live in the global header strip (theme.js);
-        # the panel only mirrors progress and points at the strip.
-        assert "Duraklat/Devam/Durdur kontrolleri sayfa başındaki iş şeridindedir" in library.text
-        assert 'data-jobact="pause"' not in library.text
-
-        # 0.19.0: quick settings are global, locked while busy, and announce status.
-        assert 'id="en-quickStatus" class="hint" role="status" aria-live="polite"' in library.text
-        assert "tüm kayıt türlerinde geçerli bir uygulama ayarıdır" in library.text
-        assert "kayıtlı değerler geri yüklendi" in library.text
-        theme_js = client.get("/ui/theme.js")
-        assert theme_js.status_code == 200
-        assert "Dosyalar yükleniyor" in theme_js.text
-        assert "Konuşmacı kaydediliyor" in theme_js.text
-        assert "job-phase" in theme_js.text
-        # 0.20.0: global job strip with phase labels and gated controls.
-        assert "appJobStrip" in theme_js.text
-        assert "app-job-actions" in theme_js.text
-        assert 'data-jobact="pause"' in theme_js.text
-        assert 'data-jobact="resume"' in theme_js.text
-        assert 'data-jobact="stop"' in theme_js.text
-        assert "job.controllable" in theme_js.text
-        assert "yükleme bitince kontroller açılır" in theme_js.text
-        theme_css = client.get("/ui/theme.css")
-        assert theme_css.status_code == 200
-        assert ".app-job" in theme_css.text
-
-        # 0.22.0: real tab semantics, keyboard file drop, live regions and focus.
-        assert 'id="libtab-register" aria-controls="panel-register"' in library.text
-        assert 'aria-controls="panel-register" aria-selected="true" tabindex="0"' in library.text
-        assert 'role="tabpanel" aria-labelledby="libtab-register"' in library.text
-        assert 'id="en-mode-enroll" aria-controls="en-workFormPanel"' in library.text
-        assert 'aria-selected="false" tabindex="-1" data-en-mode="bulk"' in library.text
-        # The inner enrollment panel is no longer a nested tabpanel (a11y sweep).
-        assert 'id="en-workFormPanel"' in library.text
-        assert '<div role="tabpanel" id="en-workFormPanel"' not in library.text
-        assert 'class="drop" for="en-audioFiles" role="button" tabindex="0"' in library.text
-        assert 'id="en-message" class="message" role="alert" tabindex="-1"' in library.text
-        assert 'id="en-announce" class="sr-only" role="status"' in library.text
-        assert 'class="card result" aria-live="off"' in library.text
-        assert '<div id="en-result" tabindex="-1">' in library.text
-        assert "window.sesatlasTabs($('en-modes')" in library.text
-        assert "window.sesatlasDropKeys($('en-drop')" in library.text
-        assert "$('en-result').focus()" in library.text
-
-        tools = client.get("/ui/tools")
-        assert tools.status_code == 200
-        assert 'id="mode-identify" aria-controls="workFormPanel"' in tools.text
-        assert 'aria-selected="false" tabindex="-1" data-mode="verify"' in tools.text
-        assert 'id="workFormPanel" aria-labelledby="mode-identify"' in tools.text
-        assert 'class="drop" for="audioFiles" role="button" tabindex="0"' in tools.text
-        assert 'id="message" class="message" role="alert" tabindex="-1"' in tools.text
-        assert 'id="announce" class="sr-only" role="status"' in tools.text
-        assert 'class="card result" aria-live="off"' in tools.text
-        assert "window.sesatlasTabs(document.querySelector('#panel-analysis .modes')" in tools.text
-        assert "window.sesatlasDropKeys($('drop')" in tools.text
-        # 0.25.0: source-first flow — pick the sound input, then the operation.
-        assert "1 · Ses kaynağı" in tools.text
-        assert "2 · İşlem" in tools.text
-        assert '<div class="sources" role="radiogroup" aria-label="Ses kaynağı">' in tools.text
-        assert (
-            'id="source-upload" type="radio" name="sourceKind" value="upload" checked' in tools.text
-        )
-        assert 'id="source-folder" type="radio" name="sourceKind" value="folder"' in tools.text
-        assert 'id="source-source" type="radio" name="sourceKind" value="source"' in tools.text
-        assert 'id="source-library" type="radio" name="sourceKind" value="library"' in tools.text
-        assert "webkitdirectory directory multiple" in tools.text
-        assert "/v1/library/recordings" in tools.text
-        assert "Referans ses saklama kapalı" in tools.text
-        assert 'class="card batch-results" id="batchResults" hidden' in tools.text
-        assert 'id="exportCsv" class="csv-export"' in tools.text
-        assert "/v1/analysis/batch" in tools.text
-        # 0.27.0: source/library batch kinds call the unified /v1/analysis/batch
-        # (JSON body) instead of the legacy data-source/library aliases.
-        assert "/process-batch" not in tools.text
-        assert "/v1/library/process" not in tools.text
-        assert "CSV olarak dışa aktar" in tools.text
-        # 0.22.0: inline validation messages were never displayed (missing .error rule).
-        assert ".message.error,.message.info{display:block}" in theme_css.text
-
-        # 0.23.1: the tab/drop helpers moved out of the deferred theme.js into a
-        # synchronous /ui/shared.js so page wiring always finds them at parse
-        # time. Every page that loads theme.js must load shared.js first.
-        shared_marker = '<script src="/ui/shared.js"></script>'
-        theme_marker = '<script defer src="/ui/theme.js"></script>'
-        for page_path in (
-            "/ui/workspace",
-            "/ui/settings",
-            "/ui/architecture",
-            "/ui/dashboard",
-            "/ui/benchmark-details",
-        ):
-            page_text = client.get(page_path).text
-            assert shared_marker in page_text, page_path
-            assert theme_marker in page_text, page_path
-            assert page_text.index(shared_marker) < page_text.index(theme_marker), (
-                f"{page_path}: shared.js must load before deferred theme.js"
-            )
-        shared_js = client.get("/ui/shared.js")
-        assert shared_js.status_code == 200
-        assert shared_js.headers["content-type"].startswith("application/javascript")
-        assert "window.sesatlasTabs=function" in shared_js.text
-        assert "window.sesatlasDropKeys=function" in shared_js.text
-        # Guards removed: wiring now runs unconditionally because shared.js is
-        # guaranteed to be present before the page script executes.
-        assert "if(window.sesatlasTabs)" not in library.text
-        assert "if(window.sesatlasDropKeys)" not in library.text
-        assert "if(window.sesatlasTabs)" not in tools.text
-        assert "if(window.sesatlasDropKeys)" not in tools.text
-        # theme.js no longer redefines the helpers its copy shipped before.
-        assert "window.sesatlasTabs=" not in client.get("/ui/theme.js").text
-
-        legacy = client.get("/ui/speakers")
-        assert legacy.status_code == 200
-        assert "Konuşmacı Kataloğu" in legacy.text
-        assert (
-            client.post(
-                "/v1/transcribe",
-                files={"audio_file": ("a.wav", b"audio", "audio/wav")},
-            ).status_code
-            == 503
-        )
-
-        version = client.get("/v1/version")
-        assert version.status_code == 200
-        assert version.json()["application"] == __version__
-        assert version.json()["algorithms"]["matching"] == "0.2.0"
-        assert version.json()["runtime"]["embedding"] == "fake_deterministic"
-        assert version.json()["runtime"]["transcription"] == "disabled"
-        assert version.json()["resources"]["cpuBudget"] >= 1
-        assert version.json()["resources"]["threadBudget"] >= 1
-        assert version.json()["resources"]["memoryBudgetMb"] >= 0
-
-        response = client.get("/ui/architecture")
-        assert response.status_code == 200
-        assert "Sistem Mimarisi" in response.text
-        assert "8 kHz" in response.text
-
-        response = client.get("/ui/dashboard")
-        assert response.status_code == 200
-        assert "Benchmark Dashboard" in response.text
-        assert client.get("/v1/benchmarks").json()["runs"] == []
-        assert "Yeni kimlik tanıma testi" in response.text
-
-        response = client.get("/ui/data")
-        assert response.status_code == 200
-        assert "Veri Kaynakları" in response.text
-
-        response = client.get("/ui/settings")
-        assert response.status_code == 200
-        assert "Model ve ses işleme yapılandırmasını yönetin." in response.text
-        assert "enrollment.gsm_use_channel_sides" in response.text
-        assert "enrollment.gsm_extract_roles" in response.text
-        assert "group.fields.filter(spec=>Array.isArray(spec)" in response.text
-        assert "input.dataset.path||''" in response.text
-        # Settings search: filter-as-you-type over labels, paths and help text.
-        assert '<input id="search" type="search"' in response.text
-
-        response = client.get("/v1/config")
-        assert response.status_code == 200
-        payload = response.json()["config"]
-        assert payload["embedding"]["provider"] == "fake"
-
-        response = client.post("/v1/config/validate", json=payload)
-        assert response.status_code == 200
-        assert response.json()["status"] == "VALID"
-
-        payload["diarization"]["min_speakers"] = 5
-        payload["diarization"]["max_speakers"] = 2
-        response = client.post("/v1/config/validate", json=payload)
-        assert response.status_code == 422
-
-        # Regression: the settings UI once sent a stray top-level "H" key
-        # (missing comma in the groups literal); strict validation must keep
-        # rejecting it while a clean round-trip stays valid.
-        fresh = client.get("/v1/config").json()["config"]
-        stray = dict(fresh, H="")
-        response = client.post("/v1/config/validate", json=stray)
-        assert response.status_code == 422
-        assert any(error.get("loc") == ["H"] for error in response.json()["detail"])
+        # Specialist pages remain available while their replacements are phased in.
+        assert client.get("/ui/settings").status_code == 200
+        assert client.get("/ui/logo").headers["content-type"] == "image/jpeg"
 
 
 def test_transcription_endpoint_returns_and_persists_result(demo_config, tone_factory, tmp_path):

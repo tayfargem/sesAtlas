@@ -3,8 +3,9 @@
 ## Tasarım hedefi
 
 Uygulama tek Python sürecinde çalışan, sağlayıcıları yapılandırmayla değiştirilebilen bir
-PoC'tur. REST API, web arayüzü, CLI ve benchmark aynı servis fabrikasını ve aynı domain
-modellerini kullanır. Model adaptörleri ihtiyaç edilene kadar import edilmez.
+operasyon/geliştirme sürümüdür. REST API, web arayüzü, CLI ve benchmark aynı servis
+fabrikasını ve aynı domain modellerini kullanır. Model adaptörleri ihtiyaç edilene kadar
+import edilmez.
 
 ## Katmanlar
 
@@ -19,7 +20,7 @@ modellerini kullanır. Model adaptörleri ihtiyaç edilene kadar import edilmez.
 9. `pipeline.py`: Bütün aşamaları sıralayan uygulama servisi.
 10. `emotion/`: Pencere bazlı akustik duygu ve türetilmiş sentiment analizi.
 11. `data_sources.py`: Yerel klasör/SQLite kaynak kataloğu, envanter ve güvenli dosya çözümleme.
-12. `api/` (REST + web arayüzü), `ui/` (web sayfa varlıkları), `cli/`, `benchmark/`: Dış kullanım yüzeyleri.
+12. `api/` (REST + FastAPI web arayüzü), `ui/` (Jinja şablonları, statik varlıklar ve geçişteki eski sayfa varlıkları), `cli/`, `benchmark/`: Dış kullanım yüzeyleri.
 
 ## Yerleşim ve birleştirme kararları
 
@@ -29,6 +30,14 @@ oldu; web UI varlıkları `api/*_ui.py` yerine üst seviye `ui/` paketine taşı
 `config.models` içine, `enrollment/aggregation.py` + `sub_centers.py` `enrollment/centroids.py`
 içine birleştirildi; `management/dedup.py` `enrollment/` altına taşındı; `benchmark/metrics.py`
 `runner.py` içine alındı. `config/loader.py` şema/yükleme ayrımı olarak ayrı kalır.
+
+Operatör arayüzü artık `api/routers/ui.py` içinde FastAPI rotaları, `ui/templates/`
+içinde Jinja şablonları ve `ui/static/` içinde CDN dışı paket varlıklarıyla
+sunulur. Bu sunum katmanı `DataSourceRegistry`, `JobStore` ve `/v1/*` servislerini
+yeniden yazmaz; kaynak listeleme gibi ortak davranış `api/source_inventory.py`
+üzerinden paylaşılır. Eski Python string sayfaları ve inline asset rotaları,
+yer değiştirme ve test kapsamı tamamlanana kadar yalnızca geçiş uyumluluğu olarak
+korunur.
 
 Aşağıdaki modüller **bilinçli olarak ayrı** tutulur; birbirinin kopyası değildir:
 
@@ -159,7 +168,9 @@ korunarak aktarılır. Bu kol konuşmacı embeddingi ve kimlik kararından bağ�
   süreç çalıştırır; yerel thread bütçeleri `resources` tespitiyle otomatik olduğundan komutta
   `--workers`/thread argümanı gerekmez (bkz. "Kaynak bütçesi").
 - Model ağırlıkları çalışma imajına veya Git deposuna gömülmez.
-- Authentication ve encryption-at-rest PoC kapsamı dışındadır.
+- Mevcut bearer-token API doğrulaması ve temel API güvenlik kontrolleri kapsamdadır;
+  tarayıcı session-cookie kimlik doğrulaması, rol zorunluluğu ve encryption-at-rest
+  bu sunum göçünün sonraki aşamalarına bırakılmıştır.
 - Embedding bir biyometrik veridir; ham ses saklanmasa bile hassas kabul edilmelidir.
 - Transcription varsayılan olarak kapalıdır; STT sağlayıcısı seçilirse ayrı servis kolunda çalışır.
 - Veri kaynağı yolları yerel dosya sistemi yetkisidir; API internete açık çalıştırılmamalıdır.
