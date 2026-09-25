@@ -36,10 +36,9 @@ Admin areas implemented in this phase:
 
 Benchmark execution controls remain outside this presentation migration until
 their service-level execution and authorization contract is resolved. The
-current architecture diagram, inline five-tab workspace, custom audio player,
-and old presentation constants remain available as compatibility surfaces
-until retirement review is complete. Existing API endpoints are not removed as
-part of the presentation migration.
+legacy architecture/dashboard/settings pages and inline presentation assets
+were retired in 0.50.0; their URLs remain compatibility redirects. Existing API
+endpoints are not removed as part of the presentation migration.
 
 ## Target routes
 
@@ -126,6 +125,9 @@ The existing `?tab=` links remain compatibility redirects during the migration.
 
 ### Phase 5: retirement and documentation
 
+Status: completed in 0.50.0. Legacy URLs remain as redirects for compatibility;
+production no longer imports or serves the retired inline presentation modules.
+
 - Remove old inline UI modules and asset routes after replacement coverage passes.
 - Replace string-level tests tied to old DOM IDs and inline scripts.
 - Keep documented redirects for legacy URLs for at least one release.
@@ -165,21 +167,19 @@ Each phase must pass:
 
 ## Current implementation status
 
-Phases 1–4 are implemented for the replacement operator/admin surface:
+Phases 1–5 are implemented for the replacement operator/admin surface:
 
 - path-based Jinja shell and responsive CSS/JavaScript;
-- source inventory and server-side allowed-root browsing;
+- source inventory and server-side allowed-root folder/SQLite browsing;
 - shared source enrollment and source-file analysis workflows;
 - durable UI jobs with terminal-state snapshots, controls, HTMX updates, SSE,
   and CSV export;
 - analysis media/chart enhancements with native/table fallbacks;
 - catalog, integrity, settings, benchmark history/detail, and system status;
-- compatibility redirects and packaged templates/static assets.
+- compatibility redirects and packaged templates/static assets;
+- retirement of the old Python-generated pages and inline asset modules.
 
-Phase 5 remains a deliberate retirement step. Legacy UI modules/assets stay
-reachable until a separate release review confirms that no downstream link
-depends on them. Benchmark execution controls, browser session-cookie
-authentication, and role enforcement are also deferred; the existing bearer
-API behavior is unchanged. Remaining verification work is limited to the full
-quality gate, packaging verification, and any defects found in the replacement
-workflow.
+Benchmark execution controls, browser session-cookie authentication, and role
+enforcement remain deferred by design; the existing bearer API behavior is
+unchanged. Remaining UI work is limited to defects found in the replacement
+workflow and any separately approved service-contract work.

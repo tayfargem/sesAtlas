@@ -259,8 +259,8 @@ def test_legacy_deep_links_resolve_to_new_pages(live_server: str) -> None:
             browser.close()
 
 
-def test_specialist_legacy_pages_remain_available(live_server: str) -> None:
-    """Specialist pages stay reachable until their dedicated replacements land."""
+def test_specialist_legacy_pages_redirect_to_new_surfaces(live_server: str) -> None:
+    """Retired presentation URLs resolve to the replacement UI pages."""
     with sync_playwright() as playwright:
         try:
             browser = playwright.chromium.launch()
@@ -268,9 +268,16 @@ def test_specialist_legacy_pages_remain_available(live_server: str) -> None:
             pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
         page = browser.new_page()
         try:
-            for path in ("/ui/settings", "/ui/architecture", "/ui/dashboard"):
-                response = page.goto(live_server + path, wait_until="load")
+            replacements = {
+                "/ui/settings": "/ui/admin/settings",
+                "/ui/architecture": "/ui/admin/system",
+                "/ui/dashboard": "/ui/workspace",
+                "/ui/benchmark-details?run=run-1": "/ui/admin/benchmarks?run=run-1",
+            }
+            for legacy, target in replacements.items():
+                response = page.goto(live_server + legacy, wait_until="load")
                 assert response is not None
-                assert response.status == 200, path
+                assert response.status == 200, legacy
+                assert page.url.endswith(target), legacy
         finally:
             browser.close()

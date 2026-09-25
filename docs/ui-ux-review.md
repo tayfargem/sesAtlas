@@ -2,7 +2,7 @@
 
 ## Assessment
 
-SesAtlas already has strong operational foundations: persistent tab state, accessible tab semantics, theme support, job progress, audio playback, and explicit error states. The main usability issue is not missing capability; it is discoverability. The workspace presents five peer-level destinations, although most operators follow a three-step path: prepare audio, register speakers, then analyze.
+SesAtlas now has a path-based operator workspace with accessible landmarks, durable job progress, native audio/table fallbacks, and explicit error states. The primary operator path is discoverable: prepare a source, register speakers, then analyze. Catalog and administration remain secondary destinations.
 
 ## Critical issues
 
@@ -14,13 +14,16 @@ SesAtlas already has strong operational foundations: persistent tab state, acces
 
 ## Refinement delivered
 
-The workspace now adds a compact, keyboard-accessible three-step workflow strip. It mirrors the existing tab state, keeps deep links and legacy panels intact, and gives each step a plain-language outcome. Maintenance areas remain available as secondary tabs instead of being removed or hidden.
+The replacement workspace provides a compact, keyboard-accessible three-step workflow strip.
+Selected source context is carried in the URL, while catalog and administration are
+separate path-based pages. Legacy URLs remain safe redirects during the compatibility
+window; the retired inline presentation is no longer part of the runtime.
 
 The workspace also supports a persisted TR/EN language switch. Localization is presentation-only: API routes, payload fields, configuration keys, job states, and backend terminology remain English and unchanged.
 
 ## Recommended next iteration
 
-- Make the analysis panel default to one “quick analyze” path, with advanced metric/model controls collapsed.
-- Show source readiness and catalog coverage beside the primary action, not only inside separate panels.
-- Add a recent-result summary to the workspace so users can resume without opening the dashboard.
-- Keep technical diagnostics available on demand and preserve the current detailed benchmark view for expert users.
+- Keep the source, registration, and analysis path focused on common operator tasks.
+- Show source readiness and catalog coverage beside the primary action where useful.
+- Add a recent-result summary to the workspace so users can resume without opening Jobs.
+- Keep technical diagnostics available on demand and preserve the benchmark history/detail view for expert users.

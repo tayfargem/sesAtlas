@@ -35,14 +35,15 @@ Operatör arayüzü artık `api/routers/ui.py` içinde FastAPI rotaları, `ui/te
 içinde Jinja şablonları ve `ui/static/` içinde CDN dışı paket varlıklarıyla
 sunulur. Bu sunum katmanı `DataSourceRegistry`, `JobStore` ve `/v1/*` servislerini
 yeniden yazmaz; kaynak listeleme gibi ortak davranış `api/source_inventory.py`
-üzerinden paylaşılır. Eski Python string sayfaları ve inline asset rotaları,
-yer değiştirme ve test kapsamı tamamlanana kadar yalnızca geçiş uyumluluğu olarak
-korunur.
+üzerinden paylaşılır. Eski Python string sayfaları, inline asset rotaları ve
+legacy sunum modülleri 0.50.0'de kaldırıldı; eski URL'ler yalnızca yeni sayfalara
+307 yönlendirme olarak korunur.
 
 Aşağıdaki modüller **bilinçli olarak ayrı** tutulur; birbirinin kopyası değildir:
 
 - `api/playback.py`: sunucu tarafında yüklenen sesi kısa ömürlü token'la saklayan depo.
-  `ui/audio_player.py`: tarayıcıda çalışan oynatıcı/dosya gezgini bileşeni.
+  `ui/static/app.js`: native audio denetimlerini koruyan, isteğe bağlı dalga ve grafik
+  geliştirmelerini yükleyen sunum katmanı.
 - `embedding/factory.py`: yapılandırmaya göre embedder üretir. `embedding/registry.py`: yalnız
   statik köken (provenance) meta verisi tutar, ağır bağımlılık yüklemez.
 - `exceptions.py`: domain hata tipleri. `api/exception_handlers.py`: bu tiplerin HTTP

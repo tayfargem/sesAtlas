@@ -33,10 +33,11 @@ süresi ve threshold aynı raporda tutulmalıdır.
 Her üst seviye benchmark çağrısı `benchmark.history_directory` altında tek bir atomik JSON kaydı
 oluşturur. Kayıt; başlangıç/bitiş zamanı, toplam süre, test ve enrollment manifestlerinin mutlak
 yolu/SHA-256 değeri/satır ve kolon kapsamı, kullanılan tam config ve ham raporu içerir.
-`/ui/dashboard` bu kayıtları `GET /v1/benchmarks` üzerinden okuyarak doğruluk, p95 gecikme,
-RTF, throughput ve hata oranlarını gösterir.
+`/ui/admin/benchmarks` bu kayıtları `GET /v1/benchmarks` üzerinden okuyarak doğruluk,
+p95 gecikme, RTF, throughput ve hata oranlarını gösterir.
 
-Etkin bir klasör veri kaynağı ayrıca dashboard'da sentetik bir manifest seçeneği olarak görünür.
+Etkin bir klasör veri kaynağı ayrıca benchmark geçmişi ekranında sentetik bir manifest
+seçeneği olarak görünür.
 İlk klasör seviyesi speaker ID, altındaki desteklenen sesler test örneği kabul edilir. Bu hızlı
 akış yalnız `is_known=true` satırları üretir; dolayısıyla Top-1/known recall ve işleme sağlığını
 ölçer, unknown rejection/FAR ölçmez. Açık-küme değerlendirmesi için açıkça unknown kayıtlar içeren

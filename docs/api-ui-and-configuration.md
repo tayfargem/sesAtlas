@@ -89,9 +89,11 @@ Eski adresler yeni yol tabanlı sayfalara 307 yönlendirir:
 - `/ui/workspace?tab=...` → ilgili yeni adres
 
 `source` sorgu parametresi uygun yeni adreslere korunur. `/ui/settings`,
-`/ui/architecture`, `/ui/dashboard` ve `/ui/benchmark-details` gibi uzman sayfaları
-geçiş tamamlanana kadar eski sunumlarıyla erişilebilir kalır; yeni gezinme
-öncelikli olarak yol tabanlı operatör sayfalarını kullanır.
+`/ui/architecture`, `/ui/dashboard` ve `/ui/benchmark-details` eski sunum
+modüllerine değil, sırasıyla `/ui/admin/settings`, `/ui/admin/system`,
+`/ui/workspace` ve `/ui/admin/benchmarks` adreslerine 307 yönlendirilir. Eski CSS/JS
+adresleri de paketlenmiş `/ui/assets/app.css` ve `/ui/assets/app.js` adreslerine
+yönlendirilir.
 
 ### Erişilebilirlik ve responsive davranış
 
@@ -253,15 +255,13 @@ CSV'si (`-recordings.csv`, sesAtlas tarafından kullanılmaz) üretir.
 
 ### Ses çalar (kayıt dinleme)
 
-Sayfalara gömülebilen paylaşılan bir ses çalar parçası vardır (`ui/audio_player.py`,
-`sesatlasPlayer.play(url, label)`, `browse(sourceId)`, `playUploaded(token)`). Yerel
-`<audio controls>` öğesiyle çalışır; alttan kayan çubuk sesi oynatır, seçici penceresi
-veri kaynağındaki dosyaları kişiye göre gruplayıp tek tıkla dinletir. Yüklü seslerin
-sonuç ekranında yeniden dinlenebilmesi için tekil işlem uçları (`/v1/identify`,
-`/v1/verify`, `/v1/process`, `/v1/emotion`, `/v1/transcribe`, `/v1/diarize`) yanıta
-`playbackToken` ekler; dosya `api.playback_ttl_seconds` süresince `/v1/playback/{token}`
-üzerinden sunulur. Kaynaklar sekmesindeki "Dinle" düğmesi ve Analiz
-sonuçlarındaki "Orijinal sesi dinle" düğmesi bu çaları kullanır.
+Yeni sayfalar yerel `<audio controls>` öğesini temel oynatıcı olarak kullanır.
+`ui/static/app.js` isteğe bağlı olarak wavesurfer.js yükler; CDN veya tarayıcı
+özelliği başarısız olsa da native ses denetimi ve sonuç tablosu çalışır. Yüklü
+seslerin sonuç ekranında yeniden dinlenebilmesi için tekil işlem uçları
+(`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/emotion`, `/v1/transcribe`,
+`/v1/diarize`) yanıta `playbackToken` ekler; dosya `api.playback_ttl_seconds`
+süresince `/v1/playback/{token}` üzerinden sunulur.
 
 Benchmark raporları koşum anındaki katalog anlık görüntüsünü (`report.catalog`: model,
 kayıtlı kişiler, `coverage.expectedCount/enrolledOverlap/missingFromCatalog`) ve teşhis

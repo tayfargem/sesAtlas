@@ -105,8 +105,8 @@ Common commands (all accept `--config config/base.yaml`):
 
 ## REST API
 
-- `GET /ui` — end-user screen: identify, enroll, verify, process.
-- `GET /ui/settings` — configuration panel with inline descriptions.
+- `GET /ui/workspace` — source → registration → analysis operator workspace.
+- `GET /ui/admin/settings` — runtime settings and system status pages.
 - `POST /v1/{enroll,embed,verify,identify,diarize,process,emotion}` — multipart audio.
 - `GET /health`, `/ready`, `/v1/speakers`, `/v1/config`, `/v1/benchmarks`.
 - `POST /v1/config/{validate,apply,save}`, `POST /v1/index/rebuild`.
