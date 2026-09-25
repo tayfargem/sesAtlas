@@ -38,6 +38,13 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from speaker_recognition import __version__
+from speaker_recognition.application.source_resolution import (
+    SourceExpiredError,
+    SourcePathError,
+)
+from speaker_recognition.application.source_resolution import (
+    resolve_process_source as resolve_process_source_value,
+)
 from speaker_recognition.audio import TelephonyLiveStreamHandler, parse_stream_command
 from speaker_recognition.benchmark import (
     delete_benchmark_run,
@@ -226,52 +233,19 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         return payload
 
     def resolve_process_source(source: dict[str, Any]) -> Path:
-        """Resolve the audio behind a detected-speaker save request.
-
-        ``source`` is either a retained upload or folder-batch tree (``token``,
-        plus an optional ``path`` inside the tree for batch rows) or an absolute
-        server path that was already validated to live inside the enrollment
-        audio store or a registered folder source.
-        """
-        token = str(source.get("token") or "").strip()
-        raw_path = str(source.get("path") or "").strip()
-        if token:
-            try:
-                root = playback.resolve(token)
-            except KeyError as exc:
-                raise HTTPException(
-                    status_code=410,
-                    detail="Bu analizin sesi sunucuda artık saklanmıyor (saklama süresi doldu). "
-                    "Lütfen analizi yeniden çalıştırın ve kaydı hemen yapın.",
-                ) from exc
-            if not raw_path:
-                return root
-            resolved_root = root.resolve()
-            candidate = (root / raw_path).resolve()
-            if candidate != resolved_root and not candidate.is_relative_to(resolved_root):
-                raise HTTPException(status_code=422, detail="Ses yolu saklama alanının dışında")
-            if not candidate.is_file():
-                raise HTTPException(status_code=404, detail="Saklanan ses dosyası bulunamadı")
-            return candidate
-        if not raw_path:
-            raise HTTPException(status_code=422, detail="source.token veya source.path gerekli")
-        candidate = Path(raw_path).expanduser().resolve()
-        store_root = state.config.paths.enrollment.resolve()
-        if candidate.is_file() and store_root in candidate.parents:
-            return candidate
-        for item in data_sources.list():
-            if item["sourceType"] != "folder":
-                continue
-            try:
-                root = ensure_allowed_data_path(item["path"]).resolve()
-            except (OSError, ValueError):
-                continue
-            if candidate.is_file() and candidate.is_relative_to(root):
-                return candidate
-        raise HTTPException(
-            status_code=422,
-            detail="Ses yolu tanınan bir veri kaynağı veya kütüphane deposu içinde değil",
-        )
+        try:
+            return resolve_process_source_value(
+                source,
+                playback=playback,
+                data_sources=data_sources,
+                enrollment_root=state.config.paths.enrollment,
+                allowed_data_roots=state.config.api.allowed_data_roots,
+            )
+        except SourceExpiredError as exc:
+            raise HTTPException(status_code=410, detail=str(exc)) from exc
+        except SourcePathError as exc:
+            status = 404 if "bulunamadı" in str(exc) else 422
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
 
     def _checkpoint_advance(handle: JobHandle, done: int, total: int, current: str) -> None:
         handle.checkpoint()

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.42.0] - 2026-09-25
+
+- feat: extract source resolution into application layer. Move retained-upload and registered-folder audio source validation out of the FastAPI application factory while preserving path and token safety.
+
 ## [0.41.0] - 2026-09-25
 
 - feat: add durable jobs and API security controls. Persist background job progress and outcomes with request correlation, add structured audit events, regression coverage, opt-in CORS and rate limiting, and environment-backed bearer authentication.
