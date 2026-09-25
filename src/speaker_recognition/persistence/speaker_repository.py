@@ -10,6 +10,7 @@ import numpy as np
 from speaker_recognition.domain.models import SpeakerProfile, SpeakerReference
 from speaker_recognition.exceptions import EmbeddingDimensionMismatchError, SpeakerNotFoundError
 from speaker_recognition.utils.normalization import normalize_l2, normalize_l2_batch
+from speaker_recognition.utils.speaker_tags import ROBOT_SPEAKER_ID
 
 from .database import Database
 
@@ -66,13 +67,26 @@ class SpeakerRepository:
         timestamp = _now()
         connection.execute(
             """
-            INSERT INTO speakers(external_id, display_name, active, created_at, updated_at)
-            VALUES (?, ?, 1, ?, ?)
+            INSERT INTO speakers(
+                external_id, display_name, active, speaker_type, created_at, updated_at
+            ) VALUES (?, ?, 1, ?, ?, ?)
             ON CONFLICT(external_id) DO UPDATE SET
               display_name=COALESCE(excluded.display_name, speakers.display_name),
-              active=1, updated_at=excluded.updated_at
+              active=1,
+              speaker_type=CASE
+                WHEN speakers.external_id=? THEN 'ROBOT'
+                ELSE speakers.speaker_type
+              END,
+              updated_at=excluded.updated_at
             """,
-            (external_id, display_name, timestamp, timestamp),
+            (
+                external_id,
+                display_name,
+                "ROBOT" if external_id == ROBOT_SPEAKER_ID else "HUMAN",
+                ROBOT_SPEAKER_ID,
+                timestamp,
+                timestamp,
+            ),
         )
         row = connection.execute(
             "SELECT id FROM speakers WHERE external_id=?", (external_id,)
@@ -314,13 +328,26 @@ class SpeakerRepository:
         with self._lock, self.db.connection as connection:
             connection.execute(
                 """
-                INSERT INTO speakers(external_id, display_name, active, created_at, updated_at)
-                VALUES (?, ?, 1, ?, ?)
+                INSERT INTO speakers(
+                    external_id, display_name, active, speaker_type, created_at, updated_at
+                ) VALUES (?, ?, 1, ?, ?, ?)
                 ON CONFLICT(external_id) DO UPDATE SET
                   display_name=COALESCE(excluded.display_name, speakers.display_name),
-                  active=1, updated_at=excluded.updated_at
+                  active=1,
+                  speaker_type=CASE
+                    WHEN speakers.external_id=? THEN 'ROBOT'
+                    ELSE speakers.speaker_type
+                  END,
+                  updated_at=excluded.updated_at
                 """,
-                (external_id, display_name, timestamp, timestamp),
+                (
+                    external_id,
+                    display_name,
+                    "ROBOT" if external_id == ROBOT_SPEAKER_ID else "HUMAN",
+                    ROBOT_SPEAKER_ID,
+                    timestamp,
+                    timestamp,
+                ),
             )
             speaker = connection.execute(
                 "SELECT id FROM speakers WHERE external_id=?", (external_id,)
@@ -490,12 +517,35 @@ class SpeakerRepository:
     def list_speakers(self, include_inactive: bool = False) -> list[dict]:
         where = "" if include_inactive else "WHERE s.active=1"
         rows = self.db.connection.execute(
-            f"""SELECT s.external_id, s.display_name, s.active, s.created_at, s.updated_at,
+            f"""SELECT s.external_id, s.display_name, s.speaker_type, s.active,
+                 s.created_at, s.updated_at,
                  COUNT(p.id) AS profile_count FROM speakers s
                  LEFT JOIN speaker_profiles p ON p.speaker_id=s.id {where}
                  GROUP BY s.id ORDER BY s.external_id"""  # noqa: S608
         ).fetchall()
         return [dict(row) for row in rows]
+
+    def set_speaker_type(self, external_id: str, speaker_type: str) -> dict:
+        """Set the reserved catalog tag while preserving the speaker identity."""
+        normalized = speaker_type.strip().upper()
+        if normalized not in {"HUMAN", "ROBOT"}:
+            raise ValueError("speaker_type must be HUMAN or ROBOT")
+        if external_id == ROBOT_SPEAKER_ID and normalized != "ROBOT":
+            raise ValueError("The reserved ROBOT profile cannot be untagged")
+        with self._lock, self.db.connection as connection:
+            cursor = connection.execute(
+                "UPDATE speakers SET speaker_type=?, updated_at=? "
+                "WHERE external_id=? AND active=1",
+                (normalized, _now(), external_id),
+            )
+            if cursor.rowcount != 1:
+                raise SpeakerNotFoundError(f"Speaker '{external_id}' was not found")
+            row = connection.execute(
+                "SELECT external_id, display_name, speaker_type, active, created_at, updated_at "
+                "FROM speakers WHERE external_id=?",
+                (external_id,),
+            ).fetchone()
+        return dict(row)
 
     def has_speaker(self, external_id: str) -> bool:
         """Return True when a speaker row exists for the id regardless of active state."""

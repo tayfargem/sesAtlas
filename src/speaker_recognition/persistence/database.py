@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS speakers (
     external_id TEXT NOT NULL UNIQUE,
     display_name TEXT,
     active INTEGER NOT NULL DEFAULT 1,
+    speaker_type TEXT NOT NULL DEFAULT 'HUMAN',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -109,6 +110,12 @@ class Database:
         if "snr_db" not in columns:
             cursor.execute(
                 "ALTER TABLE speaker_references ADD COLUMN snr_db REAL NOT NULL DEFAULT 0"
+            )
+        cursor.execute("PRAGMA table_info(speakers)")
+        columns = {row[1] for row in cursor.fetchall()}
+        if "speaker_type" not in columns:
+            cursor.execute(
+                "ALTER TABLE speakers ADD COLUMN speaker_type TEXT NOT NULL DEFAULT 'HUMAN'"
             )
         # Check if extraction_config column exists in speaker_profiles
         cursor.execute("PRAGMA table_info(speaker_profiles)")

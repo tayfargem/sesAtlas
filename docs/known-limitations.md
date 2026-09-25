@@ -39,12 +39,8 @@ Durum doğrulaması: 0.23.1 çalışma ağacı (2026-09-24).
   hybrid/evidence ağırlıklarının validation verisiyle otomatik ayarı (optuna /
   scikit-optimize) ve reference/centroid evidence için öğrenilmiş non-linear birleştirme
   (logistic/MLP) değerlendirilmeli.
-- Referans kalitesi ağırlığına `vad_activity_ratio`/`snr` gibi sinyaller eklenebilir;
-  sigmoid kalibrasyonu metrik başına ayrıştırılabilir.
-
 ## Çağrı merkezi (takip)
 
-- Robot/IVR seslerinin ön bilgi olarak kaydı: rezerve profil + `ROBOT` etiketi.
 - `analysis_window_seconds` önerisinin (120–180 sn) gerçek çağrı kayıtlarıyla doğrulanması.
 - Transfer/sayıcı tespiti için ayrı ses analiz modülü.
 
@@ -58,10 +54,10 @@ Durum doğrulaması: 0.23.1 çalışma ağacı (2026-09-24).
 
 ## Test ve gözlemlenebilirlik
 
-- Uyumsuz model ve bozuk vektör içe aktarma entegrasyon testleri.
-- Benchmark geçici dosya temizleme hata testi.
-- Playwright erişilebilirlik/keyboard ve responsive görsel regresyon testi.
-- Request ID ile benchmark/enrollment job ID korelasyonu ve yapılandırılmış audit logu.
+- Uyumsuz model ve bozuk vektör içe aktarma entegrasyon testleri eklendi.
+- Benchmark geçici dosya temizleme hata testi eklendi.
+- Playwright erişilebilirlik/keyboard ve responsive görsel regresyon testi eklendi.
+- Request ID ile benchmark/enrollment job ID korelasyonu ve yapılandırılmış audit logu eklendi.
 
 ## Araştırma ve deney (gerçek veri gerektirir)
 
