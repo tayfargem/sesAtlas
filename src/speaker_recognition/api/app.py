@@ -1996,6 +1996,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         snapshot = job_manager.snapshot()
         if snapshot is None:
             raise HTTPException(status_code=409, detail="No active job to pause")
+        if not snapshot["controllable"]:
+            raise HTTPException(status_code=409, detail="This job does not support controls")
         if snapshot["state"] != "running":
             raise HTTPException(status_code=409, detail=f"Cannot pause a {snapshot['state']} job")
         job_manager.pause()
@@ -2006,6 +2008,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         snapshot = job_manager.snapshot()
         if snapshot is None:
             raise HTTPException(status_code=409, detail="No active job to resume")
+        if not snapshot["controllable"]:
+            raise HTTPException(status_code=409, detail="This job does not support controls")
         if snapshot["state"] != "paused":
             raise HTTPException(status_code=409, detail=f"Cannot resume a {snapshot['state']} job")
         job_manager.resume()
@@ -2016,6 +2020,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         snapshot = job_manager.snapshot()
         if snapshot is None:
             raise HTTPException(status_code=409, detail="No active job to stop")
+        if not snapshot["controllable"]:
+            raise HTTPException(status_code=409, detail="This job does not support controls")
         job_manager.stop()
         return job_manager.snapshot()
 

@@ -137,8 +137,9 @@ Büyük toplu kayıtlar durdurulabilir ve duraklatılabilir: kayıt hattı her k
 ilerleme ve Duraklat/Devam/Durdur denetimlerini gösterir; denetimler
 `/v1/jobs/pause|resume|stop` üzerinden iş kaydına uygulanır ve sayfa/sekme değiştirmek
 onları gizlemez. Yükleme aşamasında bu denetimler devre dışıdır; ilk checkpoint'te
-etkinleşir. Duraklatılan iş sonraki checkpoint'te bekler (yeni ağır iş başlatılamaz),
-durdurulan iş sonraki checkpoint'te `409 JOB_CANCELLED` ile kapanır; o ana kadar tamamlanan
+etkinleşir. `controllable=false` olan bir iş için bu denetimler `409` döndürür. Duraklatılan
+iş sonraki checkpoint'te bekler (yeni ağır iş başlatılamaz), durdurulan iş sonraki
+checkpoint'te `409 JOB_CANCELLED` ile kapanır; o ana kadar tamamlanan
 konuşmacılar katalogda kayıtlıdır, geri kalanlar işlenmez. `/v1/enrollment/batch` dosya
 yükleme ve konuşmacı kaydı aşamalarını ayrı `phase` değerleriyle (`upload`, `enroll`)
 bildirdiğinden yüzde çubuğu iki aşama arasında geri sıçramaz.
