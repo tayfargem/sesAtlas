@@ -1343,6 +1343,55 @@ td small {
   background: #e5f2fb;
 }
 
+/* Advanced settings: the whole schema is one form, so each top-level section is a
+   native disclosure. It collapses without JavaScript, and the key labels are
+   configuration paths, which is why they are set in a monospaced face. */
+.advanced-group {
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--surface-muted);
+  padding: .25rem .85rem;
+}
+
+.advanced-group + .advanced-group {
+  margin-top: .5rem;
+}
+
+.advanced-group > summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: .4rem 0;
+}
+
+.advanced-group .form-grid {
+  padding: .35rem 0 .85rem;
+}
+
+.advanced-field {
+  display: grid;
+  gap: .3rem;
+  align-content: start;
+}
+
+.advanced-field > label {
+  font-family: var(--pico-font-family-monospace, ui-monospace, monospace);
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}
+
+.advanced-field small {
+  display: block;
+  color: var(--pico-muted-color, #52616d);
+  font-size: .72rem;
+  line-height: 1.3;
+  font-weight: 400;
+}
+
+.advanced-field .choice {
+  font-weight: 700;
+  font-size: .8rem;
+}
+
 .benchmark-detail-card pre {
   margin: 0 1.25rem 1.25rem;
 }

@@ -410,6 +410,50 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "This rebuilds the active services; model changes can affect record compatibility.",
     },
     "adm.active_config": {"tr": "Etkin yapılandırma", "en": "Active configuration"},
+    "adm.advanced": {"tr": "Gelişmiş ayarlar", "en": "Advanced settings"},
+    "adm.settings_sections_label": {"tr": "Ayar bölümleri", "en": "Settings sections"},
+    "adm.advanced_title": {"tr": "Tüm yapılandırma", "en": "Complete configuration"},
+    "adm.advanced_hint": {
+        "tr": (
+            "Alan etiketleri yapılandırma anahtarlarının kendisidir; her alan "
+            "config/*.yaml, .gui-local.json ve --set anahtar=değer içindeki adıyla aynıdır."
+        ),
+        "en": (
+            "Field labels are the configuration keys themselves; each field is the "
+            "dotted path used in config/*.yaml, .gui-local.json and --set key=value."
+        ),
+    },
+    "adm.advanced_list_hint": {"tr": "virgülle ayırın", "en": "comma-separated"},
+    "adm.advanced_validate": {"tr": "Yalnızca doğrula", "en": "Validate only"},
+    "adm.advanced_save": {"tr": "Kaydet ve uygula", "en": "Save and apply"},
+    "adm.advanced_note": {
+        "tr": (
+            "Uygulama etkin servisleri yeniden oluşturur; model değişiklikleri kayıt "
+            "uyumluluğunu etkileyebilir. Kaydet, ayarı .gui-local.json dosyasına yazar ve "
+            "bu dosya sonraki açılışta varsayılan yapılandırma olur."
+        ),
+        "en": (
+            "Applying rebuilds the active services; model changes can affect record "
+            "compatibility. Save writes .gui-local.json, which the next start reads "
+            "instead of config/base.yaml."
+        ),
+    },
+    "adm.group.app": {"tr": "Uygulama", "en": "Application"},
+    "adm.group.paths": {"tr": "Dosya yolları", "en": "File paths"},
+    "adm.group.audio": {"tr": "Ses işleme", "en": "Audio processing"},
+    "adm.group.vad": {"tr": "Konuşma algılama (VAD)", "en": "Voice activity detection (VAD)"},
+    "adm.group.diarization": {"tr": "Diarization", "en": "Diarization"},
+    "adm.group.embedding": {"tr": "Konuşmacı gömümü", "en": "Speaker embedding"},
+    "adm.group.emotion": {"tr": "Akustik duygu analizi", "en": "Acoustic emotion analysis"},
+    "adm.group.stt": {"tr": "Konuşmayı metne çevirme", "en": "Speech to text"},
+    "adm.group.search": {"tr": "Arama ve eşleştirme", "en": "Search and matching"},
+    "adm.group.identification": {"tr": "Kimlik tanıma kararı", "en": "Identification decision"},
+    "adm.group.verification": {"tr": "Doğrulama kararı", "en": "Verification decision"},
+    "adm.group.enrollment": {"tr": "Konuşmacı kaydı", "en": "Enrolment"},
+    "adm.group.speaker_management": {"tr": "Konuşmacı yönetimi", "en": "Speaker management"},
+    "adm.group.benchmark": {"tr": "Benchmark", "en": "Benchmark"},
+    "adm.group.api": {"tr": "API ve güvenlik", "en": "API and security"},
+    "adm.group.logging": {"tr": "Günlükleme", "en": "Logging"},
     "adm.summary": {"tr": "Özet", "en": "Summary"},
     "adm.database": {"tr": "Veritabanı", "en": "Database"},
     "adm.index": {"tr": "İndeks", "en": "Index"},
@@ -469,6 +513,18 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Çalışma zamanı ayarları uygulandı.",
         "en": "Runtime settings applied.",
     },
+    "notice.advanced_validated": {
+        "tr": "Gelişmiş ayarlar geçerli; çalışma zamanı değiştirilmedi.",
+        "en": "The advanced settings are valid; the running service is unchanged.",
+    },
+    "notice.advanced_applied": {
+        "tr": "Gelişmiş ayarlar çalışma zamanına uygulandı.",
+        "en": "The advanced settings were applied at runtime.",
+    },
+    "notice.advanced_saved": {
+        "tr": "Ayarlar uygulandı ve .gui-local.json dosyasına kaydedildi.",
+        "en": "The settings were applied and saved to .gui-local.json.",
+    },
     "notice.benchmark_deleted": {"tr": "Benchmark kaydı silindi.", "en": "Benchmark run deleted."},
     "notice.benchmark_restored": {
         "tr": "Benchmark kaydı geri alındı.",
@@ -486,6 +542,10 @@ CATALOG: dict[str, dict[str, str]] = {
     "error.benchmark_not_found": {
         "tr": "Benchmark kaydı bulunamadı.",
         "en": "Benchmark run was not found.",
+    },
+    "error.unknown_settings_action": {
+        "tr": "Bilinmeyen ayar işlemi.",
+        "en": "Unknown settings action.",
     },
     "error.pick_a_source": {"tr": "Bir veri kaynağı seçin.", "en": "Choose a data source."},
     "error.enroll_unsupported": {
