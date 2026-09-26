@@ -346,7 +346,7 @@ chunk'ları kabul eder ancak model çıkarımı `process` komutunda toplu yapıl
 Sadece iki YAML dosyası dağıtılır: `config/base.yaml` (tam şema) ve `config/application-docker.yaml`
 (Docker için `SPEAKER_DATA_DIR`/`SPEAKER_MODEL_DIR` relocation). Eski profiller artık
 `config/base.yaml` üzerine CLI `--set key=value` (veya `--key.subkey value` sugar) override setleri
-olarak tanımlanır; detaylar `docs/configuration-profiles.md` ve `Makefile` hedeflerinde. `extends:
+olarak tanımlanır; detaylar `docs/architecture/configuration.md` ve `Makefile` hedeflerinde. `extends:
 base.yaml` özel dosyalar için hâlâ desteklenir; iç içe mappingler deep-merge edilir,
 liste/scalar değerler override ile tamamen değiştirilir.
 

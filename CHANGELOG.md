@@ -2,6 +2,12 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.57.2] - 2026-09-26
+
+- docs: reorganise `docs/` into five clusters and rebuild the index. The folder mixed current-state reference, binding standards and unimplemented plans in one flat list, so it was impossible to tell from a filename whether a document described the running system or a proposal. Documents now live in `architecture/` (layers, pipeline, configuration profiles), `engines/` (one document per engine, named to match the planned `sa_*` packages so the engine split becomes a re-path rather than a rewrite), `interface/` (REST API, web screens, the binding UI standard, delivered scope), `operations/` (benchmarks, artifact inventory, known limitations, engineering lessons) and `plans/` (designed but not implemented). Each cluster gains a README stating what belongs there and where new findings should be recorded.
+- docs: rewrite `docs/README.md` as a real index: a "read this before changing X" table, a cluster table, the current-implementation map with relevant code, and a conventions section covering the English documentation language, one-fact-one-home, status stamps and the rule that plans are never current state. `CONTRIBUTING.md` now records the cluster layout and states that the documentation folder does keep subdirectories, which the previous wording denied.
+- docs: every internal link, backtick path reference and external reference is repointed, including the three in-code and test references to the UI standard. Verified by resolving every `docs/*.md` path in the repository.
+
 ## [0.57.1] - 2026-09-26
 
 - fix: correct the UI standard's claim that container deployment does not exist. The repository ships a `Dockerfile` and `config/application-docker.yaml`, so the previous statement that Docker is "not part of this project's scope" was wrong: a container image is supported and documented, and only Kubernetes/managed deployment is out of scope. The file also described storage as single-VM without mentioning the image. This correction was introduced by the 0.50.2 rewrite and is fixed here before the documentation is reorganised.

@@ -43,7 +43,7 @@ clean:
 	find . -type d \( -name __pycache__ -o -name '*.egg-info' \) -prune -exec rm -rf {} +
 	rm -rf .pytest_cache .ruff_cache .mypy_cache .coverage coverage.xml htmlcov build dist
 	rm -rf reports
-# Profile one-liners (see docs/configuration-profiles.md):
+# Profile one-liners (see docs/architecture/configuration.md):
 # benchmark: --set app.mode=benchmark --set app.device=cpu --set embedding.provider=redimnet2 --set search.backend=numpy --set search.metric=cosine
 # full: --set app.mode=full --set app.device=cuda --set diarization.enabled=true --set embedding.device=cuda
 # redimnet2-windows: --set app.device=cpu --set embedding.provider=redimnet2 --set search.backend=numpy

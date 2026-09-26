@@ -131,6 +131,10 @@ Yeni bir commit gönderildiğinde önceki onay geçersiz sayılır ve tekrar inc
 
 - Canlı görev listesi kök dizindeki `todo.list` dosyasıdır; tamamlanan işler her commit'ten
   önce bu listeden çıkarılır.
-- Açık teknik borç ve bilinen sınırların bağlamı `docs/known-limitations.md`'de toplanır.
-  Ayrı `docs/design/` / `docs/reviews/` notları artık tutulmaz; değerli kararlar ilgili modül
-  dokümanına taşınır, eski içerik git geçmişinde kalır.
+- Açık teknik borç ve bilinen sınırların bağlamı `docs/operations/known-limitations.md`'de toplanır.
+- `docs/` beş kümeye ayrılır ve `docs/README.md` dizin görevi görür:
+  `architecture/` (mimari, işlem hattı, yapılandırma), `engines/` (motor başına referans),
+  `interface/` (REST API, web arayüzü, arayüz standardı), `operations/` (benchmark, artefaktlar,
+  bilinen sınırlar, dersler) ve `plans/` (henüz uygulanmamış işler).
+  `docs/design/` / `docs/reviews/` gibi ayrı not klasörleri tutulmaz; değerli kararlar ilgili
+  modül dokümanına taşınır, eski içerik git geçmişinde kalır.

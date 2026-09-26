@@ -286,7 +286,7 @@ def _busy_message(request: Request) -> str:
     """Operator-facing text for the single heavy job slot being occupied.
 
     The slot is single by design and a second job is refused rather than queued
-    (`docs/obey_UI.md` §5), so the message has to say plainly what holds the slot
+    (`docs/interface/ui-standard.md` §5), so the message has to say plainly what holds the slot
     and where to watch it. UI copy is Turkish while the machine-facing
     `JobBusyError` text stays English.
     """

@@ -82,7 +82,7 @@ Profiles are thin: they override only what differs from `base.yaml`. Anything ca
 --set app.device=cpu --set diarization.enabled=true --set embedding.provider=redimnet2
 ```
 
-Lists use commas (`--set search.metric=cosine,l2`). Custom files may declare `extends: base.yaml`. Deep-merge semantics are documented in [docs/configuration-profiles.md](docs/configuration-profiles.md).
+Lists use commas (`--set search.metric=cosine,l2`). Custom files may declare `extends: base.yaml`. Deep-merge semantics are documented in [docs/architecture/configuration.md](docs/architecture/configuration.md).
 
 Embeddings from different models or dimensions are never mixed. Switching provider requires re-enrollment; old vectors cannot be converted.
 
@@ -180,6 +180,6 @@ Speaker embeddings are biometric-like data. Raw audio and vectors are neither lo
 
 - [docs/README.md](docs/README.md) — module-by-module reference (Turkish).
 - [INSTALL.md](INSTALL.md) — fresh install and in-place upgrade.
-- [docs/configuration-profiles.md](docs/configuration-profiles.md) — profile and override semantics.
-- [docs/speech-to-text.md](docs/speech-to-text.md) — STT setup and output layout.
-- [docs/speech-emotion-recognition.md](docs/speech-emotion-recognition.md) — SER providers and CREMA-D smoke set.
+- [docs/architecture/configuration.md](docs/architecture/configuration.md) — profile and override semantics.
+- [docs/engines/speech-to-text.md](docs/engines/speech-to-text.md) — STT setup and output layout.
+- [docs/engines/speech-emotion-recognition.md](docs/engines/speech-emotion-recognition.md) — SER providers and CREMA-D smoke set.

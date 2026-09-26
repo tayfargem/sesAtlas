@@ -7,7 +7,7 @@ owner decisions.
 
 **Owner decisions applied to this plan:**
 
-- **Order:** this UI plan runs **before** the engine split (`docs/sesatlas-engine-split.md`),
+- **Order:** this UI plan runs **before** the engine split (`docs/plans/engine-split.md`),
   so the split's phase-5 `git mv` carries the committed UI work along instead of this plan
   being re-pathed mid-flight.
 - **Connectivity:** installs **have internet**. Offline vendoring is dropped; CDN loading
@@ -32,7 +32,7 @@ Therefore:
 | §2 screen/flow intent (speaker timeline, transcript, emotion, identity gauge, live view) | **Adopted** | Describes real product value; implementable on the current stack. |
 | §3 Faz 2–4 (wavesurfer regions, backend integration, TTS lab) | **Adopted in part** | Wavesurfer regions yes. TTS and call-queue need backend work first — see Phase D. |
 
-`docs/obey_UI.md` **remains the governing document** and needs no change. `revizeUI.md` is
+`docs/interface/ui-standard.md` **remains the governing document** and needs no change. `revizeUI.md` is
 kept in-tree as the feature source; §1/§3-Faz-1 are rejected by this plan. Consider adding a
 one-line note at the top of `revizeUI.md` recording that decision so the next reader is not
 misled (Phase 0, step 0.4).
@@ -82,7 +82,7 @@ dumped into a raw `<pre>` in `templates/partials/job_detail.html:55-58`.
   `templates/base.html:8-12`, `static/app.js:6-7`.
 
 **Constraint that shapes prioritisation:** `JobManager` is a **single-slot** job store
-(`docs/known-limitations.md:38`). With 5–10 operators this — not the frontend — is the real
+(`docs/operations/known-limitations.md:38`). With 5–10 operators this — not the frontend — is the real
 contention point, which is why Phase B is about queue visibility.
 
 **Wavesurfer regions plugin is a clean drop-in:** `wavesurfer.js@7.8.6/dist/plugins/regions.min.js`
@@ -109,14 +109,14 @@ script-tag loader in `static/app.js:5-26`. There is no ESM/UMD interop problem.
 
 Offline vendoring is **removed**: the owner confirmed installs have internet, so the
 CDN-loaded libraries in `templates/base.html:8-12` and `static/app.js:5-8` stay as they are and
-no air-gap question gates this work. `docs/obey_UI.md` §6 already records vendoring as an open
+no air-gap question gates this work. `docs/interface/ui-standard.md` §6 already records vendoring as an open
 resilience decision rather than current behaviour; nothing here changes that.
 
 One documentation step survives, because it is not about connectivity:
 
 - [ ] **0.1 Record the `revizeUI.md` disposition** — a short header note on the root-level
   `revizeUI.md` stating that its §1 library table and §3 Faz 1 are rejected and that
-  `docs/obey_UI.md` is the governing standard, pointing here for the adopted features.
+  `docs/interface/ui-standard.md` is the governing standard, pointing here for the adopted features.
   Without it, an unindexed root-level pitch document invites the exact rewrite the owner
   declined.
 
@@ -185,7 +185,7 @@ widening the contract silently.
 
 Commits: one `feat` commit per step (A1, A2, A3, A4), in order. Version numbers are assigned
 at commit time.
-Docs: `docs/plan_us.md` extended with the new result surface; `docs/known-limitations.md` note
+Docs: `docs/interface/ui-scope.md` extended with the new result surface; `docs/operations/known-limitations.md` note
 that regions require the optional wavesurfer regions plugin.
 
 ---
@@ -210,7 +210,7 @@ Motivated by the single job slot, which is what 5–10 operators actually feel.
   operator copy in Turkish that names the holder — kind and current file — and points at the
   Jobs page. The job strip carries a "tek slot" note explaining why a new job cannot start.
   The machine-facing `JobBusyError` string stays English for the API contract (rule 10).
-  **No queueing was added**, per `obey_UI.md` §5: no waiting room, no queue position.
+  **No queueing was added**, per `docs/interface/ui-standard.md` §5: no waiting room, no queue position.
   **Pre-existing bug found and fixed:** the strip read `active_job.get('current')`, but the
   job snapshot names the file `currentFile`. The current file had therefore never appeared
   in the strip or in the busy message. Both the template and the JS renderer now use
@@ -236,7 +236,7 @@ commit time.
 These need owner answers. Each is **backend work first**; none benefit from a frontend rewrite.
 The plan deliberately leaves them open rather than assuming.
 
-- [ ] **D1 TTS laboratory.** Currently **zero** implementation — only `docs/plan_tts.md`
+- [ ] **D1 TTS laboratory.** Currently **zero** implementation — only `docs/plans/tts.md`
   (401 lines) and an optional runtime. Needs: synthesis service, `POST /v1/synthesize`,
   config block, isolated worker, then the screen.
   *Gate question:* is TTS actually required at the company, or is it inherited from
@@ -252,7 +252,7 @@ The plan deliberately leaves them open rather than assuming.
   profiles. There is **no** file-vs-file endpoint, so this needs a small new backend contract
   plus a screen.
   *Gate question:* worth the new contract, or is single-file analysis enough?
-- [ ] **D4 Browser authentication.** Currently none for the browser; `docs/plan_us.md:69-72`
+- [ ] **D4 Browser authentication.** Currently none for the browser; `docs/interface/ui-scope.md:69-72`
   lists session-cookie auth and role enforcement as explicitly out of scope. Bearer API
   behaviour is unchanged. Acceptable on a trusted LAN.
   *Gate question:* do you want a simple session login, or is trusted-LAN-only acceptable?
@@ -316,12 +316,12 @@ commit time from the change type (`feat` → minor, `fix`/`test`/`docs`/`maint` 
 `scripts/bump_version.py bump` assigns it.
 
 **Ordering (owner-decided):** this UI plan runs **first**. The engine-separation restructuring
-([`sesatlas-engine-split.md`](sesatlas-engine-split.md)) relocates `ui/`, `api/`, and
+([`sesatlas-engine-split.md`](engine-split.md)) relocates `ui/`, `api/`, and
 `static/` into the `sa_app` package, and every step here edits those paths. Running this plan
 to completion first means the split's phase-5 `git mv` of the `ui/` tree carries the finished
 UI work along automatically. Do not interleave the two plans.
 
-**Compliance:** `docs/obey_UI.md` is the governing UI standard. Every step here must obey its
+**Compliance:** `docs/interface/ui-standard.md` is the governing UI standard. Every step here must obey its
 hard rules — in particular rule 1/2 (native form and fallback paths keep working), rule 3
 (optional libraries fail silently, never break the page), rule 4 (no client framework or
 global store), and rule 6 (server-rendered HTML stays the single source of truth; do not
