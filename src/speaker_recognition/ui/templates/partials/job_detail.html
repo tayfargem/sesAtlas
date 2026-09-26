@@ -55,6 +55,32 @@
           </table>
         </div>
         {% endif %}
+        {% set transcript = result.get('transcript') %}
+        {% if transcript %}
+        {% set lines = transcript.get('segments') | utterances %}
+        <section class="transcript" aria-labelledby="transcript-title">
+          <h3 id="transcript-title" class="transcript-heading">
+            Konuşma metni
+            {% if transcript.get('language') %}<span class="muted">· {{ transcript.get('language') }}</span>{% endif %}
+            {% if transcript.get('modelName') %}<span class="muted">· {{ transcript.get('modelName') }}</span>{% endif %}
+          </h3>
+          {% if lines %}
+          <ol class="transcript-list">
+            {% for line in lines %}
+            <li class="transcript-line">
+              <button type="button" class="transcript-jump" data-seek="{{ line.start }}" title="{{ line.start | timestamp }} — {{ line.end | timestamp }} arasına git">
+                <span class="transcript-time">{{ line.start | timestamp }}</span>
+                <span class="transcript-text">{{ line.text }}</span>
+              </button>
+            </li>
+            {% endfor %}
+          </ol>
+          <p class="hint transcript-hint">Bir satıra tıklayın; ses oynatıcı o anda atlar.</p>
+          {% else %}
+          <p class="muted">Zaman damgalı metin segmenti üretilmedi.</p>
+          {% endif %}
+        </section>
+        {% endif %}
         </div>
       {% endif %}
       <details class="result-details">

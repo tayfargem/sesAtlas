@@ -235,11 +235,30 @@
       });
   };
 
+  // Clicking a transcript utterance seeks the shared audio element. The optional
+  // waveform follows automatically because it already mirrors `timeupdate`.
+  const bindTranscriptJumps = () => {
+    document.querySelectorAll("[data-seek]").forEach((button) => {
+      if (button.dataset.bound === "true") return;
+      button.dataset.bound = "true";
+      button.addEventListener("click", () => {
+        const audio = button.closest("[data-result]")?.querySelector("audio");
+        const target = Number(button.dataset.seek);
+        if (!audio || !Number.isFinite(target) || target < 0) return;
+        // Clamp: a transcript must never be able to move the player out of range.
+        const limit = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : Infinity;
+        audio.currentTime = Math.min(target, Math.max(0, limit - 0.05));
+        if (typeof audio.play === "function") audio.play().catch(() => {});
+      });
+    });
+  };
+
   const initMedia = () => {
     document.querySelectorAll(".waveform[data-audio-src]").forEach(initWaveform);
     // The speaker timeline needs no optional library, so it is bound first and
     // survives a CDN outage that would otherwise hide the waveform.
     document.querySelectorAll(".waveform[data-audio-src]").forEach(initSpeakerTimeline);
+    bindTranscriptJumps();
     document.querySelectorAll("[data-analysis-chart]").forEach(initChart);
   };
 

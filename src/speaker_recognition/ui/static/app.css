@@ -707,6 +707,76 @@ td small {
   text-overflow: ellipsis;
 }
 
+/* Transcript: a server-rendered list of utterances, each a real <button> so it is
+   keyboard reachable. Clicking seeks the native audio element; the optional
+   waveform follows through the existing timeupdate bridge. */
+.transcript {
+  margin-top: .9rem;
+  padding: .8rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--surface-muted);
+}
+
+.transcript-heading {
+  margin: 0 0 .6rem;
+  font-size: .95rem;
+  font-weight: 800;
+}
+
+.transcript-list {
+  display: grid;
+  gap: .3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.transcript-line {
+  margin: 0;
+}
+
+.transcript-jump {
+  display: grid;
+  grid-template-columns: 3.4rem minmax(0, 1fr);
+  gap: .6rem;
+  width: 100%;
+  padding: .45rem .55rem;
+  border: 1px solid transparent;
+  border-radius: .45rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.transcript-jump:hover {
+  background: rgba(73, 189, 255, .09);
+  border-color: var(--line);
+}
+
+.transcript-jump:focus-visible {
+  outline: 2px solid var(--pico-primary-background, #1769aa);
+  outline-offset: 1px;
+}
+
+.transcript-time {
+  color: var(--pico-muted-color, #8fa3b8);
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.transcript-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.transcript-hint {
+  margin: .6rem 0 0;
+}
+
 .analysis-chart {
   min-height: 14rem;
   margin: .9rem 0;

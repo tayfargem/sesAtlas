@@ -68,6 +68,13 @@ bir frontend derleme adımı yoktur.
   "Konuşmacı 1" biçiminde okunur, kimlik varsa onun adı gösterilir. Zaman çizelgesi
   yalnızca sunucu yükünü ve yerel `<audio>` süresini kullandığı için dalga formu
   kütüphanesi yüklenemese de görünür kalır (obey_UI kural 3).
+  `transcribe` işleminin sonucu ayrıca **konuşma metni** bloğu olarak listelenir:
+  `transcript.segments[]` kayıtları 0,6 saniyelik boşluk eşiğine göre konuşma
+  parçalarına gruplanır (Jinja filtresi `utterances`, zaman biçimi `timestamp`) ve her
+  satır, oynatıcıyı ilgili saniyeye taşıyan gerçek bir `<button>` olur; ses dalgası
+  mevcutsa `timeupdate` köprüsüyle birlikte ilerler. `TranscriptSegment` yalnız başlangıç,
+  bitiş, metin ve güven taşıdığı için iki sütunlu "müşteri/temsilci" sohbet düzeni bu
+  yükten türetilemez; bu, ekran değil veri eksiğidir.
 - `/ui/catalog`: konuşmacı kataloğu, arama/filtreleme, referans işlemleri ve
   bütünlük/coherence özetini sunar.
 - `/ui/admin/settings`, `/ui/admin/benchmarks` ve `/ui/admin/system`: operatör
