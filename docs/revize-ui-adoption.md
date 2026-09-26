@@ -1,8 +1,20 @@
 # Plan — adopt `revizeUI.md` features without a frontend rewrite
 
 Target repo: `/home/tyf/spid/sesAtlas`
-Baseline at plan time: `0.50.1` (commit `8329c38`), working tree clean.
-Status: **awaiting approval**. Phases A and B are ready to execute; Phase D is blocked on four owner decisions.
+Baseline at plan time: `0.50.2` (commit `43a8948`), working tree clean.
+Status: **in progress.** Phases A and B are approved and executing; Phase D is blocked on
+owner decisions.
+
+**Owner decisions applied to this plan:**
+
+- **Order:** this UI plan runs **before** the engine split (`docs/sesatlas-engine-split.md`),
+  so the split's phase-5 `git mv` carries the committed UI work along instead of this plan
+  being re-pathed mid-flight.
+- **Connectivity:** installs **have internet**. Offline vendoring is dropped; CDN loading
+  stays as-is and no air-gap question gates this work.
+- **Versioning and commit types are not planned here.** They are decided when each stage is
+  finished, and the bump is taken at that point.
+- **This plan is a working file** and is not indexed in `docs/README.md`.
 
 ---
 
@@ -93,33 +105,20 @@ script-tag loader in `static/app.js:5-26`. There is no ESM/UMD interop problem.
 
 ---
 
-## 4. Phase 0 — offline resilience and vendor hygiene
+## 4. Phase 0 — dropped
 
-**Why first:** every later step loads JS from a CDN. A company install that is offline or
-behind a filtering proxy would silently lose waveform, chart and HTMX. Fixing this first means
-A1–A4 develop against local assets instead of a network dependency. It *removes* complexity.
+Offline vendoring is **removed**: the owner confirmed installs have internet, so the
+CDN-loaded libraries in `templates/base.html:8-12` and `static/app.js:5-8` stay as they are and
+no air-gap question gates this work. `docs/obey_UI.md` §6 already records vendoring as an open
+resilience decision rather than current behaviour; nothing here changes that.
 
-- [ ] **0.1 Vendor the two optional libraries.** Download
-  `wavesurfer.min.js`, `plugins/regions.min.js`, `chart.umd.min.js` into
-  `src/speaker_recognition/ui/static/vendor/`, with a short `VENDOR.md` recording source URL,
-  version, and license. Add a `scripts/vendor_ui_assets.py` helper so the pin is auditable and
-  reproducible rather than a mystery blob. Keep the CDN path as an automatic fallback if a
-  vendor file is absent, so a source checkout without the files still works.
-  Touch: `static/app.js:5-26`, `templates/base.html:11-12` (htmx/alpine stay CDN for now —
-  see Risk R2), new `static/vendor/`, new script.
-  **Verify:** `ruff check .`, `mypy`, `tests/unit`, plus a Playwright test that loads
-  `/ui/analyze`, blocks all jsdelivr requests via route interception, and still renders the
-  native `<audio>` and result table.
-- [ ] **0.2 Point the lazy loader at local vendor paths first.**
-  **Verify:** same Playwright offline test passes with vendor files present; wave/chart still
-  render.
-- [ ] **0.3 Cover regions plugin availability in the loader** (needed by A1).
-  **Verify:** loader unit-testable assertion that `RegionsPlugin` resolves or degrades.
-- [ ] **0.4 Record the `revizeUI.md` disposition** — add a short header note to
-  `revizeUI.md` that §1/§3-Faz-1 are rejected and why, pointing at `docs/obey_UI.md` and this
-  plan. Prevents the next reader from starting a rewrite.
-  Touch: `revizeUI.md`, `docs/plan_us.md` (status pointer).
-  **Verify:** docs-only, no gate beyond `ruff`/`mypy` unaffected.
+One documentation step survives, because it is not about connectivity:
+
+- [ ] **0.1 Record the `revizeUI.md` disposition** — a short header note on the root-level
+  `revizeUI.md` stating that its §1 library table and §3 Faz 1 are rejected and that
+  `docs/obey_UI.md` is the governing standard, pointing here for the adopted features.
+  Without it, an unindexed root-level pitch document invites the exact rewrite the owner
+  declined.
 
 Commits: one `feat` commit for 0.1–0.3, one `docs` commit for 0.4. **Version numbers are
 assigned at commit time, not in this plan** (per owner instruction).
@@ -132,15 +131,18 @@ All four steps render data that already exists. Each is independently shippable 
 template change plus a bounded addition to `static/app.js`. Touch points per step:
 `templates/partials/job_detail.html`, `static/app.js`, `static/app.css`.
 
-- [ ] **A1 Speaker timeline on the waveform** — the centrepiece, highest value.
-  Read `speakers[].segments[]` (fallback `segments[]`), derive total duration from
-  `waveform.getDuration()`, build one `RegionsPlugin` region per segment, colour by
-  `speakerLabel`, and map `identity` into the region label. Handle the mono case where a
-  speaker label repeats. Must not regress the native `<audio>` fallback when the plugin or
-  CDN is unavailable.
-  **Verify:** new Playwright test — enroll + analyze `process`, assert region count equals the
-  number of segments in the payload and that labels carry the identity; plus a unit test on
-  the payload→region mapping helper.
+- [x] **A1 Speaker timeline on the waveform** — the centrepiece, highest value.
+  **Delivered:** the timeline is a dedicated strip under the waveform, drawn as plain
+  positioned elements from `speakers[].segments[]` (fallback `segments[]`), coloured per
+  `speakerLabel` with the `identity` (or a readable "Konuşmacı N") as a text label and the
+  time range in the tooltip. It uses only the server-rendered payload and the native
+  `<audio>` duration, so it renders with no optional library at all.
+  **Note — wavesurfer's regions plugin was evaluated and rejected.** It attaches as
+  `WaveSurfer.Regions` (not its own global), the core bundle assigns `window.WaveSurfer`
+  unconditionally so load order is a hazard, the API needs an explicit `registerPlugin()`
+  call, and in 7.8.6 the rendered region elements have empty class names and are not
+  reachable for styling or testing. Drawing the strip directly removes all four problems
+  and one CDN dependency.
 - [ ] **A2 Transcript with click-to-seek** — render `transcript.segments[]` as a
   chat-style two-column block (channel/labelled side vs the other). Clicking a segment seeks
   the player to `startSeconds`. Group segments into utterances on a gap threshold rather than
@@ -181,12 +183,14 @@ Motivated by the single job slot, which is what 5–10 operators actually feel.
   `EventSource` on terminal state and on `htmx` teardown to avoid leaking connections.
   **Verify:** Playwright test asserting progress updates arrive via SSE and the terminal
   render happens; unit test that the partial no longer self-polls while running.
-- [ ] **B2 Queue visibility and ownership.** Given the single slot, show: who/what owns the
-  slot, and what the requesting operator is told when it is busy. Minimum viable: surface the
-  active job's kind/owner/queue position in the job strip and in the "busy" error path. Do
-  **not** build a general queueing system — that is Phase D territory if ever needed.
-  **Verify:** unit tests for the busy-rejection message; Playwright test that a second
-  concurrent request is refused with a clear message rather than hanging.
+- [ ] **B2 Slot ownership and an explicit busy message.** The job slot is single and a second
+  concurrent job is **rejected, not queued** (`docs/obey_UI.md` §5: "do not build queueing to
+  hide it"). So this step makes the single slot legible: show what currently occupies the slot
+  in the job strip, and make the busy rejection tell the operator plainly that the slot is
+  busy and who holds it — rather than a generic error. **No queue position, no waiting room,
+  no queueing mechanism.**
+  **Verify:** unit tests for the busy-rejection message naming the holder; Playwright test
+  that a second concurrent request is refused with that clear message rather than hanging.
 - [ ] **B3 Manual dark-mode toggle.** Today dark mode is `prefers-color-scheme` only
   (`app.css:883-922`), with no override. Add a `data-theme` override + toggle in the header,
   persisted in `localStorage`, defaulting to the OS preference. This is the one
@@ -283,10 +287,20 @@ Phase A–B steps run `tests/integration/test_ui_smoke.py`.
 commit time from the change type (`feat` → minor, `fix`/`test`/`docs`/`maint` → patch), and
 `scripts/bump_version.py bump` assigns it.
 
-**Ordering constraint (must be resolved before Phase 0 starts):** the engine-separation
-restructuring ([`sesatlas-engine-split.md`](sesatlas-engine-split.md)) moves `ui/`, `api/`,
-and `static/` into the `sa_app` package. Every step in this plan edits those paths. Run the
-engine split first, then execute this plan against the new layout, or expect this plan's file
-paths to change mid-flight.
+**Ordering (owner-decided):** this UI plan runs **first**. The engine-separation restructuring
+([`sesatlas-engine-split.md`](sesatlas-engine-split.md)) relocates `ui/`, `api/`, and
+`static/` into the `sa_app` package, and every step here edits those paths. Running this plan
+to completion first means the split's phase-5 `git mv` of the `ui/` tree carries the finished
+UI work along automatically. Do not interleave the two plans.
 
-Phase D remains unversioned and unstarted until its gate questions are answered.
+**Compliance:** `docs/obey_UI.md` is the governing UI standard. Every step here must obey its
+hard rules — in particular rule 1/2 (native form and fallback paths keep working), rule 3
+(optional libraries fail silently, never break the page), rule 4 (no client framework or
+global store), and rule 6 (server-rendered HTML stays the single source of truth; do not
+re-implement a partial in JavaScript).
+
+**Deferred, from `docs/ui-ux-review.md` "Recommended next iteration"** — not in scope here,
+recorded so the docs do not drift again: a recent-result summary on the workspace for resuming
+without opening Jobs, and source readiness / catalog coverage beside the primary action.
+
+Phase D remains unstarted until its gate questions are answered.

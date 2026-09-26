@@ -104,7 +104,8 @@ planned; the table above is the accurate position.
   endpoint from a script or a two-channel test file.
 - **Result payloads are currently dumped as raw JSON** in a `<details>` block
   (`partials/job_detail.html`). Rich rendering from those same payloads is planned and needs
-  no backend change.
+  no backend change. *Since 0.51.0 the job result card also draws a speaker timeline
+  directly from `speakers[].segments[]`; the raw JSON block remains as the fallback.*
 - **SSE job stream has no browser client yet.** It exists (`GET /ui/jobs/{id}/events`) and
   emits full change-detected snapshots, terminating on terminal state.
 - **The job slot is single.** A second concurrent job is rejected with an explicit busy

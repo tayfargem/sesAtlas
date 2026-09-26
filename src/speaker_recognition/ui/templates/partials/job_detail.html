@@ -18,15 +18,19 @@
     {% set result = job.get('result') %}
     {% if result is not none %}
       {% if result is mapping %}
+        {# The payload is emitted once and read by every enhancement: the waveform,
+           the speaker timeline, the score chart and the result tables. #}
+        <div data-result>
+        <script type="application/json" class="analysis-result">{{ result | tojson }}</script>
         {% if result.get('audioUrl') %}
         <div class="media-preview">
           <div class="waveform" data-audio-src="{{ result.get('audioUrl') }}" aria-label="Ses dalgası"></div>
+          <div class="speaker-timeline" data-speaker-timeline hidden aria-label="Konuşmacı zaman çizelgesi"></div>
           <audio class="audio-preview" controls preload="metadata" src="{{ result.get('audioUrl') }}">Tarayıcınız ses oynatmayı desteklemiyor.</audio>
         </div>
-      {% endif %}
-      {% if result.get('speakers') or result.get('candidates') %}
+        {% endif %}
+        {% if result.get('speakers') or result.get('candidates') %}
         <div class="analysis-chart" data-analysis-chart aria-label="Eşleşme skorları"></div>
-        <script type="application/json" class="analysis-result">{{ result | tojson }}</script>
         <div class="table-wrap result-table">
           <table>
             <caption class="sr-only">Eşleşme sonuçları</caption>
@@ -51,6 +55,7 @@
           </table>
         </div>
         {% endif %}
+        </div>
       {% endif %}
       <details class="result-details">
         <summary>İş sonucu</summary>

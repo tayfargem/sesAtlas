@@ -236,6 +236,150 @@ def test_operator_registration_and_analysis_workflow(
             browser.close()
 
 
+def test_process_result_draws_speaker_regions_on_the_waveform(
+    live_server: str, tone_factory, tmp_path
+) -> None:
+    """A `process` result paints one labelled region per segment from the payload.
+
+    Also pins the no-JS/no-plugin contract: the native audio element and the result
+    table are rendered server-side, so the page is complete without the plugin.
+    """
+    source_root = tmp_path / "regions"
+    (source_root / "alice").mkdir(parents=True)
+    tone_factory("regions/alice/one.wav", 330, duration=1.0)
+    tone_factory("regions/alice/two.wav", 440, duration=1.0)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            created = page.request.post(
+                f"{live_server}/v1/data-sources",
+                data=json.dumps(
+                    {
+                        "name": "Regions",
+                        "path": str(source_root),
+                        "sourceType": "folder",
+                        "folderLayout": "flat",
+                    }
+                ),
+                headers={"Content-Type": "application/json"},
+            )
+            assert created.ok, created.text()
+            source_id = created.json()["source"]["id"]
+
+            page.goto(f"{live_server}/ui/analyze?source={source_id}", wait_until="load")
+            page.locator("#analysis-file").select_option("alice/two.wav")
+            page.locator("#analysis-operation").select_option("process")
+            page.get_by_role("button", name="Analizi başlat").click()
+            page.wait_for_url("**/ui/jobs?job=*")
+            page.wait_for_function(
+                "() => document.querySelector('.job-detail .status')"
+                "?.textContent.trim() === 'completed'"
+            )
+
+            # Server-rendered fallbacks exist regardless of the enhancement.
+            assert page.locator("audio.audio-preview").count() == 1
+            assert page.locator(".result-table table").count() == 1
+            expected = page.evaluate(
+                "() => {const p=JSON.parse(document.querySelector"
+                "('script.analysis-result').textContent);"
+                "return (p.speakers||[]).reduce((n,s)=>n+(s.segments||[]).length,0);}"
+            )
+            assert expected > 0, "payload carried no speaker segments to draw"
+
+            # The timeline depends only on the payload and the native audio, so it
+            # renders with no optional library loaded at all.
+            page.wait_for_selector(".speaker-timeline:not([hidden]) .speaker-segment")
+            drawn = page.locator(".speaker-segment").count()
+            assert drawn == expected, f"expected {expected} segments, drew {drawn}"
+            first = page.locator(".speaker-segment").first
+            assert first.inner_text().strip(), "segment must carry a text label"
+            assert first.get_attribute("title"), "segment must carry its time range"
+            # Segments are laid out as percentages of the audio duration and stay
+            # inside it; the first one may legitimately start at 0.
+            geometry = page.evaluate(
+                "() => [...document.querySelectorAll('.speaker-segment')].map(n => {"
+                "const l=parseFloat(n.style.left), w=parseFloat(n.style.width);"
+                "return {l, r:l+w};})"
+            )
+            for item in geometry:
+                assert 0 <= item["l"] < 100, f"segment starts outside the track: {item}"
+                assert item["r"] <= 100.01, f"segment overflows the track: {item}"
+                assert item["r"] > item["l"], f"segment has no width: {item}"
+        finally:
+            browser.close()
+
+
+def test_speaker_timeline_survives_missing_optional_libraries(
+    live_server: str, tone_factory, tmp_path
+) -> None:
+    """The speaker timeline and result tables need no optional library.
+
+    `docs/obey_UI.md` rule 3 requires optional libraries to fail silently rather
+    than break the page, so this blocks wavesurfer and Chart.js and asserts the
+    native audio, the server-rendered tables and the speaker timeline still work.
+    HTMX stays available: it is a page dependency, not an optional enhancement,
+    and `obey_UI.md` §6 already records it as CDN-loaded.
+    """
+    source_root = tmp_path / "offline"
+    (source_root / "alice").mkdir(parents=True)
+    tone_factory("offline/alice/one.wav", 330, duration=1.0)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            # Block only the optional enhancement bundles.
+            page.route(
+                "**cdn.jsdelivr.net/npm/wavesurfer.js**",
+                lambda route: route.abort(),
+            )
+            page.route(
+                "**cdn.jsdelivr.net/npm/chart.js**",
+                lambda route: route.abort(),
+            )
+            created = page.request.post(
+                f"{live_server}/v1/data-sources",
+                data=json.dumps(
+                    {
+                        "name": "Offline",
+                        "path": str(source_root),
+                        "sourceType": "folder",
+                        "folderLayout": "flat",
+                    }
+                ),
+                headers={"Content-Type": "application/json"},
+            )
+            assert created.ok, created.text()
+            source_id = created.json()["source"]["id"]
+
+            page.goto(f"{live_server}/ui/analyze?source={source_id}", wait_until="load")
+            page.locator("#analysis-file").select_option("alice/one.wav")
+            page.locator("#analysis-operation").select_option("process")
+            page.get_by_role("button", name="Analizi başlat").click()
+            page.wait_for_url("**/ui/jobs?job=*")
+            page.wait_for_function(
+                "() => document.querySelector('.job-detail .status')"
+                "?.textContent.trim() === 'completed'"
+            )
+            page.wait_for_selector(".speaker-timeline:not([hidden]) .speaker-segment")
+            # Native fallbacks are all still present and usable.
+            assert page.locator("audio.audio-preview").count() == 1
+            assert page.locator(".result-table table").count() == 1
+            assert page.locator(".speaker-segment").count() >= 1
+            # The optional waveform may hide itself; that must not break anything.
+            assert page.locator(".job-detail").count() == 1
+        finally:
+            browser.close()
+
+
 def test_legacy_deep_links_resolve_to_new_pages(live_server: str) -> None:
     """Old tab URLs remain safe redirects while their pages are phased out."""
     with sync_playwright() as playwright:

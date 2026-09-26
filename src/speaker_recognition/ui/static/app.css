@@ -675,6 +675,38 @@ td small {
   background: var(--surface-muted);
 }
 
+/* Speaker timeline: its own strip beneath the waveform, so it stays visible even
+   when the optional waveform library fails. It depends only on the server-rendered
+   payload and the native audio duration. Colour is never the only cue: every
+   segment carries a text label. */
+.speaker-timeline {
+  position: relative;
+  height: 1.75rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+
+.speaker-timeline[hidden] {
+  display: none;
+}
+
+.speaker-segment {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 0 .3rem;
+  opacity: .68;
+  color: #06101c;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .analysis-chart {
   min-height: 14rem;
   margin: .9rem 0;
