@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.59.1] - 2026-09-26
+
+- fix: repair the dark-theme secondary buttons and cover the unusable-source notice. Secondary anchor buttons kept the light palette's dark-navy text, which was unreadable on the dark surface, so both dark trigger blocks now apply the tile/foreground pairing used by the dark nav. The enrolment scope fields also become a grid at rest so their label and input keep their spacing where :has() is unsupported, and a deterministic test now exercises the unusable-source notice on the enroll and analyze pages for a usable, disabled, removed and English-localised source.
+
 ## [0.59.0] - 2026-09-26
 
 - feat: Fix the operator UI layout, theme and source selection and repair the demo run. Repair the muted surfaces that painted dark, restore the header controls and anchor-button boxes, give the sources table the wide column, explain unusable sources on the enroll/analyze pages, progressively disclose the scope fields, and make config/demo.yaml a complete weight-free profile so make run-demo needs no extra flags. The .inventory block in partials/source_row.html remains pre-existing dead code (its grid-column is unused) and is left untouched; README still says three YAML files ship while the config table lists four rows, a pre-existing mismatch left as-is.
