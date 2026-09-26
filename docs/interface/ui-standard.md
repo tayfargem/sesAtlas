@@ -53,6 +53,11 @@ All five browser libraries load from a CDN. Vendoring is an open resilience deci
 
 ## 3. Layering — engines vs. control layer
 
+**Target, not current state.** The `sa_*` packages below do not exist yet; today everything
+still lives in the single `speaker_recognition` package. This section records the boundary
+the engine separation ([`docs/plans/engine-split.md`](../plans/engine-split.md)) will
+introduce and the rule the UI must obey once it does. No boundary test enforces this yet.
+
 The UI is a **client of the app layer**, never of engine internals:
 
 ```text
@@ -77,8 +82,8 @@ sa_core        audio I/O, VAD, diarization, shared types, exceptions, utils
 - A temporary `speaker_recognition` compatibility package re-exports the old paths during
   the migration. It is import-only: no factories, no logic, no new names. Nothing new may be
   added to it.
-- These rules are machine-checked by `tests/unit/test_architecture_boundaries.py`, not by
-  convention.
+- These rules will be machine-checked by `tests/unit/test_architecture_boundaries.py` once the
+  split lands, not by convention. Until then nothing enforces them.
 
 ## 4. What is deliberately absent
 
@@ -133,11 +138,40 @@ approach stops scaling. Even then: keep FastAPI and all inference in Python, and
 owner-approved plan plus a migration path for the no-JS guarantee before introducing a build
 step.
 
-## 8. Related documents
+## 8. Delivered scope and verification
+
+Status: **complete for the approved presentation scope** (`0.50.0`, 2026-09-25).
+
+The route inventory and per-screen behaviour are in [api-and-ui.md](api-and-ui.md). What is
+delivered shares one contract with the API:
+
+- Source registration and source-file analysis use the same workflow helpers as the `/v1/*`
+  endpoints.
+- `api.allowed_data_roots`, `DataSourceRegistry` and `JobStore` remain the source of truth;
+  UI paths are resolved and validated again at execution time.
+- Job results are JSON-safe and path-sanitized before durable persistence.
+- Source paths are shown only for explicitly managed source records.
+
+**Compatibility and retirement.** Legacy `?tab=` links and old page URLs remain safe 307
+redirects. Retired CSS/JS URLs redirect to `/ui/assets/app.css` or `/ui/assets/app.js`. The
+old Python-generated HTML/CSS/JavaScript modules and their string-level tests were removed in
+`0.50.0`; the packaged templates and static assets are the only production UI presentation.
+
+**Verification baseline.** Deterministic route, workflow, job, sanitizer and retirement
+tests; the existing API/integration suite; Playwright coverage of the source → registration →
+analysis path and responsive layout; Ruff and mypy; and wheel inspection confirming the
+packaged assets are present and the retired Python presentation modules are absent.
+
+**Explicitly outside the UI scope.** These are separate follow-up work, not unfinished
+presentation items: benchmark execution controls (the UI manages history and detail only),
+browser session-cookie authentication and role enforcement (the existing bearer API behaviour
+is unchanged), TTS implementation, and broader API/service decomposition.
+
+## 9. Related documents
 
 - `docs/interface/api-and-ui.md` — actual routes, jobs, security behaviour, compatibility.
 - `docs/architecture/architecture.md` — package map and why the modules are separated.
-- `docs/interface/ui-scope.md` — delivered UI surface and explicit non-goals.
+- §8 of this document — delivered scope, verification baseline and explicit non-goals.
 - `docs/operations/known-limitations.md` — current open technical debt.
 - `docs/plans/ui-adoption.md` — planned result visualisation and queue work (Phase A/B), with
   Phase D gated.

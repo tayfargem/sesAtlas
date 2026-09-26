@@ -49,7 +49,6 @@ untranslated. See [interface/ui-standard.md](interface/ui-standard.md) rule 10.
 | Enrollment and SQLite | [engines/enrollment-and-persistence.md](engines/enrollment-and-persistence.md) | `enrollment/`, `persistence/` |
 | REST API, web screens and settings | [interface/api-and-ui.md](interface/api-and-ui.md) | `api/`, `ui/` |
 | UI standard and prohibitions | [interface/ui-standard.md](interface/ui-standard.md) | `ui/templates/`, `ui/static/` |
-| Delivered UI scope and non-goals | [interface/ui-scope.md](interface/ui-scope.md) | `api/routers/ui.py` |
 | Benchmarks and datasets | [operations/benchmark-and-datasets.md](operations/benchmark-and-datasets.md) | `benchmark/`, `scripts/` |
 | Known limits and open technical debt | [operations/known-limitations.md](operations/known-limitations.md) | The whole application |
 | Inventory of large undownloaded files | [operations/artifacts.md](operations/artifacts.md) | `scripts/download_models.py` |
