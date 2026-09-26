@@ -6,7 +6,7 @@ import json
 import logging
 from typing import Any
 
-logger = logging.getLogger("speaker_recognition.audit")
+logger = logging.getLogger("sa_app.api.audit")
 
 
 def emit_audit_event(

@@ -1,6 +1,11 @@
 # SesAtlas engine separation — `src/sa_*` package plan
 
-**Status: plan only. Nothing implemented yet. No files in the repo are touched by this plan.**
+**Status: implemented.** Phases 1–4, 5a, 6 and 7 landed (`sa_core`, `sa_stt`, `sa_emotion`,
+`sa_speaker`, the `sa_app` host layer with `config/assembly.py`, the reserved `sa_tts` slot,
+and the deletion of the `speaker_recognition` compatibility package). Phase 5b — splitting
+`api/app.py` into routers — is the one remaining item; until it lands, the routes are still
+registered as closures inside `create_app`. The phase table below is kept as the record of how
+the split was sequenced and what each commit contained.
 
 ## 1. Goal and success check
 

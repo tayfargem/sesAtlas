@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT_FILE = ROOT / "pyproject.toml"
-PACKAGE_VERSION_FILE = ROOT / "src" / "speaker_recognition" / "__init__.py"
+PACKAGE_VERSION_FILE = ROOT / "src" / "sa_app" / "__init__.py"
 CHANGELOG_FILE = ROOT / "CHANGELOG.md"
 VALID_TYPES = ("fix", "feat", "release", "docs", "test", "maint")
 MAJOR_APPROVAL_ENV = "SESATLAS_APPROVE_MAJOR"

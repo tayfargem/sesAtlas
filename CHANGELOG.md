@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.63.6] - 2026-09-27
+
+- maint: Reserve the sa_tts engine slot and delete the speaker_recognition compatibility package (engine-split phases 6 and 7). `sa_tts` exists as an engine package holding only the typed `TTSConfig` section and the package contract from `docs/plans/tts.md`, so the boundary and import-isolation tests already cover speech synthesis before any runtime lands; an empty `tts` extra reserves the install slot. With the last consumer re-pointed, the import-only shim that carried the pre-split paths is removed and `src/` now holds nothing but the six `sa_*` packages. The distribution version marker moves to `sa_app/__init__.py`, the console entry point and the CI coverage target name the new packages, and the boundary test now fails if the shim reappears or an undeclared top-level package is added.
+
 ## [0.63.5] - 2026-09-27
 
 - maint: Move the host layer into the sa_app package. The FastAPI app, web UI assets, CLI, benchmarks, the application helpers and the data-source catalog now live in sa_app, together with the wheel-shipped logo. Configuration is assembled in sa_app.config.assembly from the section each engine owns, and the composition root moved to sa_app.orchestration.services. Launch commands (Makefile, README, INSTALL, docs) now name sa_app, since a python -m entry point cannot run through a re-export shim.

@@ -7,14 +7,11 @@ enforced rather than documented, so this test parses the import graph with
 - ``sa_core`` imports no other ``sa_*`` package;
 - an engine (``sa_speaker``, ``sa_stt``, ``sa_emotion``, ``sa_tts``) imports no
   other engine;
-- no engine imports the host layer, the legacy ``speaker_recognition`` shim, or
-  a web/runtime framework;
-- ``sa_core`` never imports an engine, the host layer, or the shim either;
-- the legacy shim only re-exports, it never defines new behaviour.
-
-Packages that do not exist yet are skipped: the split lands in phases, and this
-test becomes stricter as each engine package appears. Once ``sa_tts`` exists the
-skips are gone, so a new package cannot be added without a boundary check.
+- no engine imports the host layer or a web/runtime framework;
+- ``sa_core`` never imports an engine or the host layer either;
+- no package imports ``speaker_recognition``. The compatibility package that
+  carried the pre-split import paths during the migration is gone, so a
+  reference to it is always a mistake.
 """
 
 from __future__ import annotations
@@ -28,11 +25,9 @@ SRC = Path(__file__).resolve().parents[2] / "src"
 
 CORE = "sa_core"
 HOST = "sa_app"
-LEGACY_SHIM = "speaker_recognition"
+RETIRED_SHIM = "speaker_recognition"
 ENGINES = ("sa_speaker", "sa_stt", "sa_emotion", "sa_tts")
 WEB_FRAMEWORKS = ("fastapi", "jinja2", "uvicorn", "nicegui", "starlette")
-
-SHIM_MARKER = "compatibility shim"
 
 
 def _python_files(package: str) -> list[Path]:
@@ -61,15 +56,6 @@ def _imported_modules(path: Path) -> set[str]:
     return modules
 
 
-def _is_shim(path: Path) -> bool:
-    docstring = ast.get_docstring(ast.parse(path.read_text(encoding="utf-8"))) or ""
-    return SHIM_MARKER in docstring.lower()
-
-
-def _exists(package: str) -> bool:
-    return (SRC / package).is_dir()
-
-
 @pytest.mark.parametrize("package", (CORE, HOST))
 def test_layer_exists_and_is_typed(package: str) -> None:
     assert _python_files(package), f"{package} has no Python modules"
@@ -78,8 +64,6 @@ def test_layer_exists_and_is_typed(package: str) -> None:
 
 @pytest.mark.parametrize("package", ENGINES)
 def test_engines_do_not_import_other_engines(package: str) -> None:
-    if not _exists(package):
-        pytest.skip(f"{package} does not exist yet")
     for path in _python_files(package):
         for module in _imported_modules(path):
             top = module.split(".")[0]
@@ -91,48 +75,42 @@ def test_engines_do_not_import_other_engines(package: str) -> None:
 
 
 @pytest.mark.parametrize("package", ENGINES)
-def test_engines_do_not_import_host_legacy_shim_or_web_frameworks(package: str) -> None:
-    if not _exists(package):
-        pytest.skip(f"{package} does not exist yet")
+def test_engines_do_not_import_host_or_web_frameworks(package: str) -> None:
     for path in _python_files(package):
         for module in _imported_modules(path):
             top = module.split(".")[0]
             assert top != HOST, f"{path.relative_to(SRC)} imports the host layer ({module})"
-            assert top != LEGACY_SHIM, (
-                f"{path.relative_to(SRC)} imports the legacy shim ({module}); an engine "
-                "must import its dependencies directly, not through the shim"
+            assert top != RETIRED_SHIM, (
+                f"{path.relative_to(SRC)} imports the retired compatibility package "
+                f"({module}); an engine must import its dependencies directly"
             )
             assert top not in WEB_FRAMEWORKS, (
                 f"{path.relative_to(SRC)} imports web/runtime framework {module}"
             )
 
 
-def test_core_does_not_import_engines_host_or_legacy_shim() -> None:
+def test_core_does_not_import_engines_or_host() -> None:
     for path in _python_files(CORE):
         for module in _imported_modules(path):
             top = module.split(".")[0]
             assert top not in ENGINES, f"{path.relative_to(SRC)} imports engine {module}"
             assert top != HOST, f"{path.relative_to(SRC)} imports the host layer ({module})"
-            assert top != LEGACY_SHIM, (
-                f"{path.relative_to(SRC)} imports the legacy shim ({module}); the core primitives "
-                "must be self-contained"
+            assert top != RETIRED_SHIM, (
+                f"{path.relative_to(SRC)} imports the retired compatibility package "
+                f"({module}); the core primitives must be self-contained"
             )
 
 
-def test_legacy_shim_modules_stay_import_only() -> None:
-    """A shim re-exports from the new package; it never gains new behaviour."""
-    offenders: list[str] = []
-    for path in _python_files(LEGACY_SHIM):
-        if not _is_shim(path):
-            continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in tree.body:
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                offenders.append(f"{path.relative_to(SRC)}:{node.lineno} defines {node.name}")
-    assert not offenders, "compat shim modules must only re-export: " + "; ".join(offenders)
+def test_compatibility_package_is_gone() -> None:
+    """The migration shim is deleted, so no source path may mention it."""
+    assert not (SRC / RETIRED_SHIM).exists(), (
+        f"{RETIRED_SHIM} is an import-only migration shim and must stay deleted"
+    )
 
 
-def test_shim_is_not_under_test_as_an_engine() -> None:
-    """Sanity check on the test itself: the shim is never counted as an engine."""
-    assert LEGACY_SHIM not in ENGINES
-    assert CORE not in ENGINES and HOST not in ENGINES
+def test_only_the_six_declared_packages_exist() -> None:
+    """A new top-level package must be declared here and gain a boundary check."""
+    found = {path.name for path in SRC.iterdir() if path.is_dir() and not path.name.startswith(".")}
+    assert found == {CORE, HOST, *ENGINES}, (
+        f"unexpected top-level package(s): {sorted(found - {CORE, HOST, *ENGINES})}"
+    )

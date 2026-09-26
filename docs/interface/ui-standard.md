@@ -89,9 +89,10 @@ sa_core        audio I/O, VAD, diarization, shared types, exceptions, utils
 - Engines must never import `sa_app`, `fastapi`, `jinja2`, or any template/static asset.
 - Optional heavy backends (torch, onnxruntime, sherpa, faster-whisper, funasr) are imported
   **inside** the backend constructor, never at module import time.
-- A temporary `speaker_recognition` compatibility package re-exports the pre-split paths
-  during the migration. It is import-only: no factories, no logic, no new names. Nothing new
-  may be added to it, and no engine may import it.
+- The `speaker_recognition` compatibility package that re-exported the pre-split paths
+  during the migration has been deleted. `tests/unit/test_architecture_boundaries.py` fails
+  if the directory reappears, if any engine imports it, or if an undeclared top-level
+  package is added.
 - These rules are machine-checked by `tests/unit/test_architecture_boundaries.py`;
   `tests/unit/test_engine_import_isolation.py` additionally proves each engine imports with
   the heavy backends blocked.

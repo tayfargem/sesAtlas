@@ -1,3 +1,1 @@
-- [ ] Phase 5: move host layer into sa_app/, split api/app.py into routers, add config/assembly.py
-- [ ] Phase 6: packaging config, sa_tts slot, boundary and import-isolation tests
-- [ ] Phase 7: delete the compat shim, re-point scripts and tests, update docs
+- [ ] Phase 5b: split api/app.py into routers under sa_app/api/routers/

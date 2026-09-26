@@ -42,7 +42,8 @@ jobs:
       - name: Run tests with coverage
         run: >-
           python -m pytest $PYTEST_TARGETS
-          --cov=speaker_recognition
+          --cov=sa_app --cov=sa_core --cov=sa_emotion
+          --cov=sa_speaker --cov=sa_stt --cov=sa_tts
           --cov-report=term-missing
           --cov-report=xml
       - name: Upload coverage report

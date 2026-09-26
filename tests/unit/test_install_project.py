@@ -86,7 +86,7 @@ def test_optional_stt_type_imports_do_not_require_model_extras():
         "src/sa_emotion",
         "src/sa_speaker",
         "src/sa_stt",
-        "src/speaker_recognition",
+        "src/sa_tts",
     ]
     assert "force-include" not in wheel
     packaged_logo = ROOT / "src" / "sa_app" / "_assets" / "sesAtlas.jpeg"
@@ -102,7 +102,7 @@ def test_optional_stt_type_imports_do_not_require_model_extras():
         "sa_emotion",
         "sa_speaker",
         "sa_stt",
-        "speaker_recognition",
+        "sa_tts",
     ]
     assert "faster_whisper.*" in ignored_modules
     assert "torch.*" in ignored_modules
