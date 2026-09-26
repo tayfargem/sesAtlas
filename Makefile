@@ -17,7 +17,7 @@ install-models:
 test:
 	$(PYTHON) -m pytest tests/unit tests/integration/test_api.py tests/integration/test_pipeline.py tests/integration/test_benchmark.py tests/integration/test_faiss_parity.py
 coverage:
-	$(PYTHON) -m pytest tests/unit --cov=speaker_recognition --cov=sa_core --cov=sa_app --cov-report=term-missing --cov-report=xml --cov-report=html
+	$(PYTHON) -m pytest tests/unit --cov=speaker_recognition --cov=sa_core --cov=sa_app --cov=sa_stt --cov-report=term-missing --cov-report=xml --cov-report=html
 test-integration:
 	$(PYTHON) -m pytest tests/integration
 lint:

@@ -67,7 +67,7 @@ class _StubSTTEngine:
     """
 
     def transcribe(self, audio, *, return_timestamps: bool = True) -> Any:
-        from speaker_recognition.stt import STTResult, TranscriptSegment
+        from sa_stt import STTResult, TranscriptSegment
 
         return STTResult(
             text="Merhaba nasılsınız. İyiyim teşekkürler.",
@@ -84,7 +84,7 @@ class _StubSTTEngine:
 @pytest.fixture
 def live_server_with_stt(demo_config, tmp_path) -> Iterator[str]:
     """A server whose transcription service returns a deterministic stub result."""
-    from speaker_recognition.stt import TranscriptionService
+    from sa_stt import TranscriptionService
 
     demo_config.stt.enabled = True
 

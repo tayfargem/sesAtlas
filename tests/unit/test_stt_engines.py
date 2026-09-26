@@ -5,9 +5,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from speaker_recognition.config.models import STTConfig
-from speaker_recognition.stt import factory
-from speaker_recognition.stt.engines import (
+from sa_stt import STTConfig, factory
+from sa_stt.engines import (
     FasterWhisperTurkishEngine,
     NoisyWhisperTurkishEngine,
     Wav2VecTurkishEngine,
