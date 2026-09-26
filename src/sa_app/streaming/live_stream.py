@@ -10,7 +10,7 @@ from sa_core.exceptions import InvalidAudioError
 
 if TYPE_CHECKING:
     from sa_emotion import EmotionAnalysisService
-    from speaker_recognition.pipeline import SpeakerPipeline
+    from sa_speaker.speaker_engine import SpeakerEngine
 
 
 class TelephonyLiveStreamHandler:
@@ -92,7 +92,7 @@ class TelephonyLiveStreamHandler:
             raise InvalidAudioError("Emotion window is empty")
         return self._write_wav(pcm)
 
-    def process(self, pipeline: "SpeakerPipeline", metric: str | None = None):
+    def process(self, pipeline: "SpeakerEngine", metric: str | None = None):
         if not self._pcm:
             raise InvalidAudioError("No PCM audio has been received")
         path = self._write_wav(bytes(self._pcm))
@@ -114,7 +114,7 @@ class TelephonyLiveStreamHandler:
 
     def process_with_emotion(
         self,
-        pipeline: "SpeakerPipeline",
+        pipeline: "SpeakerEngine",
         emotion_service: "EmotionAnalysisService",
         metric: str | None = None,
     ):

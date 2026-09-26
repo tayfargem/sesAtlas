@@ -1,4 +1,11 @@
-from .base import SpeakerEmbedder
-from .factory import create_embedder
+"""Compatibility shim: this module now lives in :mod:`sa_speaker.embedding`."""
 
-__all__ = ["SpeakerEmbedder", "create_embedder"]
+from sa_speaker.embedding import (
+    SpeakerEmbedder,
+    create_embedder,
+)
+
+__all__ = [
+    "SpeakerEmbedder",
+    "create_embedder",
+]

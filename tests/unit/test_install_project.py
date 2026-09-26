@@ -84,6 +84,7 @@ def test_optional_stt_type_imports_do_not_require_model_extras():
         "src/sa_app",
         "src/sa_core",
         "src/sa_emotion",
+        "src/sa_speaker",
         "src/sa_stt",
         "src/speaker_recognition",
     ]
@@ -99,6 +100,7 @@ def test_optional_stt_type_imports_do_not_require_model_extras():
         "sa_app",
         "sa_core",
         "sa_emotion",
+        "sa_speaker",
         "sa_stt",
         "speaker_recognition",
     ]

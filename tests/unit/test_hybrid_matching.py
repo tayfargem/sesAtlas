@@ -1,20 +1,20 @@
 import numpy as np
 import pytest
 
-from speaker_recognition.config.models import SearchConfig
-from speaker_recognition.domain.models import (
-    QueryEmbeddingSet,
-    SpeakerProfile,
-    SpeakerReference,
-)
-from speaker_recognition.matching import (
+from sa_speaker.config import SearchConfig
+from sa_speaker.matching import (
     calibrate_score,
     hybrid_retrieval_score,
     metric_scores,
     score_speaker,
     simhash_codes,
 )
-from speaker_recognition.search.numpy_search import NumPySearchBackend
+from sa_speaker.search.numpy_search import NumPySearchBackend
+from sa_speaker.types import (
+    QueryEmbeddingSet,
+    SpeakerProfile,
+    SpeakerReference,
+)
 
 
 def reference(identifier, speaker_id, vector, quality=1.0, duration=3.0, clipping=0.0):
@@ -245,7 +245,7 @@ def test_score_calibration_disabled_by_default():
 
 
 def test_score_calibration_applies_sigmoid():
-    from speaker_recognition.config.models import ScoreCalibrationConfig
+    from sa_speaker.config import ScoreCalibrationConfig
 
     config_disabled = ScoreCalibrationConfig(enabled=False)
     config_enabled = ScoreCalibrationConfig(enabled=True, sigmoid_a=6.0, sigmoid_b=-3.0)
@@ -280,7 +280,7 @@ def test_l2_exponential_provides_stronger_separation():
 
 
 def test_simhash_cache_returns_identical_results():
-    from speaker_recognition.matching import simhash_codes
+    from sa_speaker.matching import simhash_codes
 
     vectors = np.random.default_rng(42).standard_normal((5, 128)).astype(np.float32)
     first = simhash_codes(vectors, 256, 1701)
@@ -291,7 +291,7 @@ def test_simhash_cache_returns_identical_results():
 def test_simhash_cache_is_thread_safe():
     from concurrent.futures import ThreadPoolExecutor
 
-    from speaker_recognition.matching import simhash_codes
+    from sa_speaker.matching import simhash_codes
 
     vectors = np.random.default_rng(7).standard_normal((4, 64)).astype(np.float32)
     expected = simhash_codes(vectors, 256, 1701)

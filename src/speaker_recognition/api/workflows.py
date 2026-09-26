@@ -16,9 +16,7 @@ from urllib.parse import urlencode
 
 import numpy as np
 
-from speaker_recognition.config.models import ApplicationConfig
-from speaker_recognition.data_sources import DataSourceRegistry, folder_inventory
-from speaker_recognition.enrollment import (
+from sa_speaker.enrollment import (
     enroll_batch,
     entries_from_directory,
     entries_from_gsm_directory,
@@ -26,6 +24,8 @@ from speaker_recognition.enrollment import (
     gsm_inventory,
     register_gsm_recordings_split,
 )
+from speaker_recognition.config.models import ApplicationConfig
+from speaker_recognition.data_sources import DataSourceRegistry, folder_inventory
 from speaker_recognition.pipeline import ApplicationServices
 
 from .analysis import ANALYSIS_OPERATIONS

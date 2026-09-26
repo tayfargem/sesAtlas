@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from speaker_recognition.persistence import SpeakerRepository
+from sa_speaker.persistence import SpeakerRepository
 
 
 def test_imports_from_different_embedding_models_remain_isolated(tmp_path):

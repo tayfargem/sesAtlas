@@ -1,6 +1,6 @@
 import numpy as np
 
-from speaker_recognition.persistence import SpeakerRepository
+from sa_speaker.persistence import SpeakerRepository
 
 
 def test_reference_dedupe_and_quality_diversity_selection(tmp_path):

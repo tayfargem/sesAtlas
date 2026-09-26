@@ -18,6 +18,15 @@ from sa_core.exceptions import (
     ModelUnavailableError,
     NoSpeechDetectedError,
 )
+from sa_core.types import (
+    DiarizedSegment,
+    StageTiming,
+)
+from sa_emotion.types import EmotionSummary
+from sa_speaker.types import (
+    ProcessingResult,
+    SpeakerResult,
+)
 from speaker_recognition.api.inference_executor import (
     InferenceCrashError,
     InferenceRequest,
@@ -28,13 +37,6 @@ from speaker_recognition.api.inference_executor import (
 )
 from speaker_recognition.api.inference_worker import run_operation
 from speaker_recognition.config.models import ApplicationConfig
-from speaker_recognition.domain.models import (
-    DiarizedSegment,
-    EmotionSummary,
-    ProcessingResult,
-    SpeakerResult,
-    StageTiming,
-)
 from speaker_recognition.resources import THREAD_ENV_VARS
 
 

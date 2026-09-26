@@ -32,6 +32,7 @@ from jinja2 import pass_context
 from pydantic import ValidationError
 
 from sa_core.exceptions import EnrollmentValidationError, SpeakerNotFoundError
+from sa_speaker.enrollment.coherence import build_coherence_report
 from speaker_recognition import __version__
 from speaker_recognition.api.helpers import ensure_allowed_data_path
 from speaker_recognition.api.jobs import JobBusyError
@@ -47,7 +48,6 @@ from speaker_recognition.benchmark import list_benchmark_runs, load_benchmark_ru
 from speaker_recognition.config import save_local_config
 from speaker_recognition.config.models import ApplicationConfig
 from speaker_recognition.data_sources import database_inventory
-from speaker_recognition.enrollment.coherence import build_coherence_report
 from speaker_recognition.ui.advanced_settings import advanced_field_groups, merge_advanced_form
 from speaker_recognition.ui.i18n import (
     LOCALE_COOKIE,

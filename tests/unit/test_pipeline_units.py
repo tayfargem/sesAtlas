@@ -3,23 +3,23 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-import speaker_recognition.pipeline as pipeline_module
+import sa_speaker.speaker_engine as engine_module
 from sa_core.exceptions import NoSpeechDetectedError
-from speaker_recognition.domain.models import (
+from sa_core.types import (
     AudioData,
     AudioStream,
     DiarizedSegment,
-    SpeakerResult,
     SpeechSegment,
     StageTiming,
     VadDetectionResult,
 )
-from speaker_recognition.pipeline import (
-    SpeakerPipeline,
+from sa_speaker.speaker_engine import (
+    SpeakerEngine,
     _intersect_diarization,
     _resolve_overlaps,
     _slice,
 )
+from sa_speaker.types import SpeakerResult
 
 
 class _Preprocessor:
@@ -79,7 +79,7 @@ class _Identifier:
 
 
 def _pipeline(config, vad, diarizer):
-    return SpeakerPipeline(
+    return SpeakerEngine(
         config=config,
         preprocessor=_Preprocessor(),
         vad=vad,
@@ -154,7 +154,7 @@ def test_stereo_processing_bypasses_diarization(demo_config, monkeypatch):
     demo_config.embedding.min_segment_seconds = 0.01
     samples = np.ones((2, 1600), dtype=np.float32)
     monkeypatch.setattr(
-        pipeline_module,
+        engine_module,
         "load_audio",
         lambda path: AudioData(samples=samples, sample_rate=16000),
     )
@@ -187,8 +187,8 @@ def test_pipeline_load_preprocesses_with_inference_scope(demo_config, monkeypatc
             return [AudioStream("SPEAKER_00", audio.samples[0], audio.sample_rate)]
 
     audio = AudioData(np.ones((1, 1600), dtype=np.float32), 16000)
-    monkeypatch.setattr(pipeline_module, "load_audio", lambda path: audio)
-    pipeline = SpeakerPipeline(
+    monkeypatch.setattr(engine_module, "load_audio", lambda path: audio)
+    pipeline = SpeakerEngine(
         config=demo_config,
         preprocessor=_ScopedPreprocessor(),
         vad=_Vad([SpeechSegment(0.0, 0.1)]),
@@ -210,7 +210,7 @@ def test_diarization_cap_falls_back_to_vad_and_warns(demo_config, monkeypatch):
     demo_config.embedding.min_segment_seconds = 0.01
     samples = np.ones((1, 16000), dtype=np.float32)
     monkeypatch.setattr(
-        pipeline_module, "load_audio", lambda path: AudioData(samples=samples, sample_rate=16000)
+        engine_module, "load_audio", lambda path: AudioData(samples=samples, sample_rate=16000)
     )
     diarizer = _Diarizer()
     pipeline = _pipeline(
@@ -234,7 +234,7 @@ def test_diarization_runs_when_stream_within_cap(demo_config, monkeypatch):
     demo_config.embedding.min_segment_seconds = 0.01
     samples = np.ones((1, 16000), dtype=np.float32)
     monkeypatch.setattr(
-        pipeline_module, "load_audio", lambda path: AudioData(samples=samples, sample_rate=16000)
+        engine_module, "load_audio", lambda path: AudioData(samples=samples, sample_rate=16000)
     )
     diarizer = _Diarizer()
     pipeline = _pipeline(

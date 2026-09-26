@@ -1,7 +1,7 @@
 import numpy as np
 
 from sa_core.utils.speaker_tags import ROBOT_SPEAKER_ID
-from speaker_recognition.persistence import SpeakerRepository
+from sa_speaker.persistence import SpeakerRepository
 
 
 def test_robot_reserved_id_is_persisted_with_robot_tag(tmp_path):

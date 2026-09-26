@@ -10,9 +10,11 @@ connected-component clustering, canonical-target selection, the
 import numpy as np
 import pytest
 
-from speaker_recognition.config.models import SearchConfig, SpeakerManagementConfig
-from speaker_recognition.domain.models import SpeakerProfile, SpeakerReference
-from speaker_recognition.enrollment.dedup import (
+from sa_speaker.config import (
+    SearchConfig,
+    SpeakerManagementConfig,
+)
+from sa_speaker.enrollment.dedup import (
     DuplicateCluster,
     DuplicatePair,
     detect_duplicates,
@@ -20,8 +22,12 @@ from speaker_recognition.enrollment.dedup import (
     serialize_duplicate_cluster,
     serialize_duplicate_pair,
 )
-from speaker_recognition.persistence import SpeakerRepository
-from speaker_recognition.search.numpy_search import NumPySearchBackend
+from sa_speaker.persistence import SpeakerRepository
+from sa_speaker.search.numpy_search import NumPySearchBackend
+from sa_speaker.types import (
+    SpeakerProfile,
+    SpeakerReference,
+)
 
 MODEL_KEY = "unit_test"
 

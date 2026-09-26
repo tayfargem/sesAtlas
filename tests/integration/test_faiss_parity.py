@@ -6,12 +6,16 @@ import pytest
 faiss = pytest.importorskip("faiss")
 
 from sa_core.exceptions import SearchIndexMismatchError  # noqa: E402
-from speaker_recognition.config.models import ApplicationConfig, SearchConfig  # noqa: E402
-from speaker_recognition.domain.models import SpeakerProfile, SpeakerReference  # noqa: E402
-from speaker_recognition.persistence import SpeakerRepository  # noqa: E402
-from speaker_recognition.search.factory import create_search_backend  # noqa: E402
-from speaker_recognition.search.faiss_search import FaissSearchBackend  # noqa: E402
-from speaker_recognition.search.numpy_search import NumPySearchBackend  # noqa: E402
+from sa_speaker.config import SearchConfig  # noqa: E402
+from sa_speaker.persistence import SpeakerRepository  # noqa: E402
+from sa_speaker.search.factory import create_search_backend  # noqa: E402
+from sa_speaker.search.faiss_search import FaissSearchBackend  # noqa: E402
+from sa_speaker.search.numpy_search import NumPySearchBackend  # noqa: E402
+from sa_speaker.types import (  # noqa: E402
+    SpeakerProfile,
+    SpeakerReference,
+)
+from speaker_recognition.config.models import ApplicationConfig  # noqa: E402
 
 
 def test_numpy_faiss_parity_and_persistence(tmp_path):
@@ -232,9 +236,9 @@ def test_hybrid_multi_window_numpy_faiss_parity_with_quality_references(tmp_path
     weights = np.array([0.5, 1.0, 1.5, 2.0, 1.2, 0.8], dtype=np.float32)
     centroid_vector = windows.mean(axis=0)
     centroid = (centroid_vector / np.linalg.norm(centroid_vector)).astype(np.float32)
-    from speaker_recognition.domain.models import QueryEmbeddingSet as QES
+    from sa_speaker.types import QueryEmbeddingSet
 
-    query = QES(
+    query = QueryEmbeddingSet(
         centroid,
         np.ascontiguousarray(windows, dtype=np.float32),
         weights,

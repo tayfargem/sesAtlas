@@ -3,15 +3,15 @@ import json
 import pytest
 
 from sa_core.exceptions import SearchIndexMismatchError
+from sa_speaker.calibration import (
+    apply_calibration,
+    calibration_fingerprint,
+    calibration_scope,
+)
 from speaker_recognition.benchmark.runner import (
     equal_error_rate,
     latency_percentiles,
     verification_rates,
-)
-from speaker_recognition.calibration import (
-    apply_calibration,
-    calibration_fingerprint,
-    calibration_scope,
 )
 from speaker_recognition.config.models import ApplicationConfig
 

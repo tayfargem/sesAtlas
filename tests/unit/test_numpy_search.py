@@ -2,8 +2,8 @@ import numpy as np
 import pytest
 
 from sa_core.exceptions import EmbeddingDimensionMismatchError
-from speaker_recognition.domain.models import SpeakerProfile
-from speaker_recognition.search.numpy_search import NumPySearchBackend
+from sa_speaker.search.numpy_search import NumPySearchBackend
+from sa_speaker.types import SpeakerProfile
 
 
 def profile(identifier, speaker_id, vector):

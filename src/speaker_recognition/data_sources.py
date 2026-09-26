@@ -111,13 +111,13 @@ def detect_folder_layout(root: Path, sample_limit: int = 8) -> dict[str, Any]:
     resolved = root.expanduser().resolve()
     if not resolved.is_dir():
         raise ValueError(f"Folder does not exist: {resolved}")
-    from speaker_recognition.enrollment.gsm import (
+    from sa_speaker.enrollment.gsm import (
         GSM_AGENT_TERM as _GSM_AGENT_TERM,
     )
-    from speaker_recognition.enrollment.gsm import (
+    from sa_speaker.enrollment.gsm import (
         GSM_CUSTOMER_TERM as _GSM_CUSTOMER_TERM,
     )
-    from speaker_recognition.enrollment.gsm import (
+    from sa_speaker.enrollment.gsm import (
         GSM_UNKNOWN_TERM as _GSM_UNKNOWN_TERM,
     )
 

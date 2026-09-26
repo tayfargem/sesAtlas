@@ -4,9 +4,12 @@ import types
 
 import numpy as np
 
+from sa_core.config.models import VadConfig
+from sa_core.types import (
+    AudioStream,
+    SpeechSegment,
+)
 from sa_core.vad.silero_vad import SileroVoiceActivityDetector
-from speaker_recognition.config.models import VadConfig
-from speaker_recognition.domain.models import AudioStream, SpeechSegment
 
 
 def test_empty_primary_vad_retries_lower_thresholds_after_leveling(monkeypatch):

@@ -5,9 +5,12 @@ from unittest.mock import patch
 
 import numpy as np
 
+from sa_core.config.models import DiarizationConfig
 from sa_core.diarization.sherpa_diarizer import SherpaOnnxDiarizer
-from speaker_recognition.config.models import DiarizationConfig
-from speaker_recognition.domain.models import AudioStream, DiarizedSegment
+from sa_core.types import (
+    AudioStream,
+    DiarizedSegment,
+)
 
 
 def test_overlap_is_resolved_when_disabled(tmp_path):
