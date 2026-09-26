@@ -5,7 +5,7 @@ tek yerde toplar. Çalıştırılacak görevlerin güncel listesi kök dizindeki
 tamamlanan bulguların tarihçesi için git geçmişi esastır, uygulama ayrıntıları için kod ve
 modül dokümanları geçerlidir.
 
-Durum doğrulaması: 0.50.0 çalışma ağacı (2026-09-25).
+Durum doğrulaması: 0.57.0 çalışma ağacı (2026-09-26).
 
 ## Güvenlik ve veri yönetişimi
 

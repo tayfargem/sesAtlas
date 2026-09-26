@@ -2,6 +2,11 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.57.1] - 2026-09-26
+
+- fix: correct the UI standard's claim that container deployment does not exist. The repository ships a `Dockerfile` and `config/application-docker.yaml`, so the previous statement that Docker is "not part of this project's scope" was wrong: a container image is supported and documented, and only Kubernetes/managed deployment is out of scope. The file also described storage as single-VM without mentioning the image. This correction was introduced by the 0.50.2 rewrite and is fixed here before the documentation is reorganised.
+- docs: delete `docs/ui-ux-review.md`. Its critical-issues section reviews the retired five-destination workspace, and it claimed a persisted TR/EN language switch that has never existed in the packaged UI (templates and static assets contain no i18n code; the document is fixed at `lang="tr"`). The one still-current item, its "Recommended next iteration" list, is now carried as deferred UX observations in the UI adoption plan.
+
 ## [0.57.0] - 2026-09-26
 
 - feat: Add a dark-mode toggle that persists and follows the OS preference by default. The header gains a 44px theme toggle that publishes aria-pressed for the dark state and an aria-label naming the action it will perform next. The choice is stored in localStorage (sesatlas-theme) and applied as data-theme on the html element. With nothing stored the page follows prefers-color-scheme live; once a choice is made it is never overridden by a later OS change. The OS path still works with JavaScript disabled, because the dark palette remains a CSS media query: its colours were lifted into --dark-* custom properties so the media query and the explicit data-theme=dark rules resolve one shared palette, and an explicit light choice always wins. Two Playwright tests cover persistence across reload, an explicit choice surviving an OS change, and the OS driving the theme when nothing is stored; the dark header was also checked visually.

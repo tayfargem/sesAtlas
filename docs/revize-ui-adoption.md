@@ -327,8 +327,8 @@ hard rules — in particular rule 1/2 (native form and fallback paths keep worki
 global store), and rule 6 (server-rendered HTML stays the single source of truth; do not
 re-implement a partial in JavaScript).
 
-**Deferred, from `docs/ui-ux-review.md` "Recommended next iteration"** — not in scope here,
-recorded so the docs do not drift again: a recent-result summary on the workspace for resuming
-without opening Jobs, and source readiness / catalog coverage beside the primary action.
+**Deferred UX observations**, not in scope here, recorded so the docs do not drift again: a
+recent-result summary on the workspace for resuming without opening Jobs, and source readiness /
+catalog coverage beside the primary action.
 
 Phase D remains unstarted until its gate questions are answered.

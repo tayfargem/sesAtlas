@@ -19,7 +19,7 @@ multi-tenant. Every rule below follows from that number.
 | Audio | native `<audio controls>` + wavesurfer.js 7.8.6 | wavesurfer is **optional enhancement**. |
 | Charts | Chart.js 4.4.3 | Loaded lazily, guarded against non-finite values. |
 | Real-time | SSE for job progress; HTMX polling as default | WebSocket only for true audio streaming. |
-| Storage | local disk + SQLite | Single VM. |
+| Storage | local disk + SQLite | Single host. A Docker image is also shipped (§4). |
 | Jobs | FastAPI `BackgroundTasks` + single-slot `JobManager` | Durable snapshots in `JobStore`. |
 | Build step | **none** | No `npm`, no `node_modules`, no Vite/Webpack/esbuild, no `package.json`. |
 
@@ -86,14 +86,15 @@ sa_core        audio I/O, VAD, diarization, shared types, exceptions, utils
 |---|---|
 | Browser session auth / roles | Not implemented. JSON API keeps its bearer token. Acceptable on a trusted LAN; revisit before any install is shared beyond one company, and before a call-detail surface is added. |
 | Redis / Celery / RQ | Explicitly rejected. Single-slot `JobManager` + `BackgroundTasks` is the intended design for this scale. A general queue is not on the roadmap. |
-| Docker / Kubernetes / managed deploy | Not part of this project's scope. |
+| Container image | `Dockerfile` + `config/application-docker.yaml` | Shipped and documented. Env relocation via `SPEAKER_DATA_DIR` / `SPEAKER_MODEL_DIR`. |
+| Kubernetes / managed deploy | Not part of this project's scope. |
 | ECharts, Bootstrap, Tailwind, Shadcn, component libraries | Rejected on merit. Chart.js and Pico are the choices. |
 | S3 / MinIO | Not planned. Local disk is sufficient at this scale. |
 | Vendored frontend assets | Open decision (§6). |
 
-A previous revision of this file asserted session-cookie auth, a Redis/Celery path and a
-Docker Compose deployment as the "finalized stack". None of those exist and none are
-planned; the table above is the accurate position.
+A previous revision of this file asserted session-cookie auth and a Redis/Celery path as the
+"finalized stack". Neither exists and neither is planned; the table above is the accurate
+position.
 
 ## 5. Known capability limits (do not design around these silently)
 
