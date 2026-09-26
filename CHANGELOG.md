@@ -2,6 +2,13 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.50.2] - 2026-09-26
+
+- docs: rewrite `docs/obey_UI.md` as an as-built UI standard and move the engine-separation and UI-adoption plans into `docs/`.
+  - The old `obey_UI.md` was a pre-implementation recommendation that asserted session-cookie auth, a Redis/Celery path, Docker Compose and ECharts as the finalized stack. None of those exist; Redis/Celery and Docker are explicit non-goals. It now records the implemented stack, ten hard UI rules, the engine/app layering boundaries, and the real capability limits (mono browser input vs the 2-channel `/v1/stream`, no word timestamps, single job slot, SSE without a client).
+  - `sesatlas-engine-split.md` and `revize-ui-adoption.md` moved from the plan workspace into `docs/`, with cross-references updated and all prescriptive version numbers removed (version is decided at commit time).
+  - `docs/README.md` now indexes the governing standard and the plan documents.
+
 ## [0.50.1] - 2026-09-25
 
 - docs: condense the completed operator UI migration plan into a current delivery and compatibility status record.
