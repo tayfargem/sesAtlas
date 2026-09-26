@@ -383,6 +383,13 @@ hata metni suçlanan anahtarı adıyla belirtir (422). Alanlar `ApplicationConfi
 şemasından türetilir (`ui/advanced_settings.py`), etiketler de yapılandırma anahtarlarının
 kendisidir; bölüm başlıkları ve düğmeler çevrilir.
 
+`app.mode` bu ekranda **sunulmaz**, ancak şemada kalır. Hiçbir kod yolu onu okumaz:
+çalışma alanı, kaynak, kayıt, analiz, işler ve katalog ekranları her zaman birlikte
+sunulur, dolayısıyla bir mod açılır listesi hiçbir şeyi değiştirmeyen bir seçenek olurdu.
+Anahtar `config/base.yaml`, `config/demo.yaml` ve kaydedilmiş `.gui-local.json`
+dosyalarında bulunduğu ve `StrictModel` bilinmeyen anahtarları reddettiği için şemadan
+da silinmez; form bu anahtarı görmediği için bir kaydetme işlemi mevcut değerini
+korur.
 Sadece iki YAML dosyası dağıtılır: `config/base.yaml` (tam şema) ve `config/application-docker.yaml`
 (Docker için `SPEAKER_DATA_DIR`/`SPEAKER_MODEL_DIR` relocation). Eski profiller artık
 `config/base.yaml` üzerine CLI `--set key=value` (veya `--key.subkey value` sugar) override setleri

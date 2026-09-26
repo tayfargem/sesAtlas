@@ -15,7 +15,11 @@ from pydantic import BaseModel
 
 from speaker_recognition.api.app import create_app
 from speaker_recognition.config.models import ApplicationConfig
-from speaker_recognition.ui.advanced_settings import advanced_field_groups, iter_advanced_fields
+from speaker_recognition.ui.advanced_settings import (
+    NOT_EDITABLE,
+    advanced_field_groups,
+    iter_advanced_fields,
+)
 from speaker_recognition.ui.i18n import CATALOG, LOCALES, translate
 
 #: The metrics the three calibration/decision sections are keyed by. Their schema
@@ -56,10 +60,48 @@ def _browser_form(config: ApplicationConfig) -> dict[str, Any]:
     return form
 
 
+#: Keys the schema declares that the form withholds, with the reason for each. Written
+#: out here rather than read from the module so that adding an exception there without
+#: recording why it is safe fails this test.
+WITHHELD = {
+    "app.mode": "no code path reads it; every module is served at once, so a mode "
+    "dropdown would be a switch that changes nothing",
+}
+
+
 def test_advanced_form_offers_every_configuration_key(demo_config) -> None:
     rendered = {field.path for field in iter_advanced_fields(demo_config.model_dump(mode="json"))}
 
-    assert rendered == _schema_paths()
+    assert rendered == _schema_paths() - set(WITHHELD)
+
+
+def test_every_withheld_key_is_declared_in_the_module() -> None:
+    assert set(NOT_EDITABLE) == set(WITHHELD)
+    assert all(reason.strip() for reason in WITHHELD.values())
+
+
+def test_advanced_page_does_not_offer_a_withheld_key(demo_config) -> None:
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get("/ui/admin/settings/advanced")
+
+    for key in WITHHELD:
+        assert f'name="{key}"' not in page.text
+    # It is still a real configuration key, so it stays in the saved document.
+    assert demo_config.model_dump(mode="json")["app"]["mode"] == demo_config.app.mode
+
+
+def test_advanced_form_cannot_change_a_withheld_key(demo_config) -> None:
+    """A hand-crafted POST must not reach a key the page does not render."""
+    with TestClient(create_app(demo_config)) as client:
+        response = client.post(
+            "/ui/admin/settings/advanced",
+            data={**_browser_form(demo_config), "action": "apply", "app.mode": "benchmark"},
+            follow_redirects=False,
+        )
+        active = client.get("/v1/config").json()["config"]
+
+    assert response.status_code == 303
+    assert active["app"]["mode"] == demo_config.app.mode
 
 
 def test_advanced_page_renders_every_section_with_a_control(demo_config) -> None:

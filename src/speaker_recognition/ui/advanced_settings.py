@@ -6,7 +6,8 @@ derived from the schema instead of a hand-maintained list: a configuration key i
 editable in the UI the moment it is declared, and a key cannot go missing from the
 page. An annotation this module cannot map raises ``TypeError`` on purpose, so a new
 configuration type shows up as a failing test rather than as a field an administrator
-cannot reach.
+cannot reach. A key the form must not offer is named in :data:`NOT_EDITABLE` with the
+reason, rather than removed from the schema.
 
 Field labels are the configuration keys themselves, dotted (``search.faiss.nprobe``).
 They stay English because ``docs/interface/ui-standard.md`` rule 10 keeps the
@@ -46,6 +47,16 @@ KIND_LIST = "list"
 
 #: Values an HTML form submits for a ticked checkbox.
 _TRUTHY = {"1", "true", "yes", "on"}
+
+#: Keys the schema declares that the form deliberately does not offer.
+#:
+#: `app.mode` names the pipeline stage a build is supposed to run, but no code path
+#: reads it: the workspace, sources, enrolment, analysis, jobs and catalog screens are
+#: all served at once, so a mode dropdown would offer a switch that changes nothing. The
+#: key stays in the schema because the shipped profiles and every saved
+#: `.gui-local.json` set it, and `StrictModel` forbids unknown keys, so removing it
+#: would break loading those files rather than silence a dead option.
+NOT_EDITABLE: frozenset[str] = frozenset({"app.mode"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -246,6 +257,8 @@ def _collect(
     """Walk one configuration model, appending an editable field per leaf value."""
     for name, info in model.model_fields.items():
         path = f"{prefix}{name}"
+        if path in NOT_EDITABLE:
+            continue
         annotation, nullable = _optional(info.annotation)
         raw = values.get(name)
         if isinstance(annotation, type) and issubclass(annotation, BaseModel):
