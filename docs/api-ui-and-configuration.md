@@ -57,8 +57,12 @@ bir frontend derleme adımı yoktur.
 - `/ui/analyze?source=<id>`: kaynak içinden göreli bir ses dosyası seçerek
   `identify`, `verify`, `process`, `emotion` veya `transcribe` işlemini başlatır.
 - `/ui/jobs`: kalıcı iş geçmişi, terminal sonuçları, ilerleme kontrolleri ve CSV
-  dışa aktarımını sunar. Çalışan kartlar HTMX ile yaklaşık bir saniyede bir
-  güncellenir; `/ui/jobs/{jobId}/events` aynı snapshot için SSE alternatifi sunar.
+  dışa aktarımını sunar. Çalışan kartlar SSE akışı (`/ui/jobs/{jobId}/events`) üzerinden
+  yalnızca **bildirim** alır: iş terminal duruma geçtiğinde kart yeniden yine sunucu tarafından,
+  aynı HTMX parça ucundan çizilir (parça JavaScript içinde yeniden uygulanmaz). Akış açılamaz
+  ya da koparsa kart otomatik olarak 1 saniyelik HTMX yoklamasına döner, böylece itme kanalı
+  olmadığında ilerleme donmaz. JavaScript kapalıyken kartta **Durumu yenile** bağlantısı
+  bulunur, yani ilerleme için JavaScript zorunlu değildir.
   Terminal sonuç kartı, sunucunun gömülü gönderdiği sonuç yükünü okuyarak dört görünüm
   çizer: **ses dalgası** (wavesurfer, isteğe bağlı), **konuşmacı zaman çizelgesi**,
   **eşleşme skoru grafiği** (Chart.js, isteğe bağlı) ve **sonuç tabloları**. Konuşmacı

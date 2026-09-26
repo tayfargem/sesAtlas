@@ -485,3 +485,24 @@ def test_speaker_results_accepts_every_operation_envelope():
     assert _speaker_results({}) == []
     assert _speaker_results({"results": "no"}) == []
     assert _speaker_results({"results": [None, "x", {"ok": True}]}) == [{"ok": True}]
+
+
+def test_running_job_card_is_streamed_and_offers_a_no_js_refresh():
+    """The job partial is wired to the SSE stream, not a 1s poll.
+
+    Asserted against the packaged template: with the deterministic fake
+    providers a job finishes before the redirect can be followed, so a rendered
+    running card cannot be produced reliably in a unit test. The runtime
+    behaviour is covered by the Playwright SSE and polling-fallback tests.
+    """
+    from importlib.resources import files
+
+    template = (
+        files("speaker_recognition")
+        .joinpath("ui/templates/partials/job_detail.html")
+        .read_text(encoding="utf-8")
+    )
+    assert 'data-job-stream="{{ job.get(\'jobId\', \'\') }}"' in template
+    assert "delay:1s" not in template
+    # The no-JavaScript path for progress must survive losing the poll.
+    assert "Durumu yenile" in template

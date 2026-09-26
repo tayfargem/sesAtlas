@@ -339,6 +339,78 @@
     });
   };
 
+  // Live job progress. The SSE endpoint is used only as a *notification* channel:
+  // when a job reaches a terminal state the card is re-rendered by the server
+  // through the same HTMX partial endpoint as before, so the partial is never
+  // re-implemented in JavaScript. If the stream cannot be opened or drops, the
+  // previous 1s HTMX poll is restored so the operator still sees progress.
+  const TERMINAL_STATES = new Set(["completed", "failed", "cancelled"]);
+  const openStreams = new Set();
+
+  const enablePollingFallback = (card) => {
+    if (!card || card.dataset.jobPolling === "true") return;
+    const jobId = card.dataset.jobStream;
+    if (!jobId) return;
+    card.dataset.jobPolling = "true";
+    card.setAttribute("hx-get", `/ui/partials/jobs/${encodeURIComponent(jobId)}`);
+    card.setAttribute("hx-trigger", "load delay:1s");
+    card.setAttribute("hx-swap", "outerHTML");
+    if (window.htmx) window.htmx.process(card);
+  };
+
+  const closeStreamsFor = (node) => {
+    openStreams.forEach((source) => {
+      const card = source.__card;
+      if (card && (card === node || card.contains(node) || node.contains(card))) {
+        source.close();
+        openStreams.delete(source);
+      }
+    });
+  };
+
+  const streamJob = (card) => {
+    const jobId = card.dataset.jobStream;
+    if (!jobId || card.dataset.jobStreaming === "true") return;
+    card.dataset.jobStreaming = "true";
+    let source;
+    try {
+      source = new EventSource(`/ui/jobs/${encodeURIComponent(jobId)}/events`);
+    } catch (_) {
+      card.dataset.jobStreaming = "false";
+      enablePollingFallback(card);
+      return;
+    }
+    source.__card = card;
+    openStreams.add(source);
+    source.addEventListener("job", (event) => {
+      let job = null;
+      try {
+        job = JSON.parse(event.data || "null");
+      } catch (_) {
+        return;
+      }
+      if (!job || !TERMINAL_STATES.has(job.state)) return;
+      source.close();
+      openStreams.delete(source);
+      if (window.htmx) {
+        window.htmx.ajax("GET", `/ui/partials/jobs/${encodeURIComponent(jobId)}`, {
+          target: `#job-detail-${jobId}`,
+          swap: "outerHTML",
+        });
+      }
+    });
+    source.onerror = () => {
+      source.close();
+      openStreams.delete(source);
+      card.dataset.jobStreaming = "false";
+      enablePollingFallback(card);
+    };
+  };
+
+  const initJobStreams = () => {
+    document.querySelectorAll("[data-job-stream]").forEach(streamJob);
+  };
+
   const initMedia = () => {
     document.querySelectorAll(".waveform[data-audio-src]").forEach(initWaveform);
     // The speaker timeline needs no optional library, so it is bound first and
@@ -347,6 +419,7 @@
     document.querySelectorAll(".waveform[data-audio-src]").forEach(initSentimentStrip);
     bindTranscriptJumps();
     document.querySelectorAll("[data-analysis-chart]").forEach(initChart);
+    initJobStreams();
   };
 
   const bindAudioPicker = () => {
@@ -400,6 +473,14 @@
   });
 
   document.addEventListener("click", closeTransientDetails);
+  // Never leak a stream when HTMX swaps the card away or the page navigates.
+  document.addEventListener("htmx:beforeCleanupElement", (event) => {
+    closeStreamsFor(event.detail?.elt);
+  });
+  window.addEventListener("pagehide", () => {
+    openStreams.forEach((source) => source.close());
+    openStreams.clear();
+  });
   document.addEventListener("focusout", (event) => {
     const details = event.target.closest("details.menu-dropdown");
     if (details && !details.contains(event.relatedTarget)) {
