@@ -4,7 +4,7 @@ Single source of truth for provider names, named groups and reviewed default
 revisions so that ``MODEL_NAMES``, the argparse ``choices`` and the per-provider
 revisions cannot drift apart. Standalone stdlib-only: ``install_project.py``
 bootstraps the package installation, so nothing here may import
-``speaker_recognition`` at module load.
+``sa_app`` at module load.
 """
 
 MODEL_PROVIDERS: tuple[str, ...] = (

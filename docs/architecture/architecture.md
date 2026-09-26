@@ -14,7 +14,7 @@ sorumluluk taşır ve bağımlılık yönü tek yönlüdür; sınırlar
 `tests/unit/test_architecture_boundaries.py` ile makine tarafından doğrulanır:
 
 ```text
-sa_app   →  sa_core  +  sa_speaker  +  sa_stt  +  sa_emotion   (+ sa_tts, sonraki faz)
+sa_app   →  sa_core  +  sa_speaker  +  sa_stt  +  sa_emotion  +  sa_tts
 sa_speaker / sa_stt / sa_emotion / sa_tts  →  sa_core
 sa_core  →  (başka hiçbir sa_* paketi yoktur)
 ```
@@ -26,8 +26,7 @@ sa_core  →  (başka hiçbir sa_* paketi yoktur)
 | `sa_speaker`          | Konuşmacı motoru: `embedding`, `search`, `matching`, `calibration`, `identification`, `enrollment`, `persistence`, sonuç tipleri (`types.py`), yapılandırma bölümleri (`config.py`) ve `speaker_engine.py` içindeki `SpeakerEngine` cephe sınıfı  | Taşındı                              |
 | `sa_stt`              | Konuşmadan metne: motor ABC'si, sağlayıcı adaptörleri, artifact yazan servis, `stt` yapılandırma bölümü                                                                                                                                           | Taşındı                              |
 | `sa_emotion`          | Akustik duygu ve sentiment: motor ABC'si, Emotion2Vec/fake analizörler, pencere servisi, sonuç tipleri (`types.py`), `emotion` yapılandırma bölümü                                                                                                | Taşındı                              |
-| `sa_tts`              | Konuşma sentezi (uygulama daha sonra)                                                                                                                                                                                                             | Planlanan paket yuvası               |
-| `speaker_recognition` | Yalnızca yeniden dışa aktaran geçici uyumluluk katmanı; 0.5x satırı boyunca kalır, faz 7'de silinir                                                                                                                                               | Uyumluluk                            |
+| `sa_tts` | Konuşma sentezi: yalnız `TTSConfig` bölümü ve paket dokümanı; uygulama `docs/plans/tts.md` kapsamında sonraki fazda | Yer tutucu (kapsam sınırı testi zaten geçerli) |
 
 Aşağıdaki sıralama katmanları ve bugünkü hedef paketlerini birlikte anlatır:
 
@@ -76,9 +75,13 @@ Aşağıdaki modüller **bilinçli olarak ayrı** tutulur; birbirinin kopyası d
   `api/exception_handlers.py`: bu tiplerin HTTP durum kodlarına eşlenmesi.
 - `search/factory.py` ve `stt/factory.py`: sağlayıcı seçimi paket `__init__` yerine ayrı
   dosyada tutulur; gerçek backend sayısı artarsa genişletilir.
-- `speaker_recognition/` altındaki `audio/`, `vad/`, `diarization/`, `utils/`,
-  `exceptions.py`: yalnızca `sa_core`'dan (ve `sa_app.streaming`'dan) yeniden dışa aktarır;
-  fabrika veya iş mantığı içermez.
+- `sa_app/orchestration/emotion_factory.py` ve `sa_app/orchestration/services.py`: somut
+  backend seçimi ve host bileşimi. `sa_speaker/speaker_engine.py` motorun kendi bileşim
+  köküdür; `sa_app` yalnızca onun üstüne emotion ve konuşmadan metne ekler.
+- `src/speaker_recognition/`: ayrıştırma sırasında eski içe aktarma yollarını taşıyan geçici
+  uyumluluk paketiydi; faz 7'de **silindi**. Artık `src/` altında yalnız `sa_*` paketleri var ve
+  `tests/unit/test_architecture_boundaries.py` yeni bir üst düzey paketin eklenmesini
+  reddederek bunu kalıcı kılar.
 
 ## Servis oluşturma
 
@@ -112,7 +115,7 @@ Analiz uçları (`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/diarize`, `/v
 1. API süreci yalnızca `data_sources` güvenlik doğrulaması, geçici yükleme ve `JobManager`
    sıralamasını yapar.
 2. `SubprocessExecutor`, mevcut yapılandırmanın JSON anlık görüntüsünü ve istek parametrelerini
-   bir request dosyasına yazar ve `speaker_recognition.api.inference_worker` modülünü ayrı bir
+   bir request dosyasına yazar ve `sa_app.api.inference_worker` modülünü ayrı bir
    süreçte başlatır (`PYTHONPATH`, paketin fiziksel konumunu içerecek şekilde ayarlanır).
 3. Alt süreç `create_services` ile kendi servis ağacını kurar, `run_operation` dağıtımını
    çalıştırır ve sonucu/hatayı bir çıktı JSON dosyasına yazar.
@@ -136,7 +139,7 @@ ile tavanlanır (bkz. `docs/engines/diarization.md`).
 ## Kaynak bütçesi (thread)
 
 `os.cpu_count()` konağın çekirdeğini raporlar; Docker `--cpus` / `--cpuset-cpus` sınırı yalnızca
-cgroup kotası veya CPU affinity olarak görünür. `speaker_recognition.resources` bu sinyallerden
+cgroup kotası veya CPU affinity olarak görünür. `sa_app.resources` bu sinyallerden
 çekirdek bütçesini tespit eder (cgroup v2 `cpu.max` → v1 `quota/period` → affinity → `cpu_count`),
 bellek bütçesini MiB olarak raporlar ve çalıştırma komutuna makineye özgü `--workers`/thread
 argümanı verme ihtiyacını ortadan kaldırır:

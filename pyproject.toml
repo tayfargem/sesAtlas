@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "speaker-recognition-poc"
-version = "0.63.5"
+version = "0.63.6"
 description = "SesAtlas speaker recognition and voice analysis platform"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
@@ -63,7 +63,7 @@ full = [
 ]
 
 [project.scripts]
-speaker-recognition = "speaker_recognition.cli.main:main"
+speaker-recognition = "sa_app.cli.main:main"
 
 [tool.hatch.build.targets.wheel]
 packages = [
@@ -72,7 +72,7 @@ packages = [
   "src/sa_emotion",
   "src/sa_speaker",
   "src/sa_stt",
-  "src/speaker_recognition",
+  "src/sa_tts",
 ]
 
 [tool.pytest.ini_options]
@@ -88,11 +88,11 @@ line-length = 100
 select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["sa_app", "sa_core", "sa_emotion", "sa_speaker", "sa_stt", "speaker_recognition"]
+known-first-party = ["sa_app", "sa_core", "sa_emotion", "sa_speaker", "sa_stt", "sa_tts"]
 
 [tool.mypy]
 python_version = "3.12"
-packages = ["sa_app", "sa_core", "sa_emotion", "sa_speaker", "sa_stt", "speaker_recognition"]
+packages = ["sa_app", "sa_core", "sa_emotion", "sa_speaker", "sa_stt", "sa_tts"]
 plugins = ["pydantic.mypy"]
 warn_unused_ignores = true
 check_untyped_defs = true

@@ -5,7 +5,7 @@ from sa_app.api.audit import emit_audit_event
 
 
 def test_emit_audit_event_is_structured_and_omits_sensitive_payloads(caplog):
-    with caplog.at_level(logging.INFO, logger="speaker_recognition.audit"):
+    with caplog.at_level(logging.INFO, logger="sa_app.api.audit"):
         emit_audit_event(
             event="speaker_deleted",
             request_id="req-1",

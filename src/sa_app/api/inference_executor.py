@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import speaker_recognition
+import sa_app
 from sa_app.config.assembly import ApplicationConfig
 from sa_app.orchestration.services import ApplicationServices
 from sa_app.resources import child_thread_env
@@ -166,10 +166,10 @@ class SubprocessExecutor(InferenceExecutor):
             Path(output_file).unlink(missing_ok=True)
 
     def _child_env(self, config: ApplicationConfig) -> dict[str, str]:
-        # Prepend the directory that physically contains the speaker_recognition
-        # package (src/ for editable installs, site-packages otherwise) so the
-        # child resolves the worker module no matter the working directory.
-        package_parent = Path(speaker_recognition.__file__).resolve().parent.parent
+        # Prepend the directory that physically contains the sa_app package
+        # (src/ for editable installs, site-packages otherwise) so the child
+        # resolves the worker module no matter the working directory.
+        package_parent = Path(sa_app.__file__).resolve().parent.parent
         env = os.environ.copy()
         existing = env.get("PYTHONPATH")
         env["PYTHONPATH"] = str(package_parent) + (os.pathsep + existing if existing else "")

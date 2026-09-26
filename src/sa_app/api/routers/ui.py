@@ -31,6 +31,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 from pydantic import ValidationError
 
+from sa_app import __version__
 from sa_app.api.helpers import ensure_allowed_data_path
 from sa_app.api.jobs import JobBusyError
 from sa_app.api.serializers import serialize, serialize_reference
@@ -58,7 +59,6 @@ from sa_app.ui.i18n import (
 )
 from sa_core.exceptions import EnrollmentValidationError, SpeakerNotFoundError
 from sa_speaker.enrollment.coherence import build_coherence_report
-from speaker_recognition import __version__
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 UI_ROOT = PACKAGE_ROOT / "ui"

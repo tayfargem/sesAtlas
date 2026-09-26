@@ -38,6 +38,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
+from sa_app import __version__
 from sa_app.application.benchmark_config import apply_benchmark_overrides
 from sa_app.application.benchmark_sources import write_benchmark_manifest
 from sa_app.application.source_resolution import (
@@ -112,7 +113,6 @@ from sa_speaker.enrollment.dedup import (
     detect_duplicates,
     merge_cluster,
 )
-from speaker_recognition import __version__
 
 from .analysis import (
     ANALYSIS_METRICS,
