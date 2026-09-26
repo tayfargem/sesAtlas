@@ -777,6 +777,109 @@ td small {
   margin: .6rem 0 0;
 }
 
+/* Emotion: a time-aligned sentiment strip above a server-rendered window list.
+   The list is the accessible fallback; the strip is the visual summary. */
+.emotion {
+  margin-top: .9rem;
+  padding: .8rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--surface-muted);
+}
+
+.emotion-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin: 0 0 .6rem;
+  font-size: .95rem;
+  font-weight: 800;
+}
+
+.emotion-chip {
+  display: inline-block;
+  padding: .1rem .5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel, rgba(128, 160, 190, .16));
+  font-size: .72rem;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.emotion-chip--positive {
+  border-color: #2f5f4a;
+  background: rgba(80, 211, 154, .18);
+  color: #7ee2a8;
+}
+
+.emotion-chip--negative {
+  border-color: #7c3b47;
+  background: rgba(255, 117, 133, .18);
+  color: #ff9c9c;
+}
+
+.emotion-chip--neutral {
+  border-color: #55627a;
+  background: rgba(140, 160, 190, .16);
+  color: #c6d3e4;
+}
+
+.sentiment-strip {
+  position: relative;
+  height: 1.5rem;
+  margin-bottom: .6rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  background: var(--pico-muted-background, rgba(128, 160, 190, .1));
+  overflow: hidden;
+}
+
+.sentiment-strip[hidden] {
+  display: none;
+}
+
+.sentiment-window {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.sentiment-window--positive { background: rgba(80, 211, 154, .55); }
+.sentiment-window--negative { background: rgba(255, 117, 133, .55); }
+.sentiment-window--neutral { background: rgba(140, 160, 190, .4); }
+
+.emotion-list {
+  display: grid;
+  gap: .3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.emotion-line {
+  display: grid;
+  grid-template-columns: 7.2rem auto minmax(0, 1fr);
+  gap: .5rem;
+  align-items: center;
+  margin: 0;
+  font-size: .85rem;
+}
+
+.emotion-time {
+  color: var(--pico-muted-color, #8fa3b8);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.emotion-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .analysis-chart {
   min-height: 14rem;
   margin: .9rem 0;

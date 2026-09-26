@@ -55,6 +55,40 @@
           </table>
         </div>
         {% endif %}
+        {# The standalone `emotion` operation returns the emotion payload itself,
+           while `process` embeds it under an `emotion` key. Accept both. #}
+        {% set emotion = result.get('emotion') or (result if result.get('tracks') else none) %}
+        {% if emotion %}
+        {% set overall = emotion | emotion_overall %}
+        {% set windows = emotion | emotion_windows %}
+        <section class="emotion" aria-labelledby="emotion-title">
+          <h3 id="emotion-title" class="emotion-heading">
+            Duygu analizi
+            {% if overall %}
+            <span class="emotion-chip emotion-chip--{{ overall.sentiment | lower }}">{{ overall.sentiment }}</span>
+            <span class="emotion-chip">{{ overall.emotion }}</span>
+            {% if overall.emotion_score is not none %}
+            <span class="muted">· %{{ (overall.emotion_score | float * 100) | round(1) }}</span>
+            {% endif %}
+            {% endif %}
+          </h3>
+          {% if windows %}
+          {# The strip is a progressive enhancement; the list below is the fallback. #}
+          <div class="sentiment-strip" data-sentiment-strip hidden aria-label="Duygu zaman çizelgesi"></div>
+          <ol class="emotion-list">
+            {% for window in windows %}
+            <li class="emotion-line">
+              <span class="emotion-time">{{ window.start | timestamp }}–{{ window.end | timestamp }}</span>
+              <span class="emotion-chip emotion-chip--{{ window.sentiment | lower }}">{{ window.sentiment }}</span>
+              <span class="emotion-name">{{ window.emotion }}</span>
+            </li>
+            {% endfor %}
+          </ol>
+          {% else %}
+          <p class="muted">Bu kayıtta duygu penceresi üretilmedi.</p>
+          {% endif %}
+        </section>
+        {% endif %}
         {% set transcript = result.get('transcript') %}
         {% if transcript %}
         {% set lines = transcript.get('segments') | utterances %}
