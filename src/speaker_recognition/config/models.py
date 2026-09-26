@@ -31,6 +31,7 @@ from sa_core.config.models import (
     VadRobustnessConfig as VadRobustnessConfig,
 )
 from sa_core.utils.device import DevicePreference
+from sa_stt.config import STTConfig as STTConfig
 
 
 class EmbeddingConfig(StrictModel):
@@ -70,15 +71,6 @@ class EmotionConfig(StrictModel):
         if self.min_speech_seconds > self.window_seconds:
             raise ValueError("emotion.min_speech_seconds cannot exceed emotion.window_seconds")
         return self
-
-
-class STTConfig(StrictModel):
-    enabled: bool = False
-    provider: Literal["faster_whisper", "wav2vec2", "noisy_whisper"] = "faster_whisper"
-    model: str = "ogulcanakca/faster-whisper-small-tr"
-    device: DevicePreference = "auto"
-    compute_type: Literal["int8", "float16", "float32"] = "int8"
-    output_directory: Path = Path("data/transcripts")
 
 
 class FaissConfig(StrictModel):

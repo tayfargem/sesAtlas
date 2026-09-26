@@ -24,7 +24,7 @@ sa_core  →  (başka hiçbir sa_* paketi yoktur)
 | `sa_core` | Ortak ilkeller: `audio` (okuma, süre sınırı, resampling, kanal kararı, G.711), `vad` (konuşma aralıkları), `diarization` (geçici konuşmacı segmentleri), `utils`, `exceptions`, `types`, `config` (paths/audio/vad/diarization/logging bölümleri) | Taşındı |
 | `sa_app` | Host/denetim katmanı: `streaming/` (telefoni/IVR akışı), servis bileşimi, API, UI, CLI, benchmark | `streaming/` taşındı, kalan fazlarda |
 | `sa_speaker` | Konuşmacı motoru: `embedding`, `search`, `enrollment`, `persistence`, kimlik tanıma/doğrulama, `SpeakerEngine` | Sonraki faz |
-| `sa_stt` | Konuşmadan metne | Sonraki faz |
+| `sa_stt` | Konuşmadan metne: motor ABC'si, sağlayıcı adaptörleri, artifact yazan servis, `stt` yapılandırma bölümü | Taşındı |
 | `sa_emotion` | Akustik duygu ve sentiment | Sonraki faz |
 | `sa_tts` | Konuşma sentezi (uygulama daha sonra) | Planlanan paket yuvası |
 | `speaker_recognition` | Yalnızca yeniden dışa aktaran geçici uyumluluk katmanı; 0.5x satırı boyunca kalır, faz 7'de silinir | Uyumluluk |
@@ -32,7 +32,7 @@ sa_core  →  (başka hiçbir sa_* paketi yoktur)
 Aşağıdaki sıralama bugün hâlâ `src/speaker_recognition/` altında yaşayan katmanları anlatır; her
 fazda ilgili satır hedef pakete taşınır ve buradaki karşılığı güncellenir:
 
-1. `config/`: YAML yükleme ve Pydantic doğrulaması (`sa_app/config` + motor bölümleri).
+1. `config/`: YAML yükleme ve Pydantic doğrulaması (`sa_app/config` + motor bölümleri; `stt` bölümü artık `sa_stt.config`'te).
 2. `domain/`: Ses, segment, aday ve sonuç veri modelleri (`sa_core/types` + `sa_speaker/types` + `sa_emotion/types`).
 3. `audio/`: Dosya okuma, süre sınırı, resampling ve kanal kararı (`sa_core/audio`).
 4. `vad/`: Konuşma zaman aralıkları (`sa_core/vad`).

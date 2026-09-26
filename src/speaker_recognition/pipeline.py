@@ -28,6 +28,7 @@ from sa_core.exceptions import InvalidAudioError, NoSpeechDetectedError
 from sa_core.utils.request_context import request_id_context
 from sa_core.vad import create_vad
 from sa_core.vad.base import VoiceActivityDetector
+from sa_stt import TranscriptionService, create_transcription_service
 from speaker_recognition.calibration import apply_calibration
 from speaker_recognition.config.models import ApplicationConfig
 from speaker_recognition.domain.models import (
@@ -48,7 +49,6 @@ from speaker_recognition.identification import SpeakerIdentifier, SpeakerVerifie
 from speaker_recognition.persistence import SpeakerRepository
 from speaker_recognition.search import create_search_backend
 from speaker_recognition.search.base import SpeakerSearchBackend
-from speaker_recognition.stt import TranscriptionService, create_transcription_service
 
 logger = logging.getLogger("speaker_recognition.pipeline")
 

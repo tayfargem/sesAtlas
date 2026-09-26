@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 
 from sa_core.exceptions import ModelUnavailableError
-from speaker_recognition.config.models import STTConfig
-from speaker_recognition.stt import (
+from sa_stt import (
+    STTConfig,
     STTResult,
     TranscriptionService,
     TranscriptSegment,

@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from sa_stt import STTResult, TranscriptionService, TranscriptSegment
 from speaker_recognition.api.app import create_app
-from speaker_recognition.stt import STTResult, TranscriptionService, TranscriptSegment
 
 
 class StubSTTEngine:

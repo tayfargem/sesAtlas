@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.63.2] - 2026-09-27
+
+- maint: Move speech-to-text into the sa_stt engine package. The transcription engine, its provider adapters, the artifact-writing service and the stt configuration section now live in sa_stt, which builds only on sa_core and imports no other engine. The legacy speaker_recognition.stt package is an import-only shim and the tests point at the new home.
+
 ## [0.63.1] - 2026-09-27
 
 - maint: Move the shared primitives into the sa_core package. Audio, VAD, diarization, utilities, exceptions, the shared dataclasses and the shared configuration sections now live in sa_core; the telephony stream handler moved to the new sa_app host layer because it drives both the speaker pipeline and the emotion service. The speaker_recognition package stays as an import-only compatibility shim, and tests/unit/test_architecture_boundaries.py plus test_engine_import_isolation.py now machine-check the package boundaries.
