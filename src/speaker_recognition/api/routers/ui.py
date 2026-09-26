@@ -384,6 +384,57 @@ def _busy_message(request: Request) -> str:
     return _msg(request, "error.job_busy_detail", kind=kind, detail=detail)
 
 
+def _recent_result(request: Request) -> dict[str, Any] | None:
+    """Newest completed job that carries a result, for the workspace summary.
+
+    The workspace should let an operator resume without opening Jobs, so it reads
+    the durable store rather than the live manager — the summary then survives a
+    restart. Only the fields the card needs are returned; the payload itself
+    stays on the Jobs page.
+    """
+    try:
+        jobs = request.app.state.job_store.list(10)
+    except Exception:
+        return None
+    for job in jobs:
+        if not isinstance(job, dict) or job.get("state") != "completed":
+            continue
+        if job.get("result") is None:
+            continue
+        return {
+            "jobId": str(job.get("jobId") or ""),
+            "kind_key": _JOB_KIND_LABEL_KEYS.get(str(job.get("kind") or ""), "jobkind.other"),
+            "name": str(job.get("currentFile") or "").strip(),
+        }
+    return None
+
+
+def _workspace_readiness(request: Request, sources: list[dict[str, Any]]) -> dict[str, Any]:
+    """Source readiness and catalog coverage for the workspace header.
+
+    Readiness is derived from the already-resolved source list; coverage needs the
+    repository, so it is queried inside the runtime lease and degrades to
+    ``catalog_available: False`` when the runtime or database is unreachable,
+    rather than taking the whole page down.
+    """
+    readiness: dict[str, Any] = {
+        "sources_ready": sum(1 for source in sources if source.get("enabled", True)),
+        "sources_total": len(sources),
+        "catalog_available": False,
+        "catalog_covered": 0,
+        "catalog_total": 0,
+    }
+    try:
+        with request.app.state.service_state.lease() as runtime:
+            rows = runtime.repository.list_speakers(include_inactive=False)
+    except Exception:
+        return readiness
+    readiness["catalog_available"] = True
+    readiness["catalog_total"] = len(rows)
+    readiness["catalog_covered"] = sum(1 for row in rows if int(row["profile_count"] or 0) > 0)
+    return readiness
+
+
 def _locale_context(request: Request) -> dict[str, Any]:
     """Locale helpers for partials that render outside the page shell.
 
@@ -802,7 +853,18 @@ def workspace_ui(request: Request):
     tab = request.query_params.get("tab", "").strip()
     if tab in _LEGACY_TABS:
         return RedirectResponse(_legacy_location(request, "/ui/workspace"), status_code=307)
-    return _render(request, "workspace.html", context={"active_page": "workspace"})
+    sources = available_data_sources(
+        request.app.state.data_sources, request.app.state.service_state.config
+    )
+    return _render(
+        request,
+        "workspace.html",
+        context={
+            "active_page": "workspace",
+            "recent_result": _recent_result(request),
+            "readiness": _workspace_readiness(request, sources),
+        },
+    )
 
 
 @router.get("/ui/sources", response_class=HTMLResponse, include_in_schema=False)

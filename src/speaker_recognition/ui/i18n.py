@@ -568,6 +568,32 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Analiz ve işler bir sonraki adımda",
         "en": "Analysis and jobs are the next step",
     },
+    "ws.ready.label": {"tr": "Hazırlık durumu", "en": "Readiness"},
+    "ws.ready.sources": {
+        "tr": "Kaynak: {ready}/{total} hazır",
+        "en": "Sources: {ready}/{total} ready",
+    },
+    "ws.ready.coverage": {
+        "tr": "Katalog: {covered}/{total} konuşmacı",
+        "en": "Catalog: {covered}/{total} speakers",
+    },
+    "ws.ready.coverage_empty": {
+        "tr": "Katalog: henüz konuşmacı yok",
+        "en": "Catalog: no speakers yet",
+    },
+    "ws.ready.coverage_unavailable": {
+        "tr": "Katalog: okunamadı",
+        "en": "Catalog: unavailable",
+    },
+    "ws.recent.eyebrow": {"tr": "Son sonuç", "en": "Recent result"},
+    "ws.recent.empty_title": {"tr": "Sonuç bekleniyor", "en": "No result yet"},
+    "ws.recent.empty": {
+        "tr": "Tamamlanmış bir sonuç yok; bir kayıt veya analiz "
+        "başlattığınızda burada görünür.",
+        "en": "No completed result yet; a registration or analysis appears here.",
+    },
+    "ws.recent.open": {"tr": "İşi aç", "en": "Open job"},
+    "ws.recent.jobs": {"tr": "İşlere git", "en": "Go to Jobs"},
 
     # --- job strip ---------------------------------------------------------
     "strip.idle": {"tr": "Hazır", "en": "Ready"},

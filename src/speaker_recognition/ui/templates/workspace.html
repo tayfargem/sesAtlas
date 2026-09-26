@@ -8,6 +8,18 @@
     <p class="lede">{{ t('ws.lede') }}</p>
   </div>
   <div class="hero-actions">
+    <div class="hero-status" role="group" aria-label="{{ t('ws.ready.label') }}">
+      <span class="status {% if readiness.sources_ready %}status-completed{% endif %}">{{ t('ws.ready.sources', ready=readiness.sources_ready, total=readiness.sources_total) }}</span>
+      {% if readiness.catalog_available %}
+        {% if readiness.catalog_total %}
+          <span class="status {% if readiness.catalog_covered %}status-completed{% endif %}">{{ t('ws.ready.coverage', covered=readiness.catalog_covered, total=readiness.catalog_total) }}</span>
+        {% else %}
+          <span class="status">{{ t('ws.ready.coverage_empty') }}</span>
+        {% endif %}
+      {% else %}
+        <span class="status">{{ t('ws.ready.coverage_unavailable') }}</span>
+      {% endif %}
+    </div>
     <a class="button primary" href="/ui/sources">{{ t('ws.choose_source') }}</a>
     <a class="button secondary" href="/ui/enroll{% if selected_source %}?source={{ selected_source.id }}{% endif %}">{{ t('ws.enroll_now') }}</a>
   </div>
@@ -72,6 +84,32 @@
     </ul>
     {% if source_warning %}
       <p class="notice warning">{{ source_warning }}</p>
+    {% endif %}
+  </aside>
+
+  <aside class="card recent-result">
+    <div class="card-heading">
+      <div>
+        <p class="eyebrow">{{ t('ws.recent.eyebrow') }}</p>
+        {% if recent_result %}
+          <h2>{{ recent_result.name or t(recent_result.kind_key) }}</h2>
+        {% else %}
+          <h2>{{ t('ws.recent.empty_title') }}</h2>
+        {% endif %}
+      </div>
+    </div>
+    {% if recent_result %}
+      {% if recent_result.name %}
+        <p class="muted">{{ t(recent_result.kind_key) }}</p>
+      {% endif %}
+      <div class="button-row">
+        <a class="button secondary" href="/ui/jobs?job={{ recent_result.jobId }}">{{ t('ws.recent.open') }}</a>
+      </div>
+    {% else %}
+      <p class="muted">{{ t('ws.recent.empty') }}</p>
+      <div class="button-row">
+        <a class="button secondary" href="/ui/jobs">{{ t('ws.recent.jobs') }}</a>
+      </div>
     {% endif %}
   </aside>
 </div>

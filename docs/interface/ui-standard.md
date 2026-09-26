@@ -200,6 +200,9 @@ delivered shares one contract with the API:
 - Source paths are shown only for explicitly managed source records.
 - The shell ships in Turkish (default) and English, presentation-only, switched by a
   cookie-backed link that works without JavaScript (§4a).
+- The workspace header reports source readiness and catalog coverage beside the primary
+  action, and a grid card links to the newest completed result so an operator can resume
+  without opening Jobs.
 
 **Compatibility and retirement.** Legacy `?tab=` links and old page URLs remain safe 307
 redirects. Retired CSS/JS URLs redirect to `/ui/assets/app.css` or `/ui/assets/app.js`. The

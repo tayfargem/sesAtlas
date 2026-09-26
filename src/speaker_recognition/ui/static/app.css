@@ -274,6 +274,15 @@ body {
   gap: .6rem;
 }
 
+/* Readiness pills sit beside the primary action; a column keeps the labels and
+   the buttons on one baseline without letting long catalog text widen the hero. */
+.hero-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: .3rem;
+}
+
 .page-heading {
   align-items: start;
   margin-bottom: 1.6rem;
@@ -1506,6 +1515,11 @@ td small {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: .5rem;
+  }
+
+  .hero-status {
+    grid-column: 1 / -1;
+    align-items: flex-start;
   }
 
   .hero-actions .button {

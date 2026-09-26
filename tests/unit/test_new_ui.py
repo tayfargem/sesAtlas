@@ -1,5 +1,6 @@
 """Route and progressive-enhancement tests for the Jinja operator UI."""
 
+import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -10,6 +11,13 @@ from fastapi.testclient import TestClient
 from speaker_recognition.api.app import create_app
 from speaker_recognition.api.serializers import serialize
 from speaker_recognition.api.workflows import safe_ui_result
+
+
+def _readiness_counts(page: str) -> tuple[int, int]:
+    """Pull the `Kaynak: ready/total hazır` figures out of the workspace hero."""
+    match = re.search(r"Kaynak: (\d+)/(\d+) hazır", page)
+    assert match, "the workspace did not render source readiness"
+    return int(match.group(1)), int(match.group(2))
 
 
 def test_new_workspace_renders_packaged_shell_and_asset(demo_config):
@@ -28,6 +36,84 @@ def test_new_workspace_renders_packaged_shell_and_asset(demo_config):
     assert asset.status_code == 200
     assert asset.headers["content-type"].startswith("text/css")
     assert ".workflow" in asset.text
+
+
+def test_workspace_summarises_the_latest_completed_result(demo_config):
+    with TestClient(create_app(demo_config)) as client:
+        app = client.app
+        app.state.job_store.save(
+            "older-result",
+            "-",
+            "analyze",
+            {
+                "jobId": "older-result",
+                "kind": "analyze",
+                "state": "completed",
+                "currentFile": "alice/sample.wav",
+                "result": {"candidates": []},
+            },
+        )
+        # A newer job without a result must not hide the resumable one.
+        app.state.job_store.save(
+            "newer-running",
+            "-",
+            "enroll",
+            {
+                "jobId": "newer-running",
+                "kind": "enroll",
+                "state": "running",
+                "currentFile": "bob/one.wav",
+            },
+        )
+        page = client.get("/ui/workspace")
+
+    assert page.status_code == 200
+    assert "Son sonuç" in page.text
+    assert "/ui/jobs?job=older-result" in page.text
+    assert "alice/sample.wav" in page.text
+    assert "newer-running" not in page.text
+
+
+def test_workspace_reports_source_readiness_and_catalog_coverage(demo_config, tmp_path):
+    source_root = tmp_path / "readiness-recordings"
+    speaker_root = source_root / "alice"
+    speaker_root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate * 2, dtype=np.float32) / sample_rate
+    tone = (0.25 * np.sin(2 * np.pi * 220 * time)).astype(np.float32)
+    sf.write(speaker_root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        empty = client.get("/ui/workspace")
+        assert _readiness_counts(empty.text)[0] == 0
+        assert "Katalog: henüz konuşmacı yok" in empty.text
+
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Readiness recordings", "path": str(source_root), "sourceType": "folder"},
+        )
+        source_id = added.json()["source"]["id"]
+        enrollment = client.post(
+            "/ui/enroll",
+            data={"source_id": source_id, "selection": "all"},
+            follow_redirects=False,
+        )
+        assert enrollment.status_code == 303
+
+        empty_total = _readiness_counts(empty.text)[1]
+        ready = client.get("/ui/workspace")
+        added_ready, added_total = _readiness_counts(ready.text)
+        # The new folder is counted and is enabled.
+        assert added_ready > 0
+        assert added_total > empty_total
+        assert "Katalog: 1/1 konuşmacı" in ready.text
+
+        client.post(f"/ui/sources/{source_id}/toggle", follow_redirects=False)
+        disabled = client.get("/ui/workspace")
+        disabled_ready, disabled_total = _readiness_counts(disabled.text)
+        # Disabling the folder drops exactly one ready source, not the total.
+        assert disabled_ready == added_ready - 1
+        assert disabled_total == added_total
 
 
 def test_ui_result_sanitizer_removes_paths_from_nested_job_results():
@@ -270,9 +356,10 @@ def test_enroll_and_analyze_explain_a_source_that_is_not_usable(demo_config, tmp
         source_id = added.json()["source"]["id"]
 
         # A usable source renders the working form with no warning.
-        assert "kaynağı şu anda kullanılamıyor" not in client.get(
-            f"/ui/enroll?source={source_id}"
-        ).text
+        assert (
+            "kaynağı şu anda kullanılamıyor"
+            not in client.get(f"/ui/enroll?source={source_id}").text
+        )
 
         # A disabled source is named in the warning on both operator pages.
         toggled = client.post(f"/ui/sources/{source_id}/toggle", follow_redirects=False)
@@ -489,11 +576,7 @@ def test_score_chart_stays_hidden_until_it_is_painted():
     )
     assert "data-analysis-chart hidden" in template
 
-    script = (
-        files("speaker_recognition")
-        .joinpath("ui/static/app.js")
-        .read_text(encoding="utf-8")
-    )
+    script = files("speaker_recognition").joinpath("ui/static/app.js").read_text(encoding="utf-8")
     assert "element.hidden = false;" in script
     # The chart dataset label is localised through the catalogue, not hard-coded.
     assert 'label: t("result.col.similarity")' in script

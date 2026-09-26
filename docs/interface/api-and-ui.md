@@ -41,7 +41,12 @@ bir frontend derleme adımı yoktur.
 
 - `/` ve `/ui` 307 ile `/ui/workspace` adresine gider.
 - `/ui/workspace`: kaynak → kayıt → analiz sırasını gösteren yeni server-rendered
-  çalışma alanı.
+  çalışma alanı. Başlıkta birincil eylemin yanında kaynak hazırlığı (`Kaynak: n/m hazır`)
+  ve katalog kapsamı (`Katalog: kapsanan/toplam konuşmacı`) gösterilir; kapsam runtime
+  kiralanamazsa `Katalog: okunamadı` ile geri düşer. Izgaradaki kart, dayanıklı depodaki
+  sonuç taşıyan en yeni tamamlanmış işe bağlantı verir; böylece operatör İşler'i açmadan
+  kaldığı yerden devam edebilir. Tamamlanmış sonuç yoksa kart İşler'e yönlendiren boş
+  durumu gösterir.
 - `/ui/sources`: izinli veri köklerinden klasör/SQLite kaynağı ekleme, etkinleştirme,
   kaldırma ve envanter önizleme ekranıdır. Formlar JavaScript olmadan da POST edilebilir;
   HTMX etkinse liste parçası yenilenir. İzinli kök gezginindeki klasör/veritabanı
