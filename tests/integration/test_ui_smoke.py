@@ -553,6 +553,98 @@ def test_emotion_result_renders_sentiment_strip_and_window_list(
             browser.close()
 
 
+def test_identity_gauge_is_server_rendered_without_javascript(
+    live_server: str, tone_factory, tmp_path
+) -> None:
+    """The identity gauge renders from the server with no optional library.
+
+    Also pins the accessibility contract: the arc is decorative and the score,
+    identity and decision are real text, so the headline survives with every CDN
+    blocked and every script disabled.
+    """
+    source_root = tmp_path / "gauge"
+    (source_root / "alice").mkdir(parents=True)
+    tone_factory("gauge/alice/one.wav", 330, duration=3.0)
+    tone_factory("gauge/alice/two.wav", 440, duration=3.0)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        context = browser.new_context(java_script_enabled=False)
+        page = context.new_page()
+        try:
+            created = page.request.post(
+                f"{live_server}/v1/data-sources",
+                data=json.dumps(
+                    {
+                        "name": "Gauge",
+                        "path": str(source_root),
+                        "sourceType": "folder",
+                        "folderLayout": "flat",
+                    }
+                ),
+                headers={"Content-Type": "application/json"},
+            )
+            assert created.ok, created.text()
+            source_id = created.json()["source"]["id"]
+
+            # Register a speaker so an identity decision can be produced.
+            # With JavaScript off there is no HTMX polling, so a no-JS operator
+            # reloads the job page; the test does the same.
+            page.goto(f"{live_server}/ui/enroll?source={source_id}", wait_until="load")
+            page.locator("input[name='selection'][value='all']").check()
+            page.get_by_role("button", name="Kaydı başlat").click()
+            page.wait_for_url("**/ui/jobs?job=*")
+            _reload_until_job_completes(page)
+            # Identify needs someone to match against, so prove the enrolment stuck.
+            registered = page.request.get(f"{live_server}/v1/speakers").json()
+            assert registered.get("speakers"), "enrolment registered no speaker"
+
+            page.goto(
+                f"{live_server}/ui/analyze?source={source_id}", wait_until="load"
+            )
+            page.locator("#analysis-file").select_option("alice/two.wav")
+            page.locator("#analysis-operation").select_option("identify")
+            page.get_by_role("button", name="Analizi başlat").click()
+            page.wait_for_url("**/ui/jobs?job=*")
+            _reload_until_job_completes(page)
+
+            gauge = page.locator(".identity-gauge")
+            assert gauge.count() == 1
+            # The decorative arc is hidden from assistive tech.
+            assert page.locator(".gauge").get_attribute("aria-hidden") == "true"
+            sweep = page.locator(".gauge").get_attribute("style")
+            assert "--gauge-pct" in sweep
+            # The readable headline is plain text, not a canvas.
+            assert page.locator(".identity-name").inner_text().strip()
+            assert page.locator(".identity-score strong").inner_text().strip()
+            assert page.locator(".identity-decision").inner_text().strip()
+        finally:
+            context.close()
+            browser.close()
+
+
+def _reload_until_job_completes(page: Any, attempts: int = 20) -> None:
+    """Reload the job page until it reports a terminal state.
+
+    Used by the JavaScript-disabled test: with no HTMX there is no live polling,
+    so the operator (and this helper) refresh to see the finished result.
+    """
+    for _ in range(attempts):
+        state = page.locator(".job-detail .status")
+        if state.count() and state.first.inner_text().strip() in {
+            "completed",
+            "failed",
+            "cancelled",
+        }:
+            return
+        page.reload(wait_until="load")
+        time.sleep(0.25)
+    raise AssertionError("job did not reach a terminal state")
+
+
 def test_legacy_deep_links_resolve_to_new_pages(live_server: str) -> None:
     """Old tab URLs remain safe redirects while their pages are phased out."""
     with sync_playwright() as playwright:

@@ -880,6 +880,77 @@ td small {
   overflow-wrap: anywhere;
 }
 
+/* Identity gauge: a decorative server-rendered arc. The score, identity and
+   decision beside it are the accessible content, so the arc is aria-hidden and
+   needs no chart library. */
+.identity-gauge {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: .9rem 0;
+  padding: .8rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--surface-muted);
+}
+
+.gauge {
+  position: relative;
+  flex: 0 0 84px;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--pico-primary-background, #1769aa) calc(var(--gauge-pct, 0) * 1%),
+    rgba(128, 160, 190, .22) 0
+  );
+}
+
+.gauge-hole {
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  background: var(--pico-background, #0e1826);
+}
+
+.identity-copy {
+  min-width: 0;
+}
+
+.identity-name {
+  margin: 0 0 .2rem;
+  font-size: 1.1rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.identity-score {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin: 0 0 .2rem;
+  font-size: .85rem;
+}
+
+.identity-score strong {
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.identity-decision {
+  margin: 0;
+  font-size: .8rem;
+  font-weight: 800;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+
+.identity-decision--match { color: var(--pico-success, #50d39a); }
+.identity-decision--unknown { color: var(--pico-warning, #ffc963); }
+.identity-decision--not_run,
+.identity-decision--reject { color: var(--pico-muted-color, #8fa3b8); }
+
 .analysis-chart {
   min-height: 14rem;
   margin: .9rem 0;

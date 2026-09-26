@@ -207,12 +207,51 @@ def _emotion_overall(emotion: Any) -> dict[str, Any] | None:
     return None
 
 
+def _speaker_results(result: Any) -> list[dict[str, Any]]:
+    """Per-speaker identification rows, whatever shape the operation returned.
+
+    The UI analyze flow produces different envelopes per operation:
+    `identify` (multi-metric) returns `{results: [SpeakerResult, ...]}`,
+    `process` returns `{speakers: [SpeakerResult, ...]}`, and a plain
+    candidate result exposes `{candidates: [...]}`. The result card reads all
+    three so the identity gauge and the match table are not limited to `process`.
+    """
+    if not isinstance(result, dict):
+        return []
+    for key in ("results", "speakers"):
+        rows = result.get(key)
+        if isinstance(rows, list):
+            return [row for row in rows if isinstance(row, dict)]
+    candidates = result.get("candidates")
+    if isinstance(candidates, list):
+        return [{"candidates": [c for c in candidates if isinstance(c, dict)]}]
+    return []
+
+
+def _similarity_pct(value: Any) -> float:
+    """Map a similarity score onto a 0–100 gauge sweep.
+
+    Scores are similarities and may be negative (cosine runs -1..1), so the value
+    is clamped into the range rather than trusted. The raw score is always shown
+    as text next to the gauge, so this only drives the arc length.
+    """
+    try:
+        score = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    if score != score:  # NaN
+        return 0.0
+    return max(0.0, min(100.0, (score + 1.0) / 2.0 * 100.0))
+
+
 templates.env.filters["duration"] = _duration
 templates.env.filters["bytes"] = _bytes
 templates.env.filters["timestamp"] = _timestamp
 templates.env.filters["utterances"] = _utterances
 templates.env.filters["emotion_windows"] = _emotion_windows
 templates.env.filters["emotion_overall"] = _emotion_overall
+templates.env.filters["similarity_pct"] = _similarity_pct
+templates.env.filters["speaker_results"] = _speaker_results
 
 
 def _selected_source(request: Request, sources: list[dict[str, Any]]) -> dict[str, Any] | None:

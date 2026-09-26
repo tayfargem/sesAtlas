@@ -51,9 +51,18 @@
 
   const numeric = (value) => (Number.isFinite(Number(value)) ? Number(value) : null);
 
-  // Flattens every speaker segment the payload carries, in time order. The
-  // `process` operation nests them under `speakers[]`; the dedicated diarize
-  // operation returns a flat `segments[]` list. Both are accepted.
+  // Per-speaker identification rows, mirroring the `speaker_results` Jinja filter.
+  // The UI analyze flow uses a different envelope per operation: identify returns
+  // {results: []}, process returns {speakers: []}, a bare candidate result exposes
+  // {candidates: []}, and the diarize operation returns {segments: []}.
+  const speakerRows = (payload) => {
+    if (Array.isArray(payload?.results)) return payload.results.filter((r) => r && typeof r === "object");
+    if (Array.isArray(payload?.speakers)) return payload.speakers.filter((r) => r && typeof r === "object");
+    if (Array.isArray(payload?.candidates)) return [{ candidates: payload.candidates }];
+    return [];
+  };
+
+  // Flattens every speaker segment the payload carries, in time order.
   const collectSegments = (payload) => {
     const rows = [];
     const push = (segment, speaker, identity) => {
@@ -67,17 +76,25 @@
         identity: identity ? String(identity) : "",
       });
     };
-    if (Array.isArray(payload?.speakers)) {
-      payload.speakers.forEach((speaker) => {
-        (speaker.segments || []).forEach((segment) =>
-          push(segment, speaker.speakerLabel, speaker.identity),
-        );
-      });
-    }
+    speakerRows(payload).forEach((speaker) => {
+      (speaker.segments || []).forEach((segment) =>
+        push(segment, speaker.speakerLabel, speaker.identity),
+      );
+    });
     if (!rows.length && Array.isArray(payload?.segments)) {
       payload.segments.forEach((segment) => push(segment, segment?.speakerLabel));
     }
-    return rows.sort((a, b) => a.start - b.start);
+    // `identify` returns one row per matching metric, so the same segment can
+    // arrive several times; keep one strip per distinct time range.
+    const seen = new Set();
+    return rows
+      .filter((row) => {
+        const key = `${row.label}|${row.start}|${row.end}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .sort((a, b) => a.start - b.start);
   };
 
   const readPayload = (element) => {
@@ -182,8 +199,9 @@
   };
 
   const chartScores = (payload) => {
-    if (Array.isArray(payload?.speakers)) {
-      return payload.speakers.flatMap((speaker) =>
+    const rows = speakerRows(payload);
+    if (rows.length) {
+      return rows.flatMap((speaker) =>
         (speaker.candidates || []).map((candidate) => ({
           label: candidate.speakerId || "—",
           value: Number(candidate.similarity),
@@ -201,7 +219,7 @@
 
   const initChart = (element) => {
     if (element.dataset.enhanced === "true") return;
-    const payloadElement = element.parentElement?.querySelector("script.analysis-result");
+    const payloadElement = element.closest("[data-result]")?.querySelector("script.analysis-result");
     if (!payloadElement) return;
     let payload;
     try {

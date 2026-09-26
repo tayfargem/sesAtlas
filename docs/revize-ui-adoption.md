@@ -165,11 +165,20 @@ template change plus a bounded addition to `static/app.js`. Touch points per ste
   timeline above it. This also avoids a second CDN dependency.
   **Two payload shapes handled:** the standalone `emotion` operation returns the emotion
   object at the top level (`tracks`), while `process` nests it under `emotion`.
-- [ ] **A4 Radial identity gauge** — replace/augment the flat bar with a Chart.js doughnut for
-  the top-1 similarity and decision. Keep the existing candidate bar chart for the full list;
-  the gauge is the headline.
-  **Verify:** Playwright test asserting the gauge renders the payload similarity and the
-  decision badge matches.
+- [x] **A4 Identity gauge.**
+  **Delivered:** a headline gauge showing the top-1 identity, its raw similarity, the
+  metric and the MATCH/UNKNOWN decision. Rendered **entirely on the server** as a
+  conic-gradient arc: the arc is `aria-hidden` and the score/identity/decision are real
+  text, so the whole thing works with JavaScript disabled and every CDN blocked.
+  **Deviation from the original step, deliberate:** it was specified as a Chart.js doughnut.
+  A one-value arc does not need a charting library, and a server-rendered gauge has a
+  stronger guarantee: the headline cannot be lost to a script failure.
+  **Pre-existing gap found and fixed:** the result card only read `speakers`/`candidates`,
+  but the `identify` operation returns `results[]`. An `identify` job therefore rendered
+  *nothing* but raw JSON. A new `speaker_results` filter normalises all three envelopes, so
+  the gauge, the match table, the score chart and the speaker timeline now work for
+  `identify` as well as `process`. The match table also gained a Metrik column, which
+  matters for the multi-metric `identify` result.
 
 **Phase A adds no backend.** If a step reveals missing data, stop and re-plan rather than
 widening the contract silently.
