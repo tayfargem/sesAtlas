@@ -95,6 +95,14 @@ def live_server_with_stt(demo_config, tmp_path) -> Iterator[str]:
     yield from _serve(demo_config, configure)
 
 
+@pytest.fixture
+def live_server_emotion(demo_config) -> Iterator[str]:
+    """A server with the deterministic fake emotion provider enabled."""
+    demo_config.emotion.enabled = True
+    demo_config.emotion.provider = "fake"
+    yield from _serve(demo_config)
+
+
 def test_new_workspace_is_responsive_and_navigation_works(live_server: str) -> None:
     """The Jinja shell is usable at phone width and uses path-based navigation."""
     with sync_playwright() as playwright:
@@ -476,6 +484,71 @@ def test_transcript_renders_utterances_and_seeks_on_click(
                 "() => {const a=document.querySelector('audio.audio-preview');"
                 "return a && Math.abs(a.currentTime - 1.7) < 0.05;}"
             )
+        finally:
+            browser.close()
+
+
+def test_emotion_result_renders_sentiment_strip_and_window_list(
+    live_server_emotion: str, tone_factory, tmp_path
+) -> None:
+    """An emotion result shows a sentiment strip plus a readable window list."""
+    source_root = tmp_path / "emotion-ui"
+    (source_root / "alice").mkdir(parents=True)
+    tone_factory("emotion-ui/alice/one.wav", 330, duration=6.0)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            created = page.request.post(
+                f"{live_server_emotion}/v1/data-sources",
+                data=json.dumps(
+                    {
+                        "name": "Emotion UI",
+                        "path": str(source_root),
+                        "sourceType": "folder",
+                        "folderLayout": "flat",
+                    }
+                ),
+                headers={"Content-Type": "application/json"},
+            )
+            assert created.ok, created.text()
+            source_id = created.json()["source"]["id"]
+
+            page.goto(
+                f"{live_server_emotion}/ui/analyze?source={source_id}", wait_until="load"
+            )
+            page.locator("#analysis-file").select_option("alice/one.wav")
+            page.locator("#analysis-operation").select_option("emotion")
+            page.get_by_role("button", name="Analizi başlat").click()
+            page.wait_for_url("**/ui/jobs?job=*")
+            page.wait_for_function(
+                "() => document.querySelector('.job-detail .status')"
+                "?.textContent.trim() === 'completed'"
+            )
+
+            expected = page.evaluate(
+                "() => {const p=JSON.parse(document.querySelector"
+                "('script.analysis-result').textContent);"
+                "const e=p.emotion||p;"
+                "return (e.tracks||[]).reduce((n,t)=>n+(t.windows||[])"
+                ".filter(w=>w.summary).length,0);}"
+            )
+            assert expected > 0, "payload carried no emotion windows to show"
+
+            # The server-rendered list is the accessible fallback and needs no JS.
+            listed = page.locator(".emotion-line").count()
+            assert listed == expected, f"expected {expected} lines, rendered {listed}"
+            assert page.locator(".emotion-chip").count() >= 1
+
+            # The strip is the visual summary and needs no optional library.
+            page.wait_for_selector(".sentiment-strip:not([hidden]) .sentiment-window")
+            drawn = page.locator(".sentiment-window").count()
+            assert drawn == expected, f"expected {expected} windows, drew {drawn}"
+            assert page.locator(".sentiment-window").first.get_attribute("title")
         finally:
             browser.close()
 

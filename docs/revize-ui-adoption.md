@@ -154,12 +154,17 @@ template change plus a bounded addition to `static/app.js`. Touch points per ste
   payload**. It is a data gap, not a UI choice; a two-column view would need the STT layer to
   emit channel attribution first. Until then a timestamped, clickable list is the honest
   rendering.
-- [ ] **A3 Emotion / sentiment timeline** — Chart.js line or stepped bar over
-  `tracks[].windows[]` plotting `startSeconds`/`endSeconds` against dominant sentiment, plus a
-  summary chip. Reuse the existing chart bootstrap and the existing
-  `bail on non-finite` guard.
-  **Verify:** Playwright test on the `emotion` operation asserting the canvas renders and the
-  window count matches the payload.
+- [x] **A3 Emotion / sentiment timeline.**
+  **Delivered:** an emotion result renders a *Duygu analizi* block — dominant emotion and
+  sentiment chips in the heading, a time-aligned sentiment strip (green/red/grey per
+  `tracks[].windows[]`), and a timestamped window list. The list is server-rendered and is
+  the accessible fallback; the strip needs no optional library, like the speaker timeline.
+  **Deviation from the original step, deliberate:** it was specified as a Chart.js line/bar
+  chart. Sentiment here is a per-window *label* over a time range, not a numeric series, so
+  a bar chart of window indices would read worse than a strip that lines up with the speaker
+  timeline above it. This also avoids a second CDN dependency.
+  **Two payload shapes handled:** the standalone `emotion` operation returns the emotion
+  object at the top level (`tracks`), while `process` nests it under `emotion`.
 - [ ] **A4 Radial identity gauge** — replace/augment the flat bar with a Chart.js doughnut for
   the top-1 similarity and decision. Keep the existing candidate bar chart for the full list;
   the gauge is the headline.

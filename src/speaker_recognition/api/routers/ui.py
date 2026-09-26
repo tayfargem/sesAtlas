@@ -139,10 +139,80 @@ def _utterances(segments: Any, gap: float = 0.6) -> list[dict[str, Any]]:
     return merged
 
 
+def _emotion_windows(emotion: Any) -> list[dict[str, Any]]:
+    """Flatten emotion tracks into one time-ordered list of labelled windows.
+
+    Handles both shapes the API produces: a standalone `emotion` result and the
+    copy embedded in a `process` payload. Windows without a summary (no speech
+    found in that window) are dropped because they carry no sentiment to show.
+    """
+    if not isinstance(emotion, dict):
+        return []
+    rows: list[dict[str, Any]] = []
+    tracks = emotion.get("tracks")
+    if not isinstance(tracks, list):
+        return []
+    for track in tracks:
+        if not isinstance(track, dict):
+            continue
+        label = str(track.get("speakerLabel") or "—")
+        windows = track.get("windows")
+        if not isinstance(windows, list):
+            continue
+        for window in windows:
+            if not isinstance(window, dict):
+                continue
+            summary = window.get("summary")
+            if not isinstance(summary, dict):
+                continue
+            try:
+                start = float(window.get("startSeconds") or 0.0)
+                end = float(window.get("endSeconds") or 0.0)
+            except (TypeError, ValueError):
+                continue
+            if end <= start:
+                continue
+            sentiment_scores = summary.get("sentimentScores")
+            rows.append(
+                {
+                    "start": start,
+                    "end": end,
+                    "speaker": label,
+                    "emotion": str(summary.get("dominantEmotion") or "—"),
+                    "sentiment": str(summary.get("dominantSentiment") or "—"),
+                    "emotion_score": summary.get("dominantEmotionScore"),
+                    "sentiment_scores": sentiment_scores
+                    if isinstance(sentiment_scores, dict)
+                    else {},
+                }
+            )
+    return sorted(rows, key=lambda item: item["start"])
+
+
+def _emotion_overall(emotion: Any) -> dict[str, Any] | None:
+    """Pick the dominant emotion/sentiment for the whole recording, if any."""
+    if not isinstance(emotion, dict):
+        return None
+    tracks = emotion.get("tracks")
+    if not isinstance(tracks, list):
+        return None
+    for track in tracks:
+        if isinstance(track, dict) and isinstance(track.get("summary"), dict):
+            summary = track["summary"]
+            return {
+                "emotion": str(summary.get("dominantEmotion") or "—"),
+                "sentiment": str(summary.get("dominantSentiment") or "—"),
+                "emotion_score": summary.get("dominantEmotionScore"),
+            }
+    return None
+
+
 templates.env.filters["duration"] = _duration
 templates.env.filters["bytes"] = _bytes
 templates.env.filters["timestamp"] = _timestamp
 templates.env.filters["utterances"] = _utterances
+templates.env.filters["emotion_windows"] = _emotion_windows
+templates.env.filters["emotion_overall"] = _emotion_overall
 
 
 def _selected_source(request: Request, sources: list[dict[str, Any]]) -> dict[str, Any] | None:

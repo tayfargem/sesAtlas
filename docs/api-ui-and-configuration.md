@@ -75,6 +75,12 @@ bir frontend derleme adımı yoktur.
   mevcutsa `timeupdate` köprüsüyle birlikte ilerler. `TranscriptSegment` yalnız başlangıç,
   bitiş, metin ve güven taşıdığı için iki sütunlu "müşteri/temsilci" sohbet düzeni bu
   yükten türetilemez; bu, ekran değil veri eksiğidir.
+  Duygu sonuçları (`emotion` işlemi ya da `process` içine gömülü hâli) **Duygu analizi**
+  bölümünde gösterilir: başlıkta baskın duygu ve sentiment rozeti, altında kayıt süresine
+  hizalı **duygu şeridi** (pencere renkleri: yeşil pozitif, kırmızı negatif, gri nötr) ve
+  yanında zaman damgalı pencere listesi. Konuşma bulunmayan pencerelerin özeti olmadığı
+  için listede yer almaz. Şerit de konuşma metni gibi yalnızca sunucu yükü ile yerel ses
+  süresine dayanır, isteğe bağlı kütüphane gerektirmez.
 - `/ui/catalog`: konuşmacı kataloğu, arama/filtreleme, referans işlemleri ve
   bütünlük/coherence özetini sunar.
 - `/ui/admin/settings`, `/ui/admin/benchmarks` ve `/ui/admin/system`: operatör

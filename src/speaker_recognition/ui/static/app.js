@@ -99,6 +99,21 @@
     return match ? `Konuşmacı ${Number(match[1]) + 1}` : segment.label;
   };
 
+  // Run `callback(duration)` as soon as the audio element has a usable duration.
+  // A single early attempt is not enough: an element can report readyState >= 1
+  // while `duration` is still NaN, and then nothing would ever repaint.
+  const withDuration = (audio, callback) => {
+    if (!audio) return;
+    const attempt = () => {
+      const duration = Number(audio.duration);
+      if (!Number.isFinite(duration) || duration <= 0) return false;
+      callback(duration);
+      return true;
+    };
+    if (attempt()) return;
+    audio.addEventListener("loadedmetadata", attempt, { once: true });
+  };
+
   // The speaker timeline is drawn as plain positioned elements in its own strip.
   // It deliberately depends on nothing but the server-rendered payload and the
   // native audio element's duration, so it still renders when the optional
@@ -107,8 +122,7 @@
   const paintSpeakerTimeline = (element, audio, segments) => {
     const timeline = element.parentElement?.querySelector("[data-speaker-timeline]");
     if (!timeline || !segments.length) return;
-    const paint = (duration) => {
-      if (!Number.isFinite(duration) || duration <= 0) return;
+    withDuration(audio, (duration) => {
       const nodes = segments.map((segment) => {
         const node = document.createElement("span");
         node.className = "speaker-segment";
@@ -124,12 +138,7 @@
       });
       timeline.replaceChildren(...nodes);
       timeline.hidden = false;
-    };
-    if (audio && audio.readyState >= 1) {
-      paint(audio.duration);
-    } else if (audio) {
-      audio.addEventListener("loadedmetadata", () => paint(audio.duration), { once: true });
-    }
+    });
   };
 
   const initSpeakerTimeline = (element) => {
@@ -253,11 +262,71 @@
     });
   };
 
+  // Sentiment strip: colour the recorded timeline by dominant sentiment. Like the
+  // speaker timeline it needs only the payload and the native audio duration, so it
+  // works without any optional library; the window list beside it is the fallback.
+  const SENTIMENT_CLASS = Object.freeze({
+    positive: "sentiment-window--positive",
+    negative: "sentiment-window--negative",
+    neutral: "sentiment-window--neutral",
+  });
+  const sentimentClass = (value) => {
+    const key = String(value || "neutral").toLowerCase();
+    return SENTIMENT_CLASS[key] || SENTIMENT_CLASS.neutral;
+  };
+
+  const initSentimentStrip = (element) => {
+    // Its own flag: initWaveform already marks this element as "enhanced", so
+    // sharing the key would make this enhancement a no-op.
+    if (element.dataset.sentiment === "true") return;
+    const strip = element.closest("[data-result]")?.querySelector("[data-sentiment-strip]");
+    if (!strip) return;
+    const payload = readPayload(element);
+    // A standalone `emotion` result carries `tracks` at the top level; a `process`
+    // result nests the same object under `emotion`.
+    const emotion = payload?.emotion || (Array.isArray(payload?.tracks) ? payload : null);
+    const windows = Array.isArray(emotion?.tracks)
+      ? emotion.tracks.flatMap((track) =>
+          (track?.windows || [])
+            .filter((window) => window?.summary)
+            .map((window) => ({
+              start: numeric(window.startSeconds),
+              end: numeric(window.endSeconds),
+              sentiment: window.summary.dominantSentiment,
+              emotion: window.summary.dominantEmotion,
+              score: numeric(window.summary.dominantEmotionScore),
+            })),
+        )
+      : [];
+    if (!windows.length) return;
+    element.dataset.sentiment = "true";
+    const audio = element.closest("[data-result]")?.querySelector("audio");
+    withDuration(audio, (duration) => {
+      strip.replaceChildren(
+        ...windows.map((window) => {
+          if (window.start === null || window.end === null) return null;
+          const node = document.createElement("span");
+          node.className = `sentiment-window ${sentimentClass(window.sentiment)}`;
+          const start = Math.max(0, Math.min(duration, window.start));
+          const end = Math.max(start, Math.min(duration, window.end));
+          node.style.left = `${(start / duration) * 100}%`;
+          node.style.width = `${Math.max(0.4, ((end - start) / duration) * 100)}%`;
+          const score =
+            window.score === null ? "" : ` · %${(window.score * 100).toFixed(1)}`;
+          node.title = `${window.emotion ?? "—"} · ${window.sentiment ?? "—"}${score}`;
+          return node;
+        }).filter(Boolean),
+      );
+      strip.hidden = false;
+    });
+  };
+
   const initMedia = () => {
     document.querySelectorAll(".waveform[data-audio-src]").forEach(initWaveform);
     // The speaker timeline needs no optional library, so it is bound first and
     // survives a CDN outage that would otherwise hide the waveform.
     document.querySelectorAll(".waveform[data-audio-src]").forEach(initSpeakerTimeline);
+    document.querySelectorAll(".waveform[data-audio-src]").forEach(initSentimentStrip);
     bindTranscriptJumps();
     document.querySelectorAll("[data-analysis-chart]").forEach(initChart);
   };

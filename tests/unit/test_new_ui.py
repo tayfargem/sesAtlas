@@ -402,3 +402,52 @@ def test_timestamp_filter_formats_media_positions():
     assert _timestamp(75) == "1:15"
     assert _timestamp(3671) == "1:01:11"
     assert _timestamp(None) == "0:00"
+
+
+def test_emotion_windows_normalize_both_payload_shapes():
+    """Windows flatten out of tracks; empty-speech windows carry no sentiment."""
+    from speaker_recognition.api.routers.ui import _emotion_overall, _emotion_windows
+
+    emotion = {
+        "tracks": [
+            {
+                "speakerLabel": "SPEAKER_00",
+                "summary": {
+                    "dominantEmotion": "neutral",
+                    "dominantSentiment": "negative",
+                    "dominantEmotionScore": 0.62,
+                },
+                "windows": [
+                    {
+                        "startSeconds": 0.0,
+                        "endSeconds": 2.0,
+                        "summary": {
+                            "dominantEmotion": "calm",
+                            "dominantSentiment": "positive",
+                            "dominantEmotionScore": 0.8,
+                        },
+                    },
+                    # No speech in this window: no summary, so nothing to show.
+                    {"startSeconds": 2.0, "endSeconds": 4.0, "summary": None},
+                ],
+            }
+        ]
+    }
+    windows = _emotion_windows(emotion)
+    assert len(windows) == 1
+    assert windows[0]["start"] == 0.0
+    assert windows[0]["end"] == 2.0
+    assert windows[0]["sentiment"] == "positive"
+    assert windows[0]["emotion"] == "calm"
+
+    overall = _emotion_overall(emotion)
+    assert overall is not None
+    assert overall["sentiment"] == "negative"
+    assert overall["emotion"] == "neutral"
+
+    # Defensive shapes must not raise.
+    assert _emotion_windows(None) == []
+    assert _emotion_windows({"tracks": "no"}) == []
+    backwards = {"tracks": [{"windows": [{"startSeconds": 2, "endSeconds": 1, "summary": {}}]}]}
+    assert _emotion_windows(backwards) == []
+    assert _emotion_overall({"tracks": []}) is None
