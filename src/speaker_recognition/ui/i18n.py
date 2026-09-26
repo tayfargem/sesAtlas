@@ -119,6 +119,16 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Bu kaynakta listelenebilir konuşmacı bulunamadı.",
         "en": "No listable speaker was found in this source.",
     },
+    "src.disabled_notice": {
+        "tr": (
+            "“{name}” kaynağı şu anda kullanılamıyor; devre dışı bırakılmış veya "
+            "kaldırılmış olabilir. Etkin bir kaynak seçin."
+        ),
+        "en": (
+            "The source “{name}” cannot be used right now; it may be disabled or "
+            "removed. Choose an active source."
+        ),
+    },
     "src.parent_folder": {"tr": "Üst klasör", "en": "Parent folder"},
     "src.select_here": {"tr": "Bu konumu seç", "en": "Select this location"},
     "src.select_folder": {"tr": "Bu klasörü seç", "en": "Select this folder"},

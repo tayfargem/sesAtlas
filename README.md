@@ -57,6 +57,8 @@ SPEAKER_CONFIG=config/base.yaml \
   --host 127.0.0.1 --port 8000
 ```
 
+For a weight-free demo run of the operator UI (`config/demo.yaml`, fake providers, no model downloads): `make run-demo`.
+
 Or run the CLI directly:
 
 ```bash
@@ -74,7 +76,7 @@ Three YAML files ship with the project:
 | `config/base.yaml`                   | Complete schema and safe defaults. Single source of truth.             |
 | `config/application-callcenter.yaml` | Tail-window analysis, energy-select downmix, diarization 2–6 speakers. |
 | `config/application-docker.yaml`     | Container paths under `/data` and `/models`, CPU inference.            |
-| `config/demo.yaml`                   | Deterministic fake providers — weight-free demos/tests.                |
+| `config/demo.yaml`                   | Deterministic fake providers (weight-free demos/tests) — `make run-demo`. |
 
 Profiles are thin: they override only what differs from `base.yaml`. Anything can be changed at runtime with `--set`:
 

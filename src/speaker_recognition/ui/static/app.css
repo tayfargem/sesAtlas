@@ -3,7 +3,9 @@
   --brand-strong: #0d4f80;
   --accent: #0b7285;
   --surface: var(--pico-background-color, #fff);
-  --surface-muted: var(--pico-muted-color, #f4f7fa);
+  /* A tinted tile background. Must stay a background colour: Pico's
+     --pico-muted-color is a text colour and would paint dark-grey tiles. */
+  --surface-muted: #f4f7fa;
   --line: var(--pico-muted-border-color, #d9e1e8);
   --shadow: 0 12px 32px rgb(20 44 68 / 8%);
   --radius: 1rem;
@@ -85,9 +87,9 @@ body {
 .primary-nav {
   display: flex;
   flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: .25rem;
-  overflow-x: auto;
 }
 
 .primary-nav a,
@@ -118,7 +120,9 @@ body {
 }
 
 .menu-dropdown summary {
+  display: inline-flex;
   min-height: 2.75rem;
+  align-items: center;
   padding: .65rem .7rem;
   border: 1px solid var(--line);
   border-radius: .6rem;
@@ -177,14 +181,20 @@ body {
 
 /* Theme toggle: 44px touch target, pressed state marked by the glyph swap. */
 .theme-toggle {
+  display: inline-flex;
   flex: 0 0 auto;
   width: 44px;
   height: 44px;
+  align-items: center;
+  justify-content: center;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--pico-muted-background, transparent);
-  color: var(--pico-color, inherit);
+  /* Pico scopes --pico-color to buttons and sets it to its button text colour
+     (#fff), which paints the icon invisible on the light header. The muted
+     text colour is the one that tracks the theme here. */
+  color: var(--pico-muted-color, #52616d);
   font-size: 17px;
   line-height: 1;
   cursor: pointer;
@@ -255,6 +265,13 @@ body {
 .hero {
   align-items: end;
   margin-bottom: 2rem;
+}
+
+.hero-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: .6rem;
 }
 
 .page-heading {
@@ -356,11 +373,19 @@ small {
   display: block;
 }
 
-.dashboard-grid,
-.split-layout {
+.dashboard-grid {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
   gap: 1rem;
+}
+
+.split-layout {
+  display: grid;
+  /* The registered-sources table is the dense element and needs the wide
+     track; the add-source form is a short column beside it. */
+  grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr);
+  gap: 1rem;
+  align-items: start;
 }
 
 .card {
@@ -371,10 +396,29 @@ small {
   box-shadow: var(--shadow);
 }
 
+/* Stacked cards in the page shell are block siblings; without this rhythm they
+   butt against each other and read as one shape. */
+.page-shell > .card + .card {
+  margin-top: 1rem;
+}
+
 .card > h2,
 .card > p {
   margin-right: 1.25rem;
   margin-left: 1.25rem;
+}
+
+/* A card whose first child is a bare heading (no .card-heading wrapper) has no
+   top inset of its own, so the heading would sit on the card border. Same for
+   a closing paragraph at the bottom. */
+.card > h2:first-child,
+.card > h3:first-child,
+.card > p:first-child {
+  margin-top: 1.25rem;
+}
+
+.card > p:last-child {
+  margin-bottom: 1.25rem;
 }
 
 .card-heading {
@@ -428,6 +472,50 @@ small {
   min-height: 2.75rem;
   margin: 0;
   white-space: nowrap;
+}
+
+/* Pico styles <button> and [role="button"], not <a class="button">. Without
+   this an anchor button collapses to a bare link, so action rows read as loose
+   text. Links and buttons therefore share one box. */
+a.button {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  justify-content: center;
+  padding: .6rem 1rem;
+  border: 1px solid var(--brand);
+  border-radius: .6rem;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+a.button:hover {
+  border-color: var(--brand-strong);
+  background: var(--brand-strong);
+  color: #fff;
+}
+
+a.button.secondary {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--brand-strong);
+}
+
+a.button.secondary:hover {
+  border-color: var(--brand);
+  background: #e5f2fb;
+  color: var(--brand-strong);
+}
+
+/* A button row lays actions out in a row; Pico's full-width block button
+   would push every following action onto its own line. */
+.button-row .button,
+.hero-actions .button {
+  width: auto;
+  flex: 0 0 auto;
 }
 
 .link-button {
@@ -486,8 +574,10 @@ small {
   background: #fff9e8;
 }
 
-.split-layout {
-  align-items: start;
+/* A notice sitting inside a card needs the card's inner margin; a page-level
+   notice keeps its full-width rhythm. */
+.card > .notice {
+  margin: 1.25rem;
 }
 
 .stack-form {
@@ -503,6 +593,11 @@ small {
 
 .stack-form small {
   font-weight: 400;
+}
+
+/* The form already carries the card's inner margin. */
+.stack-form .button-row {
+  margin: 0;
 }
 
 .form-grid {
@@ -672,6 +767,24 @@ td small {
 .workflow-form legend {
   padding: 0 .35rem;
   font-weight: 750;
+}
+
+/* Scope-dependent fields. Every control is visible by default so an old engine
+   keeps a working form; where :has() exists, the field that belongs to the
+   chosen scope is the only one shown. */
+.scope-field {
+  gap: .85rem;
+}
+
+@supports selector(:has(*)) {
+  .workflow-form .scope-field {
+    display: none;
+  }
+
+  .workflow-form:has(input[name="selection"][value="count"]:checked) .scope-field[data-scope="count"],
+  .workflow-form:has(input[name="selection"][value="selected"]:checked) .scope-field[data-scope="selected"] {
+    display: grid;
+  }
 }
 
 .choice {
@@ -1246,6 +1359,7 @@ td small {
   :root:not([data-theme="light"]) {
     --line: var(--dark-line);
     --shadow: var(--dark-shadow);
+    --surface-muted: var(--dark-tile);
   }
 
   :root:not([data-theme="light"]) body {
@@ -1265,12 +1379,6 @@ td small {
     color: var(--dark-nav-fg);
   }
 
-  :root:not([data-theme="light"]) .source-summary > div,
-  :root:not([data-theme="light"]) .browser-list a,
-  :root:not([data-theme="light"]) .browser-list span {
-    background: var(--dark-tile);
-  }
-
   :root:not([data-theme="light"]) .notice {
     background: var(--dark-notice);
   }
@@ -1287,6 +1395,7 @@ td small {
 :root[data-theme="dark"] {
   --line: var(--dark-line);
   --shadow: var(--dark-shadow);
+  --surface-muted: var(--dark-tile);
 }
 
 :root[data-theme="dark"] body {
@@ -1304,12 +1413,6 @@ td small {
 :root[data-theme="dark"] .lang-switch a:hover {
   background: var(--dark-nav-bg);
   color: var(--dark-nav-fg);
-}
-
-:root[data-theme="dark"] .source-summary > div,
-:root[data-theme="dark"] .browser-list a,
-:root[data-theme="dark"] .browser-list span {
-  background: var(--dark-tile);
 }
 
 :root[data-theme="dark"] .notice {

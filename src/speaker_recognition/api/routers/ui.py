@@ -322,6 +322,29 @@ def _msg(request: Request, key: str, **params: Any) -> str:
     )
 
 
+def _unusable_source_notice(
+    request: Request,
+    sources: list[dict[str, Any]],
+    source_id: str | None,
+    resolved: dict[str, Any] | None,
+) -> str:
+    """Explain a requested source that resolves to nothing usable.
+
+    A stale link to a source that is disabled or has been removed would
+    otherwise drop the operator on the empty state with no reason, which reads
+    as a broken form rather than a source problem.
+    """
+    requested = str(source_id or request.query_params.get("source", "") or "").strip()
+    if not requested or resolved is not None:
+        return ""
+    match = next((item for item in sources if str(item.get("id")) == requested), None)
+    return _msg(
+        request,
+        "src.disabled_notice",
+        name=str(match.get("name", requested)) if match is not None else requested,
+    )
+
+
 def _busy_message(request: Request) -> str:
     """Operator-facing text for the single heavy job slot being occupied.
 
@@ -628,6 +651,7 @@ def _enroll_page(
             "selected_source": source,
             "inventory": inventory,
             "error": error or inventory_error,
+            "unusable_notice": _unusable_source_notice(request, sources, source_id, source),
             "notice": _msg(request, "notice.enroll_queued")
             if request.query_params.get("notice") == "queued"
             else "",
@@ -805,6 +829,7 @@ def _analyze_page(
             "selected_source": source,
             "analysis_files": files,
             "error": error or inventory_error,
+            "unusable_notice": _unusable_source_notice(request, sources, source_id, source),
             "notice": _msg(request, "notice.analysis_queued")
             if request.query_params.get("notice") == "queued"
             else "",

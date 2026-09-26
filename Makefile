@@ -30,7 +30,7 @@ version-bump:
 run:
 	SPEAKER_CONFIG=$(CONFIG) $(PYTHON) -m uvicorn speaker_recognition.api.app:app --host 0.0.0.0 --port 8000
 run-demo:
-	SPEAKER_CONFIG=config/base.yaml $(PYTHON) -m uvicorn speaker_recognition.api.app:app --host 0.0.0.0 --port 8000 --set app.device=cpu --set vad.enabled=false --set embedding.provider=fake --set search.backend=numpy
+	SPEAKER_CONFIG=config/demo.yaml $(PYTHON) -m uvicorn speaker_recognition.api.app:app --host 0.0.0.0 --port 8000
 benchmark:
 	$(PYTHON) -m speaker_recognition.cli.main --config $(CONFIG) benchmark --manifest data/manifests/test.csv
 benchmark-turkish:
