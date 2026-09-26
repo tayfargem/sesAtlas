@@ -9,7 +9,7 @@ from sa_core.audio.preprocessor import AudioPreprocessor
 from sa_core.exceptions import InvalidAudioError
 
 if TYPE_CHECKING:
-    from speaker_recognition.emotion import EmotionAnalysisService
+    from sa_emotion import EmotionAnalysisService
     from speaker_recognition.pipeline import SpeakerPipeline
 
 

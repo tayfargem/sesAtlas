@@ -1,9 +1,9 @@
 """Speaker, enrollment and emotion result models.
 
-The audio, segment and timing dataclasses moved to `sa_core.types`; they are
-re-exported here so existing `speaker_recognition.domain.models` imports keep
-resolving. Speaker results move to `sa_speaker.types` and emotion results to
-`sa_emotion.types` in the later split phases.
+The audio, segment and timing dataclasses now live in `sa_core.types` and the
+emotion results in `sa_emotion.types`; both are re-exported here so existing
+`speaker_recognition.domain.models` imports keep resolving. The speaker results
+below move to `sa_speaker.types` in the next split phase.
 """
 
 from dataclasses import dataclass, field
@@ -22,13 +22,23 @@ from sa_core.types import (
     DiarizedSegment as DiarizedSegment,
 )
 from sa_core.types import (
-    SpeechSegment as SpeechSegment,
-)
-from sa_core.types import (
-    StageTiming as StageTiming,
+    SpeechSegment,
+    StageTiming,
 )
 from sa_core.types import (
     VadDetectionResult as VadDetectionResult,
+)
+from sa_emotion.types import (
+    EmotionAnalysisResult as EmotionAnalysisResult,
+)
+from sa_emotion.types import (
+    EmotionSummary as EmotionSummary,
+)
+from sa_emotion.types import (
+    EmotionTrackResult as EmotionTrackResult,
+)
+from sa_emotion.types import (
+    EmotionWindowResult as EmotionWindowResult,
 )
 
 
@@ -76,44 +86,6 @@ class ProcessingResult:
     # Non-fatal notes surfaced to callers, e.g. "diarization skipped for a stream
     # longer than diarization.max_stream_seconds".
     warnings: list[str] = field(default_factory=list)
-
-
-@dataclass(slots=True)
-class EmotionSummary:
-    dominant_emotion: str
-    dominant_emotion_score: float
-    emotion_scores: dict[str, float]
-    dominant_sentiment: str
-    sentiment_scores: dict[str, float]
-
-
-@dataclass(slots=True)
-class EmotionWindowResult:
-    start_seconds: float
-    end_seconds: float
-    speech_duration_seconds: float
-    status: str
-    summary: EmotionSummary | None = None
-
-
-@dataclass(slots=True)
-class EmotionTrackResult:
-    speaker_label: str
-    source_channel: int | None
-    summary: EmotionSummary | None
-    windows: list[EmotionWindowResult] = field(default_factory=list)
-
-
-@dataclass(slots=True)
-class EmotionAnalysisResult:
-    file: str
-    sample_rate: int
-    channel_mode: str
-    emotion_model: str
-    window_seconds: float
-    hop_seconds: float
-    tracks: list[EmotionTrackResult]
-    inference_ms: float
 
 
 @dataclass(slots=True)

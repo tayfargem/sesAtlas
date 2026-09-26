@@ -88,3 +88,20 @@ MSP-Podcast baseline ve sürekli leaderboard:
 SenseVoice aynı toolkit içinde ASR+SER sunar ancak resmî dil kapsamı Türkçeyi içermez. Alan
 etiketleri sağlandığında Emotion2Vec veya WavLM tabanlı fine-tuning, sıfır-atış model değişiminden
 daha anlamlı bir sonraki adımdır.
+
+## Paket sınırı
+
+`sa_emotion` yalnızca `sa_core` üzerine kurulur ve başka bir motoru içe aktarmaz. Konuşma
+etkinliği algılama ve konuşmacı ayrımı **isteğe bağlı enjekte edilen** iş ortaklarıdır: servis
+`VoiceActivityDetector` ve `SpeakerDiarizer` arayüzlerine yalnız tip düzeyinde bağlıdır ve ikisi
+verilmezse kanal başına saf numpy pencerelemesiyle çalışır. Somut backend'leri (`create_vad`,
+`create_diarizer`) seçmek host katmanının işidir:
+
+```python
+from sa_app.orchestration import create_emotion_service  # yapılandırmayı okur, backend kurar
+from sa_emotion import EmotionAnalysisService            # motor, yalnız sa_core'a bağlı
+```
+
+`create_emotion_service` ve `analyze_audio` bu yüzden `sa_emotion` değil `sa_app.orchestration`
+içindedir. `tests/unit/test_engine_import_isolation.py`, `sa_emotion`'un torch, funasr,
+onnxruntime, sherpa-onnx ve web framework'leri bloklanmış halde içe aktarılabildiğini doğrular.

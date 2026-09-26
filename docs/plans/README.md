@@ -5,7 +5,7 @@ behaviour; if any of it disagrees with the code, the code is right and the plan 
 
 | Plan | Scope | State |
 |---|---|---|
-| [engine-split.md](engine-split.md) | Splitting `src/speaker_recognition` into independent engine packages (`sa_core`, `sa_speaker`, `sa_stt`, `sa_tts`, `sa_emotion`) with `sa_app` as the only control layer | In progress: phases 1-2 landed (`sa_core`, the `sa_app` host layer, `sa_stt`; import boundaries enforced) |
+| [engine-split.md](engine-split.md) | Splitting `src/speaker_recognition` into independent engine packages (`sa_core`, `sa_speaker`, `sa_stt`, `sa_tts`, `sa_emotion`) with `sa_app` as the only control layer | In progress: phases 1-3 landed (`sa_core`, the `sa_app` host layer, `sa_stt`, `sa_emotion`; import boundaries enforced) |
 | [ui-adoption.md](ui-adoption.md) | Browser UI result visualisation, job progress and shell work adopted from the source feature document; Phase D is gated on owner decisions | Phases 0/A/B/C delivered; Phase D unstarted |
 | [tts.md](tts.md) | Antalia 1 TTS integration: subprocess adapter, UI fragment, tests | Not started |
 

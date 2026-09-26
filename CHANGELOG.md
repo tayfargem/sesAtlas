@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.63.3] - 2026-09-27
+
+- maint: Move speech-emotion recognition into the sa_emotion engine package. The emotion analyzer, the window-based service, the result types and the emotion configuration section now live in sa_emotion, which builds only on sa_core. VAD and diarization became optional injected collaborators typed against the sa_core interfaces, so create_emotion_service and analyze_audio moved to sa_app.orchestration where concrete backends are chosen. The legacy speaker_recognition.emotion package is an import-only shim.
+
 ## [0.63.2] - 2026-09-27
 
 - maint: Move speech-to-text into the sa_stt engine package. The transcription engine, its provider adapters, the artifact-writing service and the stt configuration section now live in sa_stt, which builds only on sa_core and imports no other engine. The legacy speaker_recognition.stt package is an import-only shim and the tests point at the new home.

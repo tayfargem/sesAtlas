@@ -83,6 +83,7 @@ def test_optional_stt_type_imports_do_not_require_model_extras():
     assert wheel["packages"] == [
         "src/sa_app",
         "src/sa_core",
+        "src/sa_emotion",
         "src/sa_stt",
         "src/speaker_recognition",
     ]
@@ -94,7 +95,13 @@ def test_optional_stt_type_imports_do_not_require_model_extras():
     assert packaged_logo.stat().st_size <= canonical_logo.stat().st_size, (
         "packaged logo must stay a web-optimized rendition of assets/logo/sesAtlas.jpeg"
     )
-    assert first_party == ["sa_app", "sa_core", "sa_stt", "speaker_recognition"]
+    assert first_party == [
+        "sa_app",
+        "sa_core",
+        "sa_emotion",
+        "sa_stt",
+        "speaker_recognition",
+    ]
     assert "faster_whisper.*" in ignored_modules
     assert "torch.*" in ignored_modules
     assert "torchaudio.*" in ignored_modules

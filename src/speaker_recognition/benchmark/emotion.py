@@ -8,9 +8,9 @@ from typing import Any
 
 import numpy as np
 
+from sa_emotion import EmotionAnalysisService
+from sa_emotion.service import SENTIMENT_GROUPS
 from speaker_recognition.config.models import ApplicationConfig
-from speaker_recognition.emotion import EmotionAnalysisService
-from speaker_recognition.emotion.service import SENTIMENT_GROUPS
 
 
 def _sentiment(label: str) -> str:

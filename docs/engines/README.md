@@ -6,7 +6,8 @@ One document per engine, named to match the package separation
 and the `sa_app` host layer already exist, and the engines move out of the legacy
 `speaker_recognition` package phase by phase. Until a phase lands, the code for that engine
 still lives in `src/speaker_recognition/`; the document names already point at the target
-package.
+package. See the `Paket sınırı` section of each engine document for what that engine is
+allowed to import.
 
 | Engine | Document | Covers |
 |---|---|---|
