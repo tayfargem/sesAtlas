@@ -1,39 +1,39 @@
 {% extends "base.html" %}
-{% block title %}SesAtlas · Katalog{% endblock %}
+{% block title %}SesAtlas · {{ t('shell.nav.catalog') }}{% endblock %}
 {% block content %}
 <section class="page-heading">
   <div>
-    <p class="eyebrow">İkincil alan</p>
-    <h1>Konuşmacı kataloğu</h1>
-    <p class="lede">Kayıtlı konuşmacıları, referansları ve bütünlük kontrollerini yönetin.</p>
+    <p class="eyebrow">{{ t('cat.eyebrow') }}</p>
+    <h1>{{ t('cat.title') }}</h1>
+    <p class="lede">{{ t('cat.lede') }}</p>
   </div>
-  <a class="button secondary" href="/ui/workspace">Çalışma alanına dön</a>
+  <a class="button secondary" href="/ui/workspace">{{ t('src.back') }}</a>
 </section>
 
 <section class="card catalog-toolbar-card">
   <form method="get" action="/ui/catalog" class="catalog-toolbar">
     <div>
-      <label for="catalog-query">Ara</label>
-      <input id="catalog-query" name="q" value="{{ catalog_query }}" placeholder="Kimlik veya görünen ad">
+      <label for="catalog-query">{{ t('cat.search') }}</label>
+      <input id="catalog-query" name="q" value="{{ catalog_query }}" placeholder="{{ t('cat.search_ph') }}">
     </div>
     <label class="choice">
       <input type="checkbox" name="includeInactive" value="1" {% if include_inactive %}checked{% endif %}>
-      Pasif kayıtları göster
+      {{ t('cat.show_inactive') }}
     </label>
-    <button class="button secondary" type="submit">Filtrele</button>
-    {% if catalog_query or include_inactive %}<a class="button secondary" href="/ui/catalog">Temizle</a>{% endif %}
+    <button class="button secondary" type="submit">{{ t('cat.filter') }}</button>
+    {% if catalog_query or include_inactive %}<a class="button secondary" href="/ui/catalog">{{ t('cat.clear') }}</a>{% endif %}
   </form>
 </section>
 
 <section id="integrity" class="card">
   <div class="card-heading">
-    <div><p class="eyebrow">Sağlık</p><h2>Bütünlük ve kapsama</h2></div>
+    <div><p class="eyebrow">{{ t('cat.health') }}</p><h2>{{ t('cat.integrity') }}</h2></div>
     {% if coherence %}<span class="status status-{{ 'completed' if coherence.get('status') == 'OK' else 'warning' }}">{{ coherence.get('status', '—') }}</span>{% endif %}
   </div>
   {% if coherence %}
     <div class="integrity-grid">
-      <div><strong>{{ coherence.get('catalogSize', 0) }}</strong><span>aktif profil</span></div>
-      {% for key, label in [('config', 'Ayar uyumu'), ('thinSpeakers', 'İnce kayıtlar'), ('coverage', 'Model kapsamı')] %}
+      <div><strong>{{ coherence.get('catalogSize', 0) }}</strong><span>{{ t('cat.active_profiles') }}</span></div>
+      {% for key, label in [('config', t('cat.check.config')), ('thinSpeakers', t('cat.check.thin')), ('coverage', t('cat.check.coverage'))] %}
         {% set check = coherence.get('checks', {}).get(key, {}) %}
         <div><strong>{{ check.get('count', check.get('missingModelKeys', [])|length) }}</strong><span>{{ label }}</span></div>
       {% endfor %}
@@ -41,63 +41,63 @@
     {% if coherence.get('issues') %}
       <ul class="issue-list">
         {% for issue in coherence.get('issues') %}
-          <li class="issue issue-{{ issue.get('severity', 'info') }}"><strong>{{ issue.get('kind', '—') }}</strong><span>{{ issue.get('detail', '') }}</span>{% if issue.get('action') %}<small>Önerilen işlem: {{ issue.get('action') }}</small>{% endif %}</li>
+          <li class="issue issue-{{ issue.get('severity', 'info') }}"><strong>{{ issue.get('kind', '—') }}</strong><span>{{ issue.get('detail', '') }}</span>{% if issue.get('action') %}<small>{{ t('cat.suggested_action') }} {{ issue.get('action') }}</small>{% endif %}</li>
         {% endfor %}
       </ul>
     {% else %}
-      <p class="muted catalog-note">Bütünlük kontrollerinde bir sorun bulunmadı.</p>
+      <p class="muted catalog-note">{{ t('cat.no_issues') }}</p>
     {% endif %}
   {% else %}
-    <p class="muted catalog-note">Bütünlük raporu hesaplanamadı; katalog kayıtları yine de listelenebilir.</p>
+    <p class="muted catalog-note">{{ t('cat.no_report') }}</p>
   {% endif %}
 </section>
 
 <section class="card source-list-card">
   <div class="card-heading">
-    <div><p class="eyebrow">Katalog</p><h2>{{ speakers|length }} konuşmacı</h2></div>
+    <div><p class="eyebrow">{{ t('shell.nav.catalog') }}</p><h2>{{ speakers|length }} {{ t('src.speakers') }}</h2></div>
   </div>
   {% if speakers %}
     <form id="bulk-speakers-form" method="post" action="/ui/catalog/speakers/bulk" class="bulk-toolbar">
-      <label for="bulk-action">Seçili kayıtlar için işlem</label>
-      <select id="bulk-action" name="action"><option value="delete">Sil</option><option value="restore">Geri al</option></select>
-      <button class="button secondary" type="submit">Uygula</button>
+      <label for="bulk-action">{{ t('cat.bulk_label') }}</label>
+      <select id="bulk-action" name="action"><option value="delete">{{ t('common.delete') }}</option><option value="restore">{{ t('cat.restore') }}</option></select>
+      <button class="button secondary" type="submit">{{ t('cat.apply') }}</button>
     </form>
     <div class="table-wrap">
       <table>
-        <caption class="sr-only">Konuşmacı kataloğu</caption>
-        <thead><tr><th scope="col"><span class="sr-only">Seç</span></th><th scope="col">Konuşmacı</th><th scope="col">Tür</th><th scope="col">Durum</th><th scope="col">Modeller</th><th scope="col">İşlemler</th></tr></thead>
+        <caption class="sr-only">{{ t('cat.table_caption') }}</caption>
+        <thead><tr><th scope="col"><span class="sr-only">{{ t('cat.select') }}</span></th><th scope="col">{{ t('result.col.speaker') }}</th><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('cat.models') }}</th><th scope="col">{{ t('cat.actions') }}</th></tr></thead>
         <tbody>
           {% for speaker in speakers %}
             <tr>
-              <td><input type="checkbox" name="speaker_ids" value="{{ speaker.speakerId }}" form="bulk-speakers-form" aria-label="{{ speaker.speakerId }} seç"></td>
+              <td><input type="checkbox" name="speaker_ids" value="{{ speaker.speakerId }}" form="bulk-speakers-form" aria-label="{{ t('cat.select_speaker') }} {{ speaker.speakerId }}"></td>
               <th scope="row">
                 <a href="/ui/catalog?speaker={{ speaker.speakerId | urlencode }}{% if include_inactive %}&includeInactive=1{% endif %}">{{ speaker.displayName }}</a>
                 <small>{{ speaker.speakerId }}</small>
-                {% if speaker.configMismatch %}<span class="badge warning-badge">Ayar uyuşmazlığı</span>{% endif %}
+                {% if speaker.configMismatch %}<span class="badge warning-badge">{{ t('cat.mismatch') }}</span>{% endif %}
               </th>
               <td>{{ speaker.speakerType }}</td>
-              <td><span class="status status-{{ 'completed' if speaker.active else 'cancelled' }}">{{ 'Aktif' if speaker.active else 'Pasif' }}</span></td>
+              <td><span class="status status-{{ 'completed' if speaker.active else 'cancelled' }}">{{ t('cat.active') if speaker.active else t('cat.inactive') }}</span></td>
               <td>
-                {% for model in speaker.models %}<span class="badge">{{ model.modelKey }} · {{ model.referenceCount }} ref</span>{% else %}<span class="muted">Profil yok</span>{% endfor %}
+                {% for model in speaker.models %}<span class="badge">{{ model.modelKey }} · {{ model.referenceCount }} ref</span>{% else %}<span class="muted">{{ t('cat.no_profile') }}</span>{% endfor %}
               </td>
               <td>
                 <details class="row-actions">
-                  <summary>Düzenle</summary>
+                  <summary>{{ t('cat.edit') }}</summary>
                   <form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/rename" class="stack-form compact-form">
-                    <label for="display-{{ speaker.speakerId | urlencode }}">Görünen ad</label>
+                    <label for="display-{{ speaker.speakerId | urlencode }}">{{ t('enr.form_display_name') }}</label>
                     <input id="display-{{ speaker.speakerId | urlencode }}" name="display_name" value="{{ speaker.displayName }}">
-                    <button class="button secondary" type="submit">Kaydet</button>
+                    <button class="button secondary" type="submit">{{ t('common.save') }}</button>
                   </form>
                   <form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/tag" class="stack-form compact-form">
-                    <label for="type-{{ speaker.speakerId | urlencode }}">Tür</label>
+                    <label for="type-{{ speaker.speakerId | urlencode }}">{{ t('common.type') }}</label>
                     <select id="type-{{ speaker.speakerId | urlencode }}" name="speaker_type">
                       <option value="HUMAN" {% if speaker.speakerType == 'HUMAN' %}selected{% endif %}>HUMAN</option>
                       <option value="ROBOT" {% if speaker.speakerType == 'ROBOT' %}selected{% endif %}>ROBOT</option>
                     </select>
-                    <button class="button secondary" type="submit">Etiketle</button>
+                    <button class="button secondary" type="submit">{{ t('cat.tag') }}</button>
                   </form>
                   <form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/{{ 'restore' if not speaker.active else 'delete' }}">
-                    <button class="button {{ 'secondary' if not speaker.active else 'danger' }}" type="submit">{{ 'Geri al' if not speaker.active else 'Sil' }}</button>
+                    <button class="button {{ 'secondary' if not speaker.active else 'danger' }}" type="submit">{{ t('cat.restore') if not speaker.active else t('common.delete') }}</button>
                   </form>
                 </details>
               </td>
@@ -107,29 +107,29 @@
       </table>
     </div>
   {% else %}
-    <div class="empty-state"><h2>Kayıt bulunamadı</h2><p>Arama kriterlerinizi değiştirin veya yeni bir konuşmacı kaydı oluşturun.</p></div>
+    <div class="empty-state"><h2>{{ t('cat.empty.title') }}</h2><p>{{ t('cat.empty.help') }}</p></div>
   {% endif %}
 </section>
 
 {% if selected_speaker %}
   <section class="card speaker-detail-card">
     <div class="card-heading">
-      <div><p class="eyebrow">Referanslar</p><h2>{{ selected_speaker.displayName }}</h2><small>{{ selected_speaker.speakerId }}</small></div>
-      <a class="button secondary" href="/ui/catalog">Kapat</a>
+      <div><p class="eyebrow">{{ t('cat.references') }}</p><h2>{{ selected_speaker.displayName }}</h2><small>{{ selected_speaker.speakerId }}</small></div>
+      <a class="button secondary" href="/ui/catalog">{{ t('cat.close') }}</a>
     </div>
     {% if references %}
       <div class="table-wrap">
         <table>
-          <caption class="sr-only">Referans kayıtları</caption>
-          <thead><tr><th scope="col">Kaynak</th><th scope="col">Kanal</th><th scope="col">Süre</th><th scope="col">Kalite</th><th scope="col">Durum</th><th scope="col"></th></tr></thead>
+          <caption class="sr-only">{{ t('cat.ref_caption') }}</caption>
+          <thead><tr><th scope="col">{{ t('cat.ref.source') }}</th><th scope="col">{{ t('cat.ref.channel') }}</th><th scope="col">{{ t('cat.ref.duration') }}</th><th scope="col">{{ t('cat.ref.quality') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col"></th></tr></thead>
           <tbody>
             {% for reference in references %}
-              <tr><td>{{ reference.sourceName or '—' }}</td><td>{{ reference.channelIndex }}</td><td>{{ reference.speechDurationSeconds | duration }}</td><td>{{ reference.qualityScore }}</td><td>{{ 'Aktif' if reference.active else 'Pasif' }}</td><td><form method="post" action="/ui/catalog/speakers/{{ selected_speaker.speakerId | urlencode }}/references/{{ reference.id }}/delete"><button class="button danger compact-button" type="submit">Sil</button></form></td></tr>
+              <tr><td>{{ reference.sourceName or '—' }}</td><td>{{ reference.channelIndex }}</td><td>{{ reference.speechDurationSeconds | duration }}</td><td>{{ reference.qualityScore }}</td><td>{{ t('cat.active') if reference.active else t('cat.inactive') }}</td><td><form method="post" action="/ui/catalog/speakers/{{ selected_speaker.speakerId | urlencode }}/references/{{ reference.id }}/delete"><button class="button danger compact-button" type="submit">{{ t('common.delete') }}</button></form></td></tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
-    {% else %}<p class="muted catalog-note">Bu konuşmacı için referans kaydı yok.</p>{% endif %}
+    {% else %}<p class="muted catalog-note">{{ t('cat.no_refs') }}</p>{% endif %}
   </section>
 {% endif %}
 {% endblock %}

@@ -116,6 +116,27 @@ bir frontend derleme adımı yoktur.
   kontrolleri ayrı bir servis sözleşmesi olarak ertelenmiştir); sistem ekranı
   veritabanı, model, arama ve isteğe bağlı servis durumunu gösterir.
 
+### Arayüz dili
+
+- `/ui/lang/{tr|en}?next=<yol>`: `sesatlas-lang` çerezini bir yıl (`SameSite=Lax`) ayarlar ve
+  303 ile `next` adresine döner. Başlıktaki iki bağlantıdan çalışır; JavaScript gerekmez.
+  `next` yalnızca aynı kökenli mutlak yol olarak kabul edilir; dış adres ve `//` ile
+  başlayan hedef yok sayılıp `/ui/workspace` kullanılır.
+- Çerez yoksa `Accept-Language` başlığındaki ilk desteklenen etiket, o da yoksa Türkçe
+  kullanılır.
+- Yalnızca sunum katmanı çevrilir: gezinme, başlıklar, form etiketleri, butonlar, tablo
+  başlıkları, durum/boş durum metinleri, hata ve başarı bildirimleri ile `aria-label`,
+  `title` ve `alt` metinleri. API yolları, alan adları, yapılandırma anahtarları ve
+  değerleri, iş `kind`/`state` değerleri, konuşmacı türleri (`HUMAN`, `ROBOT`) ve CSV
+  başlıkları İngilizce kalır; bunları okuyan betikler ve API istemcileri bozulmamalıdır.
+  Operatörün girdiği veri (kaynak adları, yollar, konuşmacı görünen adları) çevrilmez.
+- Katalog `src/speaker_recognition/ui/i18n.py` içinde `CATALOG` sözlüğüdür. Türkçe kaynak
+  dildir: sıralama önce `tr`, sonra anahtar döner; eksik bir giriş ham anahtar yerine okunur
+  Türkçe metin verir. Şablonlar `t('key')` çağırır, yönlendirici kendi oluşturduğu
+  bildirim ve hatalar için `translate(key, locale)` kullanır. `app.js` çözülmüş katalogu
+  `<script type="application/json" id="ui-strings">` ile alır.
+- Ayrıntılı sözleşme ve gerekçeler: `docs/interface/ui-standard.md` §4a.
+
 Seçili kaynak URL'de taşınır; böylece sayfa yenilendiğinde veya tablet üzerinde
 paylaşıldığında kayıt/analiz bağlamı kaybolmaz. UI ve JSON API aynı kaynak
 envanteri, izinli kök, göreli yol ve ortak enrollment/analysis yardımcılarını

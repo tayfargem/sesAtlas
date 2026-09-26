@@ -1,57 +1,57 @@
 {% extends "base.html" %}
-{% block title %}SesAtlas · Kayıt{% endblock %}
+{% block title %}SesAtlas · {{ t('shell.nav.enroll') }}{% endblock %}
 {% block content %}
 <section class="page-heading">
   <div>
-    <p class="eyebrow">2 · Kayıt</p>
-    <h1>Konuşmacı kaydı</h1>
-    <p class="lede">Kaynak envanterini kontrol edin ve kayıt işini arka planda başlatın.</p>
+    <p class="eyebrow">2 · {{ t('ws.step2') }}</p>
+    <h1>{{ t('enr.title') }}</h1>
+    <p class="lede">{{ t('enr.lede') }}</p>
   </div>
-  <a class="button secondary" href="/ui/sources">Kaynak değiştir</a>
+  <a class="button secondary" href="/ui/sources">{{ t('enr.change_source') }}</a>
 </section>
 
 <section class="card narrow-card">
-  <h2>Kaynak seçimi</h2>
+  <h2>{{ t('enr.pick') }}</h2>
   <form method="get" action="/ui/enroll" class="stack-form">
-    <label for="enroll-source">Veri kaynağı</label>
+    <label for="enroll-source">{{ t('enr.source_label') }}</label>
     <select id="enroll-source" name="source">
-      <option value="">Kaynak seçin</option>
+      <option value="">{{ t('enr.pick_placeholder') }}</option>
       {% for source in sources if source.enabled %}
         <option value="{{ source.id }}" {% if selected_source and selected_source.id == source.id %}selected{% endif %}>{{ source.name }}</option>
       {% endfor %}
     </select>
-    <button class="button primary" type="submit">Kaynağı kullan</button>
+    <button class="button primary" type="submit">{{ t('enr.use_source') }}</button>
   </form>
 </section>
 
 {% if selected_source %}
   <section class="card source-context-card">
     <div class="card-heading">
-      <div><p class="eyebrow">Seçili kaynak</p><h2>{{ selected_source.name }}</h2></div>
+      <div><p class="eyebrow">{{ t('enr.selected') }}</p><h2>{{ selected_source.name }}</h2></div>
       <span class="badge">{{ selected_source.sourceType }}</span>
     </div>
     <dl class="source-summary">
-      <div><dt>Dosya</dt><dd>{{ selected_source.stats.get('fileCount', 0) }}</dd></div>
-      <div><dt>Konuşmacı</dt><dd>{{ selected_source.stats.get('speakerCount', 0) }}</dd></div>
-      <div><dt>Süre</dt><dd>{{ selected_source.stats.get('totalDurationSeconds', 0) | duration }}</dd></div>
+      <div><dt>{{ t('enr.stat_files') }}</dt><dd>{{ selected_source.stats.get('fileCount', 0) }}</dd></div>
+      <div><dt>{{ t('ws.stat_speakers') }}</dt><dd>{{ selected_source.stats.get('speakerCount', 0) }}</dd></div>
+      <div><dt>{{ t('enr.stat_duration') }}</dt><dd>{{ selected_source.stats.get('totalDurationSeconds', 0) | duration }}</dd></div>
     </dl>
 
     {% if selected_source.managed is defined and not selected_source.managed %}
-      <div class="notice warning">Bu kaynak türünde kayıt başlatılamaz. Klasör veya veritabanı kaynağı seçin.</div>
+      <div class="notice warning">{{ t('enr.unsupported_source') }}</div>
     {% elif inventory %}
       <form method="post" action="/ui/enroll" class="stack-form workflow-form">
         <input type="hidden" name="source_id" value="{{ selected_source.id }}">
         <fieldset>
-          <legend>Konuşmacı kapsamı</legend>
-          <label class="choice"><input type="radio" name="selection" value="all" checked> Tüm konuşmacılar</label>
-          <label class="choice"><input type="radio" name="selection" value="count"> İlk N konuşmacı</label>
-          <label class="choice"><input type="radio" name="selection" value="selected"> Listeden seç</label>
+          <legend>{{ t('enr.scope') }}</legend>
+          <label class="choice"><input type="radio" name="selection" value="all" checked> {{ t('enr.scope_all') }}</label>
+          <label class="choice"><input type="radio" name="selection" value="count"> {{ t('enr.scope_first_n') }}</label>
+          <label class="choice"><input type="radio" name="selection" value="selected"> {{ t('enr.scope_pick') }}</label>
         </fieldset>
-        <label for="enroll-limit">N değeri <small>Yalnızca “İlk N” seçiliyken kullanılır.</small></label>
-        <input id="enroll-limit" name="limit" type="number" min="1" inputmode="numeric" placeholder="Örneğin 25">
+        <label for="enroll-limit">{{ t('enr.n_label') }} <small>{{ t('enr.n_help') }}</small></label>
+        <input id="enroll-limit" name="limit" type="number" min="1" inputmode="numeric" placeholder="{{ t('enr.n_ph') }}">
 
         <fieldset>
-          <legend>Listeden seçim</legend>
+          <legend>{{ t('enr.pick_from_list') }}</legend>
           <div class="choice-grid">
             {% for item in inventory[:200] %}
               <label class="choice">
@@ -60,29 +60,30 @@
               </label>
             {% endfor %}
           </div>
-          {% if inventory|length > 200 %}<small class="muted">İlk 200 kayıt gösteriliyor; tümünü almak için “Tüm konuşmacılar” seçeneğini kullanın.</small>{% endif %}
+          {% if inventory|length > 200 %}<small class="muted">{{ t('enr.first_200') }}</small>{% endif %}
         </fieldset>
 
         {% if selected_source.folderLayout == 'gsm' %}
-          <label for="gsm-mode">GSM kayıt modu</label>
+          <label for="gsm-mode">{{ t('enr.gsm_mode') }}</label>
           <select id="gsm-mode" name="gsm_mode">
-            <option value="roles">Kanal / rol bazlı</option>
-            <option value="split">Kayıt bazlı çok konuşmacı</option>
+            <option value="roles">{{ t('enr.gsm_roles') }}</option>
+            <option value="split">{{ t('enr.gsm_split') }}</option>
           </select>
         {% endif %}
-        <label for="fixed-channel">Sabit kanal indeksi <small>İsteğe bağlı; çoğu kaynakta boş bırakın.</small></label>
+        <label for="fixed-channel">{{ t('enr.fixed_channel') }} <small>{{ t('enr.fixed_channel_help') }}</small></label>
         <input id="fixed-channel" name="fixed_channel_index" type="number" min="0" inputmode="numeric">
         <div class="button-row">
-          <button class="button primary" type="submit">Kaydı başlat</button>
-          <a class="button secondary" href="/ui/analyze?source={{ selected_source.id }}">Analize geç</a>
+          <button class="button primary" type="submit">{{ t('enr.start') }}</button>
+          <a class="button secondary" href="/ui/analyze?source={{ selected_source.id }}">{{ t('enr.to_analysis') }}</a>
         </div>
-        <p class="form-status">İş arka planda çalışır ve <a href="/ui/jobs">İşler</a> sayfasında kalıcı olarak izlenir.</p>
+        <p class="form-status">{{ t('enr.background_note') }}
+        <a href="/ui/jobs">{{ t('shell.nav.jobs') }}</a> {{ t('enr.background_note_tail') }}</p>
       </form>
     {% else %}
-      <div class="notice warning">Bu kaynakta kaydedilebilir konuşmacı bulunamadı.</div>
+      <div class="notice warning">{{ t('enr.no_speakers') }}</div>
     {% endif %}
   </section>
 {% else %}
-  <div class="empty-state card"><h2>Önce bir kaynak seçin</h2><p>Kaynak bağlamı olmadan kayıt işlemi başlatılamaz.</p></div>
+  <div class="empty-state card"><h2>{{ t('enr.empty.title') }}</h2><p>{{ t('enr.empty.help') }}</p></div>
 {% endif %}
 {% endblock %}

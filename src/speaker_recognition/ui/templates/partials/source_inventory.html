@@ -2,11 +2,11 @@
   {% if items %}
     <ul class="inventory-list">
       {% for item in items[:20] %}
-        <li><strong>{{ item.speakerId }}</strong><span>{{ item.fileCount }} dosya{% if item.profileCount is defined %} · {{ item.profileCount }} profil{% endif %}</span></li>
+        <li><strong>{{ item.speakerId }}</strong><span>{{ item.fileCount }} {{ t('src.files') }}{% if item.profileCount is defined %} · {{ item.profileCount }} {{ t('src.profiles') }}{% endif %}</span></li>
       {% endfor %}
     </ul>
-    {% if items|length > 20 %}<small class="muted">İlk 20 kayıt gösteriliyor.</small>{% endif %}
+    {% if items|length > 20 %}<small class="muted">{{ t('src.first_20') }}</small>{% endif %}
   {% else %}
-    <p class="muted">Bu kaynakta listelenebilir konuşmacı bulunamadı.</p>
+    <p class="muted">{{ t('src.no_speakers') }}</p>
   {% endif %}
 </div>

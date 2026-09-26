@@ -5,9 +5,10 @@ which alternatives were available. **Code is always the final source of truth**;
 **current implementation** and **alternative design** statements in these documents are
 deliberately kept distinct.
 
-Documentation is written in **English**. UI text shown to operators is Turkish; the
-machine-facing surface (API fields, config keys, job states, code identifiers) is English and
-untranslated. See [interface/ui-standard.md](interface/ui-standard.md) rule 10.
+Documentation is written in **English**. UI text shown to operators is localised — Turkish by
+default, English available from a header switch — while the machine-facing surface (API fields,
+config keys, job states, code identifiers) is English and untranslated. See
+[interface/ui-standard.md](interface/ui-standard.md) rule 10 and §4a.
 
 ## How to read this documentation
 

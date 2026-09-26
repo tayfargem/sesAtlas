@@ -1,66 +1,66 @@
 {% extends "base.html" %}
-{% block title %}SesAtlas · Analiz{% endblock %}
+{% block title %}SesAtlas · {{ t('shell.nav.analyze') }}{% endblock %}
 {% block content %}
 <section class="page-heading">
   <div>
-    <p class="eyebrow">3 · Analiz</p>
-    <h1>Ses analizi</h1>
-    <p class="lede">Kaynaktan bir dosya seçin, işlemi başlatın ve sonucu kalıcı iş kaydından inceleyin.</p>
+    <p class="eyebrow">3 · {{ t('ws.step3') }}</p>
+    <h1>{{ t('ana.title') }}</h1>
+    <p class="lede">{{ t('ana.lede') }}</p>
   </div>
-  <a class="button secondary" href="/ui/enroll{% if selected_source %}?source={{ selected_source.id }}{% endif %}">Kayıt adımına dön</a>
+  <a class="button secondary" href="/ui/enroll{% if selected_source %}?source={{ selected_source.id }}{% endif %}">{{ t('ana.back_enroll') }}</a>
 </section>
 
 <section class="card narrow-card">
-  <h2>Kaynak seçimi</h2>
+  <h2>{{ t('enr.pick') }}</h2>
   <form method="get" action="/ui/analyze" class="stack-form">
-    <label for="analysis-source">Veri kaynağı</label>
+    <label for="analysis-source">{{ t('enr.source_label') }}</label>
     <select id="analysis-source" name="source">
-      <option value="">Kaynak seçin</option>
+      <option value="">{{ t('enr.pick_placeholder') }}</option>
       {% for source in sources if source.enabled %}
         <option value="{{ source.id }}" {% if selected_source and selected_source.id == source.id %}selected{% endif %}>{{ source.name }}</option>
       {% endfor %}
     </select>
-    <button class="button primary" type="submit">Kaynağı kullan</button>
+    <button class="button primary" type="submit">{{ t('enr.use_source') }}</button>
   </form>
 </section>
 
 {% if selected_source %}
   <section class="card source-context-card">
     <div class="card-heading">
-      <div><p class="eyebrow">Seçili kaynak</p><h2>{{ selected_source.name }}</h2></div>
+      <div><p class="eyebrow">{{ t('enr.selected') }}</p><h2>{{ selected_source.name }}</h2></div>
       <span class="badge">{{ selected_source.sourceType }}</span>
     </div>
     <dl class="source-summary">
-      <div><dt>Dosya</dt><dd>{{ selected_source.stats.get('fileCount', 0) }}</dd></div>
-      <div><dt>Konuşmacı</dt><dd>{{ selected_source.stats.get('speakerCount', 0) }}</dd></div>
-      <div><dt>Süre</dt><dd>{{ selected_source.stats.get('totalDurationSeconds', 0) | duration }}</dd></div>
+      <div><dt>{{ t('enr.stat_files') }}</dt><dd>{{ selected_source.stats.get('fileCount', 0) }}</dd></div>
+      <div><dt>{{ t('ws.stat_speakers') }}</dt><dd>{{ selected_source.stats.get('speakerCount', 0) }}</dd></div>
+      <div><dt>{{ t('enr.stat_duration') }}</dt><dd>{{ selected_source.stats.get('totalDurationSeconds', 0) | duration }}</dd></div>
     </dl>
 
     {% if analysis_files %}
       <form method="post" action="/ui/analyze" class="stack-form workflow-form">
         <input type="hidden" name="source_id" value="{{ selected_source.id }}">
-        <label for="analysis-file">Ses dosyası</label>
+        <label for="analysis-file">{{ t('ana.file') }}</label>
         <select id="analysis-file" name="relative_path" data-audio-picker required>
-          <option value="">Dosya seçin</option>
+          <option value="">{{ t('ana.pick_file') }}</option>
           {% for file in analysis_files %}
             <option value="{{ file.relativePath }}" {% if loop.first %}selected{% endif %}>{{ file.relativePath }}{% if file.speakerId %} · {{ file.speakerId }}{% endif %}</option>
           {% endfor %}
         </select>
         <div class="form-grid">
           <div>
-            <label for="analysis-operation">İşlem</label>
+            <label for="analysis-operation">{{ t('ana.operation') }}</label>
             <select id="analysis-operation" name="operation">
-              <option value="identify">Kimlik tespiti</option>
-              <option value="verify">Doğrulama</option>
-              <option value="process">İşleme / segmentler</option>
-              <option value="emotion">Duygu analizi</option>
-              <option value="transcribe">Metne dönüştürme</option>
+              <option value="identify">{{ t('ana.op.identify') }}</option>
+              <option value="verify">{{ t('ana.op.verify') }}</option>
+              <option value="process">{{ t('ana.op.process') }}</option>
+              <option value="emotion">{{ t('ana.op.emotion') }}</option>
+              <option value="transcribe">{{ t('ana.op.transcribe') }}</option>
             </select>
           </div>
           <div>
-            <label for="analysis-metric">Benzetme ölçütü</label>
+            <label for="analysis-metric">{{ t('ana.metric') }}</label>
             <select id="analysis-metric" name="metric">
-              <option value="">Otomatik</option>
+              <option value="">{{ t('ana.metric_auto') }}</option>
               <option value="cosine">Cosine</option>
               <option value="l2">L2</option>
               <option value="hamming">Hamming</option>
@@ -68,23 +68,23 @@
             </select>
           </div>
         </div>
-        <label for="analysis-speaker">Doğrulama konuşmacı kimliği <small>Yalnızca “Doğrulama” işleminde zorunludur.</small></label>
+        <label for="analysis-speaker">{{ t('ana.verify_speaker') }} <small>{{ t('ana.verify_speaker_help') }}</small></label>
         <input id="analysis-speaker" name="speaker_id" type="text" autocomplete="off">
         <div class="button-row">
-          <button class="button primary" type="submit">Analizi başlat</button>
-          <a class="button secondary" href="/ui/enroll?source={{ selected_source.id }}">Kayda dön</a>
+          <button class="button primary" type="submit">{{ t('ana.start') }}</button>
+          <a class="button secondary" href="/ui/enroll?source={{ selected_source.id }}">{{ t('ana.back_enroll_short') }}</a>
         </div>
-        <p class="form-status">İş arka planda çalışır; ilerleme ve sonuç <a href="/ui/jobs">İşler</a> sayfasında saklanır.</p>
+        <p class="form-status">{{ t('ana.background_note') }} <a href="/ui/jobs">{{ t('shell.nav.jobs') }}</a>.</p>
       </form>
       <div class="notice">
-        <strong>Dosya önizleme:</strong> seçili dosyayı aşağıdaki yerel oynatıcıdan dinleyebilirsiniz.
+        <strong>{{ t('ana.preview') }}</strong> {{ t('ana.preview_help') }}
         <audio class="audio-preview" controls preload="none" data-source-id="{{ selected_source.id }}" src="/v1/data-sources/{{ selected_source.id }}/audio?path={{ analysis_files[0].relativePath | urlencode }}"></audio>
       </div>
     {% else %}
-      <div class="notice warning">Bu kaynakta analiz edilebilir ses dosyası bulunamadı veya kaynak türü dosya analizi desteklemiyor.</div>
+      <div class="notice warning">{{ t('ana.no_files') }}</div>
     {% endif %}
   </section>
 {% else %}
-  <div class="empty-state card"><h2>Analiz için kaynak seçin</h2><p>Kaynak seçtiğinizde dosya ve işlem alanları burada açılacak.</p></div>
+  <div class="empty-state card"><h2>{{ t('ana.empty.title') }}</h2><p>{{ t('ana.empty.help') }}</p></div>
 {% endif %}
 {% endblock %}

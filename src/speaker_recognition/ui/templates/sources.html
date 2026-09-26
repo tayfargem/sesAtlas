@@ -1,21 +1,21 @@
 {% extends "base.html" %}
-{% block title %}SesAtlas · Kaynaklar{% endblock %}
+{% block title %}SesAtlas · {{ t('shell.nav.sources') }}{% endblock %}
 {% block content %}
 <section class="page-heading">
   <div>
-    <p class="eyebrow">1 · Kaynak</p>
-    <h1>Veri kaynakları</h1>
-    <p class="lede">Yalnızca izinli veri kökleri içindeki klasörleri ve veritabanlarını kaydedin.</p>
+    <p class="eyebrow">1 · {{ t('ws.step1') }}</p>
+    <h1>{{ t('src.title') }}</h1>
+    <p class="lede">{{ t('src.lede') }}</p>
   </div>
-  <a class="button secondary" href="/ui/workspace">Çalışma alanına dön</a>
+  <a class="button secondary" href="/ui/workspace">{{ t('src.back') }}</a>
 </section>
 
 <div class="split-layout">
   <section class="card">
     <div class="card-heading">
       <div>
-        <p class="eyebrow">Yeni kaynak</p>
-        <h2>Kaynak ekle</h2>
+        <p class="eyebrow">{{ t('src.new') }}</p>
+        <h2>{{ t('src.add') }}</h2>
       </div>
     </div>
     {% include "partials/source_form.html" %}
@@ -24,14 +24,14 @@
   <section class="card source-list-card">
     <div class="card-heading">
       <div>
-        <p class="eyebrow">Envanter</p>
-        <h2>Kayıtlı kaynaklar</h2>
+        <p class="eyebrow">{{ t('src.inventory') }}</p>
+        <h2>{{ t('src.registered') }}</h2>
       </div>
       <a class="button secondary" href="{{ url_for('sources_partial') }}"
          hx-get="{{ url_for('sources_partial') }}" hx-target="#source-list"
-         hx-swap="outerHTML" hx-indicator="#source-refresh">Yenile</a>
+         hx-swap="outerHTML" hx-indicator="#source-refresh">{{ t('common.refresh') }}</a>
     </div>
-    <p id="source-refresh" class="muted htmx-indicator" aria-live="polite">Yenileniyor…</p>
+    <p id="source-refresh" class="muted htmx-indicator" aria-live="polite">{{ t('common.refreshing') }}</p>
     <div class="source-list-host">
       {% include "partials/source_list.html" %}
     </div>
@@ -41,19 +41,19 @@
 <aside class="card browser-card">
   <div class="card-heading">
     <div>
-      <p class="eyebrow">Tablet uyumlu seçim</p>
-      <h2>İzinli kaynaklar</h2>
+      <p class="eyebrow">{{ t('src.tablet_eyebrow') }}</p>
+      <h2>{{ t('src.allowed') }}</h2>
     </div>
     <div class="button-row compact">
       <a class="button secondary" href="{{ url_for('browse_sources_partial') }}?sourceType=folder"
          hx-get="{{ url_for('browse_sources_partial') }}?sourceType=folder"
-         hx-target="#source-browser" hx-swap="innerHTML">Klasörleri aç</a>
+         hx-target="#source-browser" hx-swap="innerHTML">{{ t('src.open_folders') }}</a>
       <a class="button secondary" href="{{ url_for('browse_sources_partial') }}?sourceType=database"
          hx-get="{{ url_for('browse_sources_partial') }}?sourceType=database"
-         hx-target="#source-browser" hx-swap="innerHTML">Veritabanlarını aç</a>
+         hx-target="#source-browser" hx-swap="innerHTML">{{ t('src.open_databases') }}</a>
     </div>
   </div>
-  <p class="muted">Sunucudaki dosya seçme penceresine ihtiyaç duymadan izinli kökler içinde klasör ve SQLite veritabanı gezinin.</p>
+  <p class="muted">{{ t('src.browser_help') }}</p>
   <div id="source-browser" class="source-browser" aria-live="polite"></div>
 </aside>
 {% endblock %}
