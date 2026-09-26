@@ -451,3 +451,37 @@ def test_emotion_windows_normalize_both_payload_shapes():
     backwards = {"tracks": [{"windows": [{"startSeconds": 2, "endSeconds": 1, "summary": {}}]}]}
     assert _emotion_windows(backwards) == []
     assert _emotion_overall({"tracks": []}) is None
+
+
+def test_similarity_pct_clamps_into_a_gauge_sweep():
+    """Similarity may be negative or absent; the arc length must stay sane."""
+    from speaker_recognition.api.routers.ui import _similarity_pct
+
+    assert _similarity_pct(1.0) == 100.0
+    assert _similarity_pct(0.0) == 50.0
+    assert _similarity_pct(-1.0) == 0.0
+    # Out-of-range and junk values clamp rather than produce a broken gradient.
+    assert _similarity_pct(4.2) == 100.0
+    assert _similarity_pct(-9) == 0.0
+    assert _similarity_pct(None) == 0.0
+    assert _similarity_pct("abc") == 0.0
+
+
+def test_speaker_results_accepts_every_operation_envelope():
+    """identify returns results[], process returns speakers[], candidates stand alone."""
+    from speaker_recognition.api.routers.ui import _speaker_results
+
+    identify = {"results": [{"metric": "cosine", "similarity": 0.9}]}
+    assert _speaker_results(identify) == identify["results"]
+
+    process = {"speakers": [{"speakerLabel": "SPEAKER_00", "similarity": 0.8}]}
+    assert _speaker_results(process) == process["speakers"]
+
+    bare = {"candidates": [{"speakerId": "alice", "similarity": 0.7}]}
+    assert _speaker_results(bare) == [{"candidates": bare["candidates"]}]
+
+    # Junk and empty payloads must not raise.
+    assert _speaker_results(None) == []
+    assert _speaker_results({}) == []
+    assert _speaker_results({"results": "no"}) == []
+    assert _speaker_results({"results": [None, "x", {"ok": True}]}) == [{"ok": True}]

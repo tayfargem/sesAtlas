@@ -29,28 +29,47 @@
           <audio class="audio-preview" controls preload="metadata" src="{{ result.get('audioUrl') }}">Tarayıcınız ses oynatmayı desteklemiyor.</audio>
         </div>
         {% endif %}
-        {% if result.get('speakers') or result.get('candidates') %}
+        {# One normalised row list for every operation envelope, so identify
+           (results[]), process (speakers[]) and bare candidates all render. #}
+        {% set rows = result | speaker_results %}
+        {% if rows %}
+        {% set top = rows[0] %}
+        {% if top.get('similarity') is not none %}
+        {# Fully server-rendered: the gauge is decorative, the numbers are the
+           accessible content, so no library and no JavaScript is involved. #}
+        <div class="identity-gauge">
+          <div class="gauge" aria-hidden="true" style="--gauge-pct: {{ top.get('similarity') | similarity_pct | round(1) }}">
+            <span class="gauge-hole"></span>
+          </div>
+          <div class="identity-copy">
+            <p class="identity-name">{{ top.get('identity') or top.get('speakerLabel', '—') }}</p>
+            <p class="identity-score">
+              <strong>{{ top.get('similarity') | round(4) }}</strong>
+              <span class="muted">ham benzerlik · olasılık değildir</span>
+              {% if top.get('metric') %}<span class="muted">· metrik {{ top.get('metric') }}</span>{% endif %}
+            </p>
+            <p class="identity-decision identity-decision--{{ (top.get('decision') or '') | lower }}">
+              {{ top.get('decision') or '—' }}
+              {% if top.get('reason') %}<span class="muted">· {{ top.get('reason') }}</span>{% endif %}
+            </p>
+          </div>
+        </div>
+        {% endif %}
         <div class="analysis-chart" data-analysis-chart aria-label="Eşleşme skorları"></div>
         <div class="table-wrap result-table">
           <table>
             <caption class="sr-only">Eşleşme sonuçları</caption>
-            <thead><tr><th scope="col">Konuşmacı</th><th scope="col">Karar</th><th scope="col">Benzerlik</th><th scope="col">Aday</th><th scope="col">Skor</th></tr></thead>
+            <thead><tr><th scope="col">Konuşmacı</th><th scope="col">Metrik</th><th scope="col">Karar</th><th scope="col">Benzerlik</th><th scope="col">Aday</th><th scope="col">Skor</th></tr></thead>
             <tbody>
-              {% if result.get('speakers') %}
-                {% for speaker in result.get('speakers') %}
-                  {% if speaker.get('candidates') %}
-                    {% for candidate in speaker.get('candidates') %}
-                      <tr><td>{{ speaker.get('identity') or speaker.get('speakerLabel', '—') }}</td><td>{{ speaker.get('decision', '—') }}</td><td>{{ speaker.get('similarity', '—') }}</td><td>{{ candidate.get('speakerId', '—') }}</td><td>{{ candidate.get('similarity', '—') }}</td></tr>
-                    {% endfor %}
-                  {% else %}
-                    <tr><td>{{ speaker.get('identity') or speaker.get('speakerLabel', '—') }}</td><td>{{ speaker.get('decision', '—') }}</td><td>{{ speaker.get('similarity', '—') }}</td><td>—</td><td>—</td></tr>
-                  {% endif %}
-                {% endfor %}
-              {% else %}
-                {% for candidate in result.get('candidates', []) %}
-                  <tr><td>{{ candidate.get('speakerId', '—') }}</td><td>—</td><td>{{ candidate.get('similarity', '—') }}</td><td>{{ candidate.get('speakerId', '—') }}</td><td>{{ candidate.get('similarity', '—') }}</td></tr>
-                {% endfor %}
-              {% endif %}
+              {% for speaker in rows %}
+                {% if speaker.get('candidates') %}
+                  {% for candidate in speaker.get('candidates') %}
+                    <tr><td>{{ speaker.get('identity') or speaker.get('speakerLabel', '—') }}</td><td>{{ speaker.get('metric', '—') }}</td><td>{{ speaker.get('decision', '—') }}</td><td>{{ speaker.get('similarity', '—') }}</td><td>{{ candidate.get('speakerId', '—') }}</td><td>{{ candidate.get('similarity', '—') }}</td></tr>
+                  {% endfor %}
+                {% else %}
+                  <tr><td>{{ speaker.get('identity') or speaker.get('speakerLabel', '—') }}</td><td>{{ speaker.get('metric', '—') }}</td><td>{{ speaker.get('decision', '—') }}</td><td>{{ speaker.get('similarity', '—') }}</td><td>—</td><td>—</td></tr>
+                {% endif %}
+              {% endfor %}
             </tbody>
           </table>
         </div>

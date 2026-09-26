@@ -68,6 +68,14 @@ bir frontend derleme adımı yoktur.
   "Konuşmacı 1" biçiminde okunur, kimlik varsa onun adı gösterilir. Zaman çizelgesi
   yalnızca sunucu yükünü ve yerel `<audio>` süresini kullandığı için dalga formu
   kütüphanesi yüklenemese de görünür kalır (obey_UI kural 3).
+  Eşleşme sonuçları her işlem için tek bir satır listesine normalize edilir
+  (`speaker_results` filtresi): çok metrikli `identify` `results[]`, `process`
+  `speakers[]`, çıplak aday sonucu `candidates[]` zarfını döndürür. Böylece hem **kimlik
+  göstergesi** hem de eşleşme tablosu yalnızca `process` ile sınırlı kalmaz; daha önce
+  `identify` sonucu arayüzde yalnızca ham JSON olarak görünüyordu. Göstergenin yayı
+  `similarity_pct` ile -1..1 benzerlik ölçeğinden 0–100'e kırpılır ve **tamamen sunucuda**
+  çizilir: yay dekoratiftir (`aria-hidden`), gerçek erişilebilir içerik kimlik, ham skor ve
+  karar metinleridir; bu nedenle ne kütüphane ne de JavaScript gerektirir.
   `transcribe` işleminin sonucu ayrıca **konuşma metni** bloğu olarak listelenir:
   `transcript.segments[]` kayıtları 0,6 saniyelik boşluk eşiğine göre konuşma
   parçalarına gruplanır (Jinja filtresi `utterances`, zaman biçimi `timestamp`) ve her
