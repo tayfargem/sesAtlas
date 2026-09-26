@@ -206,9 +206,7 @@ def _scalar_field(
                 nullable=nullable,
                 help=help_text,
             )
-        return _select_field(
-            path, tuple(str(item) for item in members), raw, help_text, nullable
-        )
+        return _select_field(path, tuple(str(item) for item in members), raw, help_text, nullable)
     if isinstance(annotation, type) and issubclass(annotation, StrEnum):
         return _select_field(
             path, tuple(str(member.value) for member in annotation), raw, help_text, nullable

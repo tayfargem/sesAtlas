@@ -37,6 +37,32 @@ istekleridir; HTMX yalnızca küçük envanter/parça güncellemeleri için kull
 Pico CSS, HTMX ve Alpine.js sabit sürüm CDN bağlantılarından yüklenir. Node.js veya
 bir frontend derleme adımı yoktur.
 
+### Sol yan panel (birincil gezinme)
+
+Birincil gezinme, `base.html` içinde başlık ve içerik arasında dikey bir **sol
+panel** olarak durur. Panel dokuz bağlantı listeler ve `ui.py` içindeki `_NAV_ITEMS`
+sözlüğünden üretilir; şablon bağlantıları kendi yazmaz, böylece panel ile rotalar
+birbirinden ayrılamaz. Her satır bir sat içi SVG simge ile görünür metin etiketini
+birlikte gösterir — simge tek başına anlam taşımaz.
+
+| Panel girdisi | Hedef |
+|---|---|
+| Çalışma alanı / Kaynaklar / Kayıt / Analiz / İşler / Katalog / Yönetim | `/ui/...` ekranları |
+| Konuşmadan metne | `/ui/analyze?operation=transcribe` |
+| Duygu | `/ui/analyze?operation=emotion` |
+
+Konuşmadan metne ve Duygu kendi ekranı olmayan iki **işlemdir**; analiz formunun
+`operation` alanına derin bağlantı verirler. Bu yüzden `active_page` değerleri
+`stt` ve `emotion`'dur: formu barındıran ekrana değil, istenen işleme işaret
+ederler. Tanınmayan bir `?operation=` değeri reddedilmez, yok sayılır ve form
+ilk seçeneğinde kalır. Kaynak seçme formu `operation` alanını gizli girdiyle
+taşıdığı için derin bağlantı kaynak değiştirince kaybolmaz.
+
+Kabuk iki sütunlu bir CSS grid'idir: `14.5rem` panel, kalanı içerik. `900px`
+altında tek sütuna düşer ve panel yatay kaydırılabilir bir şeride dönüşür; yatay
+sayfa taşması olmaz. Panel `sticky` olduğu için başlığı kaydırmak konumunu
+kaybettirmez, sat yüksekliği 44px'tir.
+
 ### Birincil operatör akışı
 
 - `/` ve `/ui` 307 ile `/ui/workspace` adresine gider.
@@ -182,6 +208,11 @@ mobil genişlikte yatay sayfa taşması yerine tek sütun düzeni uygulanır. HT
 başarısız olduğunda standart form gönderimi ve tam sayfa gezinmesi çalışır.
 Şu aşamada session-cookie web kimlik doğrulaması eklenmemiştir; JSON API için
 mevcut bearer-token sözleşmesi korunur.
+
+Birincil gezinme `nav.side-nav` landmark'ıdır ve etkin olan girdi
+`aria-current="page"` ile işaretlenir. Bu işaret yalnızca panelin kendi
+`<nav>`'ı içinde aranır: yönetim ekranlarının alt sekmeleri de `aria-current`
+kullanır ve bu ayrı bir gezinme düzeyidir.
 
 ### Stil ve paketleme
 

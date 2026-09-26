@@ -105,31 +105,70 @@ body {
   object-fit: cover;
 }
 
-.primary-nav {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .25rem;
+/* The shell is a two-column grid: a fixed-width panel on the left, the page
+   content on the right. The header spans both columns so the brand, the language
+   switch and the theme toggle keep their full-width position. */
+.app-shell {
+  display: grid;
+  grid-template-columns: 14.5rem minmax(0, 1fr);
+  grid-template-areas:
+    "header header"
+    "side   strip"
+    "side   main"
+    "side   footer";
+  align-items: start;
 }
 
-.primary-nav a {
-  display: inline-flex;
+.site-header { grid-area: header; }
+.side-nav { grid-area: side; }
+.job-strip { grid-area: strip; }
+.page-shell { grid-area: main; }
+.site-footer { grid-area: footer; }
+
+.side-nav {
+  position: sticky;
+  top: 4.25rem;
+  padding: 1rem .6rem;
+  border-right: 1px solid var(--line);
+}
+
+.side-nav ul {
+  display: flex;
+  flex-direction: column;
+  gap: .1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side-nav a {
+  display: flex;
   min-height: 2.75rem;
   align-items: center;
-  padding: .4rem .6rem;
+  gap: .6rem;
+  padding: .45rem .6rem;
   border-radius: .6rem;
   color: var(--pico-muted-color, #52616d);
   font-size: .9rem;
   font-weight: 650;
   text-decoration: none;
-  white-space: nowrap;
 }
 
-.primary-nav a:hover,
-.primary-nav a[aria-current="page"] {
+.side-nav a:hover,
+.side-nav a[aria-current="page"] {
   background: #e5f2fb;
   color: var(--brand-strong);
+}
+
+/* The label is always visible, so the icon is decoration rather than the only
+   carrier of meaning. It tightens its own box so a long label still fits. */
+.side-nav svg {
+  flex: 0 0 auto;
+}
+
+.side-nav span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .job-strip {  display: flex;
@@ -1454,8 +1493,8 @@ td small {
     background: var(--dark-header);
   }
 
-  :root:not([data-theme="light"]) .primary-nav a:hover,
-  :root:not([data-theme="light"]) .primary-nav a[aria-current="page"],
+  :root:not([data-theme="light"]) .side-nav a:hover,
+  :root:not([data-theme="light"]) .side-nav a[aria-current="page"],
   :root:not([data-theme="light"]) .lang-switch a:hover {
     background: var(--dark-nav-bg);
     color: var(--dark-nav-fg);
@@ -1515,8 +1554,8 @@ td small {
   background: var(--dark-header);
 }
 
-:root[data-theme="dark"] .primary-nav a:hover,
-:root[data-theme="dark"] .primary-nav a[aria-current="page"],
+:root[data-theme="dark"] .side-nav a:hover,
+:root[data-theme="dark"] .side-nav a[aria-current="page"],
 :root[data-theme="dark"] .lang-switch a:hover {
   background: var(--dark-nav-bg);
   color: var(--dark-nav-fg);
@@ -1558,18 +1597,48 @@ td small {
   background: var(--dark-notice-warning);
 }
 
+/* Below this width a 14.5rem panel would eat the page, so the shell collapses to
+   one column and the panel becomes a horizontally scrollable strip above the
+   content. The links stay plain anchors, so it still works with JS disabled. */
+@media (max-width: 900px) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "header"
+      "strip"
+      "side"
+      "main"
+      "footer";
+  }
+
+  .side-nav {
+    position: static;
+    padding: .5rem .75rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .side-nav ul {
+    flex-direction: row;
+    gap: .2rem;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .side-nav li {
+    flex: 0 0 auto;
+  }
+
+  .side-nav a {
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 800px) {
   .header-inner {
     flex-wrap: wrap;
     gap: .35rem;
     padding: .6rem 0;
-  }
-
-  .primary-nav {
-    order: 3;
-    width: 100%;
-    flex-basis: 100%;
-    padding-bottom: .25rem;
   }
 
   .dashboard-grid,
