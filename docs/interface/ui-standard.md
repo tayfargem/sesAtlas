@@ -56,7 +56,11 @@ All five browser libraries load from a CDN. Vendoring is an open resilience deci
     the UI the moment it is declared and a key cannot go missing; field labels are the dotted
     configuration keys, which keeps rule 10 intact without a translated alias layer. A new
     annotation the walker cannot map raises `TypeError` on purpose, so it fails a test instead
-    of producing a field nobody can reach.
+    of producing a field nobody can reach. A key that is real but not a decision an operator
+    makes — `app.mode` is the only one today — is withheld through the module's `NOT_EDITABLE`
+    set rather than deleted from the schema, because a shipped profile or saved
+    `.gui-local.json` that still sets it must keep loading. Each entry states why the control
+    would do nothing, and a test fails if one is added without that reason.
 
 ## 3. Layering — engines vs. control layer
 
