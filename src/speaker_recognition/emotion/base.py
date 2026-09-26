@@ -1,30 +1,11 @@
-from abc import ABC, abstractmethod
+"""Compatibility shim: this module now lives in :mod:`sa_emotion.base`."""
 
-import numpy as np
-
-EMOTION_LABELS = (
-    "angry",
-    "disgusted",
-    "fearful",
-    "happy",
-    "neutral",
-    "other",
-    "sad",
-    "surprised",
-    "unknown",
+from sa_emotion.base import (
+    EMOTION_LABELS,
+    EmotionAnalyzer,
 )
 
-
-class EmotionAnalyzer(ABC):
-    def warm_up(self) -> None:
-        """Prepare optional runtime resources before the first request."""
-        return None
-
-    @property
-    @abstractmethod
-    def model_key(self) -> str:
-        pass
-
-    @abstractmethod
-    def predict(self, audio: np.ndarray, sample_rate: int) -> dict[str, float]:
-        pass
+__all__ = [
+    "EMOTION_LABELS",
+    "EmotionAnalyzer",
+]

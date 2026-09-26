@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from sa_app.orchestration import create_emotion_service
 from sa_core.audio import AudioPreprocessor, load_audio
 from sa_core.diarization import create_diarizer
 from sa_core.diarization.base import SpeakerDiarizer
@@ -28,6 +29,7 @@ from sa_core.exceptions import InvalidAudioError, NoSpeechDetectedError
 from sa_core.utils.request_context import request_id_context
 from sa_core.vad import create_vad
 from sa_core.vad.base import VoiceActivityDetector
+from sa_emotion import EmotionAnalysisService
 from sa_stt import TranscriptionService, create_transcription_service
 from speaker_recognition.calibration import apply_calibration
 from speaker_recognition.config.models import ApplicationConfig
@@ -42,7 +44,6 @@ from speaker_recognition.domain.models import (
 from speaker_recognition.embedding import create_embedder
 from speaker_recognition.embedding.base import SpeakerEmbedder
 from speaker_recognition.embedding.windowing import embedding_windows
-from speaker_recognition.emotion import EmotionAnalysisService, create_emotion_service
 from speaker_recognition.enrollment import EnrollmentService
 from speaker_recognition.enrollment.service import ensure_profile_sub_centers
 from speaker_recognition.identification import SpeakerIdentifier, SpeakerVerifier

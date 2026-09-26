@@ -31,6 +31,7 @@ from sa_core.config.models import (
     VadRobustnessConfig as VadRobustnessConfig,
 )
 from sa_core.utils.device import DevicePreference
+from sa_emotion.config import EmotionConfig as EmotionConfig
 from sa_stt.config import STTConfig as STTConfig
 
 
@@ -52,24 +53,6 @@ class EmbeddingConfig(StrictModel):
     def validate_windowing(self) -> "EmbeddingConfig":
         if self.window_hop_seconds > self.window_seconds:
             raise ValueError("embedding.window_hop_seconds cannot exceed window_seconds")
-        return self
-
-
-class EmotionConfig(StrictModel):
-    enabled: bool = False
-    provider: Literal["emotion2vec", "fake"] = "emotion2vec"
-    model: Literal["emotion2vec_plus_base", "emotion2vec_plus_large"] = "emotion2vec_plus_base"
-    device: DevicePreference = "auto"
-    window_seconds: float = Field(10.0, gt=0)
-    hop_seconds: float = Field(5.0, gt=0)
-    min_speech_seconds: float = Field(1.0, gt=0)
-
-    @model_validator(mode="after")
-    def validate_windowing(self) -> "EmotionConfig":
-        if self.hop_seconds > self.window_seconds:
-            raise ValueError("emotion.hop_seconds cannot exceed emotion.window_seconds")
-        if self.min_speech_seconds > self.window_seconds:
-            raise ValueError("emotion.min_speech_seconds cannot exceed emotion.window_seconds")
         return self
 
 

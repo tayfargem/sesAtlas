@@ -25,7 +25,7 @@ sa_core  →  (başka hiçbir sa_* paketi yoktur)
 | `sa_app` | Host/denetim katmanı: `streaming/` (telefoni/IVR akışı), servis bileşimi, API, UI, CLI, benchmark | `streaming/` taşındı, kalan fazlarda |
 | `sa_speaker` | Konuşmacı motoru: `embedding`, `search`, `enrollment`, `persistence`, kimlik tanıma/doğrulama, `SpeakerEngine` | Sonraki faz |
 | `sa_stt` | Konuşmadan metne: motor ABC'si, sağlayıcı adaptörleri, artifact yazan servis, `stt` yapılandırma bölümü | Taşındı |
-| `sa_emotion` | Akustik duygu ve sentiment | Sonraki faz |
+| `sa_emotion` | Akustik duygu ve sentiment: motor ABC'si, Emotion2Vec/fake analizörler, pencere servisi, sonuç tipleri (`types.py`), `emotion` yapılandırma bölümü | Taşındı |
 | `sa_tts` | Konuşma sentezi (uygulama daha sonra) | Planlanan paket yuvası |
 | `speaker_recognition` | Yalnızca yeniden dışa aktaran geçici uyumluluk katmanı; 0.5x satırı boyunca kalır, faz 7'de silinir | Uyumluluk |
 
@@ -41,7 +41,7 @@ fazda ilgili satır hedef pakete taşınır ve buradaki karşılığı güncelle
 7. `enrollment/` ve `persistence/`: Referans doğrulama, centroid ve SQLite profilleri (`sa_speaker`).
 8. `search/` ve `identification.py`: En yakın adaylar ile açık-küme kararı (`sa_speaker`).
 9. `pipeline.py`: Bütün aşamaları sıralayan uygulama servisi (`sa_app/orchestration`).
-10. `emotion/`: Pencere bazlı akustik duygu ve türetilmiş sentiment analizi (`sa_emotion`).
+10. `emotion/`: Pencere bazlı akustik duygu ve türetilmiş sentiment analizi (`sa_emotion`); VAD/diarization isteğe bağlı enjekte edilen iş ortaklarıdır, backend seçimi `sa_app.orchestration`'a aittir.
 11. `data_sources.py`: Yerel klasör/SQLite kaynak kataloğu, envanter ve güvenli dosya çözümleme.
 12. `api/` (REST + FastAPI web arayüzü), `ui/` (Jinja şablonları, statik varlıklar ve geçişteki eski sayfa varlıkları), `cli/`, `benchmark/`: Dış kullanım yüzeyleri.
 

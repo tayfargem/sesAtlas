@@ -1,4 +1,3 @@
-- [ ] Phase 3: move emotion/ into sa_emotion/ and cut create_vad/create_diarizer imports
 - [ ] Phase 4: move speaker engine modules into sa_speaker/ and add the SpeakerEngine facade
 - [ ] Phase 5: move host layer into sa_app/, split api/app.py into routers, add config/assembly.py
 - [ ] Phase 6: packaging config, sa_tts slot, boundary and import-isolation tests

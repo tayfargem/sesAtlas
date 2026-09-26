@@ -1,52 +1,46 @@
-from pathlib import Path
+"""Compatibility shim: this package now lives in :mod:`sa_emotion`.
 
-from sa_core.audio import AudioPreprocessor
-from sa_core.diarization import create_diarizer
-from sa_core.exceptions import ModelUnavailableError
-from sa_core.vad import create_vad
-from speaker_recognition.config import ApplicationConfig, load_config
+`create_emotion_service` and `analyze_audio` are host-layer composition — they
+choose the concrete VAD and diarization backends and read the configuration —
+so they now live in :mod:`sa_app.orchestration`. `sa_emotion` itself is
+constructible with plain numpy windowing and no collaborators at all.
+"""
 
-from .base import EMOTION_LABELS, EmotionAnalyzer
-from .emotion2vec import Emotion2VecEmotionAnalyzer
-from .fake import DeterministicFakeEmotionAnalyzer
-from .service import EmotionAnalysisService, summarize_scores, window_bounds
-
-
-def create_emotion_service(config: ApplicationConfig) -> EmotionAnalysisService:
-    if not config.emotion.enabled:
-        raise ModelUnavailableError("Emotion analysis is disabled by configuration")
-    analyzer = (
-        DeterministicFakeEmotionAnalyzer()
-        if config.emotion.provider == "fake"
-        else Emotion2VecEmotionAnalyzer(
-            Path(config.paths.models) / "emotion2vec" / config.emotion.model,
-            config.emotion.device,
-        )
-    )
-    return EmotionAnalysisService(
-        config.emotion,
-        AudioPreprocessor(config.audio),
-        create_vad(config.vad),
-        create_diarizer(config.diarization, config.paths.models),
-        analyzer,
-        diarization_enabled=config.diarization.enabled,
-    )
-
-
-def analyze_audio(
-    file_path: str | Path,
-    config: ApplicationConfig | str | Path | None = None,
-):
-    selected = config if isinstance(config, ApplicationConfig) else load_config(config)
-    return create_emotion_service(selected).analyze_audio(file_path)
-
+from sa_app.orchestration import analyze_audio, create_emotion_service
+from sa_emotion import (
+    EMOTION_LABELS,
+    SENTIMENT_GROUPS,
+    DeterministicFakeEmotionAnalyzer,
+    Emotion2VecEmotionAnalyzer,
+    EmotionAnalysisResult,
+    EmotionAnalysisService,
+    EmotionAnalyzer,
+    EmotionConfig,
+    EmotionSummary,
+    EmotionTrackResult,
+    EmotionWindowResult,
+    normalize_emotion_label,
+    normalize_scores,
+    summarize_scores,
+    window_bounds,
+)
 
 __all__ = [
     "EMOTION_LABELS",
+    "SENTIMENT_GROUPS",
+    "DeterministicFakeEmotionAnalyzer",
+    "Emotion2VecEmotionAnalyzer",
+    "EmotionAnalysisResult",
     "EmotionAnalysisService",
     "EmotionAnalyzer",
+    "EmotionConfig",
+    "EmotionSummary",
+    "EmotionTrackResult",
+    "EmotionWindowResult",
     "analyze_audio",
     "create_emotion_service",
+    "normalize_emotion_label",
+    "normalize_scores",
     "summarize_scores",
     "window_bounds",
 ]
