@@ -506,3 +506,38 @@ def test_running_job_card_is_streamed_and_offers_a_no_js_refresh():
     assert "delay:1s" not in template
     # The no-JavaScript path for progress must survive losing the poll.
     assert "Durumu yenile" in template
+
+
+def test_busy_message_is_turkish_and_names_the_slot_holder(demo_config):
+    """The refusal is operator copy, in Turkish, and names what holds the slot."""
+    from starlette.requests import Request
+
+    from speaker_recognition.api.routers.ui import _busy_message
+
+    app = create_app(demo_config)
+    app.state.job_manager.begin(
+        kind="analyze", total=3, current="alice/two.wav", phase="analyze"
+    )
+    try:
+        request = Request(
+            {
+                "type": "http",
+                "app": app,
+                "headers": [],
+                "method": "GET",
+                "path": "/ui/analyze",
+                "query_string": b"",
+                "server": ("test", 80),
+                "scheme": "http",
+                "root_path": "",
+            }
+        )
+        message = _busy_message(request)
+        assert "ağır iş slotu" in message
+        assert "analiz" in message
+        assert "alice/two.wav" in message
+        assert "yeniden deneyin" in message
+        # The machine-facing JobBusyError string stays English and must not leak here.
+        assert "already running" not in message
+    finally:
+        app.state.job_manager.finish()

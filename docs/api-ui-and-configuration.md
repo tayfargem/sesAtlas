@@ -62,7 +62,12 @@ bir frontend derleme adımı yoktur.
   aynı HTMX parça ucundan çizilir (parça JavaScript içinde yeniden uygulanmaz). Akış açılamaz
   ya da koparsa kart otomatik olarak 1 saniyelik HTMX yoklamasına döner, böylece itme kanalı
   olmadığında ilerleme donmaz. JavaScript kapalıyken kartta **Durumu yenile** bağlantısı
-  bulunur, yani ilerleme için JavaScript zorunlu değildir.
+  bulunur, yani ilerleme için JavaScript zorunlu değildir. Ağır iş slotu **tektir** ve ikinci
+  bir iş kuyruğa alınmaz, açık bir 409 ile reddedilir; arayüz bu durumda İngilizce
+  `JobBusyError` metnini değil, slotu kimin ve hangi dosyayı doldurduğunu söyleyen Türkçe bir
+  mesajı gösterir ("Tek ağır iş slotu şu anda dolu: analiz · alice/two.wav çalışıyor…") ve
+  iş şeridi "tek slot" notu taşır. Kuyruğa alma, bekleme listesi veya "sıranız 2" gibi bir
+  mekanizma bilinçli olarak yoktur.
   Terminal sonuç kartı, sunucunun gömülü gönderdiği sonuç yükünü okuyarak dört görünüm
   çizer: **ses dalgası** (wavesurfer, isteğe bağlı), **konuşmacı zaman çizelgesi**,
   **eşleşme skoru grafiği** (Chart.js, isteğe bağlı) ve **sonuç tabloları**. Konuşmacı
