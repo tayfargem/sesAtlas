@@ -194,14 +194,17 @@ that regions require the optional wavesurfer regions plugin.
 
 Motivated by the single job slot, which is what 5–10 operators actually feel.
 
-- [ ] **B1 Adopt the existing SSE stream for job progress.** Use
-  `EventSource('/ui/jobs/{id}/events')` for change notification and let **HTMX render** the
-  result (on terminal state, refresh the existing `job_partial`). Deliberately do **not**
-  re-implement the partial in JavaScript — server-side rendering stays the single source of
-  truth. Replaces the `hx-trigger="load delay:1s"` poll in `job_detail.html:2`. Must close the
-  `EventSource` on terminal state and on `htmx` teardown to avoid leaking connections.
-  **Verify:** Playwright test asserting progress updates arrive via SSE and the terminal
-  render happens; unit test that the partial no longer self-polls while running.
+- [x] **B1 SSE job progress.**
+  **Delivered:** the running card is wired to `data-job-stream`; JS opens
+  `EventSource('/ui/jobs/{id}/events')` and uses it purely as a notification channel. On a
+  terminal state it closes the stream and asks the server to re-render through the same
+  HTMX partial endpoint, so the partial is never re-implemented in JavaScript (rule 6). The
+  `hx-trigger="load delay:1s"` poll is gone. If the stream cannot be opened or drops, the
+  poll is restored automatically, and streams are closed on `htmx:beforeCleanupElement` and
+  `pagehide` so no connection leaks. A **Durumu yenile** link is the no-JS path.
+  **Verified both ways:** one test asserts a request to `/events` really happens, that the
+  card carries no poll attribute, and that the finished card is server-rendered; a second
+  blocks `/events` entirely and asserts the card still reaches `completed`.
 - [ ] **B2 Slot ownership and an explicit busy message.** The job slot is single and a second
   concurrent job is **rejected, not queued** (`docs/obey_UI.md` §5: "do not build queueing to
   hide it"). So this step makes the single slot legible: show what currently occupies the slot

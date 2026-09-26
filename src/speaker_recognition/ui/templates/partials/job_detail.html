@@ -1,5 +1,8 @@
 {% set is_terminal = job.get('state') in ['completed', 'failed', 'cancelled'] %}
-<article id="job-detail-{{ job.get('jobId', 'unknown') }}" class="card job-detail"{% if not is_terminal %} hx-get="/ui/partials/jobs/{{ job.get('jobId', '') }}" hx-trigger="load delay:1s" hx-swap="outerHTML"{% endif %}>
+{# Live progress arrives over SSE (see the job stream in app.js). The card is still
+   rendered by the server; the enhancement only asks it to re-render on change, so
+   server-rendered HTML stays the single source of truth (obey_UI rule 6). #}
+<article id="job-detail-{{ job.get('jobId', 'unknown') }}" class="card job-detail"{% if not is_terminal %} data-job-stream="{{ job.get('jobId', '') }}"{% endif %}>
   <div class="card-heading">
     <div>
       <p class="eyebrow">{{ job.get('kind', 'İş') }}</p>
@@ -145,6 +148,8 @@
       <p class="muted">Bu iş için kaydedilmiş bir sonuç yok.</p>
     {% else %}
       <p class="muted" aria-live="polite">İş arka planda çalışıyor; bu kart otomatik güncellenir.</p>
+      {# No-JS path: SSE needs JavaScript, so offer an explicit refresh. #}
+      <p class="muted"><a href="/ui/jobs?job={{ job.get('jobId') }}">Durumu yenile</a></p>
     {% endif %}
   </div>
   {% if job.get('controllable') and job.get('state') in ['running', 'paused'] %}

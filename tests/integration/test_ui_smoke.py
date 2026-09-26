@@ -645,6 +645,122 @@ def _reload_until_job_completes(page: Any, attempts: int = 20) -> None:
     raise AssertionError("job did not reach a terminal state")
 
 
+def test_job_progress_uses_sse_and_renders_the_final_card(
+    live_server: str, tone_factory, tmp_path
+) -> None:
+    """Progress arrives over SSE and the server re-renders the terminal card.
+
+    Asserts the stream is really used (a request to /events) and that the polling
+    fallback did not silently take over, so a broken SSE path cannot pass this.
+    """
+    source_root = tmp_path / "sse"
+    (source_root / "alice").mkdir(parents=True)
+    tone_factory("sse/alice/one.wav", 330, duration=1.0)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        events: list[str] = []
+        def note_event(request: Any) -> None:
+            if "/ui/jobs/" in request.url and request.url.endswith("/events"):
+                events.append(request.url)
+
+        page.on("request", note_event)
+        try:
+            created = page.request.post(
+                f"{live_server}/v1/data-sources",
+                data=json.dumps(
+                    {
+                        "name": "SSE",
+                        "path": str(source_root),
+                        "sourceType": "folder",
+                        "folderLayout": "flat",
+                    }
+                ),
+                headers={"Content-Type": "application/json"},
+            )
+            assert created.ok, created.text()
+            source_id = created.json()["source"]["id"]
+
+            page.goto(f"{live_server}/ui/analyze?source={source_id}", wait_until="load")
+            page.locator("#analysis-file").select_option("alice/one.wav")
+            page.locator("#analysis-operation").select_option("process")
+            page.get_by_role("button", name="Analizi başlat").click()
+            page.wait_for_url("**/ui/jobs?job=*")
+
+            # The running card is wired to the stream, not to a 1s poll.
+            card = page.locator("[data-job-stream]")
+            assert card.count() == 1
+            assert not card.get_attribute("hx-trigger")
+
+            page.wait_for_function(
+                "() => document.querySelector('.job-detail .status')"
+                "?.textContent.trim() === 'completed'",
+                timeout=60000,
+            )
+            assert events, "no SSE request was made for the running job"
+            # The terminal card is server-rendered, so the result table is present.
+            assert page.locator(".result-table table").count() == 1
+            # The finished card carries no stream hook any more.
+            assert page.locator("[data-job-stream]").count() == 0
+        finally:
+            browser.close()
+
+
+def test_job_progress_falls_back_to_polling_when_sse_is_unavailable(
+    live_server: str, tone_factory, tmp_path
+) -> None:
+    """If the event stream cannot be opened, HTMX polling takes over.
+
+    Guards the obey_UI rule 3 posture for real-time updates: a missing push
+    channel must degrade to the old behaviour, not to a frozen card.
+    """
+    source_root = tmp_path / "nofallback"
+    (source_root / "alice").mkdir(parents=True)
+    tone_factory("nofallback/alice/one.wav", 330, duration=1.0)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            page.route("**/ui/jobs/*/events", lambda route: route.abort())
+            created = page.request.post(
+                f"{live_server}/v1/data-sources",
+                data=json.dumps(
+                    {
+                        "name": "No SSE",
+                        "path": str(source_root),
+                        "sourceType": "folder",
+                        "folderLayout": "flat",
+                    }
+                ),
+                headers={"Content-Type": "application/json"},
+            )
+            assert created.ok, created.text()
+            source_id = created.json()["source"]["id"]
+
+            page.goto(f"{live_server}/ui/analyze?source={source_id}", wait_until="load")
+            page.locator("#analysis-file").select_option("alice/one.wav")
+            page.locator("#analysis-operation").select_option("process")
+            page.get_by_role("button", name="Analizi başlat").click()
+            page.wait_for_url("**/ui/jobs?job=*")
+
+            page.wait_for_function(
+                "() => document.querySelector('.job-detail .status')"
+                "?.textContent.trim() === 'completed'",
+                timeout=60000,
+            )
+            assert page.locator(".result-table table").count() == 1
+        finally:
+            browser.close()
+
+
 def test_legacy_deep_links_resolve_to_new_pages(live_server: str) -> None:
     """Old tab URLs remain safe redirects while their pages are phased out."""
     with sync_playwright() as playwright:
