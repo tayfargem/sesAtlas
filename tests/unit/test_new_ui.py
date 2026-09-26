@@ -253,6 +253,47 @@ def test_source_registration_and_analysis_submit_durable_ui_jobs(demo_config, tm
         assert "event: job" in event_text
 
 
+def test_enroll_and_analyze_explain_a_source_that_is_not_usable(demo_config, tmp_path):
+    source_root = tmp_path / "recordings"
+    speaker_root = source_root / "alice"
+    speaker_root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate, dtype=np.float32) / sample_rate
+    tone = (0.25 * np.sin(2 * np.pi * 220 * time)).astype(np.float32)
+    sf.write(speaker_root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Stale recordings", "path": str(source_root), "sourceType": "folder"},
+        )
+        source_id = added.json()["source"]["id"]
+
+        # A usable source renders the working form with no warning.
+        assert "kaynağı şu anda kullanılamıyor" not in client.get(
+            f"/ui/enroll?source={source_id}"
+        ).text
+
+        # A disabled source is named in the warning on both operator pages.
+        toggled = client.post(f"/ui/sources/{source_id}/toggle", follow_redirects=False)
+        assert toggled.status_code == 303
+        for page in (f"/ui/enroll?source={source_id}", f"/ui/analyze?source={source_id}"):
+            response = client.get(page)
+            assert response.status_code == 200
+            assert "“Stale recordings” kaynağı şu anda kullanılamıyor" in response.text
+
+        # A removed or unknown id falls back to the raw id, so a stale link still
+        # tells the operator exactly which source is gone.
+        removed = client.get("/ui/enroll?source=deleted-source-id")
+        assert removed.status_code == 200
+        assert "“deleted-source-id” kaynağı şu anda kullanılamıyor" in removed.text
+
+        # The English catalogue is used when the locale cookie says so.
+        client.cookies.set("sesatlas-lang", "en")
+        english = client.get(f"/ui/analyze?source={source_id}")
+        assert "“Stale recordings” cannot be used right now" in english.text
+
+
 def test_failed_ui_analysis_is_recorded_as_a_terminal_job(demo_config, tmp_path):
     source_root = tmp_path / "broken-recordings"
     speaker_root = source_root / "alice"

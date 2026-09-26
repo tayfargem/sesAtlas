@@ -773,6 +773,9 @@ td small {
    keeps a working form; where :has() exists, the field that belongs to the
    chosen scope is the only one shown. */
 .scope-field {
+  /* Always a grid so the label/input keep their spacing even where :has() is
+     unsupported and every control is shown; @supports only toggles visibility. */
+  display: grid;
   gap: .85rem;
 }
 
@@ -1379,6 +1382,21 @@ td small {
     color: var(--dark-nav-fg);
   }
 
+  /* The secondary anchor button keeps dark-navy text from the light palette,
+     which is unreadable on the dark tile background. Give it the same
+     tile/foreground pairing the dark nav uses. */
+  :root:not([data-theme="light"]) a.button.secondary {
+    border-color: var(--dark-line);
+    background: var(--dark-tile);
+    color: var(--dark-nav-fg);
+  }
+
+  :root:not([data-theme="light"]) a.button.secondary:hover {
+    border-color: var(--dark-nav-fg);
+    background: var(--dark-nav-bg);
+    color: var(--dark-nav-fg);
+  }
+
   :root:not([data-theme="light"]) .notice {
     background: var(--dark-notice);
   }
@@ -1411,6 +1429,18 @@ td small {
 :root[data-theme="dark"] .menu-dropdown a:hover,
 :root[data-theme="dark"] .menu-dropdown a[aria-current="page"],
 :root[data-theme="dark"] .lang-switch a:hover {
+  background: var(--dark-nav-bg);
+  color: var(--dark-nav-fg);
+}
+
+:root[data-theme="dark"] a.button.secondary {
+  border-color: var(--dark-line);
+  background: var(--dark-tile);
+  color: var(--dark-nav-fg);
+}
+
+:root[data-theme="dark"] a.button.secondary:hover {
+  border-color: var(--dark-nav-fg);
   background: var(--dark-nav-bg);
   color: var(--dark-nav-fg);
 }
