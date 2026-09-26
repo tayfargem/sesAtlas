@@ -62,7 +62,17 @@ bir frontend derleme adımı yoktur.
   aynı HTMX parça ucundan çizilir (parça JavaScript içinde yeniden uygulanmaz). Akış açılamaz
   ya da koparsa kart otomatik olarak 1 saniyelik HTMX yoklamasına döner, böylece itme kanalı
   olmadığında ilerleme donmaz. JavaScript kapalıyken kartta **Durumu yenile** bağlantısı
-  bulunur, yani ilerleme için JavaScript zorunlu değildir. Ağır iş slotu **tektir** ve ikinci
+  bulunur, yani ilerleme için JavaScript zorunlu değildir.
+
+- **Tema anahtarı:** başlıkta 44 px'lik bir düğme bulunur ve `aria-pressed` ile koyu temanın
+  etkin olup olmadığını bildirir; etiket düğmenin sıradaki eylemini ("Koyu temaya geç" /
+  "Açık temaya geç") söyler. Seçim `sesatlas-theme` ile `localStorage`'da saklanır ve
+  `data-theme` olarak `<html>` üzerine yazılır. Henüz seçim yapılmadıysa sayfa işletim
+  sisteminin `prefers-color-scheme` tercihini izler ve tercih çalışma sırasında değişirse
+  temayı günceller. **Karanlık palet iki tetikleyiciyle de çalışır:** işletim sistemi
+  tercihi (JavaScript olmadan da geçerlidir) ve açık seçim; paletin renkleri `--dark-*`
+  özel değişkenlerinde tek yerde durur, açık bir "light" seçimi her zaman işletim sistemini
+  yener. Ağır iş slotu **tektir** ve ikinci
   bir iş kuyruğa alınmaz, açık bir 409 ile reddedilir; arayüz bu durumda İngilizce
   `JobBusyError` metnini değil, slotu kimin ve hangi dosyayı doldurduğunu söyleyen Türkçe bir
   mesajı gösterir ("Tek ağır iş slotu şu anda dolu: analiz · alice/two.wav çalışıyor…") ve
