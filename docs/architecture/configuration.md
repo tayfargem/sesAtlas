@@ -111,19 +111,16 @@ every analysis runs in-process — deterministic tests stay fast and hermetic,
 without spawning child processes; production profiles (base/application-*) keep
 the default `subprocess` isolation. The provider values accept `fake` in validation
 only; the settings page deliberately no longer lists them — the demo profile is
-the supported way to get a fake run. For a fast weight-free run, keep only the
-operational switches:
+the supported way to get a fake run.
+
+The profile pins the weight-free operational switches too: `app.device=cpu`, the
+NumPy search backend (`cosine`, `on_mismatch=rebuild`), relaxed audio/enrollment
+gates for short demo files, and the `data/database/demo.db` /
+`data/indexes/demo.faiss` catalog so a demo run never touches the production one.
+That makes it a one-liner — `make run-demo` (UI) or:
 
 ```bash
-speaker-recognition --config config/demo.yaml \
-  --set app.device=cpu \
-  --set paths.database=data/database/demo.db --set paths.index=data/indexes/demo.faiss \
-  --set audio.prefer_channel_separation=false --set audio.max_duration_seconds=25 \
-  --set search.backend=numpy --set search.metric=cosine --set search.on_mismatch=rebuild \
-  --set enrollment.aggregation=centroid --set enrollment.min_total_speech_seconds=0.1 \
-  --set benchmark.warmup_runs=1 --set benchmark.test_runs=5 --set benchmark.models=fake_deterministic \
-  --set api.expose_embeddings=true \
-  identify sample.wav
+speaker-recognition --config config/demo.yaml identify sample.wav
 
 SPEAKER_CONFIG=config/demo.yaml \
   python -m speaker_recognition.cli.main identify sample.wav

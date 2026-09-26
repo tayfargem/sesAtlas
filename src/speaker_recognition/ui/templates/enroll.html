@@ -10,6 +10,10 @@
   <a class="button secondary" href="/ui/sources">{{ t('enr.change_source') }}</a>
 </section>
 
+{% if unusable_notice %}
+  <div class="notice warning" role="status">{{ unusable_notice }}</div>
+{% endif %}
+
 <section class="card narrow-card">
   <h2>{{ t('enr.pick') }}</h2>
   <form method="get" action="/ui/enroll" class="stack-form">
@@ -47,10 +51,12 @@
           <label class="choice"><input type="radio" name="selection" value="count"> {{ t('enr.scope_first_n') }}</label>
           <label class="choice"><input type="radio" name="selection" value="selected"> {{ t('enr.scope_pick') }}</label>
         </fieldset>
-        <label for="enroll-limit">{{ t('enr.n_label') }} <small>{{ t('enr.n_help') }}</small></label>
-        <input id="enroll-limit" name="limit" type="number" min="1" inputmode="numeric" placeholder="{{ t('enr.n_ph') }}">
+        <div class="scope-field" data-scope="count">
+          <label for="enroll-limit">{{ t('enr.n_label') }} <small>{{ t('enr.n_help') }}</small></label>
+          <input id="enroll-limit" name="limit" type="number" min="1" inputmode="numeric" placeholder="{{ t('enr.n_ph') }}">
+        </div>
 
-        <fieldset>
+        <fieldset class="scope-field" data-scope="selected">
           <legend>{{ t('enr.pick_from_list') }}</legend>
           <div class="choice-grid">
             {% for item in inventory[:200] %}

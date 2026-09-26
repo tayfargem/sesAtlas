@@ -10,6 +10,10 @@
   <a class="button secondary" href="/ui/enroll{% if selected_source %}?source={{ selected_source.id }}{% endif %}">{{ t('ana.back_enroll') }}</a>
 </section>
 
+{% if unusable_notice %}
+  <div class="notice warning" role="status">{{ unusable_notice }}</div>
+{% endif %}
+
 <section class="card narrow-card">
   <h2>{{ t('enr.pick') }}</h2>
   <form method="get" action="/ui/analyze" class="stack-form">

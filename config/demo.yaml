@@ -2,11 +2,21 @@
 # whole pipeline (VAD, diarization, embedding, emotion) runs without any model
 # weights or optional runtimes. Use it for UI demos, CI smoke runs, and
 # unit-scale benchmarks.
+#
+# It also pins the weight-free operational switches (CPU device, NumPy search
+# backend, relaxed audio/enrollment gates) so `make run-demo` and the documented
+# demo invocations need no extra --set flags. Demo runs write to demo.db /
+# demo.faiss so they never touch the production catalog.
 extends: base.yaml
+app: {mode: identify, device: cpu}
+paths: {database: data/database/demo.db, index: data/indexes/demo.faiss}
+audio: {prefer_channel_separation: false, max_duration_seconds: 25, min_file_duration_seconds: 0, min_file_size_bytes: 0}
 vad: {provider: fake}
 diarization: {provider: fake}
-embedding: {provider: fake}
-emotion: {provider: fake}
+embedding: {provider: fake, model: deterministic, device: cpu, min_segment_seconds: 0.1}
+emotion: {provider: fake, device: cpu, min_speech_seconds: 0.1}
+search: {backend: numpy, metric: cosine, on_mismatch: rebuild}
+enrollment: {aggregation: centroid, min_total_speech_seconds: 0.1}
 # Deterministic tests run every analysis inline (no child processes) so the
 # suite stays fast and hermetic; production profiles keep the default
 # subprocess isolation (config/base.yaml).
