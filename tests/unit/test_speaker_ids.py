@@ -1,4 +1,4 @@
-from speaker_recognition.utils.speaker_ids import (
+from sa_core.utils.speaker_ids import (
     generate_unique_speaker_id,
     slugify_speaker_name,
 )

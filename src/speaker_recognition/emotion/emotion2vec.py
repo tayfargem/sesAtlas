@@ -4,8 +4,8 @@ from typing import Any
 
 import numpy as np
 
-from speaker_recognition.exceptions import EmotionAnalysisError, ModelUnavailableError
-from speaker_recognition.utils.device import resolve_device
+from sa_core.exceptions import EmotionAnalysisError, ModelUnavailableError
+from sa_core.utils.device import resolve_device
 
 from .base import EMOTION_LABELS, EmotionAnalyzer
 

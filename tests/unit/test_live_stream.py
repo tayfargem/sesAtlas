@@ -2,11 +2,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from speaker_recognition.audio.live_stream import (
+from sa_app.streaming.live_stream import (
     TelephonyLiveStreamHandler,
     parse_stream_command,
 )
-from speaker_recognition.exceptions import InvalidAudioError
+from sa_core.exceptions import InvalidAudioError
 
 
 def test_telephony_handler_validates_frames_and_resets_after_processing(demo_config):

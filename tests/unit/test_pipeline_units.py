@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 import speaker_recognition.pipeline as pipeline_module
+from sa_core.exceptions import NoSpeechDetectedError
 from speaker_recognition.domain.models import (
     AudioData,
     AudioStream,
@@ -13,7 +14,6 @@ from speaker_recognition.domain.models import (
     StageTiming,
     VadDetectionResult,
 )
-from speaker_recognition.exceptions import NoSpeechDetectedError
 from speaker_recognition.pipeline import (
     SpeakerPipeline,
     _intersect_diarization,

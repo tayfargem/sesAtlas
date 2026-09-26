@@ -1,10 +1,10 @@
 from pathlib import Path
 
-from speaker_recognition.audio import AudioPreprocessor
+from sa_core.audio import AudioPreprocessor
+from sa_core.diarization import create_diarizer
+from sa_core.exceptions import ModelUnavailableError
+from sa_core.vad import create_vad
 from speaker_recognition.config import ApplicationConfig, load_config
-from speaker_recognition.diarization import create_diarizer
-from speaker_recognition.exceptions import ModelUnavailableError
-from speaker_recognition.vad import create_vad
 
 from .base import EMOTION_LABELS, EmotionAnalyzer
 from .emotion2vec import Emotion2VecEmotionAnalyzer

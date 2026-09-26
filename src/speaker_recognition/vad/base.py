@@ -1,16 +1,19 @@
-from abc import ABC, abstractmethod
+"""Compatibility shim: this module now lives in :mod:`sa_core.vad.base`."""
 
-from speaker_recognition.domain.models import AudioStream, SpeechSegment, VadDetectionResult
+from sa_core.vad.base import (
+    ABC,
+    AudioStream,
+    SpeechSegment,
+    VadDetectionResult,
+    VoiceActivityDetector,
+    abstractmethod,
+)
 
-
-class VoiceActivityDetector(ABC):
-    def warm_up(self) -> None:
-        """Prepare optional runtime resources before the first request."""
-        return None
-
-    @abstractmethod
-    def detect(self, audio: AudioStream) -> list[SpeechSegment]:
-        pass
-
-    def detect_with_diagnostics(self, audio: AudioStream) -> VadDetectionResult:
-        return VadDetectionResult(self.detect(audio))
+__all__ = [
+    "ABC",
+    "AudioStream",
+    "SpeechSegment",
+    "VadDetectionResult",
+    "VoiceActivityDetector",
+    "abstractmethod",
+]

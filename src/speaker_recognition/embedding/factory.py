@@ -1,5 +1,5 @@
+from sa_core.utils.device import resolve_device
 from speaker_recognition.config.models import EmbeddingConfig
-from speaker_recognition.utils.device import resolve_device
 
 from .base import SpeakerEmbedder
 from .fake import DeterministicFakeEmbedder

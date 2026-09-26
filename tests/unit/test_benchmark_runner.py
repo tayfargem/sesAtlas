@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from sa_core.exceptions import ModelUnavailableError, NoSpeechDetectedError
 from speaker_recognition.benchmark.runner import _run_rows
-from speaker_recognition.exceptions import ModelUnavailableError, NoSpeechDetectedError
 
 
 def _candidate(speaker_id, score):

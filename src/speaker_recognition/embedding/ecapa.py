@@ -2,9 +2,9 @@ from pathlib import Path
 
 import numpy as np
 
-from speaker_recognition.exceptions import ModelUnavailableError
-from speaker_recognition.utils.model_manifest import verify_model_cache
-from speaker_recognition.utils.normalization import normalize_l2
+from sa_core.exceptions import ModelUnavailableError
+from sa_core.utils.model_manifest import verify_model_cache
+from sa_core.utils.normalization import normalize_l2
 
 from .base import SpeakerEmbedder
 

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from speaker_recognition.exceptions import ModelUnavailableError
+from sa_core.exceptions import ModelUnavailableError
 
 
 def _load_rttm(path: Path):

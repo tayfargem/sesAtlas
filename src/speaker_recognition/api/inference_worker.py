@@ -26,10 +26,10 @@ from typing import Any
 
 import numpy as np
 
+from sa_core.exceptions import InvalidAudioError, ModelUnavailableError
+from sa_core.utils.request_context import request_id_context
 from speaker_recognition.config import ApplicationConfig
-from speaker_recognition.exceptions import InvalidAudioError, ModelUnavailableError
 from speaker_recognition.pipeline import ApplicationServices, create_services
-from speaker_recognition.utils.request_context import request_id_context
 
 from .serializers import processing_payload, serialize, transcription_payload
 

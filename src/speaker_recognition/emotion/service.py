@@ -5,9 +5,10 @@ from typing import Literal
 
 import numpy as np
 
-from speaker_recognition.audio import AudioPreprocessor, load_audio
+from sa_core.audio import AudioPreprocessor, load_audio
+from sa_core.diarization.base import SpeakerDiarizer
+from sa_core.vad.base import VoiceActivityDetector
 from speaker_recognition.config.models import EmotionConfig
-from speaker_recognition.diarization.base import SpeakerDiarizer
 from speaker_recognition.domain.models import (
     AudioStream,
     EmotionAnalysisResult,
@@ -16,7 +17,6 @@ from speaker_recognition.domain.models import (
     EmotionWindowResult,
     SpeechSegment,
 )
-from speaker_recognition.vad.base import VoiceActivityDetector
 
 from .base import EMOTION_LABELS, EmotionAnalyzer
 

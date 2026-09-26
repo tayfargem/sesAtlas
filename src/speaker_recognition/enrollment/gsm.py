@@ -17,7 +17,13 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 
-from speaker_recognition.audio import AudioPreprocessor, load_audio
+from sa_core.audio import AudioPreprocessor, load_audio
+from sa_core.exceptions import (
+    AudioSkippedError,
+    EnrollmentValidationError,
+    SpeakerRecognitionError,
+)
+from sa_core.vad.base import VoiceActivityDetector
 from speaker_recognition.domain.models import (
     AudioStream,
     GsmFolderReport,
@@ -25,12 +31,6 @@ from speaker_recognition.domain.models import (
     GsmRecordingReport,
     RecordingEnrollmentResult,
 )
-from speaker_recognition.exceptions import (
-    AudioSkippedError,
-    EnrollmentValidationError,
-    SpeakerRecognitionError,
-)
-from speaker_recognition.vad.base import VoiceActivityDetector
 
 from .batch import AUDIO_EXTENSIONS, BatchEnrollmentEntry
 from .service import EnrollmentService

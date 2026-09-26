@@ -1,7 +1,7 @@
 import pytest
 
-from speaker_recognition.exceptions import ModelUnavailableError
-from speaker_recognition.utils import device
+from sa_core.exceptions import ModelUnavailableError
+from sa_core.utils import device
 
 
 def test_auto_device_uses_cuda_when_available(monkeypatch):

@@ -1,13 +1,17 @@
-from abc import ABC, abstractmethod
+"""Compatibility shim: this module now lives in :mod:`sa_core.diarization.base`."""
 
-from speaker_recognition.domain.models import AudioStream, DiarizedSegment
+from sa_core.diarization.base import (
+    ABC,
+    AudioStream,
+    DiarizedSegment,
+    SpeakerDiarizer,
+    abstractmethod,
+)
 
-
-class SpeakerDiarizer(ABC):
-    def warm_up(self) -> None:
-        """Validate optional runtime resources before the first request."""
-        return None
-
-    @abstractmethod
-    def diarize(self, audio: AudioStream) -> list[DiarizedSegment]:
-        pass
+__all__ = [
+    "ABC",
+    "AudioStream",
+    "DiarizedSegment",
+    "SpeakerDiarizer",
+    "abstractmethod",
+]

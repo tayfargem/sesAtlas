@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 import speaker_recognition.enrollment.service as service_module
+from sa_core.exceptions import EnrollmentValidationError
 from speaker_recognition.config.models import AudioConfig, EnrollmentConfig
 from speaker_recognition.domain.models import (
     AudioData,
@@ -22,7 +23,6 @@ from speaker_recognition.domain.models import (
     SpeechSegment,
 )
 from speaker_recognition.enrollment import EnrollmentService, register_gsm_recordings_split
-from speaker_recognition.exceptions import EnrollmentValidationError
 from speaker_recognition.persistence import SpeakerRepository
 
 

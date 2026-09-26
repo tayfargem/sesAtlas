@@ -7,10 +7,10 @@ from threading import RLock
 
 import numpy as np
 
+from sa_core.exceptions import EmbeddingDimensionMismatchError, SpeakerNotFoundError
+from sa_core.utils.normalization import normalize_l2, normalize_l2_batch
+from sa_core.utils.speaker_tags import ROBOT_SPEAKER_ID
 from speaker_recognition.domain.models import SpeakerProfile, SpeakerReference
-from speaker_recognition.exceptions import EmbeddingDimensionMismatchError, SpeakerNotFoundError
-from speaker_recognition.utils.normalization import normalize_l2, normalize_l2_batch
-from speaker_recognition.utils.speaker_tags import ROBOT_SPEAKER_ID
 
 from .database import Database
 

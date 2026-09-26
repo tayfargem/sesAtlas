@@ -1,6 +1,6 @@
 import pytest
 
-from speaker_recognition.exceptions import EnrollmentValidationError
+from sa_core.exceptions import EnrollmentValidationError
 from speaker_recognition.pipeline import create_services
 
 

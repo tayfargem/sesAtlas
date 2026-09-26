@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 import numpy as np
 
+from sa_core.diarization.sherpa_diarizer import SherpaOnnxDiarizer
 from speaker_recognition.config.models import DiarizationConfig
-from speaker_recognition.diarization.sherpa_diarizer import SherpaOnnxDiarizer
 from speaker_recognition.domain.models import AudioStream, DiarizedSegment
 
 

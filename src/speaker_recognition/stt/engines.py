@@ -2,8 +2,8 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any, cast
 
-from speaker_recognition.exceptions import ModelUnavailableError, TranscriptionError
-from speaker_recognition.utils.device import resolve_device
+from sa_core.exceptions import ModelUnavailableError, TranscriptionError
+from sa_core.utils.device import resolve_device
 
 from .base import STTResult, TranscriptSegment, TurkishSTTEngine
 

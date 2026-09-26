@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
+from sa_core.utils.normalization import normalize_l2
 from speaker_recognition.enrollment.centroids import generate_sub_centers
-from speaker_recognition.utils.normalization import normalize_l2
 
 
 def _similarity(a, b):

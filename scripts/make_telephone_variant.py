@@ -13,7 +13,7 @@ def make_telephone_variant(input_path: str | Path, output_path: str | Path, code
         mono = resample_poly(mono, 16000, sample_rate)
     telephone = resample_poly(mono, 1, 2).astype(np.float32)
     if codec != "none":
-        from speaker_recognition.utils.g711 import alaw2lin, lin2alaw, lin2ulaw, ulaw2lin
+        from sa_core.audio.g711 import alaw2lin, lin2alaw, lin2ulaw, ulaw2lin
 
         pcm = (np.clip(telephone, -1, 1) * 32767).astype("<i2")
         encoded = lin2alaw(pcm) if codec == "alaw" else lin2ulaw(pcm)

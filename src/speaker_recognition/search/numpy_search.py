@@ -3,9 +3,9 @@ from threading import RLock
 
 import numpy as np
 
+from sa_core.exceptions import EmbeddingDimensionMismatchError
 from speaker_recognition.config.models import SearchConfig
 from speaker_recognition.domain.models import QueryEmbeddingSet, SpeakerProfile, SpeakerReference
-from speaker_recognition.exceptions import EmbeddingDimensionMismatchError
 from speaker_recognition.matching import (
     hybrid_retrieval_score,
     merge_candidate_terms,

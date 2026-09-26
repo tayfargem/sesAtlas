@@ -13,9 +13,9 @@ from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 
+from sa_core.exceptions import SpeakerNotFoundError
 from speaker_recognition.config.models import SpeakerManagementConfig
 from speaker_recognition.domain.models import SpeakerProfile, SpeakerReference
-from speaker_recognition.exceptions import SpeakerNotFoundError
 from speaker_recognition.matching import query_from_vector
 from speaker_recognition.persistence.speaker_repository import SpeakerRepository
 from speaker_recognition.search.base import SpeakerSearchBackend

@@ -1,0 +1,117 @@
+"""Configuration sections shared by every SesAtlas engine.
+
+These models describe resources that are not owned by a single engine: the
+application mode, filesystem paths, the audio contract, the VAD and
+diarization backends, and the logging switches. Engine-specific sections live
+next to their engine and are assembled into `ApplicationConfig` by the host
+layer, so the YAML keys under `config/*.yaml` stay unchanged.
+"""
+
+from enum import StrEnum
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from sa_core.utils.device import DevicePreference
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class AppMode(StrEnum):
+    embed = "embed"
+    verify = "verify"
+    identify = "identify"
+    diarize = "diarize"
+    full = "full"
+    benchmark = "benchmark"
+    emotion = "emotion"
+
+
+class AppConfig(StrictModel):
+    mode: AppMode = AppMode.identify
+    device: DevicePreference = "auto"
+
+
+class PathsConfig(StrictModel):
+    database: Path = Path("data/database/speakers.db")
+    index: Path = Path("data/indexes/speakers.faiss")
+    models: Path = Path("models")
+    enrollment: Path = Path("data/enrollment")
+    calibration: Path = Path("data/calibration/matching.json")
+    data_sources: Path = Path("data/data-sources.db")
+
+
+class AudioConfig(StrictModel):
+    target_sample_rate: int = Field(16000, gt=0)
+    channel_mode: Literal["auto", "mono", "split_channels"] = "auto"
+    prefer_channel_separation: bool = True
+    max_duration_seconds: float = Field(25.0, gt=0)
+    over_duration_policy: Literal["reject", "truncate"] = "reject"
+    analysis_window_origin: Literal["full", "head", "tail"] = "full"
+    analysis_window_seconds: float | None = Field(None, ge=0)
+    mono_merge: Literal["mean", "energy_select"] = "mean"
+    merge_window_seconds: float = Field(1.0, gt=0)
+    min_file_duration_seconds: float = Field(0.0, ge=0)
+    min_file_size_bytes: int = Field(0, ge=0)
+    skip_policy: Literal["skip", "error"] = "skip"
+
+
+class VadRobustnessConfig(StrictModel):
+    enabled: bool = True
+    target_frame_rms_dbfs: float = Field(-23.0, le=0.0)
+    max_gain_db: float = Field(20.0, ge=0.0, le=60.0)
+    peak_ceiling_dbfs: float = Field(-1.0, le=0.0)
+    frame_duration_ms: int = Field(20, ge=10, le=100)
+    frame_percentile: float = Field(95.0, gt=0.0, le=100.0)
+    silence_threshold_dbfs: float = Field(-60.0, le=0.0)
+    retry_thresholds: tuple[float, ...] = (0.40, 0.30)
+
+    @model_validator(mode="after")
+    def validate_retry_thresholds(self) -> "VadRobustnessConfig":
+        if any(not 0.0 <= threshold <= 1.0 for threshold in self.retry_thresholds):
+            raise ValueError("vad.robustness.retry_thresholds must be between 0 and 1")
+        if self.peak_ceiling_dbfs <= -100.0:
+            raise ValueError("vad.robustness.peak_ceiling_dbfs must be greater than -100")
+        return self
+
+
+class VadConfig(StrictModel):
+    enabled: bool = True
+    provider: Literal["silero", "fake"] = "silero"
+    threshold: float = Field(0.5, ge=0, le=1)
+    min_speech_duration_ms: int = Field(250, ge=0)
+    min_silence_duration_ms: int = Field(100, ge=0)
+    robustness: VadRobustnessConfig = Field(default_factory=VadRobustnessConfig)
+
+
+class DiarizationConfig(StrictModel):
+    enabled: bool = False
+    provider: Literal["sherpa_onnx", "fake"] = "sherpa_onnx"
+    expected_speakers: int | None = Field(None, ge=1)
+    min_speakers: int = Field(1, ge=1)
+    max_speakers: int = Field(4, ge=1)
+    overlap_detection: bool = False
+    clustering_threshold: float = Field(0.5, gt=0, lt=1)
+    # 0 = unlimited. Streams longer than this bound fall back to VAD-only
+    # segmentation (no diarization) so an unbounded full-file diarization pass
+    # (the heaviest native step) can be capped.
+    max_stream_seconds: float = Field(0, ge=0)
+
+    @model_validator(mode="after")
+    def validate_speaker_range(self) -> "DiarizationConfig":
+        if self.min_speakers > self.max_speakers:
+            raise ValueError("min_speakers cannot exceed max_speakers")
+        if (
+            self.expected_speakers
+            and not self.min_speakers <= self.expected_speakers <= self.max_speakers
+        ):
+            raise ValueError("expected_speakers must be within min/max range")
+        return self
+
+
+class LoggingConfig(StrictModel):
+    save_intermediate_results: bool = False
+    save_embeddings: bool = False

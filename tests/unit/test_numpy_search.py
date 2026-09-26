@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
+from sa_core.exceptions import EmbeddingDimensionMismatchError
 from speaker_recognition.domain.models import SpeakerProfile
-from speaker_recognition.exceptions import EmbeddingDimensionMismatchError
 from speaker_recognition.search.numpy_search import NumPySearchBackend
 
 

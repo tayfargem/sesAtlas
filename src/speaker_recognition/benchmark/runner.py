@@ -5,7 +5,7 @@ from time import perf_counter
 
 import numpy as np
 
-from speaker_recognition.exceptions import (
+from sa_core.exceptions import (
     AudioSkippedError,
     InvalidAudioError,
     NoSpeechDetectedError,

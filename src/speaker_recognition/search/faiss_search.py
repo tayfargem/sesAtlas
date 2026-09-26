@@ -7,19 +7,19 @@ from typing import Any
 
 import numpy as np
 
-from speaker_recognition.config.models import SearchConfig
-from speaker_recognition.domain.models import QueryEmbeddingSet, SpeakerProfile, SpeakerReference
-from speaker_recognition.exceptions import (
+from sa_core.exceptions import (
     EmbeddingDimensionMismatchError,
     ModelUnavailableError,
     SearchIndexMismatchError,
 )
+from sa_core.utils.normalization import normalize_l2_batch
+from speaker_recognition.config.models import SearchConfig
+from speaker_recognition.domain.models import QueryEmbeddingSet, SpeakerProfile, SpeakerReference
 from speaker_recognition.matching import (
     hybrid_retrieval_score,
     merge_candidate_terms,
     simhash_codes,
 )
-from speaker_recognition.utils.normalization import normalize_l2_batch
 
 from .base import CandidateSearchBackend
 

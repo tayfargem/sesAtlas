@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from speaker_recognition.exceptions import ModelUnavailableError
-from speaker_recognition.utils.model_manifest import verify_model_cache
+from sa_core.exceptions import ModelUnavailableError
+from sa_core.utils.model_manifest import verify_model_cache
 
 
 def test_model_manifest_detects_tampering(tmp_path):

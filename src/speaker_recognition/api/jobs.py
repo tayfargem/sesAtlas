@@ -20,7 +20,7 @@ import time
 import uuid
 from typing import Any
 
-from speaker_recognition.utils.request_context import request_id_context
+from sa_core.utils.request_context import request_id_context
 
 from .persistent_jobs import JobStore
 

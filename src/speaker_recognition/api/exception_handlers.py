@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from speaker_recognition.exceptions import (
+from sa_core.exceptions import (
     AudioSkippedError,
     DiarizationError,
     EmbeddingDimensionMismatchError,
