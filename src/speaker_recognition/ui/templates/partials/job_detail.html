@@ -62,7 +62,9 @@
           </div>
         </div>
         {% endif %}
-        <div class="analysis-chart" data-analysis-chart aria-label="{{ t('result.scores') }}"></div>
+        {# Hidden until app.js paints it: an empty container would otherwise read
+           as a blank bordered box, and the match table is the no-JS fallback. #}
+        <div class="analysis-chart" data-analysis-chart hidden aria-label="{{ t('result.scores') }}"></div>
         <div class="table-wrap result-table">
           <table>
             <caption class="sr-only">{{ t('result.match_table_caption') }}</caption>

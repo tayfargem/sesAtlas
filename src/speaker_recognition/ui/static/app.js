@@ -43,6 +43,7 @@
     "strip.job_details": "İş ayrıntıları",
     "strip.job": "İş",
     "strip.running": "Çalışıyor",
+    "unit.second": "sn",
   });
 
   const readStrings = () => {
@@ -182,7 +183,7 @@
         node.style.width = `${Math.max(0.4, ((end - start) / duration) * 100)}%`;
         node.style.background = speakerColour(segment.label);
         node.textContent = regionLabel(segment);
-        const range = `${segment.start.toFixed(1)}–${segment.end.toFixed(1)} sn`;
+        const range = `${segment.start.toFixed(1)}–${segment.end.toFixed(1)} ${t("unit.second")}`;
         node.title = `${regionLabel(segment)} · ${range}`;
         return node;
       });
@@ -268,15 +269,19 @@
         if (!window.Chart) return;
         const canvas = document.createElement("canvas");
         canvas.height = 220;
+        canvas.setAttribute("role", "img");
         canvas.setAttribute("aria-label", t("result.scores"));
         element.replaceChildren(canvas);
+        // The box is server-rendered hidden so an empty or failed chart does
+        // not leave a bordered placeholder; only a painted chart reveals it.
+        element.hidden = false;
         new window.Chart(canvas, {
           type: "bar",
           data: {
             labels: scores.map((item) => item.label),
             datasets: [
               {
-                label: "Benzerlik",
+                label: t("result.col.similarity"),
                 data: scores.map((item) => item.value),
                 backgroundColor: "#62a9d4",
                 borderRadius: 4,

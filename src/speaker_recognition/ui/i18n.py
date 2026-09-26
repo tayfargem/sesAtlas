@@ -66,6 +66,13 @@ CATALOG: dict[str, dict[str, str]] = {
     "common.actions": {"tr": "Eylemler", "en": "Actions"},
     "common.none": {"tr": "Kayıt yok.", "en": "No records."},
 
+    # --- units -------------------------------------------------------------
+    # Short duration suffixes used by the `duration` filter and the speaker
+    # timeline tooltip. Presentation only, so they follow the page locale.
+    "unit.hour": {"tr": "sa", "en": "h"},
+    "unit.minute": {"tr": "dk", "en": "min"},
+    "unit.second": {"tr": "sn", "en": "s"},
+
     # --- sources -----------------------------------------------------------
     "src.title": {"tr": "Veri kaynakları", "en": "Data sources"},
     "src.lede": {
