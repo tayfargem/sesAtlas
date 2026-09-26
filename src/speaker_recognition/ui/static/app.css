@@ -7,6 +7,21 @@
   --line: var(--pico-muted-border-color, #d9e1e8);
   --shadow: 0 12px 32px rgb(20 44 68 / 8%);
   --radius: 1rem;
+
+  /* Dark palette, defined once. The OS media query and the explicit
+     data-theme="dark" override below both resolve these values, so the
+     colours have a single source of truth even though the two trigger
+     selectors must be kept in sync. */
+  --dark-line: #294357;
+  --dark-shadow: 0 12px 32px rgb(0 0 0 / 22%);
+  --dark-body: linear-gradient(180deg, #102536 0, var(--pico-background-color, #111820) 28rem);
+  --dark-header: rgb(17 24 32 / 92%);
+  --dark-nav-bg: #1b3a50;
+  --dark-nav-fg: #b9e4ff;
+  --dark-tile: #172532;
+  --dark-notice: #123526;
+  --dark-notice-error: #3a1c1c;
+  --dark-notice-warning: #3b3016;
 }
 
 html {
@@ -158,6 +173,31 @@ body {
   border-radius: 999px;
   padding: 0 .4rem;
   white-space: nowrap;
+}
+
+/* Theme toggle: 44px touch target, pressed state marked by the glyph swap. */
+.theme-toggle {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--pico-muted-background, transparent);
+  color: var(--pico-color, inherit);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  border-color: var(--brand);
+}
+
+.theme-toggle[aria-pressed="true"] {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
 }
 
 .page-shell {
@@ -1163,45 +1203,88 @@ td small {
   display: block;
 }
 
+/* Dark theme. Two triggers, one palette: the OS preference (works with no
+   JavaScript at all) and an explicit operator choice. An explicit "light"
+   choice always wins over the OS. The two blocks below must stay in sync;
+   the colours themselves come from the --dark-* custom properties. */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --line: #294357;
-    --shadow: 0 12px 32px rgb(0 0 0 / 22%);
+  :root:not([data-theme="light"]) {
+    --line: var(--dark-line);
+    --shadow: var(--dark-shadow);
   }
 
-  body {
-    background: linear-gradient(180deg, #102536 0, var(--pico-background-color, #111820) 28rem);
+  :root:not([data-theme="light"]) body {
+    background: var(--dark-body);
   }
 
-  .site-header {
-    background: rgb(17 24 32 / 92%);
+  :root:not([data-theme="light"]) .site-header {
+    background: var(--dark-header);
   }
 
-  .primary-nav a:hover,
-  .primary-nav a[aria-current="page"],
-  .menu-dropdown a:hover,
-  .menu-dropdown a[aria-current="page"] {
-    background: #1b3a50;
-    color: #b9e4ff;
+  :root:not([data-theme="light"]) .primary-nav a:hover,
+  :root:not([data-theme="light"]) .primary-nav a[aria-current="page"],
+  :root:not([data-theme="light"]) .menu-dropdown a:hover,
+  :root:not([data-theme="light"]) .menu-dropdown a[aria-current="page"] {
+    background: var(--dark-nav-bg);
+    color: var(--dark-nav-fg);
   }
 
-  .source-summary > div,
-  .browser-list a,
-  .browser-list span {
-    background: #172532;
+  :root:not([data-theme="light"]) .source-summary > div,
+  :root:not([data-theme="light"]) .browser-list a,
+  :root:not([data-theme="light"]) .browser-list span {
+    background: var(--dark-tile);
   }
 
-  .notice {
-    background: #123526;
+  :root:not([data-theme="light"]) .notice {
+    background: var(--dark-notice);
   }
 
-  .notice.error {
-    background: #3a1c1c;
+  :root:not([data-theme="light"]) .notice.error {
+    background: var(--dark-notice-error);
   }
 
-  .notice.warning {
-    background: #3b3016;
+  :root:not([data-theme="light"]) .notice.warning {
+    background: var(--dark-notice-warning);
   }
+}
+
+:root[data-theme="dark"] {
+  --line: var(--dark-line);
+  --shadow: var(--dark-shadow);
+}
+
+:root[data-theme="dark"] body {
+  background: var(--dark-body);
+}
+
+:root[data-theme="dark"] .site-header {
+  background: var(--dark-header);
+}
+
+:root[data-theme="dark"] .primary-nav a:hover,
+:root[data-theme="dark"] .primary-nav a[aria-current="page"],
+:root[data-theme="dark"] .menu-dropdown a:hover,
+:root[data-theme="dark"] .menu-dropdown a[aria-current="page"] {
+  background: var(--dark-nav-bg);
+  color: var(--dark-nav-fg);
+}
+
+:root[data-theme="dark"] .source-summary > div,
+:root[data-theme="dark"] .browser-list a,
+:root[data-theme="dark"] .browser-list span {
+  background: var(--dark-tile);
+}
+
+:root[data-theme="dark"] .notice {
+  background: var(--dark-notice);
+}
+
+:root[data-theme="dark"] .notice.error {
+  background: var(--dark-notice-error);
+}
+
+:root[data-theme="dark"] .notice.warning {
+  background: var(--dark-notice-warning);
 }
 
 @media (max-width: 800px) {

@@ -834,6 +834,73 @@ def test_second_job_is_refused_with_a_message_naming_the_holder(
             browser.close()
 
 
+def test_theme_toggle_persists_and_respects_an_explicit_choice(live_server: str) -> None:
+    """The toggle persists, and an explicit choice beats the OS preference."""
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        context = browser.new_context(color_scheme="light")
+        page = context.new_page()
+        try:
+            page.goto(live_server + "/ui/workspace", wait_until="load")
+            toggle = page.locator("#theme-toggle")
+            assert toggle.count() == 1
+            # OS is light and nothing is stored, so the page starts light.
+            page.wait_for_function(
+                "() => document.documentElement.dataset.theme === 'light'"
+            )
+            assert toggle.get_attribute("aria-pressed") == "false"
+
+            toggle.click()
+            page.wait_for_function(
+                "() => document.documentElement.dataset.theme === 'dark'"
+            )
+            assert toggle.get_attribute("aria-pressed") == "true"
+            # The label names the action the button will perform next.
+            assert "Açık" in (toggle.get_attribute("aria-label") or "")
+
+            # The choice survives a reload even though the OS still says light.
+            page.reload(wait_until="load")
+            page.wait_for_function(
+                "() => document.documentElement.dataset.theme === 'dark'"
+            )
+            assert page.locator("#theme-toggle").get_attribute("aria-pressed") == "true"
+
+            # An explicit choice is not overridden by a later OS change.
+            page.emulate_media(color_scheme="dark")
+            page.wait_for_timeout(300)
+            assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+        finally:
+            context.close()
+            browser.close()
+
+
+def test_theme_follows_the_os_when_no_choice_is_stored(live_server: str) -> None:
+    """With no stored choice the OS preference drives the theme, live."""
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        context = browser.new_context(color_scheme="light")
+        page = context.new_page()
+        try:
+            page.goto(live_server + "/ui/workspace", wait_until="load")
+            page.wait_for_function(
+                "() => document.documentElement.dataset.theme === 'light'"
+            )
+            page.emulate_media(color_scheme="dark")
+            page.wait_for_function(
+                "() => document.documentElement.dataset.theme === 'dark'"
+            )
+            assert page.locator("#theme-toggle").get_attribute("aria-pressed") == "true"
+        finally:
+            context.close()
+            browser.close()
+
+
 def test_legacy_deep_links_resolve_to_new_pages(live_server: str) -> None:
     """Old tab URLs remain safe redirects while their pages are phased out."""
     with sync_playwright() as playwright:

@@ -215,12 +215,16 @@ Motivated by the single job slot, which is what 5–10 operators actually feel.
   job snapshot names the file `currentFile`. The current file had therefore never appeared
   in the strip or in the busy message. Both the template and the JS renderer now use
   `currentFile`.
-- [ ] **B3 Manual dark-mode toggle.** Today dark mode is `prefers-color-scheme` only
-  (`app.css:883-922`), with no override. Add a `data-theme` override + toggle in the header,
-  persisted in `localStorage`, defaulting to the OS preference. This is the one
-  `revizeUI.md` §2 item that is pure presentation.
-  **Verify:** Playwright test — toggle persists across reload; explicit choice survives an OS
-  `prefers-color-scheme` change; `aria-pressed` reflects state.
+- [x] **B3 Manual dark-mode toggle.**
+  **Delivered:** a 44 px header toggle that publishes `aria-pressed` (dark active) and an
+  `aria-label` naming the next action. The choice is stored in `localStorage`
+  (`sesatlas-theme`) and applied as `data-theme` on `<html>`; with no stored choice the page
+  follows `prefers-color-scheme` live, and an explicit choice is never overridden by a later
+  OS change.
+  **The OS path still works with no JavaScript:** the dark palette remains a CSS media
+  query, and the colours were moved into `--dark-*` custom properties so the OS media query
+  and the explicit `data-theme="dark"` rules resolve the same palette from one place. The two
+  trigger blocks must be kept in sync, which is called out in the CSS comment.
 
 Commits: one `feat` commit per step (B1, B2, B3), in order. Version numbers are assigned at
 commit time.

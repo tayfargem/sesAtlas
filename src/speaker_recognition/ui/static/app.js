@@ -411,6 +411,54 @@
     document.querySelectorAll("[data-job-stream]").forEach(streamJob);
   };
 
+  // Theme toggle. Without JavaScript the OS preference still applies, because the
+  // dark palette is a CSS media query. This only adds an explicit choice, stored
+  // separately, and follows later OS changes while no choice has been made.
+  const THEME_KEY = "sesatlas-theme";
+  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
+
+  const readTheme = () => {
+    try {
+      return localStorage.getItem(THEME_KEY);
+    } catch (_) {
+      return null;
+    }
+  };
+
+  const paintTheme = (button) => {
+    const choice = readTheme();
+    const dark = choice ? choice === "dark" : prefersDark.matches;
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    if (!button) return;
+    button.setAttribute("aria-pressed", String(dark));
+    const next = dark ? "Açık temaya geç" : "Koyu temaya geç";
+    button.setAttribute("aria-label", next);
+    button.title = next;
+  };
+
+  const initThemeToggle = () => {
+    const button = document.getElementById("theme-toggle");
+    // The stored choice is applied on every load, before paint, so a reload keeps it.
+    paintTheme(button);
+    if (!button || button.dataset.bound === "true") return;
+    button.dataset.bound = "true";
+    button.addEventListener("click", () => {
+      const dark = document.documentElement.dataset.theme === "dark";
+      try {
+        localStorage.setItem(THEME_KEY, dark ? "light" : "dark");
+      } catch (_) {
+        // A locked-down browser still gets the toggle for this page view.
+      }
+      paintTheme(button);
+    });
+    const onSystemChange = () => {
+      if (readTheme()) return;
+      paintTheme(button);
+    };
+    if (prefersDark.addEventListener) prefersDark.addEventListener("change", onSystemChange);
+    else if (prefersDark.addListener) prefersDark.addListener(onSystemChange);
+  };
+
   const initMedia = () => {
     document.querySelectorAll(".waveform[data-audio-src]").forEach(initWaveform);
     // The speaker timeline needs no optional library, so it is bound first and
@@ -420,6 +468,7 @@
     bindTranscriptJumps();
     document.querySelectorAll("[data-analysis-chart]").forEach(initChart);
     initJobStreams();
+    initThemeToggle();
   };
 
   const bindAudioPicker = () => {
