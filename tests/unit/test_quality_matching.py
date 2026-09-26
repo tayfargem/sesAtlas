@@ -1,12 +1,12 @@
 import numpy as np
 
+from sa_app.config.assembly import ApplicationConfig
 from sa_speaker.config import SigmoidCalibrationProfile
 from sa_speaker.matching import score_speaker
 from sa_speaker.types import (
     QueryEmbeddingSet,
     SpeakerReference,
 )
-from speaker_recognition.config.models import ApplicationConfig
 
 
 def _reference(

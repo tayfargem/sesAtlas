@@ -8,9 +8,9 @@ import numpy as np
 import soundfile as sf
 from fastapi.testclient import TestClient
 
-from speaker_recognition.api.app import create_app
-from speaker_recognition.api.serializers import serialize
-from speaker_recognition.api.workflows import safe_ui_result
+from sa_app.api.app import create_app
+from sa_app.api.serializers import serialize
+from sa_app.api.workflows import safe_ui_result
 
 
 def _readiness_counts(page: str) -> tuple[int, int]:
@@ -501,7 +501,7 @@ def test_catalog_and_admin_views_render_and_manage_speaker(demo_config, tmp_path
 
 def test_transcript_utterances_group_adjacent_segments():
     """Adjacent segments merge into one utterance; a long silence starts a new one."""
-    from speaker_recognition.api.routers.ui import _utterances
+    from sa_app.api.routers.ui import _utterances
 
     segments = [
         {"startSeconds": 0.0, "endSeconds": 0.4, "text": "Merhaba"},
@@ -523,7 +523,7 @@ def test_transcript_utterances_group_adjacent_segments():
 
 
 def test_timestamp_filter_formats_media_positions():
-    from speaker_recognition.api.routers.ui import _timestamp
+    from sa_app.api.routers.ui import _timestamp
 
     assert _timestamp(0) == "0:00"
     assert _timestamp(9.6) == "0:09"
@@ -541,8 +541,8 @@ def test_duration_filter_follows_the_page_locale():
     """
     from jinja2 import Environment
 
-    from speaker_recognition.api.routers.ui import _duration
-    from speaker_recognition.ui.i18n import translator
+    from sa_app.api.routers.ui import _duration
+    from sa_app.ui.i18n import translator
 
     env = Environment()
     env.filters["duration"] = _duration
@@ -570,13 +570,13 @@ def test_score_chart_stays_hidden_until_it_is_painted():
     from importlib.resources import files
 
     template = (
-        files("speaker_recognition")
+        files("sa_app")
         .joinpath("ui/templates/partials/job_detail.html")
         .read_text(encoding="utf-8")
     )
     assert "data-analysis-chart hidden" in template
 
-    script = files("speaker_recognition").joinpath("ui/static/app.js").read_text(encoding="utf-8")
+    script = files("sa_app").joinpath("ui/static/app.js").read_text(encoding="utf-8")
     assert "element.hidden = false;" in script
     # The chart dataset label is localised through the catalogue, not hard-coded.
     assert 'label: t("result.col.similarity")' in script
@@ -585,7 +585,7 @@ def test_score_chart_stays_hidden_until_it_is_painted():
 
 def test_emotion_windows_normalize_both_payload_shapes():
     """Windows flatten out of tracks; empty-speech windows carry no sentiment."""
-    from speaker_recognition.api.routers.ui import _emotion_overall, _emotion_windows
+    from sa_app.api.routers.ui import _emotion_overall, _emotion_windows
 
     emotion = {
         "tracks": [
@@ -634,7 +634,7 @@ def test_emotion_windows_normalize_both_payload_shapes():
 
 def test_similarity_pct_clamps_into_a_gauge_sweep():
     """Similarity may be negative or absent; the arc length must stay sane."""
-    from speaker_recognition.api.routers.ui import _similarity_pct
+    from sa_app.api.routers.ui import _similarity_pct
 
     assert _similarity_pct(1.0) == 100.0
     assert _similarity_pct(0.0) == 50.0
@@ -648,7 +648,7 @@ def test_similarity_pct_clamps_into_a_gauge_sweep():
 
 def test_speaker_results_accepts_every_operation_envelope():
     """identify returns results[], process returns speakers[], candidates stand alone."""
-    from speaker_recognition.api.routers.ui import _speaker_results
+    from sa_app.api.routers.ui import _speaker_results
 
     identify = {"results": [{"metric": "cosine", "similarity": 0.9}]}
     assert _speaker_results(identify) == identify["results"]
@@ -677,7 +677,7 @@ def test_running_job_card_is_streamed_and_offers_a_no_js_refresh():
     from importlib.resources import files
 
     template = (
-        files("speaker_recognition")
+        files("sa_app")
         .joinpath("ui/templates/partials/job_detail.html")
         .read_text(encoding="utf-8")
     )
@@ -691,7 +691,7 @@ def test_busy_message_is_turkish_and_names_the_slot_holder(demo_config):
     """The refusal is operator copy, in Turkish, and names what holds the slot."""
     from starlette.requests import Request
 
-    from speaker_recognition.api.routers.ui import _busy_message
+    from sa_app.api.routers.ui import _busy_message
 
     app = create_app(demo_config)
     app.state.job_manager.begin(kind="analyze", total=3, current="alice/two.wav", phase="analyze")

@@ -1,4 +1,13 @@
-from .loader import load_config, save_local_config
-from .models import ApplicationConfig
+"""Compatibility shim: this module now lives in :mod:`sa_app.config.__init__`."""
 
-__all__ = ["ApplicationConfig", "load_config", "save_local_config"]
+from sa_app.config import (
+    ApplicationConfig,
+    load_config,
+    save_local_config,
+)
+
+__all__ = [
+    "ApplicationConfig",
+    "load_config",
+    "save_local_config",
+]

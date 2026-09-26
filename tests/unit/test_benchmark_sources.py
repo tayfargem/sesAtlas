@@ -1,6 +1,6 @@
 import csv
 
-from speaker_recognition.application.benchmark_sources import write_benchmark_manifest
+from sa_app.application.benchmark_sources import write_benchmark_manifest
 
 
 def test_write_benchmark_manifest_maps_speakers_and_skips_unassigned(tmp_path):

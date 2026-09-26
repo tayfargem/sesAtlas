@@ -18,9 +18,9 @@ import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
 
-from speaker_recognition.api.app import create_app
-from speaker_recognition.api.routers.ui import _ANALYSIS_OPERATIONS, _NAV_ITEMS
-from speaker_recognition.ui.i18n import translate
+from sa_app.api.app import create_app
+from sa_app.api.routers.ui import _ANALYSIS_OPERATIONS, _NAV_ITEMS
+from sa_app.ui.i18n import translate
 
 #: Screens the panel must cover. Written out rather than derived from ``_NAV_ITEMS``
 #: so that dropping a destination from the inventory is a test failure.

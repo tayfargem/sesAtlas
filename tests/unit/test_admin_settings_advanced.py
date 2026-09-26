@@ -13,14 +13,14 @@ from typing import Any, Union, get_args, get_origin
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from speaker_recognition.api.app import create_app
-from speaker_recognition.config.models import ApplicationConfig
-from speaker_recognition.ui.advanced_settings import (
+from sa_app.api.app import create_app
+from sa_app.config.assembly import ApplicationConfig
+from sa_app.ui.advanced_settings import (
     NOT_EDITABLE,
     advanced_field_groups,
     iter_advanced_fields,
 )
-from speaker_recognition.ui.i18n import CATALOG, LOCALES, translate
+from sa_app.ui.i18n import CATALOG, LOCALES, translate
 
 #: The metrics the three calibration/decision sections are keyed by. Their schema
 #: validators require exactly this set, so it is part of the contract the page shows.

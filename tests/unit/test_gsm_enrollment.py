@@ -328,7 +328,7 @@ class _GsmEnrollmentStub:
 
 
 def test_cli_analyze_gsm_writes_csv_report(tmp_path, monkeypatch):
-    cli_module = importlib.import_module("speaker_recognition.cli.main")
+    cli_module = importlib.import_module("sa_app.cli.main")
     gsm_root = tmp_path / "gsm"
     make_phone_folder(gsm_root, "05550001122")
     csv_output = tmp_path / "reports" / "gsm.csv"
@@ -365,7 +365,7 @@ def test_cli_analyze_gsm_writes_csv_report(tmp_path, monkeypatch):
 
 
 def test_cli_enroll_gsm_writes_json_report(tmp_path, monkeypatch):
-    cli_module = importlib.import_module("speaker_recognition.cli.main")
+    cli_module = importlib.import_module("sa_app.cli.main")
     gsm_root = tmp_path / "gsm"
     make_phone_folder(gsm_root, "05550001122", count=2)
     json_output = tmp_path / "reports" / "gsm-enrollment.json"

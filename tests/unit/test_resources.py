@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from speaker_recognition.resources import (
+from sa_app.resources import (
     THREAD_ENV_VARS,
     apply_thread_budget,
     child_thread_env,

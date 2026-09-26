@@ -50,8 +50,11 @@ Bias toward caution over speed. Use judgment on trivial tasks.
 ## Versioning and commits
 
 The project version is synchronized in `pyproject.toml` and
-`src/speaker_recognition/__init__.py`.
-The build maps the physical `src/` directory to the installed `speaker_recognition` package.
+`src/speaker_recognition/__init__.py` (the compatibility shim holds the version marker until
+the split's final phase deletes it).
+The application package roots are `sa_core`, `sa_stt`, `sa_emotion`, `sa_speaker`, `sa_tts`
+(reserved) and `sa_app`; `speaker_recognition` is an import-only compatibility layer that the
+final split phase removes.
 Use Semantic Versioning. SesAtlas has no 1.0.0 release yet, so MAJOR stays 0 during
 active development:
 

@@ -4,7 +4,7 @@ import numpy as np
 import soundfile as sf
 from fastapi.testclient import TestClient
 
-from speaker_recognition.api.app import create_app
+from sa_app.api.app import create_app
 
 
 def write_call(path, left_amplitude=0.8, right_amplitude=0.8, left_hz=190.0, right_hz=730.0):

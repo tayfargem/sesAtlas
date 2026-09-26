@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from speaker_recognition.api.playback import PlaybackStore
+from sa_app.api.playback import PlaybackStore
 
 
 def test_retain_tree_round_trip_and_directory_cleanup(tmp_path: Path):

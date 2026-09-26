@@ -3,12 +3,12 @@
 import json
 from hashlib import sha256
 
+from sa_app.config.assembly import ApplicationConfig
 from sa_speaker.config import (
     compare_configs,
     compute_fingerprint,
     extract_extraction_config,
 )
-from speaker_recognition.config.models import ApplicationConfig
 
 
 def test_extract_extraction_config_covers_critical_parameters():

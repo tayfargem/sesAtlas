@@ -4,9 +4,9 @@ import itertools
 import random
 from pathlib import Path
 
+from sa_app.config import load_config
 from sa_core.audio import AudioPreprocessor, load_audio
 from sa_core.vad import create_vad
-from speaker_recognition.config import load_config
 
 AUDIO_EXTENSIONS = {".flac", ".wav"}
 

@@ -16,7 +16,7 @@ Both forms are supported (recommend `--set` for scripts, sugar for ad-hoc shells
 ```
 
 Nested mappings are deep-merged; lists/scalars are replaced before Pydantic `ApplicationConfig`
-validation (`src/speaker_recognition/config/loader.py: _apply_overrides`). Types are inferred via
+validation (`src/sa_app/config/loader.py: _apply_overrides`). Types are inferred via
 `yaml.safe_load` (`true`/`false`, ints, floats, `null`). Unknown dotted keys fail with
 `extra="forbid"`.
 
@@ -58,7 +58,7 @@ Base is `config/base.yaml`:
 ```bash
 # default (old application.yaml) – no overrides
 speaker-recognition --config config/base.yaml identify sample.wav
-uvicorn speaker_recognition.api.app:app  # SPEAKER_CONFIG defaults to base.yaml / .gui-local.json
+uvicorn sa_app.api.app:app  # SPEAKER_CONFIG defaults to base.yaml / .gui-local.json
 ```
 
 ### Benchmark
@@ -123,7 +123,7 @@ That makes it a one-liner — `make run-demo` (UI) or:
 speaker-recognition --config config/demo.yaml identify sample.wav
 
 SPEAKER_CONFIG=config/demo.yaml \
-  python -m speaker_recognition.cli.main identify sample.wav
+  python -m sa_app.cli.main identify sample.wav
 ```
 
 ### Full (diarization, CUDA, STT-ready)
@@ -180,14 +180,14 @@ docker run --rm -p 8000:8000 -v "$PWD/models:/models" -v "$PWD/data:/data" speak
 
 `POST /v1/config/save` → `.gui-local.json` (gitignored). Next `uvicorn` without `SPEAKER_CONFIG`
 loads `.gui-local.json` → `base.yaml`. To ignore UI state: `rm .gui-local.json` or
-`SPEAKER_CONFIG=config/base.yaml uvicorn speaker_recognition.api.app:app`.
+`SPEAKER_CONFIG=config/base.yaml uvicorn sa_app.api.app:app`.
 
 ## Makefile targets
 
 ```makefile
 CONFIG ?= config/base.yaml
-run: SPEAKER_CONFIG=$(CONFIG) python -m uvicorn speaker_recognition.api.app:app --host 0.0.0.0 --port 8000
-benchmark: python -m speaker_recognition.cli.main --config $(CONFIG) benchmark --manifest data/manifests/test.csv
+run: SPEAKER_CONFIG=$(CONFIG) python -m uvicorn sa_app.api.app:app --host 0.0.0.0 --port 8000
+benchmark: python -m sa_app.cli.main --config $(CONFIG) benchmark --manifest data/manifests/test.csv
 rebuild-index: python scripts/rebuild_index.py --config $(CONFIG)
 # with overrides:
 # make benchmark CONFIG="config/base.yaml --set app.mode=benchmark --set search.backend=numpy"  # or split via EXTRA_ARGS
@@ -197,7 +197,7 @@ For complex overrides prefer a shell alias / `scripts/` wrapper:
 
 ```bash
 # scripts/benchmark.sh
-exec python -m speaker_recognition.cli.main --config config/base.yaml \
+exec python -m sa_app.cli.main --config config/base.yaml \
   --set app.mode=benchmark --set search.backend=numpy --set search.metric=cosine \
   benchmark --manifest data/manifests/test.csv "$@"
 ```

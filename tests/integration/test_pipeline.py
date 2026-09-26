@@ -1,7 +1,7 @@
 import pytest
 
+from sa_app.orchestration.services import create_services
 from sa_core.exceptions import EnrollmentValidationError
-from speaker_recognition.pipeline import create_services
 
 
 def test_enrollment_identification_verification_and_process(demo_config, tone_factory):

@@ -1,6 +1,6 @@
 import json
 
-from speaker_recognition.benchmark.store import (
+from sa_app.benchmark.store import (
     list_benchmark_runs,
     load_benchmark_run,
     save_benchmark_run,

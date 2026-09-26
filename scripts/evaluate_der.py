@@ -2,7 +2,7 @@ import argparse
 import json
 from pathlib import Path
 
-from speaker_recognition.benchmark.diarization import diarization_error_rate
+from sa_app.benchmark.diarization import diarization_error_rate
 
 
 def main() -> None:

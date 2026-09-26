@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from speaker_recognition.api.jobs import (
+from sa_app.api.jobs import (
     JobBusyError,
     JobCancelledError,
     JobHandle,

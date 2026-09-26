@@ -1,0 +1,1858 @@
+"""Server-rendered operator UI routes.
+
+The original UI modules remain available only for the specialist pages that
+have not yet received their replacement. The primary workspace and source
+workflow are rendered from packaged Jinja templates and use the existing
+application services through ``app.state``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import csv
+import io
+import json
+import sqlite3
+from dataclasses import dataclass
+from importlib.resources import files
+from pathlib import Path
+from typing import Annotated, Any
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Query, Request
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
+from fastapi.templating import Jinja2Templates
+from jinja2 import pass_context
+from pydantic import ValidationError
+
+from sa_app.api.helpers import ensure_allowed_data_path
+from sa_app.api.jobs import JobBusyError
+from sa_app.api.serializers import serialize, serialize_reference
+from sa_app.api.source_inventory import available_data_sources
+from sa_app.api.workflows import (
+    analyze_data_source_file,
+    enroll_data_source,
+    safe_ui_result,
+    source_audio_choices,
+)
+from sa_app.benchmark import list_benchmark_runs, load_benchmark_run
+from sa_app.config import save_local_config
+from sa_app.config.assembly import ApplicationConfig
+from sa_app.data_sources import database_inventory
+from sa_app.ui.advanced_settings import advanced_field_groups, merge_advanced_form
+from sa_app.ui.i18n import (
+    LOCALE_COOKIE,
+    LOCALE_LABELS,
+    LOCALES,
+    js_strings,
+    normalise_locale,
+    resolve_locale,
+    translate,
+    translator,
+)
+from sa_core.exceptions import EnrollmentValidationError, SpeakerNotFoundError
+from sa_speaker.enrollment.coherence import build_coherence_report
+from speaker_recognition import __version__
+
+PACKAGE_ROOT = Path(__file__).resolve().parents[2]
+UI_ROOT = PACKAGE_ROOT / "ui"
+STATIC_DIR = UI_ROOT / "static"
+TEMPLATE_DIR = UI_ROOT / "templates"
+templates = Jinja2Templates(directory=str(TEMPLATE_DIR))
+
+# The wheel build includes this rendition of the canonical logo. Keep it in
+# sync with assets/logo/sesAtlas.jpeg.
+PROJECT_LOGO = Path(str(files("sa_app").joinpath("_assets", "sesAtlas.jpeg")))
+
+router = APIRouter(include_in_schema=False)
+
+# The old workspace used a single page with five peer tabs. Keep its public
+# query links working while the new path-based routes take over.
+_LEGACY_TABS = {
+    "sources": "/ui/sources",
+    "register": "/ui/enroll",
+    "analysis": "/ui/analyze",
+    "catalog": "/ui/catalog",
+    "coherence": "/ui/catalog#integrity",
+}
+
+
+@dataclass(frozen=True)
+class NavItem:
+    """One destination in the operator shell's left panel.
+
+    The inventory lives in the router rather than in ``base.html`` so the panel and
+    the routes cannot drift: the template renders what the router hands it, ``key``
+    is what a page passes as ``active_page`` to be highlighted, and a link to a
+    route that no longer exists fails the shell test instead of 404-ing an operator.
+    """
+
+    key: str
+    href: str
+    label_key: str
+    icon: str
+
+
+#: Every screen the operator can reach, in panel order. Transcription and Emotion
+#: are not separate pages: they are operations of the analysis form, so they
+#: deep-link into it with the operation preselected. That is also why their ``key``
+#: is not ``analyze`` — the panel highlights the function that was asked for, not
+#: the screen that happens to host it.
+_NAV_ITEMS = (
+    NavItem("workspace", "/ui/workspace", "shell.nav.workspace", "dashboard"),
+    NavItem("sources", "/ui/sources", "shell.nav.sources", "folder"),
+    NavItem("enroll", "/ui/enroll", "shell.nav.enroll", "person"),
+    NavItem("analyze", "/ui/analyze", "shell.nav.analyze", "waveform"),
+    NavItem("stt", "/ui/analyze?operation=transcribe", "shell.nav.stt", "captions"),
+    NavItem("emotion", "/ui/analyze?operation=emotion", "shell.nav.emotion", "smiley"),
+    NavItem("jobs", "/ui/jobs", "shell.nav.jobs", "queue"),
+    NavItem("catalog", "/ui/catalog", "shell.nav.catalog", "people"),
+    NavItem("admin", "/ui/admin/settings", "shell.nav.admin", "sliders"),
+)
+
+#: Operations the analysis form offers, as ``(name, label_key)`` in select order.
+#: The panel deep-links two of them, so this tuple is the single statement of which
+#: operation names exist: a deep link to an operation the form does not offer would
+#: preselect nothing and then submit the default instead. The label keys live here
+#: rather than being composed in the template so that ``test_ui_i18n`` can check
+#: them — its scan only sees literal keys, and a composed one would render raw.
+_ANALYSIS_OPERATIONS = (
+    ("identify", "ana.op.identify"),
+    ("verify", "ana.op.verify"),
+    ("process", "ana.op.process"),
+    ("emotion", "ana.op.emotion"),
+    ("transcribe", "ana.op.transcribe"),
+)
+
+#: Which panel entry an analysis operation belongs to, so arriving through
+#: Transcription or Emotion highlights that entry rather than Analysis.
+_ANALYSIS_NAV_KEYS = {"transcribe": "stt", "emotion": "emotion"}
+
+
+def _analysis_operation(request: Request) -> str:
+    """The operation the analysis form should preselect, from ``?operation=``.
+
+    An unrecognised or absent value yields the empty string, which leaves the
+    select on its first option. Rejecting the request instead would make a
+    mistyped link an error page over a cosmetic preference.
+    """
+    operation = request.query_params.get("operation", "").strip()
+    return operation if operation in {name for name, _ in _ANALYSIS_OPERATIONS} else ""
+
+
+@pass_context
+def _duration(context: Any, value: Any) -> str:
+    """Render a duration with locale-aware unit suffixes.
+
+    The unit abbreviations are presentation text, so they follow the page locale
+    through the same catalogue as the rest of the chrome. `t` is injected by both
+    ``_context`` and ``_locale_context``; the Turkish literals here are only a
+    fallback for a template rendered without either.
+    """
+    t = context.get("t")
+
+    def unit(key: str, fallback: str) -> str:
+        translated = t(key) if callable(t) else ""
+        return translated or fallback
+
+    second = unit("unit.second", "sn")
+    minute = unit("unit.minute", "dk")
+    hour = unit("unit.hour", "sa")
+    try:
+        seconds = max(0.0, float(value or 0))
+    except (TypeError, ValueError):
+        return "—"
+    if seconds < 60:
+        return f"{seconds:.0f} {second}"
+    minutes, remainder = divmod(int(seconds), 60)
+    if minutes < 60:
+        return f"{minutes} {minute} {remainder} {second}"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} {hour} {minutes} {minute}"
+
+
+def _bytes(value: Any) -> str:
+    try:
+        size = max(0.0, float(value or 0))
+    except (TypeError, ValueError):
+        return "—"
+    units = ("B", "KB", "MB", "GB", "TB")
+    for unit in units:
+        if size < 1024 or unit == units[-1]:
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return "—"
+
+
+def _timestamp(value: Any) -> str:
+    """Render a media position as mm:ss for transcript jump targets."""
+    try:
+        seconds = max(0.0, float(value or 0))
+    except (TypeError, ValueError):
+        return "0:00"
+    minutes, remainder = divmod(int(seconds), 60)
+    if minutes < 60:
+        return f"{minutes}:{remainder:02d}"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02d}:{remainder:02d}"
+
+
+def _utterances(segments: Any, gap: float = 0.6) -> list[dict[str, Any]]:
+    """Group word/phrase segments into readable utterances.
+
+    `TranscriptSegment` carries only start, end, text and confidence — no channel
+    or speaker — so a two-column caller/agent chat layout is not derivable from
+    this payload. Adjacent segments separated by less than `gap` seconds are
+    merged; a longer silence starts a new utterance.
+    """
+    if not isinstance(segments, list):
+        return []
+    merged: list[dict[str, Any]] = []
+    for segment in segments:
+        if not isinstance(segment, dict):
+            continue
+        text = str(segment.get("text") or "").strip()
+        if not text:
+            continue
+        try:
+            start = float(segment.get("startSeconds") or 0.0)
+            end = float(segment.get("endSeconds") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if merged and start - merged[-1]["end"] <= gap:
+            merged[-1]["text"] = f"{merged[-1]['text']} {text}".strip()
+            merged[-1]["end"] = max(merged[-1]["end"], end)
+        else:
+            merged.append({"start": start, "end": end, "text": text})
+    return merged
+
+
+def _emotion_windows(emotion: Any) -> list[dict[str, Any]]:
+    """Flatten emotion tracks into one time-ordered list of labelled windows.
+
+    Handles both shapes the API produces: a standalone `emotion` result and the
+    copy embedded in a `process` payload. Windows without a summary (no speech
+    found in that window) are dropped because they carry no sentiment to show.
+    """
+    if not isinstance(emotion, dict):
+        return []
+    rows: list[dict[str, Any]] = []
+    tracks = emotion.get("tracks")
+    if not isinstance(tracks, list):
+        return []
+    for track in tracks:
+        if not isinstance(track, dict):
+            continue
+        label = str(track.get("speakerLabel") or "—")
+        windows = track.get("windows")
+        if not isinstance(windows, list):
+            continue
+        for window in windows:
+            if not isinstance(window, dict):
+                continue
+            summary = window.get("summary")
+            if not isinstance(summary, dict):
+                continue
+            try:
+                start = float(window.get("startSeconds") or 0.0)
+                end = float(window.get("endSeconds") or 0.0)
+            except (TypeError, ValueError):
+                continue
+            if end <= start:
+                continue
+            sentiment_scores = summary.get("sentimentScores")
+            rows.append(
+                {
+                    "start": start,
+                    "end": end,
+                    "speaker": label,
+                    "emotion": str(summary.get("dominantEmotion") or "—"),
+                    "sentiment": str(summary.get("dominantSentiment") or "—"),
+                    "emotion_score": summary.get("dominantEmotionScore"),
+                    "sentiment_scores": sentiment_scores
+                    if isinstance(sentiment_scores, dict)
+                    else {},
+                }
+            )
+    return sorted(rows, key=lambda item: item["start"])
+
+
+def _emotion_overall(emotion: Any) -> dict[str, Any] | None:
+    """Pick the dominant emotion/sentiment for the whole recording, if any."""
+    if not isinstance(emotion, dict):
+        return None
+    tracks = emotion.get("tracks")
+    if not isinstance(tracks, list):
+        return None
+    for track in tracks:
+        if isinstance(track, dict) and isinstance(track.get("summary"), dict):
+            summary = track["summary"]
+            return {
+                "emotion": str(summary.get("dominantEmotion") or "—"),
+                "sentiment": str(summary.get("dominantSentiment") or "—"),
+                "emotion_score": summary.get("dominantEmotionScore"),
+            }
+    return None
+
+
+def _speaker_results(result: Any) -> list[dict[str, Any]]:
+    """Per-speaker identification rows, whatever shape the operation returned.
+
+    The UI analyze flow produces different envelopes per operation:
+    `identify` (multi-metric) returns `{results: [SpeakerResult, ...]}`,
+    `process` returns `{speakers: [SpeakerResult, ...]}`, and a plain
+    candidate result exposes `{candidates: [...]}`. The result card reads all
+    three so the identity gauge and the match table are not limited to `process`.
+    """
+    if not isinstance(result, dict):
+        return []
+    for key in ("results", "speakers"):
+        rows = result.get(key)
+        if isinstance(rows, list):
+            return [row for row in rows if isinstance(row, dict)]
+    candidates = result.get("candidates")
+    if isinstance(candidates, list):
+        return [{"candidates": [c for c in candidates if isinstance(c, dict)]}]
+    return []
+
+
+def _similarity_pct(value: Any) -> float:
+    """Map a similarity score onto a 0–100 gauge sweep.
+
+    Scores are similarities and may be negative (cosine runs -1..1), so the value
+    is clamped into the range rather than trusted. The raw score is always shown
+    as text next to the gauge, so this only drives the arc length.
+    """
+    try:
+        score = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    if score != score:  # NaN
+        return 0.0
+    return max(0.0, min(100.0, (score + 1.0) / 2.0 * 100.0))
+
+
+templates.env.filters["duration"] = _duration
+templates.env.filters["bytes"] = _bytes
+templates.env.filters["timestamp"] = _timestamp
+templates.env.filters["utterances"] = _utterances
+templates.env.filters["emotion_windows"] = _emotion_windows
+templates.env.filters["emotion_overall"] = _emotion_overall
+templates.env.filters["similarity_pct"] = _similarity_pct
+templates.env.filters["speaker_results"] = _speaker_results
+
+
+def _selected_source(request: Request, sources: list[dict[str, Any]]) -> dict[str, Any] | None:
+    source_id = request.query_params.get("source", "").strip()
+    return next((source for source in sources if source.get("id") == source_id), None)
+
+
+def _context(request: Request, active_page: str) -> dict[str, Any]:
+    state = request.app.state.service_state
+    config = state.config
+    sources = available_data_sources(request.app.state.data_sources, config)
+    try:
+        active_job = request.app.state.job_manager.snapshot()
+    except RuntimeError:
+        active_job = None
+    locale = resolve_locale(
+        request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
+    )
+    return {
+        "request": request,
+        "active_page": active_page,
+        "nav_items": _NAV_ITEMS,
+        "app_version": __version__,
+        "config": config,
+        "sources": sources,
+        "selected_source": _selected_source(request, sources),
+        "active_job": active_job,
+        "source_warning": request.app.state.data_sources.warning,
+        "locale": locale,
+        "t": translator(locale),
+        "locale_switch_here": f"{request.url.path}?{request.url.query}",
+        "locale_codes": list(LOCALES),
+        "locale_labels": dict(LOCALE_LABELS),
+        "ui_strings": js_strings(locale),
+    }
+
+
+_JOB_KIND_LABEL_KEYS = {"analyze": "jobkind.analyze", "enroll": "jobkind.enroll"}
+_ADMIN_NOTICES = {
+    "applied": "notice.runtime_applied",
+    "advanced_validated": "notice.advanced_validated",
+    "advanced_applied": "notice.advanced_applied",
+    "advanced_saved": "notice.advanced_saved",
+    "benchmarks_deleted": "notice.benchmark_deleted",
+    "benchmarks_restored": "notice.benchmark_restored",
+}
+
+#: What the advanced settings form can be asked to do, mapped to the notice its
+#: redirect reports. Keeping both in one place means the router cannot apply a
+#: configuration for an unknown button.
+_ADVANCED_ACTIONS = {
+    "validate": "advanced_validated",
+    "apply": "advanced_applied",
+    "save": "advanced_saved",
+}
+
+
+def _msg(request: Request, key: str, **params: Any) -> str:
+    """Look up operator-facing text in the presentation catalogue.
+
+    The router builds notices and errors, so they need the same locale as the
+    templates. Using the catalogue keeps Turkish as the source language instead
+    of scattering literals through the route handlers.
+    """
+    return translate(
+        key,
+        resolve_locale(
+            request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
+        ),
+        **params,
+    )
+
+
+def _admin_notice(request: Request) -> str:
+    """Localized notice of an admin screen, read from the redirect's query."""
+    notice = request.query_params.get("notice", "")
+    return _msg(request, _ADMIN_NOTICES[notice]) if notice in _ADMIN_NOTICES else ""
+
+
+def _config_error(exc: Exception) -> str:
+    """Flatten a configuration failure into one line naming the offending keys.
+
+    The advanced form edits the whole schema, so "invalid input" without a key is
+    unusable. Pydantic reports one location per error and those locations are the
+    dotted configuration paths the form already labels its fields with; a
+    whole-model rule (``min_top1_top2_margin`` and friends) has no location and is
+    reported as its own sentence.
+    """
+    if not isinstance(exc, ValidationError):
+        return str(exc)
+    parts: list[str] = []
+    for error in exc.errors():
+        location = ".".join(str(item) for item in error["loc"])
+        parts.append(f"{location}: {error['msg']}" if location else str(error["msg"]))
+    return "; ".join(parts) or str(exc)
+
+
+def _unusable_source_notice(
+    request: Request,
+    sources: list[dict[str, Any]],
+    source_id: str | None,
+    resolved: dict[str, Any] | None,
+) -> str:
+    """Explain a requested source that resolves to nothing usable.
+
+    A stale link to a source that is disabled or has been removed would
+    otherwise drop the operator on the empty state with no reason, which reads
+    as a broken form rather than a source problem.
+    """
+    requested = str(source_id or request.query_params.get("source", "") or "").strip()
+    if not requested or resolved is not None:
+        return ""
+    match = next((item for item in sources if str(item.get("id")) == requested), None)
+    return _msg(
+        request,
+        "src.disabled_notice",
+        name=str(match.get("name", requested)) if match is not None else requested,
+    )
+
+
+def _busy_message(request: Request) -> str:
+    """Operator-facing text for the single heavy job slot being occupied.
+
+    The slot is single by design and a second job is refused rather than queued
+    (`docs/interface/ui-standard.md` §5), so the message has to say plainly what holds the slot
+    and where to watch it. UI copy is Turkish while the machine-facing
+    `JobBusyError` text stays English.
+    """
+    try:
+        active = request.app.state.job_manager.snapshot()
+    except RuntimeError:
+        active = None
+    if not isinstance(active, dict) or not active.get("active", True):
+        return _msg(request, "error.job_busy_generic")
+    kind = _msg(request, _JOB_KIND_LABEL_KEYS.get(str(active.get("kind") or ""), "jobkind.other"))
+    # The snapshot names the file under `currentFile`; `current` is not a field.
+    current = str(active.get("currentFile") or "").strip()
+    detail = f" · {current}" if current else ""
+    return _msg(request, "error.job_busy_detail", kind=kind, detail=detail)
+
+
+def _recent_result(request: Request) -> dict[str, Any] | None:
+    """Newest completed job that carries a result, for the workspace summary.
+
+    The workspace should let an operator resume without opening Jobs, so it reads
+    the durable store rather than the live manager — the summary then survives a
+    restart. Only the fields the card needs are returned; the payload itself
+    stays on the Jobs page.
+    """
+    try:
+        jobs = request.app.state.job_store.list(10)
+    except Exception:
+        return None
+    for job in jobs:
+        if not isinstance(job, dict) or job.get("state") != "completed":
+            continue
+        if job.get("result") is None:
+            continue
+        return {
+            "jobId": str(job.get("jobId") or ""),
+            "kind_key": _JOB_KIND_LABEL_KEYS.get(str(job.get("kind") or ""), "jobkind.other"),
+            "name": str(job.get("currentFile") or "").strip(),
+        }
+    return None
+
+
+def _workspace_readiness(request: Request, sources: list[dict[str, Any]]) -> dict[str, Any]:
+    """Source readiness and catalog coverage for the workspace header.
+
+    Readiness is derived from the already-resolved source list; coverage needs the
+    repository, so it is queried inside the runtime lease and degrades to
+    ``catalog_available: False`` when the runtime or database is unreachable,
+    rather than taking the whole page down.
+    """
+    readiness: dict[str, Any] = {
+        "sources_ready": sum(1 for source in sources if source.get("enabled", True)),
+        "sources_total": len(sources),
+        "catalog_available": False,
+        "catalog_covered": 0,
+        "catalog_total": 0,
+    }
+    try:
+        with request.app.state.service_state.lease() as runtime:
+            rows = runtime.repository.list_speakers(include_inactive=False)
+    except Exception:
+        return readiness
+    readiness["catalog_available"] = True
+    readiness["catalog_total"] = len(rows)
+    readiness["catalog_covered"] = sum(1 for row in rows if int(row["profile_count"] or 0) > 0)
+    return readiness
+
+
+def _locale_context(request: Request) -> dict[str, Any]:
+    """Locale helpers for partials that render outside the page shell.
+
+    `job_detail.html` is swapped on its own by HTMX, so it does not pass through
+    `_context()`. It still needs the translator, or a translated partial would
+    raise `t is undefined` on every job poll.
+    """
+    locale = resolve_locale(
+        request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
+    )
+    return {"locale": locale, "t": translator(locale), "ui_strings": js_strings(locale)}
+
+
+def _partial(
+    request: Request,
+    name: str,
+    context: dict[str, Any],
+    *,
+    status_code: int = 200,
+):
+    """Render an HTMX-swapped partial with the locale helpers merged in.
+
+    Partials do not pass through `_context()`, so without this they would raise
+    `t is undefined` as soon as a template used the translator.
+    """
+    return templates.TemplateResponse(
+        request=request,
+        name=name,
+        context={**context, **_locale_context(request)},
+        status_code=status_code,
+    )
+
+
+def _render(
+    request: Request,
+    name: str,
+    *,
+    context: dict[str, Any] | None = None,
+    status_code: int = 200,
+):
+    # The template stem is the page key, so a page that does not pass ``active_page``
+    # itself still marks the right panel entry. Splitting on "/" only would leave
+    # "sources.html" as the key, which matches no destination.
+    values = _context(request, name.rsplit("/", 1)[-1].removesuffix(".html"))
+    if context:
+        values.update(context)
+    return templates.TemplateResponse(
+        request=request,
+        name=name,
+        context=values,
+        status_code=status_code,
+    )
+
+
+def _sources_page(request: Request, *, error: str | None = None, status_code: int = 200):
+    notice = {
+        "added": "notice.source_added",
+        "updated": "notice.source_updated",
+        "deleted": "notice.source_deleted",
+    }.get(request.query_params.get("notice", ""), "")
+    notice = _msg(request, notice) if notice else ""
+    return _render(
+        request,
+        "sources.html",
+        context={"notice": notice, "error": error},
+        status_code=status_code,
+    )
+
+
+def _source_inventory(request: Request, source: dict[str, Any]) -> list[dict[str, Any]]:
+    """Load the same lightweight inventory used by the JSON source view."""
+
+    state = request.app.state.service_state
+    if source.get("id") == "active-database":
+        return database_inventory(state.config.paths.database.expanduser())
+    if not source.get("managed", True):
+        return []
+    ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
+    return request.app.state.data_sources.inventory(str(source["id"]))
+
+
+def _query_flag(request: Request, name: str) -> bool:
+    return request.query_params.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _catalog_page(request: Request, *, error: str | None = None, status_code: int = 200) -> Any:
+    state = request.app.state.service_state
+    query = request.query_params.get("q", "").strip()
+    include_inactive = _query_flag(request, "includeInactive")
+    selected_id = request.query_params.get("speaker", "").strip()
+    all_speakers: list[dict[str, Any]] = []
+    speakers: list[dict[str, Any]] = []
+    selected_speaker: dict[str, Any] | None = None
+    references: list[dict[str, Any]] = []
+    coherence: dict[str, Any] | None = None
+    page_error = error
+    try:
+        with state.lease() as runtime:
+            stats = runtime.repository.list_speaker_model_stats()
+            for row in runtime.repository.list_speakers(include_inactive=include_inactive):
+                external_id = str(row["external_id"])
+                models = [
+                    {
+                        "modelKey": str(item["model_key"]),
+                        "dimension": int(item["dimension"]),
+                        "profileCount": int(item["profile_count"]),
+                        "referenceCount": int(item["reference_count"]),
+                    }
+                    for item in stats.get(external_id, [])
+                ]
+                all_speakers.append(
+                    {
+                        "speakerId": external_id,
+                        "displayName": row["display_name"] or external_id,
+                        "speakerType": row["speaker_type"] or "UNSPECIFIED",
+                        "active": bool(row["active"]),
+                        "profileCount": int(row["profile_count"] or 0),
+                        "configMismatch": False,
+                        "models": models,
+                    }
+                )
+            coherence = build_coherence_report(
+                runtime.repository,
+                runtime.search,
+                runtime.config,
+                model_key=runtime.embedder.model_key,
+                checks={"config", "thinSpeakers", "coverage"},
+            )
+            mismatched = set(coherence["checks"].get("config", {}).get("speakerIds", []))
+            for item in all_speakers:
+                item["configMismatch"] = item["speakerId"] in mismatched
+            if selected_id:
+                selected_speaker = next(
+                    (item for item in all_speakers if item["speakerId"] == selected_id),
+                    None,
+                )
+                if selected_speaker is not None:
+                    references = [
+                        serialize_reference(reference)
+                        for reference in runtime.repository.list_references(
+                            runtime.embedder.model_key,
+                            selected_id,
+                            active_only=False,
+                        )
+                    ]
+            needle = query.casefold()
+            if needle:
+                speakers = [
+                    item
+                    for item in all_speakers
+                    if needle in str(item["speakerId"]).casefold()
+                    or needle in str(item["displayName"]).casefold()
+                    or needle in str(item["speakerType"]).casefold()
+                ]
+            else:
+                speakers = list(all_speakers)
+    except Exception as exc:
+        page_error = page_error or str(exc)
+    notices = {
+        "updated": "notice.speaker_updated",
+        "deleted": "notice.speaker_deleted",
+        "restored": "notice.speaker_restored",
+        "merged": "notice.speakers_merged",
+    }
+    return _render(
+        request,
+        "catalog.html",
+        context={
+            "active_page": "catalog",
+            "catalog_query": query,
+            "include_inactive": include_inactive,
+            "speakers": speakers,
+            "selected_speaker": selected_speaker,
+            "references": references,
+            "coherence": coherence,
+            "notice": _msg(request, notices[request.query_params["notice"]])
+            if request.query_params.get("notice", "") in notices
+            else "",
+            "error": page_error,
+        },
+        status_code=status_code,
+    )
+
+
+def _system_snapshot(request: Request) -> tuple[dict[str, Any], str | None]:
+    state = request.app.state.service_state
+    try:
+        with state.lease() as runtime:
+            runtime.repository.db.connection.execute("SELECT 1").fetchone()
+            return (
+                {
+                    "database": "ready",
+                    "embedding": runtime.embedder.model_key,
+                    "search": f"{runtime.search.config.backend}:{runtime.search.config.metric}",
+                    "emotion": (
+                        runtime.emotion.model_key if runtime.emotion is not None else "disabled"
+                    ),
+                    "transcription": (
+                        runtime.transcription.engine.model_id
+                        if runtime.transcription is not None
+                        and hasattr(runtime.transcription.engine, "model_id")
+                        else "disabled"
+                    ),
+                    "dataSources": request.app.state.data_sources.warning or "ready",
+                },
+                None,
+            )
+    except Exception as exc:
+        return {}, str(exc)
+
+
+def _admin_page(
+    request: Request,
+    section: str,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+) -> Any:
+    state = request.app.state.service_state
+    context: dict[str, Any] = {
+        "active_page": "admin",
+        "admin_section": section,
+        "admin_notice": _admin_notice(request),
+        "error": error,
+    }
+    if section == "benchmarks":
+        run_id = request.query_params.get("run", "").strip()
+        context["benchmark_runs"] = list_benchmark_runs(
+            state.config.benchmark.history_directory, limit=100
+        )
+        context["selected_run"] = (
+            load_benchmark_run(state.config.benchmark.history_directory, run_id) if run_id else None
+        )
+    elif section == "system":
+        system, system_error = _system_snapshot(request)
+        context["system_status"] = system
+        context["error"] = error or system_error
+    elif section == "settings":
+        context["settings_values"] = {
+            "app_device": state.config.app.device,
+            "embedding_provider": state.config.embedding.provider,
+            "embedding_model": state.config.embedding.model,
+            "search_backend": state.config.search.backend,
+            "search_metric": state.config.search.metric,
+            "max_upload_bytes": state.config.api.max_upload_bytes,
+            "allow_local_file_dialog": state.config.api.allow_local_file_dialog,
+            "inference_executor": state.config.api.inference_executor,
+            "allowed_data_roots": "\n".join(
+                str(item) for item in state.config.api.allowed_data_roots
+            ),
+        }
+    return _render(request, "admin.html", context=context, status_code=status_code)
+
+
+def _advanced_settings_page(
+    request: Request,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+    values: dict[str, Any] | None = None,
+) -> Any:
+    """Render the whole configuration schema as one form.
+
+    `values` overrides the active configuration, so a rejected submission can be
+    re-rendered with what the administrator typed instead of silently reverting
+    every field they had corrected.
+    """
+    state = request.app.state.service_state
+    dumped = state.config.model_dump(mode="json") if values is None else values
+    return _render(
+        request,
+        "admin.html",
+        context={
+            "active_page": "admin",
+            "admin_section": "advanced",
+            "admin_notice": _admin_notice(request),
+            "error": error,
+            "advanced_groups": [
+                {
+                    "key": group.key,
+                    "title": _msg(request, f"adm.group.{group.key}"),
+                    "fields": group.fields,
+                }
+                for group in advanced_field_groups(dumped)
+            ],
+        },
+        status_code=status_code,
+    )
+
+
+def _enroll_page(
+    request: Request,
+    *,
+    source_id: str | None = None,
+    error: str | None = None,
+    status_code: int = 200,
+) -> Any:
+    state = request.app.state.service_state
+    sources = available_data_sources(request.app.state.data_sources, state.config)
+    source = next(
+        (item for item in sources if str(item.get("id")) == str(source_id or "")),
+        None,
+    )
+    if source is None:
+        source = _selected_source(request, sources)
+    if source is not None and not source.get("enabled", True):
+        source = None
+    inventory: list[dict[str, Any]] = []
+    inventory_error: str | None = None
+    if source is not None:
+        try:
+            inventory = _source_inventory(request, source)
+        except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
+            inventory_error = str(exc)
+    return _render(
+        request,
+        "enroll.html",
+        context={
+            "active_page": "enroll",
+            "selected_source": source,
+            "inventory": inventory,
+            "error": error or inventory_error,
+            "unusable_notice": _unusable_source_notice(request, sources, source_id, source),
+            "notice": _msg(request, "notice.enroll_queued")
+            if request.query_params.get("notice") == "queued"
+            else "",
+        },
+        status_code=status_code,
+    )
+
+
+def _run_ui_enrollment(app: Any, source_id: str, payload: dict[str, Any], handle: Any) -> None:
+    """Run a source enrollment after the response and persist its result."""
+
+    state = app.state.service_state
+    manager = app.state.job_manager
+    try:
+        with state.lease() as runtime:
+            result = enroll_data_source(
+                runtime,
+                app.state.data_sources,
+                state.config,
+                source_id,
+                payload,
+                handle,
+            )
+        handle.set_result(
+            safe_ui_result(
+                serialize(result),
+                source_id=source_id,
+                relative_path="",
+                include_audio_url=False,
+            )
+        )
+    except Exception as exc:  # background failures are reported by JobHandle
+        handle.fail(str(exc))
+    finally:
+        manager.finish()
+
+
+def _run_ui_analysis(
+    app: Any,
+    source_id: str,
+    relative_path: str,
+    payload: dict[str, Any],
+    handle: Any,
+) -> None:
+    """Run one source-relative analysis operation after the response."""
+
+    state = app.state.service_state
+    manager = app.state.job_manager
+    try:
+        with state.lease() as runtime:
+            result = analyze_data_source_file(
+                runtime,
+                app.state.data_sources,
+                state.config,
+                source_id,
+                relative_path,
+                operation=str(payload.get("operation", "identify")),
+                metric=str(payload.get("metric") or "") or None,
+                speaker_id=str(payload.get("speakerId") or "").strip() or None,
+                handle=handle,
+            )
+        handle.set_result(
+            safe_ui_result(serialize(result), source_id=source_id, relative_path=relative_path)
+        )
+    except Exception as exc:
+        handle.fail(str(exc))
+    finally:
+        manager.finish()
+
+
+def _queue_ui_job(
+    request: Request,
+    *,
+    kind: str,
+    total: int,
+    current: str,
+    phase: str,
+    controllable: bool,
+) -> Any:
+    """Reserve the single durable-job slot and return its mutable handle."""
+
+    return request.app.state.job_manager.begin(
+        kind,
+        total,
+        current,
+        phase=phase,
+        controllable=controllable,
+    )
+
+
+def _source_list_context(request: Request) -> dict[str, Any]:
+    return {
+        "request": request,
+        "sources": available_data_sources(
+            request.app.state.data_sources, request.app.state.service_state.config
+        ),
+    }
+
+
+def _source_list_partial(request: Request, *, error: str | None = None, status_code: int = 200):
+    context = _source_list_context(request)
+    context["error"] = error
+    return _partial(request, "partials/source_list.html", context, status_code=status_code)
+
+
+def _legacy_location(request: Request, default: str) -> str:
+    tab = request.query_params.get("tab", "")
+    target = _LEGACY_TABS.get(tab, default)
+    source = request.query_params.get("source", "").strip()
+    if source:
+        path, separator, fragment = target.partition("#")
+        query_separator = "&" if "?" in path else "?"
+        path = f"{path}{query_separator}{urlencode({'source': source})}"
+        target = f"{path}#{fragment}" if separator else path
+    return target
+
+
+@router.get("/", include_in_schema=False)
+def root():
+    return RedirectResponse("/ui/workspace", status_code=307)
+
+
+@router.get("/ui", response_class=HTMLResponse, include_in_schema=False)
+def ui_legacy():
+    return RedirectResponse("/ui/workspace", status_code=307)
+
+
+@router.get("/ui/workspace", response_class=HTMLResponse, include_in_schema=False)
+def workspace_ui(request: Request):
+    tab = request.query_params.get("tab", "").strip()
+    if tab in _LEGACY_TABS:
+        return RedirectResponse(_legacy_location(request, "/ui/workspace"), status_code=307)
+    sources = available_data_sources(
+        request.app.state.data_sources, request.app.state.service_state.config
+    )
+    return _render(
+        request,
+        "workspace.html",
+        context={
+            "active_page": "workspace",
+            "recent_result": _recent_result(request),
+            "readiness": _workspace_readiness(request, sources),
+        },
+    )
+
+
+@router.get("/ui/sources", response_class=HTMLResponse, include_in_schema=False)
+def sources_ui(request: Request):
+    return _sources_page(request)
+
+
+@router.get("/ui/enroll", response_class=HTMLResponse, include_in_schema=False)
+def enroll_ui(request: Request):
+    return _enroll_page(request)
+
+
+def _analyze_page(
+    request: Request,
+    *,
+    source_id: str | None = None,
+    error: str | None = None,
+    status_code: int = 200,
+) -> Any:
+    state = request.app.state.service_state
+    sources = available_data_sources(request.app.state.data_sources, state.config)
+    source = next(
+        (item for item in sources if str(item.get("id")) == str(source_id or "")),
+        None,
+    )
+    if source is None:
+        source = _selected_source(request, sources)
+    if source is not None and not source.get("enabled", True):
+        source = None
+    files: list[dict[str, str]] = []
+    inventory_error: str | None = None
+    if source is not None:
+        try:
+            files = source_audio_choices(request.app.state.data_sources, str(source["id"]))
+        except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
+            inventory_error = str(exc)
+    operation = _analysis_operation(request)
+    return _render(
+        request,
+        "analyze.html",
+        context={
+            "active_page": _ANALYSIS_NAV_KEYS.get(operation, "analyze"),
+            "selected_source": source,
+            "analysis_files": files,
+            "analysis_operation": operation,
+            "analysis_operations": _ANALYSIS_OPERATIONS,
+            "error": error or inventory_error,
+            "unusable_notice": _unusable_source_notice(request, sources, source_id, source),
+            "notice": _msg(request, "notice.analysis_queued")
+            if request.query_params.get("notice") == "queued"
+            else "",
+        },
+        status_code=status_code,
+    )
+
+
+@router.get("/ui/analyze", response_class=HTMLResponse, include_in_schema=False)
+def analyze_ui(request: Request):
+    return _analyze_page(request)
+
+
+@router.get("/ui/jobs", response_class=HTMLResponse, include_in_schema=False)
+def jobs_ui(request: Request):
+    store = request.app.state.job_store
+    jobs = store.list(30)
+    job_id = request.query_params.get("job", "").strip()
+    selected_job = store.get(job_id) if job_id else request.app.state.job_manager.snapshot()
+    return _render(
+        request,
+        "jobs.html",
+        context={
+            "active_page": "jobs",
+            "jobs": jobs,
+            "selected_job": selected_job,
+            "job": selected_job,
+            "notice": _msg(request, "notice.job_started")
+            if request.query_params.get("notice") == "queued"
+            else "",
+        },
+    )
+
+
+@router.get("/ui/catalog", response_class=HTMLResponse, include_in_schema=False)
+def catalog_ui(request: Request):
+    return _catalog_page(request)
+
+
+@router.get("/ui/admin/settings", response_class=HTMLResponse, include_in_schema=False)
+def admin_settings_ui(request: Request):
+    return _admin_page(request, "settings")
+
+
+@router.get("/ui/admin/settings/advanced", response_class=HTMLResponse, include_in_schema=False)
+def admin_advanced_settings_ui(request: Request):
+    return _advanced_settings_page(request)
+
+
+@router.get("/ui/admin/benchmarks", response_class=HTMLResponse, include_in_schema=False)
+def admin_benchmarks_ui(request: Request):
+    return _admin_page(request, "benchmarks")
+
+
+@router.get("/ui/admin/benchmarks/{run_id}", response_class=HTMLResponse, include_in_schema=False)
+def admin_benchmark_detail_ui(request: Request, run_id: str):
+    if (
+        load_benchmark_run(
+            request.app.state.service_state.config.benchmark.history_directory, run_id
+        )
+        is None
+    ):
+        raise HTTPException(status_code=404, detail="Benchmark run was not found")
+    return RedirectResponse(f"/ui/admin/benchmarks?{urlencode({'run': run_id})}", status_code=307)
+
+
+@router.get("/ui/admin/system", response_class=HTMLResponse, include_in_schema=False)
+def admin_system_ui(request: Request):
+    return _admin_page(request, "system")
+
+
+@router.get("/ui/partials/sources", include_in_schema=False)
+def sources_partial(request: Request):
+    return _source_list_partial(request)
+
+
+@router.get("/ui/partials/sources/browse", include_in_schema=False)
+def browse_sources_partial(
+    request: Request,
+    source_type: Annotated[str, Query(alias="sourceType")] = "folder",
+    path: Annotated[str, Query()] = "",
+):
+    config = request.app.state.service_state.config
+    roots = [item.expanduser().resolve() for item in config.api.allowed_data_roots]
+    if source_type not in {"folder", "database"}:
+        raise HTTPException(status_code=422, detail="sourceType must be folder or database")
+    if not path.strip():
+        entries = [
+            {"name": root.name or str(root), "path": str(root), "kind": "directory"}
+            for root in roots
+        ]
+        return _partial(
+            request,
+            "partials/source_browser.html",
+            {
+                "request": request,
+                "source_type": source_type,
+                "current_path": None,
+                "parent_path": None,
+                "entries": entries,
+            },
+        )
+    target = Path(path).expanduser().resolve()
+    if not any(target == root or target.is_relative_to(root) for root in roots):
+        raise HTTPException(status_code=422, detail="Path is outside api.allowed_data_roots")
+    if not target.is_dir():
+        raise HTTPException(status_code=422, detail=f"Directory does not exist: {target}")
+    try:
+        children = sorted(target.iterdir(), key=lambda item: item.name.lower())
+    except OSError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    entries = [
+        {"name": child.name, "path": str(child), "kind": "directory"}
+        for child in children
+        if child.is_dir() and not child.is_symlink() and not child.name.startswith(".")
+    ]
+    if source_type == "database":
+        entries.extend(
+            {"name": child.name, "path": str(child), "kind": "file"}
+            for child in children
+            if child.is_file()
+            and not child.is_symlink()
+            and child.suffix.lower() in {".db", ".sqlite", ".sqlite3"}
+        )
+    parent = None
+    if all(target != root for root in roots):
+        above = target.parent
+        if any(above == root or above.is_relative_to(root) for root in roots):
+            parent = str(above)
+    return _partial(
+        request,
+        "partials/source_browser.html",
+        {
+            "request": request,
+            "source_type": source_type,
+            "current_path": str(target),
+            "parent_path": parent,
+            "entries": entries,
+        },
+    )
+
+
+@router.get("/ui/partials/sources/{source_id}/inventory", include_in_schema=False)
+def source_inventory_partial(request: Request, source_id: str):
+    state = request.app.state.service_state
+    sources = available_data_sources(request.app.state.data_sources, state.config)
+    source = next((item for item in sources if item.get("id") == source_id), None)
+    if source is None:
+        raise HTTPException(status_code=404, detail="Data source was not found")
+    try:
+        if source_id == "active-database":
+            from sa_app.data_sources import database_inventory
+
+            items = database_inventory(state.config.paths.database.expanduser())
+        elif source.get("managed", True):
+            ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
+            items = request.app.state.data_sources.inventory(source_id)
+        else:
+            items = []
+    except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _partial(
+        request,
+        "partials/source_inventory.html",
+        {"request": request, "source": source, "items": items},
+    )
+
+
+@router.post("/ui/sources", response_class=HTMLResponse, include_in_schema=False)
+def add_source_ui(
+    request: Request,
+    name: Annotated[str, Form()],
+    path: Annotated[str, Form()],
+    source_type: Annotated[str, Form()] = "folder",
+    folder_layout: Annotated[str, Form()] = "auto",
+    speaker_id_pattern: Annotated[str, Form()] = "",
+):
+    state = request.app.state.service_state
+    if source_type not in {"folder", "database"}:
+        error = "Kaynak türü folder veya database olmalı."
+        if request.headers.get("HX-Request"):
+            return _source_list_partial(request, error=error, status_code=422)
+        return _sources_page(request, error=error, status_code=422)
+    try:
+        allowed_path = ensure_allowed_data_path(path, state.config.api.allowed_data_roots)
+        request.app.state.data_sources.add(
+            name,
+            allowed_path,
+            source_type,
+            speaker_id_pattern=speaker_id_pattern.strip() or None,
+            folder_layout=folder_layout if source_type == "folder" else None,
+        )
+    except (OSError, ValueError, sqlite3.DatabaseError) as exc:
+        if request.headers.get("HX-Request"):
+            return _source_list_partial(request, error=str(exc), status_code=422)
+        return _sources_page(request, error=str(exc), status_code=422)
+    if request.headers.get("HX-Request"):
+        return _source_list_partial(request, status_code=201)
+    return RedirectResponse("/ui/sources?notice=added", status_code=303)
+
+
+@router.post("/ui/sources/{source_id}/toggle", include_in_schema=False)
+def toggle_source_ui(request: Request, source_id: str):
+    try:
+        source = request.app.state.data_sources.get(source_id, enabled_only=False)
+        updated = request.app.state.data_sources.update(
+            source_id, enabled=not bool(source.get("enabled", False))
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Data source was not found") from exc
+    if request.headers.get("HX-Request"):
+        return _partial(
+            request,
+            "partials/source_row.html",
+            {"request": request, "source": updated},
+        )
+    return RedirectResponse("/ui/sources?notice=updated", status_code=303)
+
+
+@router.post("/ui/sources/{source_id}/delete", include_in_schema=False)
+def delete_source_ui(request: Request, source_id: str):
+    try:
+        request.app.state.data_sources.delete(source_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Data source was not found") from exc
+    if request.headers.get("HX-Request"):
+        return _source_list_partial(request)
+    return RedirectResponse("/ui/sources?notice=deleted", status_code=303)
+
+
+@router.post("/ui/catalog/speakers/{speaker_id}/rename", include_in_schema=False)
+def rename_catalog_speaker(
+    request: Request,
+    speaker_id: str,
+    display_name: Annotated[str, Form()],
+):
+    try:
+        with request.app.state.service_state.lease() as runtime:
+            runtime.repository.update_display_name(speaker_id, display_name)
+    except SpeakerNotFoundError as exc:
+        return _catalog_page(request, error=str(exc), status_code=404)
+    return RedirectResponse("/ui/catalog?notice=updated", status_code=303)
+
+
+@router.post("/ui/catalog/speakers/{speaker_id}/tag", include_in_schema=False)
+def tag_catalog_speaker(
+    request: Request,
+    speaker_id: str,
+    speaker_type: Annotated[str, Form()],
+):
+    try:
+        with request.app.state.service_state.lease() as runtime:
+            runtime.repository.set_speaker_type(speaker_id, speaker_type)
+    except SpeakerNotFoundError as exc:
+        return _catalog_page(request, error=str(exc), status_code=404)
+    except ValueError as exc:
+        return _catalog_page(request, error=str(exc), status_code=422)
+    return RedirectResponse("/ui/catalog?notice=updated", status_code=303)
+
+
+@router.post("/ui/catalog/speakers/{speaker_id}/delete", include_in_schema=False)
+def delete_catalog_speaker(request: Request, speaker_id: str):
+    try:
+        with request.app.state.service_state.lease() as runtime:
+            runtime.repository.delete_speaker(speaker_id)
+            runtime.enrollment.rebuild_search_index()
+    except SpeakerNotFoundError as exc:
+        return _catalog_page(request, error=str(exc), status_code=404)
+    return RedirectResponse("/ui/catalog?notice=deleted", status_code=303)
+
+
+@router.post("/ui/catalog/speakers/{speaker_id}/restore", include_in_schema=False)
+def restore_catalog_speaker(request: Request, speaker_id: str):
+    try:
+        with request.app.state.service_state.lease() as runtime:
+            runtime.repository.restore_speaker(speaker_id)
+            runtime.enrollment.rebuild_search_index()
+    except SpeakerNotFoundError as exc:
+        return _catalog_page(request, error=str(exc), status_code=404)
+    return RedirectResponse("/ui/catalog?includeInactive=1&notice=restored", status_code=303)
+
+
+@router.post("/ui/catalog/speakers/bulk", include_in_schema=False)
+async def bulk_catalog_speakers(request: Request):
+    form = await request.form()
+    action = str(form.get("action", "delete"))
+    speaker_ids = [str(item) for item in form.getlist("speaker_ids")]
+    if action not in {"delete", "restore"} or not speaker_ids:
+        return _catalog_page(
+            request,
+            error=_msg(request, "error.pick_operation_and_speakers"),
+            status_code=422,
+        )
+    try:
+        with request.app.state.service_state.lease() as runtime:
+            known = {
+                str(row["external_id"])
+                for row in runtime.repository.list_speakers(include_inactive=True)
+            }
+            missing = [item for item in speaker_ids if item not in known]
+            if missing:
+                return _catalog_page(
+                    request,
+                    error=_msg(request, "error.unknown_speaker", names=", ".join(missing)),
+                    status_code=404,
+                )
+            runtime.repository.set_speakers_active(speaker_ids, active=action == "restore")
+            runtime.enrollment.rebuild_search_index()
+    except SpeakerNotFoundError as exc:
+        return _catalog_page(request, error=str(exc), status_code=404)
+    notice = "restored" if action == "restore" else "deleted"
+    return RedirectResponse(f"/ui/catalog?includeInactive=1&notice={notice}", status_code=303)
+
+
+@router.post(
+    "/ui/catalog/speakers/{speaker_id}/references/{reference_id}/delete",
+    include_in_schema=False,
+)
+def delete_catalog_reference(request: Request, speaker_id: str, reference_id: int):
+    try:
+        with request.app.state.service_state.lease() as runtime:
+            runtime.enrollment.remove_reference(speaker_id, reference_id)
+    except (EnrollmentValidationError, SpeakerNotFoundError) as exc:
+        return _catalog_page(request, error=str(exc), status_code=422)
+    return RedirectResponse(f"/ui/catalog?includeInactive=1&speaker={speaker_id}", status_code=303)
+
+
+@router.post("/ui/admin/settings", include_in_schema=False)
+async def apply_admin_settings(request: Request):
+    form = await request.form()
+    state = request.app.state.service_state
+    candidate = state.config.model_copy(deep=True)
+    try:
+        if "app_device" in form:
+            candidate.app.device = str(form.get("app_device", "auto"))
+        if "embedding_provider" in form:
+            candidate.embedding.provider = str(form.get("embedding_provider", "fake"))
+        if "embedding_model" in form:
+            candidate.embedding.model = str(form.get("embedding_model", "")).strip()
+        if "search_backend" in form:
+            candidate.search.backend = str(form.get("search_backend", "numpy"))
+        if "search_metric" in form:
+            candidate.search.metric = str(form.get("search_metric", "cosine"))
+        if "max_upload_bytes" in form:
+            candidate.api.max_upload_bytes = int(str(form.get("max_upload_bytes")))
+        if "allow_local_file_dialog" in form:
+            candidate.api.allow_local_file_dialog = str(
+                form.get("allow_local_file_dialog", "")
+            ).lower() in {"1", "true", "yes", "on"}
+        if "inference_executor" in form:
+            candidate.api.inference_executor = str(form.get("inference_executor", "subprocess"))
+        if "allowed_data_roots" in form:
+            roots = [
+                Path(line.strip()).expanduser()
+                for line in str(form.get("allowed_data_roots", "")).splitlines()
+                if line.strip()
+            ]
+            candidate.api.allowed_data_roots = roots or [Path("data")]
+        validated = ApplicationConfig.model_validate(candidate.model_dump(mode="json"))
+        state.apply(validated)
+    except (TypeError, ValueError, ValidationError, OSError) as exc:
+        return _admin_page(request, "settings", error=str(exc), status_code=422)
+    except Exception as exc:
+        return _admin_page(request, "settings", error=str(exc), status_code=503)
+    return RedirectResponse("/ui/admin/settings?notice=applied", status_code=303)
+
+
+@router.post("/ui/admin/settings/advanced", include_in_schema=False)
+async def apply_admin_advanced_settings(request: Request):
+    """Validate, apply or save the whole configuration, as the button asked.
+
+    Validation always runs first and the typed values survive a rejection, so a
+    single wrong number in one section does not cost the rest of the form. Applying
+    rebuilds the service tree (models reload), which is why "validate" exists as a
+    separate action.
+    """
+    form = await request.form()
+    state = request.app.state.service_state
+    action = str(form.get("action", "apply")).strip() or "apply"
+    if action not in _ADVANCED_ACTIONS:
+        return _advanced_settings_page(
+            request, error=_msg(request, "error.unknown_settings_action"), status_code=422
+        )
+    try:
+        merged = merge_advanced_form(state.config, form)
+    except (TypeError, ValueError) as exc:
+        return _advanced_settings_page(request, error=_config_error(exc), status_code=422)
+    try:
+        candidate = ApplicationConfig.model_validate(merged)
+    except ValidationError as exc:
+        return _advanced_settings_page(
+            request, error=_config_error(exc), status_code=422, values=merged
+        )
+    if action != "validate":
+        try:
+            state.apply(candidate)
+            if action == "save":
+                save_local_config(candidate)
+        except Exception as exc:
+            return _advanced_settings_page(
+                request, error=_config_error(exc), status_code=503, values=merged
+            )
+    return RedirectResponse(
+        f"/ui/admin/settings/advanced?notice={_ADVANCED_ACTIONS[action]}", status_code=303
+    )
+
+
+@router.post("/ui/admin/benchmarks/{run_id}/delete", include_in_schema=False)
+def delete_admin_benchmark(request: Request, run_id: str):
+    from sa_app.benchmark import delete_benchmark_run
+
+    if not delete_benchmark_run(
+        request.app.state.service_state.config.benchmark.history_directory, run_id
+    ):
+        return _admin_page(
+            request, "benchmarks", error=_msg(request, "error.benchmark_not_found"), status_code=404
+        )
+    return RedirectResponse("/ui/admin/benchmarks?notice=benchmarks_deleted", status_code=303)
+
+
+@router.post("/ui/admin/benchmarks/{run_id}/restore", include_in_schema=False)
+def restore_admin_benchmark(request: Request, run_id: str):
+    from sa_app.benchmark import restore_benchmark_run
+
+    if not restore_benchmark_run(
+        request.app.state.service_state.config.benchmark.history_directory, run_id
+    ):
+        return _admin_page(
+            request, "benchmarks", error=_msg(request, "error.benchmark_not_found"), status_code=404
+        )
+    return RedirectResponse("/ui/admin/benchmarks?notice=benchmarks_restored", status_code=303)
+
+
+@router.post("/ui/enroll", response_class=HTMLResponse, include_in_schema=False)
+async def start_enrollment_ui(request: Request, background_tasks: BackgroundTasks):
+    form = await request.form()
+    source_id = str(form.get("source_id", "")).strip()
+    if not source_id:
+        return _enroll_page(request, error=_msg(request, "error.pick_a_source"), status_code=422)
+
+    state = request.app.state.service_state
+    sources = available_data_sources(request.app.state.data_sources, state.config)
+    source = next((item for item in sources if str(item.get("id")) == source_id), None)
+    if source is None or not source.get("managed", True) or not source.get("enabled", True):
+        return _enroll_page(
+            request,
+            source_id=source_id,
+            error=_msg(request, "error.enroll_unsupported"),
+            status_code=422,
+        )
+    try:
+        inventory = _source_inventory(request, source)
+        selection = str(form.get("selection", "all"))
+        if selection not in {"all", "count", "selected"}:
+            raise ValueError("Geçerli bir konuşmacı seçimi gönderin.")
+        requested_ids = [str(value) for value in form.getlist("speaker_ids")]
+        if selection == "selected" and not requested_ids:
+            raise ValueError("En az bir konuşmacı seçin.")
+        limit = 0
+        if selection == "count":
+            raw_limit = str(form.get("limit", "")).strip()
+            limit = int(raw_limit) if raw_limit else 0
+            if limit < 1:
+                raise ValueError("Sınır pozitif bir tam sayı olmalı.")
+        gsm_mode = str(form.get("gsm_mode", "roles"))
+        if source.get("folderLayout") == "gsm" and gsm_mode not in {"roles", "split"}:
+            raise ValueError("Geçerli bir GSM kayıt modu seçin.")
+        payload: dict[str, Any] = {
+            "selection": selection,
+            "speakerIds": requested_ids,
+            "limit": limit,
+            "fixedChannelIndex": None,
+            "gsmMode": gsm_mode,
+        }
+        raw_channel = str(form.get("fixed_channel_index", "")).strip()
+        if raw_channel:
+            payload["fixedChannelIndex"] = int(raw_channel)
+        if selection == "all":
+            total = len(inventory)
+        elif selection == "count":
+            total = min(limit, len(inventory))
+        else:
+            available_ids = {str(item.get("speakerId")) for item in inventory}
+            total = len(available_ids.intersection(requested_ids))
+        if not total:
+            total = int(source.get("stats", {}).get("speakerCount", 0) or 0)
+    except (TypeError, ValueError, KeyError, OSError, sqlite3.DatabaseError) as exc:
+        return _enroll_page(
+            request,
+            source_id=source_id,
+            error=str(exc),
+            status_code=422,
+        )
+
+    try:
+        handle = _queue_ui_job(
+            request,
+            kind="enroll",
+            total=total,
+            current="Envanter taranıyor…",
+            phase="enroll",
+            controllable=True,
+        )
+    except JobBusyError:
+        return _enroll_page(
+            request, source_id=source_id, error=_busy_message(request), status_code=409
+        )
+    background_tasks.add_task(_run_ui_enrollment, request.app, source_id, payload, handle)
+    return RedirectResponse(f"/ui/jobs?job={handle.job_id}&notice=queued", status_code=303)
+
+
+@router.post("/ui/analyze", response_class=HTMLResponse, include_in_schema=False)
+async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks):
+    form = await request.form()
+    source_id = str(form.get("source_id", "")).strip()
+    relative_path = str(form.get("relative_path", "")).strip()
+    operation = str(form.get("operation", "identify")).strip() or "identify"
+    metric = str(form.get("metric", "")).strip() or None
+    speaker_id = str(form.get("speaker_id", "")).strip() or None
+    if not source_id or not relative_path:
+        return _analyze_page(
+            request,
+            source_id=source_id,
+            error=_msg(request, "error.pick_source_and_file"),
+            status_code=422,
+        )
+    state = request.app.state.service_state
+    sources = available_data_sources(request.app.state.data_sources, state.config)
+    source = next((item for item in sources if str(item.get("id")) == source_id), None)
+    if source is None or not source.get("managed", True) or not source.get("enabled", True):
+        return _analyze_page(
+            request,
+            source_id=source_id,
+            error=_msg(request, "error.analyze_unsupported"),
+            status_code=422,
+        )
+    if operation not in {"identify", "verify", "process", "emotion", "transcribe"}:
+        return _analyze_page(
+            request, source_id=source_id, error="Desteklenmeyen analiz işlemi.", status_code=422
+        )
+    if operation == "verify" and not speaker_id:
+        return _analyze_page(
+            request,
+            source_id=source_id,
+            error=_msg(request, "error.verify_needs_speaker"),
+            status_code=422,
+        )
+    try:
+        ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
+        request.app.state.data_sources.resolve_audio(source_id, relative_path)
+    except (KeyError, OSError, ValueError) as exc:
+        return _analyze_page(request, source_id=source_id, error=str(exc), status_code=422)
+    try:
+        handle = _queue_ui_job(
+            request,
+            kind="analyze",
+            total=1,
+            current="Ses dosyası hazırlanıyor…",
+            phase="analyze",
+            controllable=False,
+        )
+    except JobBusyError:
+        return _analyze_page(
+            request, source_id=source_id, error=_busy_message(request), status_code=409
+        )
+    payload = {
+        "operation": operation,
+        "metric": metric,
+        "speakerId": speaker_id,
+    }
+    background_tasks.add_task(
+        _run_ui_analysis,
+        request.app,
+        source_id,
+        relative_path,
+        payload,
+        handle,
+    )
+    return RedirectResponse(f"/ui/jobs?job={handle.job_id}&notice=queued", status_code=303)
+
+
+@router.get("/ui/jobs/{job_id}/export.csv", include_in_schema=False)
+def export_job_csv(request: Request, job_id: str):
+    job = request.app.state.job_store.get(job_id)
+    result = job.get("result") if job else None
+    if not isinstance(result, dict | list):
+        raise HTTPException(status_code=404, detail="This job has no exportable result")
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    speakers = result.get("speakers") if isinstance(result, dict) else None
+    candidates = result.get("candidates") if isinstance(result, dict) else None
+    if isinstance(speakers, list) and speakers:
+        writer.writerow(
+            ["speaker", "identity", "decision", "similarity", "candidate", "candidate_similarity"]
+        )
+        for speaker in speakers:
+            if not isinstance(speaker, dict):
+                continue
+            speaker_candidates = speaker.get("candidates") or [{}]
+            for candidate in speaker_candidates:
+                candidate = candidate if isinstance(candidate, dict) else {}
+                writer.writerow(
+                    [
+                        speaker.get("speakerLabel", ""),
+                        speaker.get("identity") or "",
+                        speaker.get("decision", ""),
+                        speaker.get("similarity", ""),
+                        candidate.get("speakerId", ""),
+                        candidate.get("similarity", ""),
+                    ]
+                )
+    elif isinstance(candidates, list) and candidates:
+        writer.writerow(["candidate", "similarity"])
+        for candidate in candidates:
+            if isinstance(candidate, dict):
+                writer.writerow([candidate.get("speakerId", ""), candidate.get("similarity", "")])
+    else:
+        if isinstance(result, list):
+            writer.writerow(["index", "value"])
+            rows = ((index, value) for index, value in enumerate(result))
+        else:
+            writer.writerow(["key", "value"])
+            rows = ((key, value) for key, value in result.items() if key != "audioUrl")
+        for key, value in rows:
+            if isinstance(value, dict | list):
+                rendered_value = json.dumps(value, ensure_ascii=False)
+            else:
+                rendered_value = value
+            writer.writerow([key, rendered_value])
+    return Response(
+        output.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="sesatlas-{job_id}.csv"'},
+    )
+
+
+@router.get("/ui/partials/jobs/{job_id}", include_in_schema=False)
+def job_partial(request: Request, job_id: str):
+    job = request.app.state.job_store.get(job_id)
+    if job is None:
+        active = request.app.state.job_manager.snapshot()
+        job = active if active and active.get("jobId") == job_id else None
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job was not found")
+    return _partial(
+        request,
+        "partials/job_detail.html",
+        {"request": request, "job": job},
+    )
+
+
+@router.get("/ui/jobs/{job_id}/events", include_in_schema=False)
+async def job_events(request: Request, job_id: str):
+    store = request.app.state.job_store
+
+    async def stream():
+        previous: str | None = None
+        for _ in range(600):
+            if await request.is_disconnected():
+                break
+            job = store.get(job_id)
+            if job is None:
+                break
+            encoded = json.dumps(job, ensure_ascii=False, sort_keys=True)
+            if encoded != previous:
+                yield f"event: job\ndata: {encoded}\n\n"
+                previous = encoded
+            if job.get("state") in {"completed", "failed", "cancelled"}:
+                break
+            await asyncio.sleep(1)
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/ui/jobs/{job_id}/{action}", include_in_schema=False)
+def control_job(request: Request, job_id: str, action: str):
+    if action not in {"pause", "resume", "stop"}:
+        raise HTTPException(status_code=404, detail="Job action was not found")
+    manager = request.app.state.job_manager
+    active = manager.snapshot()
+    if active is None or active.get("jobId") != job_id:
+        raise HTTPException(status_code=409, detail="Job is not active")
+    if not active.get("controllable", False):
+        raise HTTPException(status_code=409, detail="This job does not support controls")
+    getattr(manager, action)()
+    job = request.app.state.job_store.get(job_id) or manager.snapshot()
+    if request.headers.get("HX-Request") and job is not None:
+        return _partial(
+            request,
+            "partials/job_detail.html",
+            {"request": request, "job": job},
+        )
+    return RedirectResponse(f"/ui/jobs?job={job_id}", status_code=303)
+
+
+# point at the new path-based pages rather than preserving the old tab state.
+@router.get("/ui/tools", response_class=HTMLResponse, include_in_schema=False)
+def tools_legacy():
+    return RedirectResponse("/ui/analyze", status_code=307)
+
+
+@router.get("/ui/library", response_class=HTMLResponse, include_in_schema=False)
+def library_legacy(request: Request):
+    return RedirectResponse(_legacy_location(request, "/ui/enroll"), status_code=307)
+
+
+@router.get("/ui/speakers", response_class=HTMLResponse, include_in_schema=False)
+def speakers_legacy():
+    return RedirectResponse("/ui/catalog", status_code=307)
+
+
+@router.get("/ui/data", response_class=HTMLResponse, include_in_schema=False)
+def data_legacy():
+    return RedirectResponse("/ui/sources", status_code=307)
+
+
+# Legacy presentation URLs remain redirects while downstream links age out.
+@router.get("/ui/workspace.css", include_in_schema=False)
+def workspace_css():
+    return RedirectResponse("/ui/assets/app.css", status_code=307)
+
+
+@router.get("/ui/theme.css", include_in_schema=False)
+def theme_css():
+    return RedirectResponse("/ui/assets/app.css", status_code=307)
+
+
+@router.get("/ui/base.css", include_in_schema=False)
+def base_css():
+    return RedirectResponse("/ui/assets/app.css", status_code=307)
+
+
+@router.get("/ui/library.css", include_in_schema=False)
+def library_css():
+    return RedirectResponse("/ui/assets/app.css", status_code=307)
+
+
+@router.get("/ui/tools.css", include_in_schema=False)
+def tools_css():
+    return RedirectResponse("/ui/assets/app.css", status_code=307)
+
+
+@router.get("/ui/theme.js", include_in_schema=False)
+def theme_js():
+    return RedirectResponse("/ui/assets/app.js", status_code=307)
+
+
+@router.get("/ui/shared.js", include_in_schema=False)
+def shared_js():
+    return RedirectResponse("/ui/assets/app.js", status_code=307)
+
+
+@router.get("/ui/lang/{locale}", include_in_schema=False)
+def set_locale(request: Request, locale: str, next: str = "/ui/workspace"):
+    """Persist the interface language and return to the page the operator came from.
+
+    A plain link target rather than a form, so switching works with JavaScript
+    disabled and the choice survives a reload without any client state.
+    """
+    selected = normalise_locale(locale)
+    target = str(next or "/ui/workspace")
+    # Only same-origin, absolute-path targets; never an external redirect.
+    if not target.startswith("/") or target.startswith("//"):
+        target = "/ui/workspace"
+    response = RedirectResponse(target, status_code=303)
+    response.set_cookie(
+        LOCALE_COOKIE, selected, max_age=60 * 60 * 24 * 365, samesite="lax", path="/"
+    )
+    return response
+
+
+@router.get("/ui/logo", include_in_schema=False)
+def project_logo():
+    return FileResponse(PROJECT_LOGO, media_type="image/jpeg")
+
+
+@router.get("/ui/settings", response_class=HTMLResponse, include_in_schema=False)
+def configuration_ui():
+    return RedirectResponse("/ui/admin/settings", status_code=307)
+
+
+@router.get("/ui/architecture", response_class=HTMLResponse, include_in_schema=False)
+def architecture_ui():
+    return RedirectResponse("/ui/admin/system", status_code=307)
+
+
+@router.get("/ui/dashboard", response_class=HTMLResponse, include_in_schema=False)
+def dashboard_ui():
+    return RedirectResponse("/ui/workspace", status_code=307)
+
+
+@router.get("/ui/benchmark-details", response_class=HTMLResponse, include_in_schema=False)
+def benchmark_details_ui(request: Request):
+    run = request.query_params.get("run", "").strip()
+    target = "/ui/admin/benchmarks"
+    if run:
+        target = f"{target}?{urlencode({'run': run})}"
+    return RedirectResponse(target, status_code=307)

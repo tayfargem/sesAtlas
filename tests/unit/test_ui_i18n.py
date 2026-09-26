@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pytest
 
-from speaker_recognition.api.routers.ui import _ANALYSIS_OPERATIONS, _NAV_ITEMS
-from speaker_recognition.ui.i18n import CATALOG, DEFAULT_LOCALE, LOCALES
+from sa_app.api.routers.ui import _ANALYSIS_OPERATIONS, _NAV_ITEMS
+from sa_app.ui.i18n import CATALOG, DEFAULT_LOCALE, LOCALES
 
-_TEMPLATES = Path(str(files("speaker_recognition") / "ui" / "templates"))
+_TEMPLATES = Path(str(files("sa_app") / "ui" / "templates"))
 _TEMPLATE_KEY = re.compile(r"""\bt\(\s*['"]([a-z0-9_.]+)['"]""")
 _JS_KEY = re.compile(r"""\bt\(\s*['"]([a-z0-9_.]+)['"]""")
 
@@ -31,7 +31,7 @@ def _template_keys() -> set[str]:
 
 
 def _js_keys() -> set[str]:
-    source = (Path(str(files("speaker_recognition") / "ui" / "static" / "app.js"))).read_text(
+    source = (Path(str(files("sa_app") / "ui" / "static" / "app.js"))).read_text(
         encoding="utf-8"
     )
     return set(_JS_KEY.findall(source))
@@ -98,7 +98,7 @@ def test_switching_locale_changes_the_rendered_page(demo_config) -> None:
     """The shell follows the locale cookie in both directions."""
     from fastapi.testclient import TestClient
 
-    from speaker_recognition.api.app import create_app
+    from sa_app.api.app import create_app
 
     with TestClient(create_app(demo_config)) as client:
         default = client.get("/ui/workspace")
@@ -122,8 +122,8 @@ def test_locale_route_refuses_offsite_redirects() -> None:
     """`next` is a same-origin path only; an external target is ignored."""
     from fastapi.testclient import TestClient
 
-    from speaker_recognition.api.app import create_app
-    from speaker_recognition.config import load_config
+    from sa_app.api.app import create_app
+    from sa_app.config import load_config
 
     root = Path(__file__).resolve().parents[2]
     config = load_config(

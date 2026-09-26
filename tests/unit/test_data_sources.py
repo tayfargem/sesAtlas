@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from speaker_recognition.data_sources import (
+from sa_app.data_sources import (
     DataSourceRegistry,
     folder_inventory,
     library_store_stats,
@@ -99,7 +99,7 @@ def test_speaker_pattern_merges_session_folders_into_unique_speakers(tmp_path, t
 
 
 def test_folder_inventory_without_pattern_keeps_whole_folder_names(tmp_path, tone_factory):
-    from speaker_recognition.data_sources import folder_inventory
+    from sa_app.data_sources import folder_inventory
 
     root = tmp_path / "plain"
     (root / "one").mkdir(parents=True)
@@ -194,7 +194,7 @@ def test_registry_duplicate_within_a_second_instance_is_rejected(tmp_path, tone_
 
 
 def legacy_catalog(*entries):
-    from speaker_recognition.data_sources import DataSourceCatalog
+    from sa_app.data_sources import DataSourceCatalog
 
     return DataSourceCatalog(
         schemaVersion=1,
@@ -203,7 +203,7 @@ def legacy_catalog(*entries):
 
 
 def test_registry_migrates_in_place_legacy_json_to_sqlite(tmp_path):
-    from speaker_recognition.data_sources import DataSourceRecord
+    from sa_app.data_sources import DataSourceRecord
 
     path = tmp_path / "sources.json"
     record = DataSourceRecord(
@@ -227,7 +227,7 @@ def test_registry_migrates_in_place_legacy_json_to_sqlite(tmp_path):
 
 
 def test_registry_migrates_legacy_sibling_json_into_sqlite(tmp_path, tone_factory):
-    from speaker_recognition.data_sources import DataSourceRecord
+    from sa_app.data_sources import DataSourceRecord
 
     root = tmp_path / "dataset"
     root.mkdir()
@@ -343,7 +343,7 @@ def make_gsm_root(root, phones=("05550001122", "05550003344")):
 
 
 def test_normalize_folder_layout_validates_requested_value():
-    from speaker_recognition.data_sources import normalize_folder_layout
+    from sa_app.data_sources import normalize_folder_layout
 
     assert normalize_folder_layout(None) is None
     assert normalize_folder_layout("auto") == "auto"
@@ -354,7 +354,7 @@ def test_normalize_folder_layout_validates_requested_value():
 
 
 def test_detect_folder_layout_recommends_gsm_for_stereo_phone_folders(tmp_path):
-    from speaker_recognition.data_sources import detect_folder_layout
+    from sa_app.data_sources import detect_folder_layout
 
     root = make_gsm_root(tmp_path / "gsm")
 
@@ -368,7 +368,7 @@ def test_detect_folder_layout_recommends_gsm_for_stereo_phone_folders(tmp_path):
 
 
 def test_detect_folder_layout_recommends_flat_for_mono_speaker_folders(tmp_path, tone_factory):
-    from speaker_recognition.data_sources import detect_folder_layout
+    from sa_app.data_sources import detect_folder_layout
 
     root = tmp_path / "speakers"
     for speaker in ("ali", "veli"):
@@ -383,7 +383,7 @@ def test_detect_folder_layout_recommends_flat_for_mono_speaker_folders(tmp_path,
 
 
 def test_detect_folder_layout_defaults_to_flat_without_checkable_audio(tmp_path):
-    from speaker_recognition.data_sources import detect_folder_layout
+    from sa_app.data_sources import detect_folder_layout
 
     empty = tmp_path / "empty"
     empty.mkdir()
@@ -397,7 +397,7 @@ def test_detect_folder_layout_defaults_to_flat_without_checkable_audio(tmp_path)
 
 
 def test_registry_add_resolves_auto_layout_and_persists_gsm_stats(tmp_path):
-    from speaker_recognition.data_sources import DataSourceRegistry
+    from sa_app.data_sources import DataSourceRegistry
 
     gsm_root = make_gsm_root(tmp_path / "gsm")
     speaker_root = tmp_path / "speakers"
@@ -416,7 +416,7 @@ def test_registry_add_resolves_auto_layout_and_persists_gsm_stats(tmp_path):
 
 
 def test_registry_update_changes_folder_layout_and_refreshes_stats(tmp_path, tone_factory):
-    from speaker_recognition.data_sources import DataSourceRegistry
+    from sa_app.data_sources import DataSourceRegistry
 
     root = make_gsm_root(tmp_path / "mixed")
     registry = DataSourceRegistry(tmp_path / "sources.json")

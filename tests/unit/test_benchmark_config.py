@@ -1,7 +1,7 @@
 import pytest
 
-from speaker_recognition.application.benchmark_config import apply_benchmark_overrides
-from speaker_recognition.config.models import ApplicationConfig
+from sa_app.application.benchmark_config import apply_benchmark_overrides
+from sa_app.config.assembly import ApplicationConfig
 
 
 def test_benchmark_overrides_do_not_mutate_base_config():

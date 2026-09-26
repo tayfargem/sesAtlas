@@ -1,6 +1,6 @@
 import csv
 
-from speaker_recognition.benchmark.comparison import compare_models
+from sa_app.benchmark.comparison import compare_models
 
 
 def test_same_files_are_compared_with_ephemeral_profiles(demo_config, tone_factory, tmp_path):

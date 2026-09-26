@@ -1,7 +1,7 @@
 import json
 import logging
 
-from speaker_recognition.api.audit import emit_audit_event
+from sa_app.api.audit import emit_audit_event
 
 
 def test_emit_audit_event_is_structured_and_omits_sensitive_payloads(caplog):

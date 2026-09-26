@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from speaker_recognition.config import load_config
+from sa_app.config import load_config
 
 ROOT = Path(__file__).resolve().parents[1]
 

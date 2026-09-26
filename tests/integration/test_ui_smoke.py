@@ -16,8 +16,8 @@ from typing import Any
 import pytest
 import uvicorn
 
-from speaker_recognition.api.app import create_app
-from speaker_recognition.ui.i18n import translate
+from sa_app.api.app import create_app
+from sa_app.ui.i18n import translate
 
 pytest.importorskip("playwright.sync_api")
 

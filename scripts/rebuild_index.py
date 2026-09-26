@@ -1,7 +1,7 @@
 import argparse
 
-from speaker_recognition.config import load_config
-from speaker_recognition.pipeline import create_services
+from sa_app.config import load_config
+from sa_app.orchestration.services import create_services
 
 
 def main() -> None:

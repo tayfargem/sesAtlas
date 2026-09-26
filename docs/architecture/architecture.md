@@ -19,20 +19,19 @@ sa_speaker / sa_stt / sa_emotion / sa_tts  →  sa_core
 sa_core  →  (başka hiçbir sa_* paketi yoktur)
 ```
 
-| Paket | Sahibi | Durum |
-|---|---|---|
-| `sa_core` | Ortak ilkeller: `audio` (okuma, süre sınırı, resampling, kanal kararı, G.711), `vad` (konuşma aralıkları), `diarization` (geçici konuşmacı segmentleri), `utils`, `exceptions`, `types`, `config` (paths/audio/vad/diarization/logging bölümleri) | Taşındı |
-| `sa_app` | Host/denetim katmanı: `streaming/` (telefoni/IVR akışı), servis bileşimi, API, UI, CLI, benchmark | `streaming/` taşındı, kalan fazlarda |
-| `sa_speaker` | Konuşmacı motoru: `embedding`, `search`, `matching`, `calibration`, `identification`, `enrollment`, `persistence`, sonuç tipleri (`types.py`), yapılandırma bölümleri (`config.py`) ve `speaker_engine.py` içindeki `SpeakerEngine` cephe sınıfı | Taşındı |
-| `sa_stt` | Konuşmadan metne: motor ABC'si, sağlayıcı adaptörleri, artifact yazan servis, `stt` yapılandırma bölümü | Taşındı |
-| `sa_emotion` | Akustik duygu ve sentiment: motor ABC'si, Emotion2Vec/fake analizörler, pencere servisi, sonuç tipleri (`types.py`), `emotion` yapılandırma bölümü | Taşındı |
-| `sa_tts` | Konuşma sentezi (uygulama daha sonra) | Planlanan paket yuvası |
-| `speaker_recognition` | Yalnızca yeniden dışa aktaran geçici uyumluluk katmanı; 0.5x satırı boyunca kalır, faz 7'de silinir | Uyumluluk |
+| Paket                 | Sahibi                                                                                                                                                                                                                                            | Durum                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `sa_core`             | Ortak ilkeller: `audio` (okuma, süre sınırı, resampling, kanal kararı, G.711), `vad` (konuşma aralıkları), `diarization` (geçici konuşmacı segmentleri), `utils`, `exceptions`, `types`, `config` (paths/audio/vad/diarization/logging bölümleri) | Taşındı                              |
+| `sa_app` | Host/denetim katmanı: `api/` (FastAPI + router'lar), `ui/` (Jinja şablonları ve statik varlıklar), `cli/`, `benchmark/`, `application/`, `orchestration/` (`create_services`), `config/` (`assembly.py` + `loader.py`), `streaming/` (telefoni/IVR), `data_sources.py`, `resources.py`, `versions.py`, `_assets/` | Taşındı |
+| `sa_speaker`          | Konuşmacı motoru: `embedding`, `search`, `matching`, `calibration`, `identification`, `enrollment`, `persistence`, sonuç tipleri (`types.py`), yapılandırma bölümleri (`config.py`) ve `speaker_engine.py` içindeki `SpeakerEngine` cephe sınıfı  | Taşındı                              |
+| `sa_stt`              | Konuşmadan metne: motor ABC'si, sağlayıcı adaptörleri, artifact yazan servis, `stt` yapılandırma bölümü                                                                                                                                           | Taşındı                              |
+| `sa_emotion`          | Akustik duygu ve sentiment: motor ABC'si, Emotion2Vec/fake analizörler, pencere servisi, sonuç tipleri (`types.py`), `emotion` yapılandırma bölümü                                                                                                | Taşındı                              |
+| `sa_tts`              | Konuşma sentezi (uygulama daha sonra)                                                                                                                                                                                                             | Planlanan paket yuvası               |
+| `speaker_recognition` | Yalnızca yeniden dışa aktaran geçici uyumluluk katmanı; 0.5x satırı boyunca kalır, faz 7'de silinir                                                                                                                                               | Uyumluluk                            |
 
-Aşağıdaki sıralama bugün hâlâ `src/speaker_recognition/` altında yaşayan katmanları anlatır; her
-fazda ilgili satır hedef pakete taşınır ve buradaki karşılığı güncellenir:
+Aşağıdaki sıralama katmanları ve bugünkü hedef paketlerini birlikte anlatır:
 
-1. `config/`: YAML yükleme ve Pydantic doğrulaması (`sa_app/config` + motor bölümleri; `stt` bölümü artık `sa_stt.config`'te).
+1. `config/`: YAML yükleme ve Pydantic doğrulaması. Bölüm bölüm sahibindedir: `sa_core.config.models` (paylaşılan), `sa_speaker.config`, `sa_emotion.config`, `sa_stt.config`; `sa_app/config/assembly.py` hepsini `ApplicationConfig` içinde birleştirir, `sa_app/config/loader.py` YAML'ı okur.
 2. `domain/`: Ses, segment, aday ve sonuç veri modelleri (`sa_core/types` + `sa_speaker/types` + `sa_emotion/types`).
 3. `audio/`: Dosya okuma, süre sınırı, resampling ve kanal kararı (`sa_core/audio`).
 4. `vad/`: Konuşma zaman aralıkları (`sa_core/vad`).
@@ -40,10 +39,10 @@ fazda ilgili satır hedef pakete taşınır ve buradaki karşılığı güncelle
 6. `embedding/`: Dalga biçiminden konuşmacı vektörü (`sa_speaker`).
 7. `enrollment/` ve `persistence/`: Referans doğrulama, centroid ve SQLite profilleri (`sa_speaker`).
 8. `search/` ve `identification.py`: En yakın adaylar ile açık-küme kararı (`sa_speaker`).
-9. `pipeline.py`: Host bileşim kökü (`sa_app/orchestration`). Uçtan uca işleme (`process`, `diarize`, `verify`, `identify`, `embed`) `sa_speaker.speaker_engine.SpeakerEngine` içindedir; `create_services` yalnızca motorun üstüne emotion ve konuşmadan metne ekler.
+9. `pipeline.py`: Host bileşim kökü (`sa_app/orchestration/services.py`). Uçtan uca işleme (`process`, `diarize`, `verify`, `identify`, `embed`) `sa_speaker.speaker_engine.SpeakerEngine` içindedir; `create_services` yalnızca motorun üstüne emotion ve konuşmadan metne ekler.
 10. `emotion/`: Pencere bazlı akustik duygu ve türetilmiş sentiment analizi (`sa_emotion`); VAD/diarization isteğe bağlı enjekte edilen iş ortaklarıdır, backend seçimi `sa_app.orchestration`'a aittir.
-11. `data_sources.py`: Yerel klasör/SQLite kaynak kataloğu, envanter ve güvenli dosya çözümleme.
-12. `api/` (REST + FastAPI web arayüzü), `ui/` (Jinja şablonları, statik varlıklar ve geçişteki eski sayfa varlıkları), `cli/`, `benchmark/`: Dış kullanım yüzeyleri.
+11. `data_sources.py` (`sa_app`): Yerel klasör/SQLite kaynak kataloğu, envanter ve güvenli dosya çözümleme.
+12. `api/` (REST + FastAPI web arayüzü), `ui/` (Jinja şablonları, statik varlıklar ve geçişteki eski sayfa varlıkları), `cli/`, `benchmark/` (`sa_app`): Dış kullanım yüzeyleri.
 
 `sa_app.streaming.live_stream` (telefoni/IVR kare işleyicisi) `sa_core` içinde kalamaz: hem
 konuşmacı işlem hattını hem duygu servisini sürdürdüğü için host katmanına aittir. `sa_core`
@@ -190,9 +189,7 @@ Bu aktarım ham referans sesini veya reference embedding geçmişini yeniden ür
 10. Threshold ve Top1–Top2 farkı MATCH/UNKNOWN kararını verir.
 11. Aşama süreleri ve kararlar yapılandırılmış sonuç olarak döner.
 
-SER etkinse aynı ön işleme/VAD/kanal kararı kullanılarak ayrıca 10 saniyelik kayan duygu
-pencereleri üretilir. Mono diarization etiketleri veya stereo kanal etiketleri duygu track'lerine
-korunarak aktarılır. Bu kol konuşmacı embeddingi ve kimlik kararından bağımsızdır.
+SER etkinse aynı ön işleme/VAD/kanal kararı kullanılarak ayrıca 10 saniyelik kayan duygu pencereleri üretilir. Mono diarization etiketleri veya stereo kanal etiketleri duygu track'lerine korunarak aktarılır. Bu kol konuşmacı embeddingi ve kimlik kararından bağımsızdır.
 
 ## Bilinçli kapsam sınırları
 
@@ -209,6 +206,4 @@ korunarak aktarılır. Bu kol konuşmacı embeddingi ve kimlik kararından bağ�
 
 ## Genişletme noktaları
 
-Yeni sağlayıcılar `SpeakerEmbedder`, `VoiceActivityDetector`, `SpeakerDiarizer` veya
-`SpeakerSearchBackend` ABC'lerinden birini uygulayıp ilgili fabrikaya eklenir. Pipeline bu
-değişiklikten etkilenmez.
+Yeni sağlayıcılar `SpeakerEmbedder`, `VoiceActivityDetector`, `SpeakerDiarizer` veya `SpeakerSearchBackend` ABC'lerinden birini uygulayıp ilgili fabrikaya eklenir. Pipeline bu değişiklikten etkilenmez.

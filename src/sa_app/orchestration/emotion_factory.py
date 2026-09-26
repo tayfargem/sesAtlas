@@ -66,7 +66,7 @@ def analyze_audio(
     The headless entry point: it reads the configuration the way the CLI and the
     API do, then composes the service. The engine itself never loads config.
     """
-    from speaker_recognition.config import load_config
+    from sa_app.config import load_config
 
     # `None` means "load the default profile", as everywhere else in the codebase.
     settings: EmotionSettings = (
