@@ -25,20 +25,17 @@
           <img src="{{ url_for('project_logo') }}" alt="" width="36" height="36">
           <span>SesAtlas</span>
         </a>
+        {# Every destination is a visible link. No disclosure menu: it hid pages
+           and could overlay a table action, and it is one click fewer. #}
         <nav class="primary-nav" aria-label="{{ t('shell.nav_label') }}">
           <a href="/ui/workspace" {% if active_page == 'workspace' %}aria-current="page"{% endif %}>{{ t('shell.nav.workspace') }}</a>
           <a href="/ui/sources" {% if active_page == 'sources' %}aria-current="page"{% endif %}>{{ t('shell.nav.sources') }}</a>
           <a href="/ui/enroll" {% if active_page == 'enroll' %}aria-current="page"{% endif %}>{{ t('shell.nav.enroll') }}</a>
           <a href="/ui/analyze" {% if active_page == 'analyze' %}aria-current="page"{% endif %}>{{ t('shell.nav.analyze') }}</a>
           <a href="/ui/jobs" {% if active_page == 'jobs' %}aria-current="page"{% endif %}>{{ t('shell.nav.jobs') }}</a>
+          <a href="/ui/catalog" {% if active_page == 'catalog' %}aria-current="page"{% endif %}>{{ t('shell.nav.catalog') }}</a>
+          <a href="/ui/admin/settings" {% if active_page == 'admin' %}aria-current="page"{% endif %}>{{ t('shell.nav.admin') }}</a>
         </nav>
-        <details class="menu-dropdown">
-          <summary aria-label="{{ t('shell.more_label') }}">{{ t('shell.more') }}</summary>
-          <nav aria-label="{{ t('shell.extra_nav_label') }}">
-            <a href="/ui/catalog" {% if active_page == 'catalog' %}aria-current="page"{% endif %}>{{ t('shell.nav.catalog') }}</a>
-            <a href="/ui/admin/settings" {% if active_page == 'admin' %}aria-current="page"{% endif %}>{{ t('shell.nav.admin') }}</a>
-          </nav>
-        </details>
         {# A link, not a script: switching works with JavaScript disabled. #}
         <nav class="lang-switch" aria-label="{{ t('shell.lang_label') }}">
           {% for code in locale_codes %}

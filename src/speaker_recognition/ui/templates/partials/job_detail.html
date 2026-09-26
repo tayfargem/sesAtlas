@@ -155,7 +155,7 @@
     {% else %}
       <p class="muted" aria-live="polite">{{ t('job.working') }}</p>
       {# No-JS path: SSE needs JavaScript, so offer an explicit refresh. #}
-      <p class="muted"><a href="/ui/jobs?job={{ job.get('jobId') }}">{{ t('job.refresh') }}</a></p>
+      <p class="muted"><a href="/ui/jobs?job={{ job.get('jobId') }}#job-panel">{{ t('job.refresh') }}</a></p>
     {% endif %}
   </div>
   {% if job.get('controllable') and job.get('state') in ['running', 'paused'] %}

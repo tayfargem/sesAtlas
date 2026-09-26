@@ -59,14 +59,6 @@
   const STRINGS = readStrings();
   const t = (key) => STRINGS[key] || FALLBACK_STRINGS[key] || key;
 
-  const closeTransientDetails = () => {
-    document.querySelectorAll("details[open].menu-dropdown").forEach((item) => {
-      if (!item.contains(document.activeElement)) {
-        item.removeAttribute("open");
-      }
-    });
-  };
-
   // Ordered, de-duplicated colour per distinct speaker. Colours are chosen to
   // stay distinguishable in both themes and are never the only cue: every region
   // also carries a text label.
@@ -559,7 +551,6 @@
     event.detail.isError = true;
   });
 
-  document.addEventListener("click", closeTransientDetails);
   // Never leak a stream when HTMX swaps the card away or the page navigates.
   document.addEventListener("htmx:beforeCleanupElement", (event) => {
     closeStreamsFor(event.detail?.elt);
@@ -567,12 +558,6 @@
   window.addEventListener("pagehide", () => {
     openStreams.forEach((source) => source.close());
     openStreams.clear();
-  });
-  document.addEventListener("focusout", (event) => {
-    const details = event.target.closest("details.menu-dropdown");
-    if (details && !details.contains(event.relatedTarget)) {
-      details.removeAttribute("open");
-    }
   });
   document.addEventListener("DOMContentLoaded", () => {
     initMedia();
