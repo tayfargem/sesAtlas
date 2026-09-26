@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.59.2] - 2026-09-26
+
+- fix: Localise the duration units and stop rendering an empty score chart. The duration filter read Turkish units whatever the locale, so English pages showed sn/dk/sa; it now reads the page translator through the catalogue, and the app.js chart label and timeline tooltip come from the same catalogue. The score chart is revealed only after Chart.js paints a canvas, so a result with no candidate scores or a blocked CDN falls back to the match table instead of a blank bordered box.
+
 ## [0.59.1] - 2026-09-26
 
 - fix: repair the dark-theme secondary buttons and cover the unusable-source notice. Secondary anchor buttons kept the light palette's dark-navy text, which was unreadable on the dark surface, so both dark trigger blocks now apply the tile/foreground pairing used by the dark nav. The enrolment scope fields also become a grid at rest so their label and input keep their spacing where :has() is unsupported, and a deterministic test now exercises the unusable-source notice on the enroll and analyze pages for a usable, disabled, removed and English-localised source.

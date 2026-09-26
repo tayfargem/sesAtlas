@@ -27,6 +27,7 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from fastapi.templating import Jinja2Templates
+from jinja2 import pass_context
 from pydantic import ValidationError
 
 from speaker_recognition import __version__
@@ -79,18 +80,35 @@ _LEGACY_TABS = {
 }
 
 
-def _duration(value: Any) -> str:
+@pass_context
+def _duration(context: Any, value: Any) -> str:
+    """Render a duration with locale-aware unit suffixes.
+
+    The unit abbreviations are presentation text, so they follow the page locale
+    through the same catalogue as the rest of the chrome. `t` is injected by both
+    ``_context`` and ``_locale_context``; the Turkish literals here are only a
+    fallback for a template rendered without either.
+    """
+    t = context.get("t")
+
+    def unit(key: str, fallback: str) -> str:
+        translated = t(key) if callable(t) else ""
+        return translated or fallback
+
+    second = unit("unit.second", "sn")
+    minute = unit("unit.minute", "dk")
+    hour = unit("unit.hour", "sa")
     try:
         seconds = max(0.0, float(value or 0))
     except (TypeError, ValueError):
         return "—"
     if seconds < 60:
-        return f"{seconds:.0f} sn"
+        return f"{seconds:.0f} {second}"
     minutes, remainder = divmod(int(seconds), 60)
     if minutes < 60:
-        return f"{minutes} dk {remainder} sn"
+        return f"{minutes} {minute} {remainder} {second}"
     hours, minutes = divmod(minutes, 60)
-    return f"{hours} sa {minutes} dk"
+    return f"{hours} {hour} {minutes} {minute}"
 
 
 def _bytes(value: Any) -> str:

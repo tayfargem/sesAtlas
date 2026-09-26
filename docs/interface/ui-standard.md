@@ -109,8 +109,9 @@ deliberately narrow, because rule 10 draws a line the UI must not cross.
 
 **Translated — presentation only.** Navigation, page and section headings, form labels and
 their help text, buttons, table headers, status and empty-state copy, error and success
-notices, `aria-label` / `title` / `alt` text, and the strings `app.js` writes into the page
-(job strip, theme toggle, timeline labels, the path-picker status line).
+notices, `aria-label` / `title` / `alt` text, duration units (`sn`/`dk`/`sa` versus
+`s`/`min`/`h`), and the strings `app.js` writes into the page (job strip, theme toggle,
+timeline labels, the path-picker status line).
 
 **Not translated — machine-facing surface.** API route paths, request and response field
 names, configuration keys and their values (`folder`, `database`, `numpy`, `faiss`,

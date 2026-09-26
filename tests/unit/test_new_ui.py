@@ -445,6 +445,61 @@ def test_timestamp_filter_formats_media_positions():
     assert _timestamp(None) == "0:00"
 
 
+def test_duration_filter_follows_the_page_locale():
+    """Duration suffixes are presentation text, so they are localised.
+
+    The filter is context-aware: it reads the `t` translator from the render
+    context and falls back to Turkish units when none is supplied. An English
+    page must not show a Turkish `sn`/`dk`/`sa` suffix.
+    """
+    from jinja2 import Environment
+
+    from speaker_recognition.api.routers.ui import _duration
+    from speaker_recognition.ui.i18n import translator
+
+    env = Environment()
+    env.filters["duration"] = _duration
+    template = env.from_string("{{ seconds | duration }}")
+
+    assert template.render(seconds=45, t=translator("tr")) == "45 sn"
+    assert template.render(seconds=45, t=translator("en")) == "45 s"
+    assert template.render(seconds=305, t=translator("tr")) == "5 dk 5 sn"
+    assert template.render(seconds=305, t=translator("en")) == "5 min 5 s"
+    assert template.render(seconds=7385, t=translator("tr")) == "2 sa 3 dk"
+    assert template.render(seconds=7385, t=translator("en")) == "2 h 3 min"
+    # Junk still degrades to the em dash, and no translator still gives Turkish.
+    assert template.render(seconds=None, t=translator("en")) == "0 s"
+    assert template.render(seconds="junk", t=translator("en")) == "—"
+    assert template.render(seconds=45) == "45 sn"
+
+
+def test_score_chart_stays_hidden_until_it_is_painted():
+    """The chart box must not render as an empty bordered placeholder.
+
+    The template marks it hidden and `app.js` only reveals it after Chart.js has
+    produced a canvas, so a result with no candidate scores — or a blocked CDN —
+    falls back to the match table instead of a blank box.
+    """
+    from importlib.resources import files
+
+    template = (
+        files("speaker_recognition")
+        .joinpath("ui/templates/partials/job_detail.html")
+        .read_text(encoding="utf-8")
+    )
+    assert "data-analysis-chart hidden" in template
+
+    script = (
+        files("speaker_recognition")
+        .joinpath("ui/static/app.js")
+        .read_text(encoding="utf-8")
+    )
+    assert "element.hidden = false;" in script
+    # The chart dataset label is localised through the catalogue, not hard-coded.
+    assert 'label: t("result.col.similarity")' in script
+    assert '"Benzerlik"' not in script
+
+
 def test_emotion_windows_normalize_both_payload_shapes():
     """Windows flatten out of tracks; empty-speech windows carry no sentiment."""
     from speaker_recognition.api.routers.ui import _emotion_overall, _emotion_windows

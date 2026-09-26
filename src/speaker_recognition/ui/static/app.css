@@ -1158,6 +1158,10 @@ td small {
   background: var(--surface-muted);
 }
 
+.analysis-chart[hidden] {
+  display: none;
+}
+
 .result-table {
   padding: 0;
   margin-top: .6rem;
