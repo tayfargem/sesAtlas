@@ -165,15 +165,23 @@ change type, and `scripts/bump_version.py bump` assigns it. Each phase ends with
 added/updated, docs updated, `make quality PYTHON=.venv/bin/python`, `pytest tests/integration`,
 wheel inspection, then commit.
 
+**Every phase is `maint` (a patch bump).** `scripts/bump_version.py` only accepts
+`fix | feat | release | docs | test | maint`, so the earlier `refactor`/`chore` labels would
+have been rejected by the tool. A pure internal move with no API change is semver patch,
+which is what `maint` expresses. If a phase genuinely adds a new public capability — the
+phases that make `sa_stt` / `sa_speaker` importable on their own could be argued that way —
+use `feat` for that phase and accept the minor bump.
+
 | # | Commit type | Scope | Risk |
 |---|---|---|---|
-| 1 | `refactor` | `git mv` audio, vad, diarization, utils, exceptions, shared domain types, core config sections → `sa_core`; shim re-exports | low (pure move) |
-| 2 | `refactor` | `stt/` → `sa_stt/` + own `types.py`/`config` | very low (already clean) |
-| 3 | `refactor` | `emotion/` → `sa_emotion/`; **cut `create_vad`/`create_diarizer` imports**, inject ABCs; composition moves to `sa_app` | medium (behavior-preserving refactor of service wiring) |
-| 4 | `refactor` | embedding, search, matching, calibration, identification, enrollment, persistence → `sa_speaker`; add `SpeakerEngine` facade replacing direct `pipeline`/`identification` use | medium-high (largest surface, ~3,300 LOC) |
-| 5 | `refactor` | `api/`, `ui/`, `cli/`, `benchmark/`, `application/`, `data_sources.py`, `pipeline.py`→`orchestration/`, `live_stream.py`→`streaming/`, `config/assembly.py`; split `api/app.py` 2,369 lines into routers | medium-high (needs its own review) |
-| 6 | `chore` | hatch `packages`, mypy `packages`, ruff `known-first-party`, entry point `sa_app.cli.main:main`, `tts` extra slot, boundary + import-isolation tests | low |
-| 7 | `refactor` | delete shim, re-point remaining `scripts/` + tests, docs/README/architecture update, deprecation note removed | medium (only after phases 1–6 are stable) |
+
+| 1 | `maint` | `git mv` audio, vad, diarization, utils, exceptions, shared domain types, core config sections → `sa_core`; shim re-exports | low (pure move) |
+| 2 | `maint` | `stt/` → `sa_stt/` + own `types.py`/`config` | very low (already clean) |
+| 3 | `maint` | `emotion/` → `sa_emotion/`; **cut `create_vad`/`create_diarizer` imports**, inject ABCs; composition moves to `sa_app` | medium (behavior-preserving refactor of service wiring) |
+| 4 | `maint` | embedding, search, matching, calibration, identification, enrollment, persistence → `sa_speaker`; add `SpeakerEngine` facade replacing direct `pipeline`/`identification` use | medium-high (largest surface, ~3,300 LOC) |
+| 5 | `maint` | `api/`, `ui/`, `cli/`, `benchmark/`, `application/`, `data_sources.py`, `pipeline.py`→`orchestration/`, `live_stream.py`→`streaming/`, `config/assembly.py`; split `api/app.py` 2,369 lines into routers | medium-high (needs its own review) |
+| 6 | `maint` | hatch `packages`, mypy `packages`, ruff `known-first-party`, entry point `sa_app.cli.main:main`, `tts` extra slot, boundary + import-isolation tests | low |
+| 7 | `maint` | delete shim, re-point remaining `scripts/` + tests, docs/README/architecture update, deprecation note removed | medium (only after phases 1–6 are stable) |
 
 Phases 1–6 keep the shim, so the repo is never in a broken-import state; the user's
 unrelated staged/formatting work stays out of every commit.
@@ -220,18 +228,19 @@ one patch-level commit but keeps each reviewable.
 
 Before any phase starts:
 
-- Preserve the user's staged formatting work in `benchmark_sources.py`, `config/models.py`,
-  `speaker_repository.py`, `test_api_security_controls.py`, `test_benchmark_comparison.py`,
-  `test_quality_matching.py` — never fold it into a phase commit (un-stage, commit with
-  `git commit --only`, re-stage).
-- Leave untracked `docs/plans/tts.md` and `revizeUI.md` untouched.
+- Check `git status --short` first. The tree was clean at `0.57.2`; if it is not, the staged
+  and unstaged files belong to someone else's work — never fold them into a phase commit.
+  Use `git commit --only <paths>` (or `git add -p`) to isolate the phase.
+- Leave `docs/plans/tts.md` and the root-level `revizeUI.md` untouched. Both are tracked
+  now, not untracked; `revizeUI.md` is the rejected React proposal and stays only as the
+  record of what was considered.
 - Verify each rewritten commit with `git show --stat` for leaked unrelated files.
 
 ## 12. Documentation updates per phase
 
 - `docs/architecture/architecture.md`: new package map + dependency-direction rules.
 - `docs/interface/api-and-ui.md`: no contract change; note engine boundaries.
-- `docs/interface/ui-scope.md` (current UI status doc): unchanged, it is a different scope.
+- `docs/interface/ui-standard.md` (current UI standard): its paths change, it is a different scope.
 - New `docs/engines/README.md`: what each engine owns, how to use it headless, config section, and
   the boundary rules.
 - `CHANGELOG.md`: one entry per phase version.

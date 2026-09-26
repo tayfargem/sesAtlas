@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.57.3] - 2026-09-26
+
+- docs: fold the standalone UI status document into the UI standard and remove it. `interface/ui-scope.md` recorded the delivered operator surface, but its route inventory duplicates the per-screen description in `interface/api-and-ui.md` and its stack summary duplicates the standard's own §1, so it was a third place to update for every UI change. Its unique content is now §8 of `interface/ui-standard.md`: the shared contract with the API, the compatibility and retirement record, the verification baseline, and the explicit non-goals. The standard is the single place a UI reader has to check, and the plans that referenced the old file are repointed.
+
 ## [0.57.2] - 2026-09-26
 
 - docs: reorganise `docs/` into five clusters and rebuild the index. The folder mixed current-state reference, binding standards and unimplemented plans in one flat list, so it was impossible to tell from a filename whether a document described the running system or a proposal. Documents now live in `architecture/` (layers, pipeline, configuration profiles), `engines/` (one document per engine, named to match the planned `sa_*` packages so the engine split becomes a re-path rather than a rewrite), `interface/` (REST API, web screens, the binding UI standard, delivered scope), `operations/` (benchmarks, artifact inventory, known limitations, engineering lessons) and `plans/` (designed but not implemented). Each cluster gains a README stating what belongs there and where new findings should be recorded.

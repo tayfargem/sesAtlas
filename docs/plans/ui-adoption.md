@@ -185,7 +185,7 @@ widening the contract silently.
 
 Commits: one `feat` commit per step (A1, A2, A3, A4), in order. Version numbers are assigned
 at commit time.
-Docs: `docs/interface/ui-scope.md` extended with the new result surface; `docs/operations/known-limitations.md` note
+Docs: `docs/interface/ui-standard.md` §8 extended with the new result surface; `docs/operations/known-limitations.md` note
 that regions require the optional wavesurfer regions plugin.
 
 ---
@@ -252,7 +252,7 @@ The plan deliberately leaves them open rather than assuming.
   profiles. There is **no** file-vs-file endpoint, so this needs a small new backend contract
   plus a screen.
   *Gate question:* worth the new contract, or is single-file analysis enough?
-- [ ] **D4 Browser authentication.** Currently none for the browser; `docs/interface/ui-scope.md:69-72`
+- [ ] **D4 Browser authentication.** Currently none for the browser; `docs/interface/ui-standard.md` §8
   lists session-cookie auth and role enforcement as explicitly out of scope. Bearer API
   behaviour is unchanged. Acceptable on a trusted LAN.
   *Gate question:* do you want a simple session login, or is trusted-LAN-only acceptable?
