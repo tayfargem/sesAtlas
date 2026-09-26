@@ -7,7 +7,17 @@ from typing import Any
 
 import numpy as np
 
-from speaker_recognition.audio import AudioPreprocessor, load_audio
+from sa_core.audio import AudioPreprocessor, load_audio
+from sa_core.diarization.base import SpeakerDiarizer
+from sa_core.diarization.postprocess import intersect_diarization, resolve_overlaps
+from sa_core.exceptions import (
+    AudioSkippedError,
+    EnrollmentValidationError,
+    InvalidAudioError,
+    SpeakerRecognitionError,
+)
+from sa_core.utils.speaker_ids import generate_unique_speaker_id, recording_persona_ids
+from sa_core.vad.base import VoiceActivityDetector
 from speaker_recognition.config.models import (
     ApplicationConfig,
     EmbeddingConfig,
@@ -15,8 +25,6 @@ from speaker_recognition.config.models import (
     compute_fingerprint,
     extract_extraction_config,
 )
-from speaker_recognition.diarization.base import SpeakerDiarizer
-from speaker_recognition.diarization.postprocess import intersect_diarization, resolve_overlaps
 from speaker_recognition.domain.models import (
     AudioStream,
     EnrollmentResult,
@@ -26,16 +34,8 @@ from speaker_recognition.domain.models import (
 )
 from speaker_recognition.embedding.base import SpeakerEmbedder
 from speaker_recognition.embedding.windowing import embedding_windows
-from speaker_recognition.exceptions import (
-    AudioSkippedError,
-    EnrollmentValidationError,
-    InvalidAudioError,
-    SpeakerRecognitionError,
-)
 from speaker_recognition.persistence import SpeakerRepository
 from speaker_recognition.search.base import SpeakerSearchBackend
-from speaker_recognition.utils.speaker_ids import generate_unique_speaker_id, recording_persona_ids
-from speaker_recognition.vad.base import VoiceActivityDetector
 
 from .centroids import aggregate_embeddings, generate_sub_centers
 

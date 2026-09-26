@@ -34,8 +34,7 @@ from pathlib import Path
 from typing import Any
 
 import speaker_recognition
-from speaker_recognition.config.models import ApplicationConfig
-from speaker_recognition.exceptions import (
+from sa_core.exceptions import (
     DiarizationError,
     EmotionAnalysisError,
     InvalidAudioError,
@@ -43,9 +42,10 @@ from speaker_recognition.exceptions import (
     NoSpeechDetectedError,
     TranscriptionError,
 )
+from sa_core.utils.request_context import request_id_context
+from speaker_recognition.config.models import ApplicationConfig
 from speaker_recognition.pipeline import ApplicationServices
 from speaker_recognition.resources import child_thread_env
-from speaker_recognition.utils.request_context import request_id_context
 
 from .inference_worker import run_operation
 

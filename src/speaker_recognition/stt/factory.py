@@ -1,5 +1,5 @@
+from sa_core.exceptions import ModelUnavailableError
 from speaker_recognition.config.models import STTConfig
-from speaker_recognition.exceptions import ModelUnavailableError
 
 from .base import TurkishSTTEngine
 from .engines import (

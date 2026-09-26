@@ -1,6 +1,6 @@
 import numpy as np
 
-from speaker_recognition.utils.normalization import normalize_l2
+from sa_core.utils.normalization import normalize_l2
 
 from .base import SpeakerEmbedder
 

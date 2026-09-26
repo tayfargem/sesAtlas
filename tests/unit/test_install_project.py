@@ -80,7 +80,7 @@ def test_optional_stt_type_imports_do_not_require_model_extras():
         for module in override["module"]
     }
 
-    assert wheel["packages"] == ["src/speaker_recognition"]
+    assert wheel["packages"] == ["src/sa_app", "src/sa_core", "src/speaker_recognition"]
     assert "force-include" not in wheel
     packaged_logo = ROOT / "src" / "speaker_recognition" / "_assets" / "sesAtlas.jpeg"
     canonical_logo = ROOT / "assets" / "logo" / "sesAtlas.jpeg"
@@ -89,7 +89,7 @@ def test_optional_stt_type_imports_do_not_require_model_extras():
     assert packaged_logo.stat().st_size <= canonical_logo.stat().st_size, (
         "packaged logo must stay a web-optimized rendition of assets/logo/sesAtlas.jpeg"
     )
-    assert first_party == ["speaker_recognition"]
+    assert first_party == ["sa_app", "sa_core", "speaker_recognition"]
     assert "faster_whisper.*" in ignored_modules
     assert "torch.*" in ignored_modules
     assert "torchaudio.*" in ignored_modules

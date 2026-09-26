@@ -11,7 +11,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from speaker_recognition.utils.normalization import normalize_l2, normalize_l2_batch
+from sa_core.utils.normalization import normalize_l2, normalize_l2_batch
 
 
 def aggregate_embeddings(

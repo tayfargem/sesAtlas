@@ -2,8 +2,8 @@ import json
 from hashlib import sha256
 from pathlib import Path
 
+from sa_core.exceptions import SearchIndexMismatchError
 from speaker_recognition.config.models import ApplicationConfig
-from speaker_recognition.exceptions import SearchIndexMismatchError
 
 SCORING_VERSION = 2
 

@@ -1,9 +1,12 @@
 # Engines
 
-One document per engine. This cluster is named to match the planned package separation
-(`sa_core`, `sa_speaker`, `sa_stt`, `sa_emotion`, `sa_tts`) described in
-[../plans/engine-split.md](../plans/engine-split.md): when that restructuring lands, these
-documents move to the new package paths rather than being rewritten.
+One document per engine, named to match the package separation
+(`sa_core`, `sa_speaker`, `sa_stt`, `sa_emotion`, `sa_tts`) in
+[../plans/engine-split.md](../plans/engine-split.md). The split is landing in phases: `sa_core`
+and the `sa_app` host layer already exist, and the engines move out of the legacy
+`speaker_recognition` package phase by phase. Until a phase lands, the code for that engine
+still lives in `src/speaker_recognition/`; the document names already point at the target
+package.
 
 | Engine | Document | Covers |
 |---|---|---|

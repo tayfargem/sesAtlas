@@ -5,11 +5,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from sa_core.exceptions import EnrollmentValidationError, SpeakerRecognitionError
 from speaker_recognition.domain.models import (
     BatchEnrollmentItemResult,
     BatchEnrollmentResult,
 )
-from speaker_recognition.exceptions import EnrollmentValidationError, SpeakerRecognitionError
 
 from .service import EnrollmentService
 

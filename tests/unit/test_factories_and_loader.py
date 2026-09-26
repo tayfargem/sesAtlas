@@ -3,6 +3,12 @@ from unittest.mock import MagicMock
 import pytest
 from pydantic import ValidationError
 
+from sa_core.diarization import (
+    FakeAlternatingDiarizer,
+    SingleSpeakerDiarizer,
+    create_diarizer,
+)
+from sa_core.vad import PassThroughVad, create_vad
 from speaker_recognition.config.loader import load_config
 from speaker_recognition.config.models import (
     ApplicationConfig,
@@ -11,16 +17,10 @@ from speaker_recognition.config.models import (
     EnrollmentConfig,
     VadConfig,
 )
-from speaker_recognition.diarization import (
-    FakeAlternatingDiarizer,
-    SingleSpeakerDiarizer,
-    create_diarizer,
-)
 from speaker_recognition.embedding.factory import create_embedder
 from speaker_recognition.embedding.fake import DeterministicFakeEmbedder
 from speaker_recognition.search.factory import create_search_backend
 from speaker_recognition.search.numpy_search import NumPySearchBackend
-from speaker_recognition.vad import PassThroughVad, create_vad
 
 
 def test_fake_and_local_factories_do_not_load_real_models(tmp_path):

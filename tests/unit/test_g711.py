@@ -11,7 +11,7 @@ import warnings
 import numpy as np
 import pytest
 
-from speaker_recognition.utils.g711 import alaw2lin, lin2alaw, lin2ulaw, ulaw2lin
+from sa_core.audio.g711 import alaw2lin, lin2alaw, lin2ulaw, ulaw2lin
 
 # Samples: every 256th int16 value plus both extremes (257 values).
 SAMPLE_VALUES = [

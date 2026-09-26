@@ -5,9 +5,9 @@ import pytest
 
 faiss = pytest.importorskip("faiss")
 
+from sa_core.exceptions import SearchIndexMismatchError  # noqa: E402
 from speaker_recognition.config.models import ApplicationConfig, SearchConfig  # noqa: E402
 from speaker_recognition.domain.models import SpeakerProfile, SpeakerReference  # noqa: E402
-from speaker_recognition.exceptions import SearchIndexMismatchError  # noqa: E402
 from speaker_recognition.persistence import SpeakerRepository  # noqa: E402
 from speaker_recognition.search.factory import create_search_backend  # noqa: E402
 from speaker_recognition.search.faiss_search import FaissSearchBackend  # noqa: E402

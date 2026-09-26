@@ -6,13 +6,13 @@ from threading import RLock
 
 import numpy as np
 
+from sa_core.utils.normalization import normalize_l2, normalize_l2_batch
 from speaker_recognition.config.models import (
     ScoreCalibrationConfig,
     SearchConfig,
     SigmoidCalibrationProfile,
 )
 from speaker_recognition.domain.models import QueryEmbeddingSet, SpeakerReference
-from speaker_recognition.utils.normalization import normalize_l2, normalize_l2_batch
 
 
 @lru_cache(maxsize=16)

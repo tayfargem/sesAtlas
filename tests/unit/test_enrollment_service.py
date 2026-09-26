@@ -5,6 +5,12 @@ import numpy as np
 import pytest
 
 import speaker_recognition.enrollment.service as service_module
+from sa_core.exceptions import (
+    AudioSkippedError,
+    EnrollmentValidationError,
+    InvalidAudioError,
+)
+from sa_core.vad.base import VoiceActivityDetector
 from speaker_recognition.config.models import EnrollmentConfig
 from speaker_recognition.domain.models import (
     AudioData,
@@ -13,12 +19,6 @@ from speaker_recognition.domain.models import (
     SpeechSegment,
 )
 from speaker_recognition.enrollment.service import EnrollmentService
-from speaker_recognition.exceptions import (
-    AudioSkippedError,
-    EnrollmentValidationError,
-    InvalidAudioError,
-)
-from speaker_recognition.vad.base import VoiceActivityDetector
 
 
 class _LengthVad(VoiceActivityDetector):

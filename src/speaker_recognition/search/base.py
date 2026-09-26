@@ -116,7 +116,7 @@ class CandidateSearchBackend(SpeakerSearchBackend):
     ) -> list[SpeakerCandidate]:
         query_set = query if isinstance(query, QueryEmbeddingSet) else query_from_vector(query)
         if query_set.centroid.size != self.dimension:
-            from speaker_recognition.exceptions import EmbeddingDimensionMismatchError
+            from sa_core.exceptions import EmbeddingDimensionMismatchError
 
             raise EmbeddingDimensionMismatchError(
                 f"Query dimension {query_set.centroid.size} does not match index dimension "

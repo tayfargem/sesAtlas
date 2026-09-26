@@ -1,56 +1,35 @@
+"""Speaker, enrollment and emotion result models.
+
+The audio, segment and timing dataclasses moved to `sa_core.types`; they are
+re-exported here so existing `speaker_recognition.domain.models` imports keep
+resolving. Speaker results move to `sa_speaker.types` and emotion results to
+`sa_emotion.types` in the later split phases.
+"""
+
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-
-@dataclass(slots=True)
-class AudioData:
-    samples: np.ndarray
-    sample_rate: int
-    source: Path | None = None
-
-    @property
-    def channels(self) -> int:
-        return int(self.samples.shape[0])
-
-    @property
-    def duration_seconds(self) -> float:
-        return float(self.samples.shape[1] / self.sample_rate)
-
-
-@dataclass(slots=True)
-class AudioStream:
-    label: str
-    samples: np.ndarray
-    sample_rate: int
-    source_channel: int | None = None
-
-    @property
-    def duration_seconds(self) -> float:
-        return float(self.samples.size / self.sample_rate)
-
-
-@dataclass(slots=True, frozen=True)
-class SpeechSegment:
-    start_seconds: float
-    end_seconds: float
-
-    @property
-    def duration_seconds(self) -> float:
-        return self.end_seconds - self.start_seconds
-
-
-@dataclass(slots=True, frozen=True)
-class VadDetectionResult:
-    segments: list[SpeechSegment]
-    diagnostics: dict[str, Any] = field(default_factory=dict)
-
-
-@dataclass(slots=True, frozen=True)
-class DiarizedSegment(SpeechSegment):
-    speaker_label: str
+from sa_core.types import (
+    AudioData as AudioData,
+)
+from sa_core.types import (
+    AudioStream as AudioStream,
+)
+from sa_core.types import (
+    DiarizedSegment as DiarizedSegment,
+)
+from sa_core.types import (
+    SpeechSegment as SpeechSegment,
+)
+from sa_core.types import (
+    StageTiming as StageTiming,
+)
+from sa_core.types import (
+    VadDetectionResult as VadDetectionResult,
+)
 
 
 @dataclass(slots=True, frozen=True)
@@ -64,18 +43,6 @@ class SpeakerCandidate:
     centroid_evidence: float | None = None
     reference_count: int = 0
     candidate_pool_size: int = 0
-
-
-@dataclass(slots=True)
-class StageTiming:
-    audio_load_ms: float = 0.0
-    preprocessing_ms: float = 0.0
-    vad_ms: float = 0.0
-    diarization_ms: float = 0.0
-    embedding_ms: float = 0.0
-    search_ms: float = 0.0
-    decision_ms: float = 0.0
-    total_ms: float = 0.0
 
 
 @dataclass(slots=True)

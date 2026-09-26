@@ -38,6 +38,17 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
+from sa_app.streaming.live_stream import TelephonyLiveStreamHandler, parse_stream_command
+from sa_core.exceptions import (
+    EnrollmentValidationError,
+    InvalidAudioError,
+    NoSpeechDetectedError,
+    SpeakerNotFoundError,
+    SpeakerRecognitionError,
+)
+from sa_core.utils.device import resolve_device
+from sa_core.utils.request_context import request_id_context
+from sa_core.utils.speaker_ids import generate_unique_speaker_id
 from speaker_recognition import __version__
 from speaker_recognition.application.benchmark_config import apply_benchmark_overrides
 from speaker_recognition.application.benchmark_sources import write_benchmark_manifest
@@ -48,7 +59,6 @@ from speaker_recognition.application.source_resolution import (
 from speaker_recognition.application.source_resolution import (
     resolve_process_source as resolve_process_source_value,
 )
-from speaker_recognition.audio import TelephonyLiveStreamHandler, parse_stream_command
 from speaker_recognition.benchmark import (
     delete_benchmark_run,
     list_benchmark_runs,
@@ -96,22 +106,12 @@ from speaker_recognition.enrollment.dedup import (
     detect_duplicates,
     merge_cluster,
 )
-from speaker_recognition.exceptions import (
-    EnrollmentValidationError,
-    InvalidAudioError,
-    NoSpeechDetectedError,
-    SpeakerNotFoundError,
-    SpeakerRecognitionError,
-)
 from speaker_recognition.pipeline import ApplicationServices, create_services
 from speaker_recognition.resources import (
     detect_cpu_budget,
     detect_memory_budget_mb,
     detect_thread_budget,
 )
-from speaker_recognition.utils.device import resolve_device
-from speaker_recognition.utils.request_context import request_id_context
-from speaker_recognition.utils.speaker_ids import generate_unique_speaker_id
 from speaker_recognition.versions import ALGORITHM_VERSIONS
 
 from .analysis import (

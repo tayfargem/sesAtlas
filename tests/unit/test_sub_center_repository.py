@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from speaker_recognition.exceptions import EmbeddingDimensionMismatchError, SpeakerNotFoundError
+from sa_core.exceptions import EmbeddingDimensionMismatchError, SpeakerNotFoundError
 from speaker_recognition.persistence import SpeakerRepository
 
 

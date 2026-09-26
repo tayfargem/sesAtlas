@@ -165,7 +165,7 @@ def test_ivf_flat_empty_catalog_rebuild_is_safe(tmp_path):
 
 def test_ivf_flat_metadata_mismatch_detects_reindex(tmp_path):
     pytest.importorskip("faiss")
-    from speaker_recognition.exceptions import SearchIndexMismatchError
+    from sa_core.exceptions import SearchIndexMismatchError
 
     backend = _approximate_backend(tmp_path, "ivf_flat")
     backend.rebuild(_three_speakers(), revision=1)

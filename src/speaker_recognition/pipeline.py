@@ -15,17 +15,21 @@ from typing import Any
 
 import numpy as np
 
-from speaker_recognition.audio import AudioPreprocessor, load_audio
-from speaker_recognition.calibration import apply_calibration
-from speaker_recognition.config.models import ApplicationConfig
-from speaker_recognition.diarization import create_diarizer
-from speaker_recognition.diarization.base import SpeakerDiarizer
-from speaker_recognition.diarization.postprocess import (
+from sa_core.audio import AudioPreprocessor, load_audio
+from sa_core.diarization import create_diarizer
+from sa_core.diarization.base import SpeakerDiarizer
+from sa_core.diarization.postprocess import (
     intersect_diarization as _intersect_diarization,
 )
-from speaker_recognition.diarization.postprocess import (
+from sa_core.diarization.postprocess import (
     resolve_overlaps as _resolve_overlaps,
 )
+from sa_core.exceptions import InvalidAudioError, NoSpeechDetectedError
+from sa_core.utils.request_context import request_id_context
+from sa_core.vad import create_vad
+from sa_core.vad.base import VoiceActivityDetector
+from speaker_recognition.calibration import apply_calibration
+from speaker_recognition.config.models import ApplicationConfig
 from speaker_recognition.domain.models import (
     AudioStream,
     DiarizedSegment,
@@ -40,15 +44,11 @@ from speaker_recognition.embedding.windowing import embedding_windows
 from speaker_recognition.emotion import EmotionAnalysisService, create_emotion_service
 from speaker_recognition.enrollment import EnrollmentService
 from speaker_recognition.enrollment.service import ensure_profile_sub_centers
-from speaker_recognition.exceptions import InvalidAudioError, NoSpeechDetectedError
 from speaker_recognition.identification import SpeakerIdentifier, SpeakerVerifier
 from speaker_recognition.persistence import SpeakerRepository
 from speaker_recognition.search import create_search_backend
 from speaker_recognition.search.base import SpeakerSearchBackend
 from speaker_recognition.stt import TranscriptionService, create_transcription_service
-from speaker_recognition.utils.request_context import request_id_context
-from speaker_recognition.vad import create_vad
-from speaker_recognition.vad.base import VoiceActivityDetector
 
 logger = logging.getLogger("speaker_recognition.pipeline")
 

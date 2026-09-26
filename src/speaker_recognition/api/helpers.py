@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import HTTPException, UploadFile
 
-from speaker_recognition.exceptions import EnrollmentValidationError
+from sa_core.exceptions import EnrollmentValidationError
 
 
 def ensure_allowed_data_path(path: str | Path, allowed_roots: list[Path]) -> Path:

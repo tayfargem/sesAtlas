@@ -9,18 +9,45 @@ import edilmez.
 
 ## Katmanlar
 
-1. `config/`: YAML yükleme ve Pydantic doğrulaması.
-2. `domain/`: Ses, segment, aday ve sonuç veri modelleri.
-3. `audio/`: Dosya okuma, süre sınırı, resampling ve kanal kararı.
-4. `vad/`: Konuşma zaman aralıkları.
-5. `diarization/`: Bir kayıttaki geçici konuşmacı segmentleri.
-6. `embedding/`: Dalga biçiminden konuşmacı vektörü.
-7. `enrollment/` ve `persistence/`: Referans doğrulama, centroid ve SQLite profilleri.
-8. `search/` ve `identification.py`: En yakın adaylar ile açık-küme kararı.
-9. `pipeline.py`: Bütün aşamaları sıralayan uygulama servisi.
-10. `emotion/`: Pencere bazlı akustik duygu ve türetilmiş sentiment analizi.
+Uygulama paketleri `docs/plans/engine-split.md` planına göre ayrıştırılıyor. Her paket tek bir
+sorumluluk taşır ve bağımlılık yönü tek yönlüdür; sınırlar
+`tests/unit/test_architecture_boundaries.py` ile makine tarafından doğrulanır:
+
+```text
+sa_app   →  sa_core  +  sa_speaker  +  sa_stt  +  sa_emotion   (+ sa_tts, sonraki faz)
+sa_speaker / sa_stt / sa_emotion / sa_tts  →  sa_core
+sa_core  →  (başka hiçbir sa_* paketi yoktur)
+```
+
+| Paket | Sahibi | Durum |
+|---|---|---|
+| `sa_core` | Ortak ilkeller: `audio` (okuma, süre sınırı, resampling, kanal kararı, G.711), `vad` (konuşma aralıkları), `diarization` (geçici konuşmacı segmentleri), `utils`, `exceptions`, `types`, `config` (paths/audio/vad/diarization/logging bölümleri) | Taşındı |
+| `sa_app` | Host/denetim katmanı: `streaming/` (telefoni/IVR akışı), servis bileşimi, API, UI, CLI, benchmark | `streaming/` taşındı, kalan fazlarda |
+| `sa_speaker` | Konuşmacı motoru: `embedding`, `search`, `enrollment`, `persistence`, kimlik tanıma/doğrulama, `SpeakerEngine` | Sonraki faz |
+| `sa_stt` | Konuşmadan metne | Sonraki faz |
+| `sa_emotion` | Akustik duygu ve sentiment | Sonraki faz |
+| `sa_tts` | Konuşma sentezi (uygulama daha sonra) | Planlanan paket yuvası |
+| `speaker_recognition` | Yalnızca yeniden dışa aktaran geçici uyumluluk katmanı; 0.5x satırı boyunca kalır, faz 7'de silinir | Uyumluluk |
+
+Aşağıdaki sıralama bugün hâlâ `src/speaker_recognition/` altında yaşayan katmanları anlatır; her
+fazda ilgili satır hedef pakete taşınır ve buradaki karşılığı güncellenir:
+
+1. `config/`: YAML yükleme ve Pydantic doğrulaması (`sa_app/config` + motor bölümleri).
+2. `domain/`: Ses, segment, aday ve sonuç veri modelleri (`sa_core/types` + `sa_speaker/types` + `sa_emotion/types`).
+3. `audio/`: Dosya okuma, süre sınırı, resampling ve kanal kararı (`sa_core/audio`).
+4. `vad/`: Konuşma zaman aralıkları (`sa_core/vad`).
+5. `diarization/`: Bir kayıttaki geçici konuşmacı segmentleri (`sa_core/diarization`).
+6. `embedding/`: Dalga biçiminden konuşmacı vektörü (`sa_speaker`).
+7. `enrollment/` ve `persistence/`: Referans doğrulama, centroid ve SQLite profilleri (`sa_speaker`).
+8. `search/` ve `identification.py`: En yakın adaylar ile açık-küme kararı (`sa_speaker`).
+9. `pipeline.py`: Bütün aşamaları sıralayan uygulama servisi (`sa_app/orchestration`).
+10. `emotion/`: Pencere bazlı akustik duygu ve türetilmiş sentiment analizi (`sa_emotion`).
 11. `data_sources.py`: Yerel klasör/SQLite kaynak kataloğu, envanter ve güvenli dosya çözümleme.
 12. `api/` (REST + FastAPI web arayüzü), `ui/` (Jinja şablonları, statik varlıklar ve geçişteki eski sayfa varlıkları), `cli/`, `benchmark/`: Dış kullanım yüzeyleri.
+
+`sa_app.streaming.live_stream` (telefoni/IVR kare işleyicisi) `sa_core` içinde kalamaz: hem
+konuşmacı işlem hattını hem duygu servisini sürdürdüğü için host katmanına aittir. `sa_core`
+başka hiçbir `sa_*` paketini içe aktarmaz.
 
 ## Yerleşim ve birleştirme kararları
 
@@ -46,14 +73,18 @@ Aşağıdaki modüller **bilinçli olarak ayrı** tutulur; birbirinin kopyası d
   geliştirmelerini yükleyen sunum katmanı.
 - `embedding/factory.py`: yapılandırmaya göre embedder üretir. `embedding/registry.py`: yalnız
   statik köken (provenance) meta verisi tutar, ağır bağımlılık yüklemez.
-- `exceptions.py`: domain hata tipleri. `api/exception_handlers.py`: bu tiplerin HTTP
-  durum kodlarına eşlenmesi.
+- `exceptions.py` (`sa_core.exceptions`): domain hata tipleri.
+  `api/exception_handlers.py`: bu tiplerin HTTP durum kodlarına eşlenmesi.
 - `search/factory.py` ve `stt/factory.py`: sağlayıcı seçimi paket `__init__` yerine ayrı
   dosyada tutulur; gerçek backend sayısı artarsa genişletilir.
+- `speaker_recognition/` altındaki `audio/`, `vad/`, `diarization/`, `utils/`,
+  `exceptions.py`: yalnızca `sa_core`'dan (ve `sa_app.streaming`'dan) yeniden dışa aktarır;
+  fabrika veya iş mantığı içermez.
 
 ## Servis oluşturma
 
-`pipeline.py::create_services` şu bağımlılıkları oluşturur:
+`create_services` şu bağımlılıkları oluşturur (bugün `pipeline.py`, hedefte
+`sa_app/orchestration`):
 
 ```text
 ApplicationConfig

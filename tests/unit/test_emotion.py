@@ -3,6 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from sa_core.exceptions import EmotionAnalysisError, ModelUnavailableError
 from speaker_recognition.config.models import ApplicationConfig
 from speaker_recognition.emotion import create_emotion_service, summarize_scores, window_bounds
 from speaker_recognition.emotion.base import EMOTION_LABELS
@@ -11,7 +12,6 @@ from speaker_recognition.emotion.emotion2vec import (
     normalize_emotion_label,
     normalize_scores,
 )
-from speaker_recognition.exceptions import EmotionAnalysisError, ModelUnavailableError
 
 
 def test_emotion_labels_and_derived_sentiment_are_normalized():

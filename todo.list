@@ -1,0 +1,7 @@
+- [ ] Phase 1: move audio, vad, diarization, utils, exceptions, shared types and core config sections into sa_core; compat shim re-exports
+- [ ] Phase 2: move stt/ into sa_stt/ with its own types and config
+- [ ] Phase 3: move emotion/ into sa_emotion/ and cut create_vad/create_diarizer imports
+- [ ] Phase 4: move speaker engine modules into sa_speaker/ and add the SpeakerEngine facade
+- [ ] Phase 5: move host layer into sa_app/, split api/app.py into routers, add config/assembly.py
+- [ ] Phase 6: packaging config, sa_tts slot, boundary and import-isolation tests
+- [ ] Phase 7: delete the compat shim, re-point scripts and tests, update docs

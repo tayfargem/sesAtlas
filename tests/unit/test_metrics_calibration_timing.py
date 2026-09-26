@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from sa_core.exceptions import SearchIndexMismatchError
 from speaker_recognition.benchmark.runner import (
     equal_error_rate,
     latency_percentiles,
@@ -13,7 +14,6 @@ from speaker_recognition.calibration import (
     calibration_scope,
 )
 from speaker_recognition.config.models import ApplicationConfig
-from speaker_recognition.exceptions import SearchIndexMismatchError
 
 
 def test_benchmark_metrics_cover_empty_and_populated_inputs():

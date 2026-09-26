@@ -13,6 +13,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from sa_core.exceptions import (
+    InvalidAudioError,
+    ModelUnavailableError,
+    NoSpeechDetectedError,
+)
 from speaker_recognition.api.inference_executor import (
     InferenceCrashError,
     InferenceRequest,
@@ -29,11 +34,6 @@ from speaker_recognition.domain.models import (
     ProcessingResult,
     SpeakerResult,
     StageTiming,
-)
-from speaker_recognition.exceptions import (
-    InvalidAudioError,
-    ModelUnavailableError,
-    NoSpeechDetectedError,
 )
 from speaker_recognition.resources import THREAD_ENV_VARS
 

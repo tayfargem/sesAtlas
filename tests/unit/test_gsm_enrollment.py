@@ -8,7 +8,10 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from speaker_recognition.audio.preprocessor import AudioPreprocessor
+from sa_core.audio.preprocessor import AudioPreprocessor
+from sa_core.exceptions import EnrollmentValidationError
+from sa_core.vad import PassThroughVad
+from sa_core.vad.base import VoiceActivityDetector
 from speaker_recognition.config.models import AudioConfig, EnrollmentConfig
 from speaker_recognition.domain.models import AudioStream, EnrollmentResult, SpeechSegment
 from speaker_recognition.enrollment.gsm import (
@@ -22,9 +25,6 @@ from speaker_recognition.enrollment.gsm import (
     serialize_gsm_report,
     write_gsm_csv_report,
 )
-from speaker_recognition.exceptions import EnrollmentValidationError
-from speaker_recognition.vad import PassThroughVad
-from speaker_recognition.vad.base import VoiceActivityDetector
 
 SAMPLE_RATE = 16000
 
