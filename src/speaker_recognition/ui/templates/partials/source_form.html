@@ -1,39 +1,39 @@
 <form id="source-form" class="stack-form" method="post" action="/ui/sources"
       hx-post="/ui/sources" hx-target="#source-list" hx-swap="outerHTML" hx-indicator="#source-submit-status">
   <label>
-    Görünen ad
-    <input name="name" type="text" maxlength="120" placeholder="Ör. Çağrı kayıtları" required>
+    {{ t('src.form.name') }}
+    <input name="name" type="text" maxlength="120" placeholder="{{ t('src.form.name_ph') }}" required>
   </label>
   <label>
-    Veri kaynağı yolu
-    <input name="path" type="text" placeholder="/veri/sesler" required>
-    <small>Sunucudaki mutlak yol. Yalnızca izinli veri kökleri kabul edilir.</small>
+    {{ t('src.form.path') }}
+    <input name="path" type="text" placeholder="/data/audio" required>
+    <small>{{ t('src.form.path_help') }}</small>
   </label>
   <p id="source-path-status" class="form-status" aria-live="polite"></p>
   <div class="form-grid">
     <label>
-      Tür
+      {{ t('common.type') }}
       <select name="source_type" id="source-type">
-        <option value="folder">Klasör</option>
-        <option value="database">SQLite veritabanı</option>
+        <option value="folder">{{ t('src.form.folder') }}</option>
+        <option value="database">{{ t('src.form.database') }}</option>
       </select>
     </label>
     <label>
-      Klasör düzeni
+      {{ t('src.form.layout') }}
       <select name="folder_layout">
-        <option value="auto">Otomatik algıla</option>
-        <option value="flat">Düz / konuşmacı klasörleri</option>
-        <option value="gsm">GSM / iki taraf</option>
+        <option value="auto">{{ t('src.form.layout_auto') }}</option>
+        <option value="flat">{{ t('src.form.layout_flat') }}</option>
+        <option value="gsm">{{ t('src.form.layout_gsm') }}</option>
       </select>
     </label>
   </div>
   <label>
-    Konuşmacı kimliği deseni (isteğe bağlı)
-    <input name="speaker_id_pattern" type="text" placeholder="ör. (.*)_customer">
-    <small>Yalnızca bir yakalama grubu olan düzenli ifade kullanın.</small>
+    {{ t('src.form.pattern') }}
+    <input name="speaker_id_pattern" type="text" placeholder="{{ t('src.form.pattern_ph') }}">
+    <small>{{ t('src.form.pattern_help') }}</small>
   </label>
   <div class="button-row">
-    <button id="source-submit-status" class="button primary" type="submit">Kaynağı ekle</button>
+    <button id="source-submit-status" class="button primary" type="submit">{{ t('src.form.submit') }}</button>
   </div>
-  <p class="form-status" aria-live="polite">Eklenen kaynaklar aşağıdaki listede görünür.</p>
+  <p class="form-status" aria-live="polite">{{ t('src.form.status') }}</p>
 </form>

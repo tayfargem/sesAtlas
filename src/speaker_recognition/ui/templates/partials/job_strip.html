@@ -1,14 +1,14 @@
 <section id="job-strip" class="job-strip" aria-live="polite" aria-atomic="true">
   {% if active_job and active_job.get('active', True) %}
     <span class="job-dot" aria-hidden="true"></span>
-    <strong>{{ active_job.get('kind', 'İş') }}</strong>
-    <span>{{ active_job.get('currentFile') or active_job.get('phase') or 'Çalışıyor' }}</span>
+    <strong>{{ t('strip.job') }} · {{ active_job.get('kind', '—') }}</strong>
+    <span>{{ active_job.get('currentFile') or active_job.get('phase') or t('strip.running') }}</span>
     {% if active_job.get('total') %}
       <span>{{ active_job.get('done', 0) }} / {{ active_job.get('total') }}</span>
     {% endif %}
-    <a href="/ui/jobs">İş ayrıntıları</a>
-    <span class="muted job-slot-note" title="Sistemde tek ağır iş slotu vardır; yeni bir iş bu bitene kadar başlatılamaz.">tek slot</span>
+    <a href="/ui/jobs">{{ t('strip.job_details') }}</a>
+    <span class="muted job-slot-note" title="{{ t('strip.single_slot_hint') }}">{{ t('strip.single_slot') }}</span>
   {% else %}
-    <span class="job-idle">Hazır</span>
+    <span class="job-idle">{{ t('strip.idle') }}</span>
   {% endif %}
 </section>

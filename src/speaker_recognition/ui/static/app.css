@@ -200,6 +200,41 @@ body {
   color: #fff;
 }
 
+/* Language switch. Two short links, so it stays legible at phone width and
+   keeps the 44px tap target the rest of the header uses. */
+.lang-switch {
+  display: flex;
+  flex: 0 0 auto;
+  gap: .15rem;
+  padding: .15rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.lang-switch a {
+  display: inline-flex;
+  min-width: 40px;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--pico-muted-color, #52616d);
+  font-size: .82rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-decoration: none;
+}
+
+.lang-switch a:hover {
+  background: #e5f2fb;
+  color: var(--brand-strong);
+}
+
+.lang-switch a[aria-current="true"] {
+  background: var(--brand);
+  color: #fff;
+}
+
 .page-shell {
   width: min(1180px, calc(100% - 2rem));
   margin: 0 auto;
@@ -1224,7 +1259,8 @@ td small {
   :root:not([data-theme="light"]) .primary-nav a:hover,
   :root:not([data-theme="light"]) .primary-nav a[aria-current="page"],
   :root:not([data-theme="light"]) .menu-dropdown a:hover,
-  :root:not([data-theme="light"]) .menu-dropdown a[aria-current="page"] {
+  :root:not([data-theme="light"]) .menu-dropdown a[aria-current="page"],
+  :root:not([data-theme="light"]) .lang-switch a:hover {
     background: var(--dark-nav-bg);
     color: var(--dark-nav-fg);
   }
@@ -1264,7 +1300,8 @@ td small {
 :root[data-theme="dark"] .primary-nav a:hover,
 :root[data-theme="dark"] .primary-nav a[aria-current="page"],
 :root[data-theme="dark"] .menu-dropdown a:hover,
-:root[data-theme="dark"] .menu-dropdown a[aria-current="page"] {
+:root[data-theme="dark"] .menu-dropdown a[aria-current="page"],
+:root[data-theme="dark"] .lang-switch a:hover {
   background: var(--dark-nav-bg);
   color: var(--dark-nav-fg);
 }

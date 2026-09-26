@@ -25,6 +25,39 @@
     return scriptPromises.get(source);
   };
 
+  // Localised strings for the progressive enhancements below. The server owns
+  // the catalogue (see ui/i18n.py) and injects it as JSON; the Turkish literals
+  // here are only a fallback for the rare page rendered without that blob, so a
+  // missing entry degrades to readable text rather than a raw key.
+  const FALLBACK_STRINGS = Object.freeze({
+    "result.col.speaker": "Konuşmacı",
+    "result.speaker_timeline": "Konuşmacı zaman çizelgesi",
+    "result.scores": "Eşleşme skorları",
+    "shell.theme_to_light": "Açık temaya geç",
+    "shell.theme_to_dark": "Koyu temaya geç",
+    "src.form.path_taken": "Yol forma alındı; kaynağı eklemek için adı da doldurun.",
+    "strip.idle": "Hazır",
+    "strip.single_slot_hint":
+      "Sistemde tek ağır iş slotu vardır; yeni bir iş bu bitene kadar başlatılamaz.",
+    "strip.single_slot": "tek slot",
+    "strip.job_details": "İş ayrıntıları",
+    "strip.job": "İş",
+    "strip.running": "Çalışıyor",
+  });
+
+  const readStrings = () => {
+    const blob = document.getElementById("ui-strings");
+    if (!blob) return FALLBACK_STRINGS;
+    try {
+      return Object.assign({}, FALLBACK_STRINGS, JSON.parse(blob.textContent || "{}"));
+    } catch (error) {
+      return FALLBACK_STRINGS;
+    }
+  };
+
+  const STRINGS = readStrings();
+  const t = (key) => STRINGS[key] || FALLBACK_STRINGS[key] || key;
+
   const closeTransientDetails = () => {
     document.querySelectorAll("details[open].menu-dropdown").forEach((item) => {
       if (!item.contains(document.activeElement)) {
@@ -113,7 +146,7 @@
     if (segment.identity) return String(segment.identity);
     const match = /^SPEAKER_?(\d+)$/i.exec(segment.label.trim());
     // "SPEAKER_00" is an internal handle; operators read it as Konuşmacı 1.
-    return match ? `Konuşmacı ${Number(match[1]) + 1}` : segment.label;
+    return match ? `${t("result.col.speaker")} ${Number(match[1]) + 1}` : segment.label;
   };
 
   // Run `callback(duration)` as soon as the audio element has a usable duration.
@@ -235,7 +268,7 @@
         if (!window.Chart) return;
         const canvas = document.createElement("canvas");
         canvas.height = 220;
-        canvas.setAttribute("aria-label", "Konuşmacı benzerlik skorları");
+        canvas.setAttribute("aria-label", t("result.scores"));
         element.replaceChildren(canvas);
         new window.Chart(canvas, {
           type: "bar",
@@ -431,7 +464,7 @@
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     if (!button) return;
     button.setAttribute("aria-pressed", String(dark));
-    const next = dark ? "Açık temaya geç" : "Koyu temaya geç";
+    const next = dark ? t("shell.theme_to_light") : t("shell.theme_to_dark");
     button.setAttribute("aria-label", next);
     button.title = next;
   };
@@ -507,7 +540,7 @@
         }
         input.focus();
         const status = document.querySelector("#source-path-status");
-        if (status) status.textContent = "Yol forma alındı; kaynağı eklemek için adı da doldurun.";
+        if (status) status.textContent = t("src.form.path_taken");
       });
     });
   };
@@ -556,7 +589,7 @@
       strip.replaceChildren();
       const idle = document.createElement("span");
       idle.className = "job-idle";
-      idle.textContent = "Hazır";
+      idle.textContent = t("strip.idle");
       strip.append(idle);
     };
     const renderActive = (job) => {
@@ -572,18 +605,17 @@
         current.dataset.jobCurrent = "true";
         const note = document.createElement("span");
         note.className = "job-slot-note";
-        note.title =
-          "Sistemde tek ağır iş slotu vardır; yeni bir iş bu bitene kadar başlatılamaz.";
-        note.textContent = "tek slot";
+        note.title = t("strip.single_slot_hint");
+        note.textContent = t("strip.single_slot");
         const link = document.createElement("a");
         link.href = "/ui/jobs";
-        link.textContent = "İş ayrıntıları";
+        link.textContent = t("strip.job_details");
         strip.append(dot, kind, current, note, link);
       }
       const progress = job.total ? ` ${job.done || 0} / ${job.total}` : "";
-      kind.textContent = job.kind || "İş";
+      kind.textContent = job.kind || t("strip.job");
       // The job snapshot names the file under `currentFile`; `current` is not a field.
-      current.textContent = `${job.currentFile || job.phase || "Çalışıyor"}${progress}`;
+      current.textContent = `${job.currentFile || job.phase || t("strip.running")}${progress}`;
     };
     const refresh = async () => {
       try {

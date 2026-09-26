@@ -5,9 +5,9 @@
   {% if sources %}
     <div class="table-wrap">
       <table>
-        <caption class="sr-only">Kayıtlı veri kaynakları</caption>
+        <caption class="sr-only">{{ t('src.table_caption') }}</caption>
         <thead>
-          <tr><th scope="col">Kaynak</th><th scope="col">Tür</th><th scope="col">Özet</th><th scope="col">İşlem</th></tr>
+          <tr><th scope="col">{{ t('src.col.source') }}</th><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('src.col.summary') }}</th><th scope="col">{{ t('common.actions') }}</th></tr>
         </thead>
         <tbody>
           {% for source in sources %}
@@ -18,8 +18,8 @@
     </div>
   {% else %}
     <div class="empty-state">
-      <h3>Henüz kaynak yok</h3>
-      <p>Başlamak için yukarıdaki formdan bir klasör veya SQLite veritabanı ekleyin.</p>
+      <h3>{{ t('src.empty.title') }}</h3>
+      <p>{{ t('src.empty.help') }}</p>
     </div>
   {% endif %}
 </div>

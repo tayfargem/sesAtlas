@@ -48,8 +48,9 @@ All five browser libraries load from a CDN. Vendoring is an open resilience deci
    layout on narrow screens.
 9. **No secrets in the browser, and no auth theatre.** There is no browser session auth
    today (§4). The UI must not imply protection it does not have.
-10. **UI text is Turkish; API fields, config keys, job states and code identifiers are
-    English.** Do not translate the machine-facing surface.
+10. **UI text is localised, Turkish by default; API fields, config keys, job states and code
+    identifiers are English.** Do not translate the machine-facing surface. Localisation is
+    presentation-only and server-rendered — see §4a.
 
 ## 3. Layering — engines vs. control layer
 
@@ -101,6 +102,51 @@ A previous revision of this file asserted session-cookie auth and a Redis/Celery
 "finalized stack". Neither exists and neither is planned; the table above is the accurate
 position.
 
+## 4a. Localisation (delivered, `0.58.0`)
+
+The operator interface ships in **Turkish (default) and English**. The contract is
+deliberately narrow, because rule 10 draws a line the UI must not cross.
+
+**Translated — presentation only.** Navigation, page and section headings, form labels and
+their help text, buttons, table headers, status and empty-state copy, error and success
+notices, `aria-label` / `title` / `alt` text, and the strings `app.js` writes into the page
+(job strip, theme toggle, timeline labels, the path-picker status line).
+
+**Not translated — machine-facing surface.** API route paths, request and response field
+names, configuration keys and their values (`folder`, `database`, `numpy`, `faiss`,
+`cosine`, `l2`, `hamming`, `hybrid`, `subprocess`, `inline`), job `kind` and `state` values,
+speaker types (`HUMAN`, `ROBOT`), CSV headers, and every identifier in code. These are read
+by scripts, logs and API clients; translating them would break those readers. Operator-supplied
+*data* — source display names, file paths, speaker display names — is likewise shown as
+entered, never machine-translated.
+
+**Mechanism, and why it is server-side.** The catalogue lives in
+`src/speaker_recognition/ui/i18n.py` as `CATALOG: {key: {"tr": …, "en": …}}`. Turkish is the
+source language: lookup falls back to `tr`, then to the key, so a missing entry degrades to
+readable Turkish rather than a raw key or an exception. Templates call `t('key')`; the router
+uses `translate(key, locale)` for the notices and errors it builds itself.
+
+Translation happens on the server rather than by swapping strings in the browser, for three
+reasons: rule 6 makes the server-rendered HTML the single source of truth; a client-side swap
+would leave the page half-translated wherever JavaScript is absent; and it would need a shared
+client store, which rule 4 forbids. The progressive enhancements in `app.js` read the
+resolved catalogue from a `<script type="application/json" id="ui-strings">` blob that both
+the shell and the HTMX-swapped job partial inject, with a small Turkish fallback map so a
+missing blob cannot surface a raw key.
+
+**Switching.** The switch in the header is two plain links to `GET /ui/lang/{locale}?next=…`.
+It sets the `sesatlas-lang` cookie (one year, `SameSite=Lax`) and 303-redirects back to the
+page the operator came from, so it works with JavaScript disabled (rules 1 and 2) and survives
+a reload without any client state. `next` is validated as a same-origin absolute path; an
+external or protocol-relative target is discarded in favour of `/ui/workspace`. With no cookie
+the locale falls back to the first supported tag in `Accept-Language`, then to Turkish.
+
+**Keeping it honest.** `tests/unit/test_ui_i18n.py` walks the templates and `app.js` and fails
+if either references a key absent from the catalogue, if any key lacks a `tr` or `en` value,
+if an English entry still contains Turkish characters, and if the route would redirect
+off-site. A Playwright test switches the language and checks the shell, a second page and the
+persisted choice.
+
 ## 5. Known capability limits (do not design around these silently)
 
 - **`/v1/stream` is hard-wired to 8 kHz, 2 channels, PCM16LE** and runs diarization with
@@ -151,6 +197,8 @@ delivered shares one contract with the API:
   UI paths are resolved and validated again at execution time.
 - Job results are JSON-safe and path-sanitized before durable persistence.
 - Source paths are shown only for explicitly managed source records.
+- The shell ships in Turkish (default) and English, presentation-only, switched by a
+  cookie-backed link that works without JavaScript (§4a).
 
 **Compatibility and retirement.** Legacy `?tab=` links and old page URLs remain safe 307
 redirects. Retired CSS/JS URLs redirect to `/ui/assets/app.css` or `/ui/assets/app.js`. The
@@ -171,6 +219,8 @@ is unchanged), TTS implementation, and broader API/service decomposition.
 
 - `docs/interface/api-and-ui.md` — actual routes, jobs, security behaviour, compatibility.
 - `docs/architecture/architecture.md` — package map and why the modules are separated.
+- §4a of this document — the localisation contract: what is translated, what is not, and why
+  it is server-side.
 - §8 of this document — delivered scope, verification baseline and explicit non-goals.
 - `docs/operations/known-limitations.md` — current open technical debt.
 - `docs/plans/ui-adoption.md` — planned result visualisation and queue work (Phase A/B), with

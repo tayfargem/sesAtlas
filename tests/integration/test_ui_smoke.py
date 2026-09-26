@@ -17,6 +17,7 @@ import pytest
 import uvicorn
 
 from speaker_recognition.api.app import create_app
+from speaker_recognition.ui.i18n import translate
 
 pytest.importorskip("playwright.sync_api")
 
@@ -115,7 +116,8 @@ def test_new_workspace_is_responsive_and_navigation_works(live_server: str) -> N
         try:
             page.goto(live_server + "/ui/workspace", wait_until="load")
             page.wait_for_selector("h1")
-            assert "Çalışma Alanı" in page.title()
+            # Compared against the catalogue so a copy edit does not fail here.
+            assert page.title() == f"SesAtlas · {translate('shell.nav.workspace', 'tr')}"
             assert page.locator("a[href='/ui/sources']").count() >= 1
             assert page.locator("#libtab-register").count() == 0
             assert page.evaluate(
@@ -457,9 +459,7 @@ def test_transcript_renders_utterances_and_seeks_on_click(
             assert created.ok, created.text()
             source_id = created.json()["source"]["id"]
 
-            page.goto(
-                f"{live_server_with_stt}/ui/analyze?source={source_id}", wait_until="load"
-            )
+            page.goto(f"{live_server_with_stt}/ui/analyze?source={source_id}", wait_until="load")
             page.locator("#analysis-file").select_option("alice/one.wav")
             page.locator("#analysis-operation").select_option("transcribe")
             page.get_by_role("button", name="Analizi başlat").click()
@@ -518,9 +518,7 @@ def test_emotion_result_renders_sentiment_strip_and_window_list(
             assert created.ok, created.text()
             source_id = created.json()["source"]["id"]
 
-            page.goto(
-                f"{live_server_emotion}/ui/analyze?source={source_id}", wait_until="load"
-            )
+            page.goto(f"{live_server_emotion}/ui/analyze?source={source_id}", wait_until="load")
             page.locator("#analysis-file").select_option("alice/one.wav")
             page.locator("#analysis-operation").select_option("emotion")
             page.get_by_role("button", name="Analizi başlat").click()
@@ -602,9 +600,7 @@ def test_identity_gauge_is_server_rendered_without_javascript(
             registered = page.request.get(f"{live_server}/v1/speakers").json()
             assert registered.get("speakers"), "enrolment registered no speaker"
 
-            page.goto(
-                f"{live_server}/ui/analyze?source={source_id}", wait_until="load"
-            )
+            page.goto(f"{live_server}/ui/analyze?source={source_id}", wait_until="load")
             page.locator("#analysis-file").select_option("alice/two.wav")
             page.locator("#analysis-operation").select_option("identify")
             page.get_by_role("button", name="Analizi başlat").click()
@@ -664,6 +660,7 @@ def test_job_progress_uses_sse_and_renders_the_final_card(
             pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
         page = browser.new_page()
         events: list[str] = []
+
         def note_event(request: Any) -> None:
             if "/ui/jobs/" in request.url and request.url.endswith("/events"):
                 events.append(request.url)
@@ -848,24 +845,18 @@ def test_theme_toggle_persists_and_respects_an_explicit_choice(live_server: str)
             toggle = page.locator("#theme-toggle")
             assert toggle.count() == 1
             # OS is light and nothing is stored, so the page starts light.
-            page.wait_for_function(
-                "() => document.documentElement.dataset.theme === 'light'"
-            )
+            page.wait_for_function("() => document.documentElement.dataset.theme === 'light'")
             assert toggle.get_attribute("aria-pressed") == "false"
 
             toggle.click()
-            page.wait_for_function(
-                "() => document.documentElement.dataset.theme === 'dark'"
-            )
+            page.wait_for_function("() => document.documentElement.dataset.theme === 'dark'")
             assert toggle.get_attribute("aria-pressed") == "true"
             # The label names the action the button will perform next.
             assert "Açık" in (toggle.get_attribute("aria-label") or "")
 
             # The choice survives a reload even though the OS still says light.
             page.reload(wait_until="load")
-            page.wait_for_function(
-                "() => document.documentElement.dataset.theme === 'dark'"
-            )
+            page.wait_for_function("() => document.documentElement.dataset.theme === 'dark'")
             assert page.locator("#theme-toggle").get_attribute("aria-pressed") == "true"
 
             # An explicit choice is not overridden by a later OS change.
@@ -888,13 +879,9 @@ def test_theme_follows_the_os_when_no_choice_is_stored(live_server: str) -> None
         page = context.new_page()
         try:
             page.goto(live_server + "/ui/workspace", wait_until="load")
-            page.wait_for_function(
-                "() => document.documentElement.dataset.theme === 'light'"
-            )
+            page.wait_for_function("() => document.documentElement.dataset.theme === 'light'")
             page.emulate_media(color_scheme="dark")
-            page.wait_for_function(
-                "() => document.documentElement.dataset.theme === 'dark'"
-            )
+            page.wait_for_function("() => document.documentElement.dataset.theme === 'dark'")
             assert page.locator("#theme-toggle").get_attribute("aria-pressed") == "true"
         finally:
             context.close()
@@ -941,5 +928,55 @@ def test_specialist_legacy_pages_redirect_to_new_surfaces(live_server: str) -> N
                 assert response is not None
                 assert response.status == 200, legacy
                 assert page.url.endswith(target), legacy
+        finally:
+            browser.close()
+
+
+def test_language_switch_translates_the_whole_shell_and_persists(
+    live_server: str,
+) -> None:
+    """TR/EN switching is a server-rendered link, so it also works without JS."""
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        context = browser.new_context()
+        page = context.new_page()
+        try:
+            page.goto(live_server + "/ui/workspace", wait_until="load")
+            assert page.locator("html").get_attribute("lang") == "tr"
+            turkish_nav = page.locator(".primary-nav a").first.inner_text()
+            assert turkish_nav == translate("shell.nav.workspace", "tr")
+
+            # The switch is a plain link, so it must not depend on JavaScript.
+            switch = page.locator('.lang-switch a[hreflang="en"]')
+            assert switch.count() == 1
+            page.goto(switch.get_attribute("href"), wait_until="load")
+
+            assert page.locator("html").get_attribute("lang") == "en"
+            assert page.locator(".primary-nav a").first.inner_text() == translate(
+                "shell.nav.workspace", "en"
+            )
+            assert (
+                page.locator("footer").inner_text().count(translate("shell.footer_tagline", "tr"))
+                == 0
+            )
+
+            # The choice survives a fresh navigation of a different page.
+            page.goto(live_server + "/ui/jobs", wait_until="load")
+            assert page.locator("html").get_attribute("lang") == "en"
+            assert page.locator("h1").inner_text() == translate("jobs.title", "en")
+
+            # Every page of the shell translates, not just the workspace.
+            for path, key in (
+                ("/ui/sources", "src.title"),
+                ("/ui/enroll", "enr.title"),
+                ("/ui/analyze", "ana.title"),
+                ("/ui/catalog", "cat.title"),
+                ("/ui/admin/settings", "adm.settings"),
+            ):
+                page.goto(live_server + path, wait_until="load")
+                assert translate(key, "tr") not in page.locator("body").inner_text(), path
         finally:
             browser.close()

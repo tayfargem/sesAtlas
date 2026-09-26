@@ -502,10 +502,10 @@ def test_running_job_card_is_streamed_and_offers_a_no_js_refresh():
         .joinpath("ui/templates/partials/job_detail.html")
         .read_text(encoding="utf-8")
     )
-    assert 'data-job-stream="{{ job.get(\'jobId\', \'\') }}"' in template
+    assert "data-job-stream=\"{{ job.get('jobId', '') }}\"" in template
     assert "delay:1s" not in template
     # The no-JavaScript path for progress must survive losing the poll.
-    assert "Durumu yenile" in template
+    assert "t('job.refresh')" in template
 
 
 def test_busy_message_is_turkish_and_names_the_slot_holder(demo_config):
@@ -515,9 +515,7 @@ def test_busy_message_is_turkish_and_names_the_slot_holder(demo_config):
     from speaker_recognition.api.routers.ui import _busy_message
 
     app = create_app(demo_config)
-    app.state.job_manager.begin(
-        kind="analyze", total=3, current="alice/two.wav", phase="analyze"
-    )
+    app.state.job_manager.begin(kind="analyze", total=3, current="alice/two.wav", phase="analyze")
     try:
         request = Request(
             {

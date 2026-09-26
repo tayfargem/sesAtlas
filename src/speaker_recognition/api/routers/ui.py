@@ -45,6 +45,16 @@ from speaker_recognition.config.models import ApplicationConfig
 from speaker_recognition.data_sources import database_inventory
 from speaker_recognition.enrollment.coherence import build_coherence_report
 from speaker_recognition.exceptions import EnrollmentValidationError, SpeakerNotFoundError
+from speaker_recognition.ui.i18n import (
+    LOCALE_COOKIE,
+    LOCALE_LABELS,
+    LOCALES,
+    js_strings,
+    normalise_locale,
+    resolve_locale,
+    translate,
+    translator,
+)
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 UI_ROOT = PACKAGE_ROOT / "ui"
@@ -267,6 +277,9 @@ def _context(request: Request, active_page: str) -> dict[str, Any]:
         active_job = request.app.state.job_manager.snapshot()
     except RuntimeError:
         active_job = None
+    locale = resolve_locale(
+        request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
+    )
     return {
         "request": request,
         "active_page": active_page,
@@ -276,10 +289,37 @@ def _context(request: Request, active_page: str) -> dict[str, Any]:
         "selected_source": _selected_source(request, sources),
         "active_job": active_job,
         "source_warning": request.app.state.data_sources.warning,
+        "locale": locale,
+        "t": translator(locale),
+        "locale_switch_here": f"{request.url.path}?{request.url.query}",
+        "locale_codes": list(LOCALES),
+        "locale_labels": dict(LOCALE_LABELS),
+        "ui_strings": js_strings(locale),
     }
 
 
-_JOB_KIND_LABELS = {"analyze": "analiz", "enroll": "toplu kayıt"}
+_JOB_KIND_LABEL_KEYS = {"analyze": "jobkind.analyze", "enroll": "jobkind.enroll"}
+_ADMIN_NOTICES = {
+    "applied": "notice.runtime_applied",
+    "benchmarks_deleted": "notice.benchmark_deleted",
+    "benchmarks_restored": "notice.benchmark_restored",
+}
+
+
+def _msg(request: Request, key: str, **params: Any) -> str:
+    """Look up operator-facing text in the presentation catalogue.
+
+    The router builds notices and errors, so they need the same locale as the
+    templates. Using the catalogue keeps Turkish as the source language instead
+    of scattering literals through the route handlers.
+    """
+    return translate(
+        key,
+        resolve_locale(
+            request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
+        ),
+        **params,
+    )
 
 
 def _busy_message(request: Request) -> str:
@@ -295,14 +335,44 @@ def _busy_message(request: Request) -> str:
     except RuntimeError:
         active = None
     if not isinstance(active, dict) or not active.get("active", True):
-        return "Sistem şu anda başka bir ağır iş çalıştırıyor. Bitince yeniden deneyin."
-    kind = _JOB_KIND_LABELS.get(str(active.get("kind") or ""), "ağır iş")
+        return _msg(request, "error.job_busy_generic")
+    kind = _msg(request, _JOB_KIND_LABEL_KEYS.get(str(active.get("kind") or ""), "jobkind.other"))
     # The snapshot names the file under `currentFile`; `current` is not a field.
     current = str(active.get("currentFile") or "").strip()
     detail = f" · {current}" if current else ""
-    return (
-        f"Tek ağır iş slotu şu anda dolu: {kind}{detail} çalışıyor. "
-        "Bu iş tamamlanınca yeniden deneyin; ilerlemeyi İşler sayfasından izleyebilirsiniz."
+    return _msg(request, "error.job_busy_detail", kind=kind, detail=detail)
+
+
+def _locale_context(request: Request) -> dict[str, Any]:
+    """Locale helpers for partials that render outside the page shell.
+
+    `job_detail.html` is swapped on its own by HTMX, so it does not pass through
+    `_context()`. It still needs the translator, or a translated partial would
+    raise `t is undefined` on every job poll.
+    """
+    locale = resolve_locale(
+        request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
+    )
+    return {"locale": locale, "t": translator(locale), "ui_strings": js_strings(locale)}
+
+
+def _partial(
+    request: Request,
+    name: str,
+    context: dict[str, Any],
+    *,
+    status_code: int = 200,
+):
+    """Render an HTMX-swapped partial with the locale helpers merged in.
+
+    Partials do not pass through `_context()`, so without this they would raise
+    `t is undefined` as soon as a template used the translator.
+    """
+    return templates.TemplateResponse(
+        request=request,
+        name=name,
+        context={**context, **_locale_context(request)},
+        status_code=status_code,
     )
 
 
@@ -326,10 +396,11 @@ def _render(
 
 def _sources_page(request: Request, *, error: str | None = None, status_code: int = 200):
     notice = {
-        "added": "Veri kaynağı eklendi.",
-        "updated": "Veri kaynağı güncellendi.",
-        "deleted": "Veri kaynağı kaldırıldı.",
+        "added": "notice.source_added",
+        "updated": "notice.source_updated",
+        "deleted": "notice.source_deleted",
     }.get(request.query_params.get("notice", ""), "")
+    notice = _msg(request, notice) if notice else ""
     return _render(
         request,
         "sources.html",
@@ -428,10 +499,10 @@ def _catalog_page(request: Request, *, error: str | None = None, status_code: in
     except Exception as exc:
         page_error = page_error or str(exc)
     notices = {
-        "updated": "Konuşmacı güncellendi.",
-        "deleted": "Konuşmacı silindi.",
-        "restored": "Konuşmacı geri alındı.",
-        "merged": "Konuşmacılar birleştirildi.",
+        "updated": "notice.speaker_updated",
+        "deleted": "notice.speaker_deleted",
+        "restored": "notice.speaker_restored",
+        "merged": "notice.speakers_merged",
     }
     return _render(
         request,
@@ -444,7 +515,9 @@ def _catalog_page(request: Request, *, error: str | None = None, status_code: in
             "selected_speaker": selected_speaker,
             "references": references,
             "coherence": coherence,
-            "notice": notices.get(request.query_params.get("notice", ""), ""),
+            "notice": _msg(request, notices[request.query_params["notice"]])
+            if request.query_params.get("notice", "") in notices
+            else "",
             "error": page_error,
         },
         status_code=status_code,
@@ -489,11 +562,9 @@ def _admin_page(
     context: dict[str, Any] = {
         "active_page": "admin",
         "admin_section": section,
-        "admin_notice": {
-            "applied": "Çalışma zamanı ayarları uygulandı.",
-            "benchmarks_deleted": "Benchmark kaydı silindi.",
-            "benchmarks_restored": "Benchmark kaydı geri alındı.",
-        }.get(request.query_params.get("notice", ""), ""),
+        "admin_notice": _msg(request, _ADMIN_NOTICES[request.query_params["notice"]])
+        if request.query_params.get("notice", "") in _ADMIN_NOTICES
+        else "",
         "error": error,
     }
     if section == "benchmarks":
@@ -557,7 +628,7 @@ def _enroll_page(
             "selected_source": source,
             "inventory": inventory,
             "error": error or inventory_error,
-            "notice": "Kayıt işi başlatıldı; ilerlemeyi İşler sayfasından izleyebilirsiniz."
+            "notice": _msg(request, "notice.enroll_queued")
             if request.query_params.get("notice") == "queued"
             else "",
         },
@@ -659,12 +730,7 @@ def _source_list_context(request: Request) -> dict[str, Any]:
 def _source_list_partial(request: Request, *, error: str | None = None, status_code: int = 200):
     context = _source_list_context(request)
     context["error"] = error
-    return templates.TemplateResponse(
-        request=request,
-        name="partials/source_list.html",
-        context=context,
-        status_code=status_code,
-    )
+    return _partial(request, "partials/source_list.html", context, status_code=status_code)
 
 
 def _legacy_location(request: Request, default: str) -> str:
@@ -739,7 +805,7 @@ def _analyze_page(
             "selected_source": source,
             "analysis_files": files,
             "error": error or inventory_error,
-            "notice": "Analiz işi başlatıldı; ilerlemeyi İşler sayfasından izleyebilirsiniz."
+            "notice": _msg(request, "notice.analysis_queued")
             if request.query_params.get("notice") == "queued"
             else "",
         },
@@ -766,7 +832,7 @@ def jobs_ui(request: Request):
             "jobs": jobs,
             "selected_job": selected_job,
             "job": selected_job,
-            "notice": "İş başlatıldı; ilerleme aşağıda otomatik güncellenir."
+            "notice": _msg(request, "notice.job_started")
             if request.query_params.get("notice") == "queued"
             else "",
         },
@@ -825,10 +891,10 @@ def browse_sources_partial(
             {"name": root.name or str(root), "path": str(root), "kind": "directory"}
             for root in roots
         ]
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/source_browser.html",
-            context={
+        return _partial(
+            request,
+            "partials/source_browser.html",
+            {
                 "request": request,
                 "source_type": source_type,
                 "current_path": None,
@@ -863,10 +929,10 @@ def browse_sources_partial(
         above = target.parent
         if any(above == root or above.is_relative_to(root) for root in roots):
             parent = str(above)
-    return templates.TemplateResponse(
-        request=request,
-        name="partials/source_browser.html",
-        context={
+    return _partial(
+        request,
+        "partials/source_browser.html",
+        {
             "request": request,
             "source_type": source_type,
             "current_path": str(target),
@@ -895,10 +961,10 @@ def source_inventory_partial(request: Request, source_id: str):
             items = []
     except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return templates.TemplateResponse(
-        request=request,
-        name="partials/source_inventory.html",
-        context={"request": request, "source": source, "items": items},
+    return _partial(
+        request,
+        "partials/source_inventory.html",
+        {"request": request, "source": source, "items": items},
     )
 
 
@@ -945,10 +1011,10 @@ def toggle_source_ui(request: Request, source_id: str):
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Data source was not found") from exc
     if request.headers.get("HX-Request"):
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/source_row.html",
-            context={"request": request, "source": updated},
+        return _partial(
+            request,
+            "partials/source_row.html",
+            {"request": request, "source": updated},
         )
     return RedirectResponse("/ui/sources?notice=updated", status_code=303)
 
@@ -1024,7 +1090,7 @@ async def bulk_catalog_speakers(request: Request):
     if action not in {"delete", "restore"} or not speaker_ids:
         return _catalog_page(
             request,
-            error="Geçerli bir işlem ve en az bir konuşmacı seçin.",
+            error=_msg(request, "error.pick_operation_and_speakers"),
             status_code=422,
         )
     try:
@@ -1037,7 +1103,7 @@ async def bulk_catalog_speakers(request: Request):
             if missing:
                 return _catalog_page(
                     request,
-                    error=f"Bilinmeyen konuşmacı: {', '.join(missing)}",
+                    error=_msg(request, "error.unknown_speaker", names=", ".join(missing)),
                     status_code=404,
                 )
             runtime.repository.set_speakers_active(speaker_ids, active=action == "restore")
@@ -1109,7 +1175,7 @@ def delete_admin_benchmark(request: Request, run_id: str):
         request.app.state.service_state.config.benchmark.history_directory, run_id
     ):
         return _admin_page(
-            request, "benchmarks", error="Benchmark kaydı bulunamadı.", status_code=404
+            request, "benchmarks", error=_msg(request, "error.benchmark_not_found"), status_code=404
         )
     return RedirectResponse("/ui/admin/benchmarks?notice=benchmarks_deleted", status_code=303)
 
@@ -1122,7 +1188,7 @@ def restore_admin_benchmark(request: Request, run_id: str):
         request.app.state.service_state.config.benchmark.history_directory, run_id
     ):
         return _admin_page(
-            request, "benchmarks", error="Benchmark kaydı bulunamadı.", status_code=404
+            request, "benchmarks", error=_msg(request, "error.benchmark_not_found"), status_code=404
         )
     return RedirectResponse("/ui/admin/benchmarks?notice=benchmarks_restored", status_code=303)
 
@@ -1132,7 +1198,7 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
     form = await request.form()
     source_id = str(form.get("source_id", "")).strip()
     if not source_id:
-        return _enroll_page(request, error="Bir veri kaynağı seçin.", status_code=422)
+        return _enroll_page(request, error=_msg(request, "error.pick_a_source"), status_code=422)
 
     state = request.app.state.service_state
     sources = available_data_sources(request.app.state.data_sources, state.config)
@@ -1141,7 +1207,7 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
         return _enroll_page(
             request,
             source_id=source_id,
-            error="Bu kaynak türünde kayıt başlatılamaz.",
+            error=_msg(request, "error.enroll_unsupported"),
             status_code=422,
         )
     try:
@@ -1217,7 +1283,7 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
         return _analyze_page(
             request,
             source_id=source_id,
-            error="Kaynak ve ses dosyası seçin.",
+            error=_msg(request, "error.pick_source_and_file"),
             status_code=422,
         )
     state = request.app.state.service_state
@@ -1227,7 +1293,7 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
         return _analyze_page(
             request,
             source_id=source_id,
-            error="Bu kaynak türünde analiz başlatılamaz.",
+            error=_msg(request, "error.analyze_unsupported"),
             status_code=422,
         )
     if operation not in {"identify", "verify", "process", "emotion", "transcribe"}:
@@ -1238,7 +1304,7 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
         return _analyze_page(
             request,
             source_id=source_id,
-            error="Doğrulama için konuşmacı kimliği zorunludur.",
+            error=_msg(request, "error.verify_needs_speaker"),
             status_code=422,
         )
     try:
@@ -1339,10 +1405,10 @@ def job_partial(request: Request, job_id: str):
         job = active if active and active.get("jobId") == job_id else None
     if job is None:
         raise HTTPException(status_code=404, detail="Job was not found")
-    return templates.TemplateResponse(
-        request=request,
-        name="partials/job_detail.html",
-        context={"request": request, "job": job},
+    return _partial(
+        request,
+        "partials/job_detail.html",
+        {"request": request, "job": job},
     )
 
 
@@ -1386,10 +1452,10 @@ def control_job(request: Request, job_id: str, action: str):
     getattr(manager, action)()
     job = request.app.state.job_store.get(job_id) or manager.snapshot()
     if request.headers.get("HX-Request") and job is not None:
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/job_detail.html",
-            context={"request": request, "job": job},
+        return _partial(
+            request,
+            "partials/job_detail.html",
+            {"request": request, "job": job},
         )
     return RedirectResponse(f"/ui/jobs?job={job_id}", status_code=303)
 
@@ -1449,6 +1515,25 @@ def theme_js():
 @router.get("/ui/shared.js", include_in_schema=False)
 def shared_js():
     return RedirectResponse("/ui/assets/app.js", status_code=307)
+
+
+@router.get("/ui/lang/{locale}", include_in_schema=False)
+def set_locale(request: Request, locale: str, next: str = "/ui/workspace"):
+    """Persist the interface language and return to the page the operator came from.
+
+    A plain link target rather than a form, so switching works with JavaScript
+    disabled and the choice survives a reload without any client state.
+    """
+    selected = normalise_locale(locale)
+    target = str(next or "/ui/workspace")
+    # Only same-origin, absolute-path targets; never an external redirect.
+    if not target.startswith("/") or target.startswith("//"):
+        target = "/ui/workspace"
+    response = RedirectResponse(target, status_code=303)
+    response.set_cookie(
+        LOCALE_COOKIE, selected, max_age=60 * 60 * 24 * 365, samesite="lax", path="/"
+    )
+    return response
 
 
 @router.get("/ui/logo", include_in_schema=False)

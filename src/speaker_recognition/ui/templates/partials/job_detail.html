@@ -2,11 +2,15 @@
 {# Live progress arrives over SSE (see the job stream in app.js). The card is still
    rendered by the server; the enhancement only asks it to re-render on change, so
    server-rendered HTML stays the single source of truth (obey_UI rule 6). #}
+{# This partial is swapped on its own by HTMX, so it re-injects the string
+   catalogue; without it the progressive enhancements would fall back to
+   Turkish on an English page. #}
+<script type="application/json" id="ui-strings">{{ ui_strings | tojson }}</script>
 <article id="job-detail-{{ job.get('jobId', 'unknown') }}" class="card job-detail"{% if not is_terminal %} data-job-stream="{{ job.get('jobId', '') }}"{% endif %}>
   <div class="card-heading">
     <div>
-      <p class="eyebrow">{{ job.get('kind', 'İş') }}</p>
-      <h2>{{ job.get('current') or job.get('phase') or 'İş ilerlemesi' }}</h2>
+      <p class="eyebrow">{{ job.get('kind', '—') }}</p>
+      <h2>{{ job.get('currentFile') or job.get('phase') or t('job.progress') }}</h2>
     </div>
     <span class="status status-{{ job.get('state', 'unknown') }}">{{ job.get('state', 'unknown') }}</span>
   </div>
@@ -27,9 +31,9 @@
         <script type="application/json" class="analysis-result">{{ result | tojson }}</script>
         {% if result.get('audioUrl') %}
         <div class="media-preview">
-          <div class="waveform" data-audio-src="{{ result.get('audioUrl') }}" aria-label="Ses dalgası"></div>
-          <div class="speaker-timeline" data-speaker-timeline hidden aria-label="Konuşmacı zaman çizelgesi"></div>
-          <audio class="audio-preview" controls preload="metadata" src="{{ result.get('audioUrl') }}">Tarayıcınız ses oynatmayı desteklemiyor.</audio>
+          <div class="waveform" data-audio-src="{{ result.get('audioUrl') }}" aria-label="{{ t('result.waveform') }}"></div>
+          <div class="speaker-timeline" data-speaker-timeline hidden aria-label="{{ t('result.speaker_timeline') }}"></div>
+          <audio class="audio-preview" controls preload="metadata" src="{{ result.get('audioUrl') }}">{{ t('result.audio_unsupported') }}</audio>
         </div>
         {% endif %}
         {# One normalised row list for every operation envelope, so identify
@@ -48,8 +52,8 @@
             <p class="identity-name">{{ top.get('identity') or top.get('speakerLabel', '—') }}</p>
             <p class="identity-score">
               <strong>{{ top.get('similarity') | round(4) }}</strong>
-              <span class="muted">ham benzerlik · olasılık değildir</span>
-              {% if top.get('metric') %}<span class="muted">· metrik {{ top.get('metric') }}</span>{% endif %}
+              <span class="muted">{{ t('result.gauge.raw') }}</span>
+              {% if top.get('metric') %}<span class="muted">· {{ t('result.gauge.metric') }} {{ top.get('metric') }}</span>{% endif %}
             </p>
             <p class="identity-decision identity-decision--{{ (top.get('decision') or '') | lower }}">
               {{ top.get('decision') or '—' }}
@@ -58,11 +62,11 @@
           </div>
         </div>
         {% endif %}
-        <div class="analysis-chart" data-analysis-chart aria-label="Eşleşme skorları"></div>
+        <div class="analysis-chart" data-analysis-chart aria-label="{{ t('result.scores') }}"></div>
         <div class="table-wrap result-table">
           <table>
-            <caption class="sr-only">Eşleşme sonuçları</caption>
-            <thead><tr><th scope="col">Konuşmacı</th><th scope="col">Metrik</th><th scope="col">Karar</th><th scope="col">Benzerlik</th><th scope="col">Aday</th><th scope="col">Skor</th></tr></thead>
+            <caption class="sr-only">{{ t('result.match_table_caption') }}</caption>
+            <thead><tr><th scope="col">{{ t('result.col.speaker') }}</th><th scope="col">{{ t('result.col.metric') }}</th><th scope="col">{{ t('result.col.decision') }}</th><th scope="col">{{ t('result.col.similarity') }}</th><th scope="col">{{ t('result.col.candidate') }}</th><th scope="col">{{ t('result.col.score') }}</th></tr></thead>
             <tbody>
               {% for speaker in rows %}
                 {% if speaker.get('candidates') %}
@@ -85,7 +89,7 @@
         {% set windows = emotion | emotion_windows %}
         <section class="emotion" aria-labelledby="emotion-title">
           <h3 id="emotion-title" class="emotion-heading">
-            Duygu analizi
+            {{ t('result.emotion') }}
             {% if overall %}
             <span class="emotion-chip emotion-chip--{{ overall.sentiment | lower }}">{{ overall.sentiment }}</span>
             <span class="emotion-chip">{{ overall.emotion }}</span>
@@ -96,7 +100,7 @@
           </h3>
           {% if windows %}
           {# The strip is a progressive enhancement; the list below is the fallback. #}
-          <div class="sentiment-strip" data-sentiment-strip hidden aria-label="Duygu zaman çizelgesi"></div>
+          <div class="sentiment-strip" data-sentiment-strip hidden aria-label="{{ t('result.sentiment_timeline') }}"></div>
           <ol class="emotion-list">
             {% for window in windows %}
             <li class="emotion-line">
@@ -107,7 +111,7 @@
             {% endfor %}
           </ol>
           {% else %}
-          <p class="muted">Bu kayıtta duygu penceresi üretilmedi.</p>
+          <p class="muted">{{ t('result.emotion.none') }}</p>
           {% endif %}
         </section>
         {% endif %}
@@ -116,7 +120,7 @@
         {% set lines = transcript.get('segments') | utterances %}
         <section class="transcript" aria-labelledby="transcript-title">
           <h3 id="transcript-title" class="transcript-heading">
-            Konuşma metni
+            {{ t('result.transcript') }}
             {% if transcript.get('language') %}<span class="muted">· {{ transcript.get('language') }}</span>{% endif %}
             {% if transcript.get('modelName') %}<span class="muted">· {{ transcript.get('modelName') }}</span>{% endif %}
           </h3>
@@ -124,42 +128,42 @@
           <ol class="transcript-list">
             {% for line in lines %}
             <li class="transcript-line">
-              <button type="button" class="transcript-jump" data-seek="{{ line.start }}" title="{{ line.start | timestamp }} — {{ line.end | timestamp }} arasına git">
+              <button type="button" class="transcript-jump" data-seek="{{ line.start }}" title="{{ t('result.transcript.jump_title') }}: {{ line.start | timestamp }} — {{ line.end | timestamp }}">
                 <span class="transcript-time">{{ line.start | timestamp }}</span>
                 <span class="transcript-text">{{ line.text }}</span>
               </button>
             </li>
             {% endfor %}
           </ol>
-          <p class="hint transcript-hint">Bir satıra tıklayın; ses oynatıcı o anda atlar.</p>
+          <p class="hint transcript-hint">{{ t('result.transcript.hint') }}</p>
           {% else %}
-          <p class="muted">Zaman damgalı metin segmenti üretilmedi.</p>
+          <p class="muted">{{ t('result.transcript.none') }}</p>
           {% endif %}
         </section>
         {% endif %}
         </div>
       {% endif %}
       <details class="result-details">
-        <summary>İş sonucu</summary>
+        <summary>{{ t('job.raw_result') }}</summary>
         <pre class="result-json">{{ result | tojson(indent=2) }}</pre>
       </details>
-      <a class="link-button" href="/ui/jobs/{{ job.get('jobId') }}/export.csv">CSV indir</a>
+      <a class="link-button" href="/ui/jobs/{{ job.get('jobId') }}/export.csv">{{ t('job.csv') }}</a>
     {% elif job.get('state') in ['completed', 'failed', 'cancelled'] %}
-      <p class="muted">Bu iş için kaydedilmiş bir sonuç yok.</p>
+      <p class="muted">{{ t('job.no_result') }}</p>
     {% else %}
-      <p class="muted" aria-live="polite">İş arka planda çalışıyor; bu kart otomatik güncellenir.</p>
+      <p class="muted" aria-live="polite">{{ t('job.working') }}</p>
       {# No-JS path: SSE needs JavaScript, so offer an explicit refresh. #}
-      <p class="muted"><a href="/ui/jobs?job={{ job.get('jobId') }}">Durumu yenile</a></p>
+      <p class="muted"><a href="/ui/jobs?job={{ job.get('jobId') }}">{{ t('job.refresh') }}</a></p>
     {% endif %}
   </div>
   {% if job.get('controllable') and job.get('state') in ['running', 'paused'] %}
     <div class="button-row">
       {% if job.get('state') == 'running' %}
-        <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/pause"><button class="button secondary" type="submit">Duraklat</button></form>
+        <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/pause"><button class="button secondary" type="submit">{{ t('job.pause') }}</button></form>
       {% else %}
-        <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/resume"><button class="button secondary" type="submit">Devam et</button></form>
+        <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/resume"><button class="button secondary" type="submit">{{ t('job.resume') }}</button></form>
       {% endif %}
-      <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/stop"><button class="button danger" type="submit">Durdur</button></form>
+      <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/stop"><button class="button danger" type="submit">{{ t('job.stop') }}</button></form>
     </div>
   {% endif %}
 </article>

@@ -1,10 +1,12 @@
 <!doctype html>
-<html lang="tr">
+<html lang="{{ t('html_lang') }}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
-    <title>{% block title %}SesAtlas · Çalışma Alanı{% endblock %}</title>
+    <title>{% block title %}SesAtlas · {{ t('shell.nav.workspace') }}{% endblock %}</title>
+    <link rel="alternate" hreflang="tr" href="/ui/lang/tr?next={{ locale_switch_here }}">
+    <link rel="alternate" hreflang="en" href="/ui/lang/en?next={{ locale_switch_here }}">
     <link rel="preconnect" href="https://cdn.jsdelivr.net">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
     <link rel="stylesheet" href="{{ url_for('ui_assets', path='app.css') }}">
@@ -13,28 +15,40 @@
     <script defer src="{{ url_for('ui_assets', path='app.js') }}"></script>
   </head>
   <body>
-    <a class="skip-link" href="#main-content">İçeriğe geç</a>
+    {# Translated strings for app.js. Presentation only: the browser reads these
+       instead of hard-coding a language, and Turkish stays the fallback. #}
+    <script type="application/json" id="ui-strings">{{ ui_strings | tojson }}</script>
+    <a class="skip-link" href="#main-content">{{ t('shell.skip') }}</a>
     <header class="site-header">
       <div class="header-inner">
-        <a class="brand" href="/ui/workspace" aria-label="SesAtlas çalışma alanı">
+        <a class="brand" href="/ui/workspace" aria-label="{{ t('shell.brand_label') }}">
           <img src="{{ url_for('project_logo') }}" alt="" width="36" height="36">
           <span>SesAtlas</span>
         </a>
-        <nav class="primary-nav" aria-label="Ana gezinme">
-          <a href="/ui/workspace" {% if active_page == 'workspace' %}aria-current="page"{% endif %}>Çalışma alanı</a>
-          <a href="/ui/sources" {% if active_page == 'sources' %}aria-current="page"{% endif %}>Kaynaklar</a>
-          <a href="/ui/enroll" {% if active_page == 'enroll' %}aria-current="page"{% endif %}>Kayıt</a>
-          <a href="/ui/analyze" {% if active_page == 'analyze' %}aria-current="page"{% endif %}>Analiz</a>
-          <a href="/ui/jobs" {% if active_page == 'jobs' %}aria-current="page"{% endif %}>İşler</a>
+        <nav class="primary-nav" aria-label="{{ t('shell.nav_label') }}">
+          <a href="/ui/workspace" {% if active_page == 'workspace' %}aria-current="page"{% endif %}>{{ t('shell.nav.workspace') }}</a>
+          <a href="/ui/sources" {% if active_page == 'sources' %}aria-current="page"{% endif %}>{{ t('shell.nav.sources') }}</a>
+          <a href="/ui/enroll" {% if active_page == 'enroll' %}aria-current="page"{% endif %}>{{ t('shell.nav.enroll') }}</a>
+          <a href="/ui/analyze" {% if active_page == 'analyze' %}aria-current="page"{% endif %}>{{ t('shell.nav.analyze') }}</a>
+          <a href="/ui/jobs" {% if active_page == 'jobs' %}aria-current="page"{% endif %}>{{ t('shell.nav.jobs') }}</a>
         </nav>
         <details class="menu-dropdown">
-          <summary aria-label="Ek sayfalar">Daha fazla</summary>
-          <nav aria-label="Ek gezinme">
-            <a href="/ui/catalog" {% if active_page == 'catalog' %}aria-current="page"{% endif %}>Katalog</a>
-            <a href="/ui/admin/settings" {% if active_page == 'admin' %}aria-current="page"{% endif %}>Yönetim</a>
+          <summary aria-label="{{ t('shell.more_label') }}">{{ t('shell.more') }}</summary>
+          <nav aria-label="{{ t('shell.extra_nav_label') }}">
+            <a href="/ui/catalog" {% if active_page == 'catalog' %}aria-current="page"{% endif %}>{{ t('shell.nav.catalog') }}</a>
+            <a href="/ui/admin/settings" {% if active_page == 'admin' %}aria-current="page"{% endif %}>{{ t('shell.nav.admin') }}</a>
           </nav>
         </details>
-        <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false" aria-label="Koyu temaya geç" title="Koyu temaya geç">◐</button>
+        {# A link, not a script: switching works with JavaScript disabled. #}
+        <nav class="lang-switch" aria-label="{{ t('shell.lang_label') }}">
+          {% for code in locale_codes %}
+            <a href="{{ url_for('set_locale', locale=code) }}?next={{ locale_switch_here }}"
+               hreflang="{{ code }}" lang="{{ code }}"
+               {% if locale == code %}aria-current="true"{% endif %}>{{ locale_labels[code] }}</a>
+          {% endfor %}
+        </nav>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false"
+                aria-label="{{ t('shell.theme_to_dark') }}" title="{{ t('shell.theme_to_dark') }}">◐</button>
       </div>
     </header>
 
@@ -52,7 +66,7 @@
 
     <footer class="site-footer">
       <span>SesAtlas {{ app_version }}</span>
-      <span>Operatör ve yönetici arayüzü</span>
+      <span>{{ t('shell.footer_tagline') }}</span>
     </footer>
   </body>
 </html>

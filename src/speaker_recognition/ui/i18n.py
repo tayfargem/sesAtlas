@@ -1,0 +1,692 @@
+"""Server-side presentation catalogue for the operator UI.
+
+Localisation is presentation-only and deliberately narrow:
+
+- Only operator-facing chrome is translated. API routes, payload fields,
+  configuration keys, job states and code identifiers stay English, because they
+  are read by scripts, logs and API clients rather than by people.
+- Translation happens on the server. The templates are the single source of truth
+  for every page, so swapping strings in the browser would contradict the UI
+  standard (rule 6) and would leave the page half-translated without JavaScript.
+- The choice is a cookie, set by a plain link, so switching works with
+  JavaScript disabled (rules 1 and 2).
+
+Turkish is the source language: every entry carries a ``tr`` value, and lookup
+falls back to it, then to the key itself. A missing entry therefore renders the
+Turkish text rather than a raw key or an exception.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+DEFAULT_LOCALE = "tr"
+LOCALES = ("tr", "en")
+LOCALE_COOKIE = "sesatlas-lang"
+#: Short, self-describing names shown in the switch itself.
+LOCALE_LABELS: Mapping[str, str] = {"tr": "TR", "en": "EN"}
+
+# fmt: off
+CATALOG: dict[str, dict[str, str]] = {
+    # --- shell -------------------------------------------------------------
+    "html_lang": {"tr": "tr", "en": "en"},
+    "shell.skip": {"tr": "İçeriğe geç", "en": "Skip to content"},
+    "shell.brand_label": {"tr": "SesAtlas çalışma alanı", "en": "SesAtlas workspace"},
+    "shell.nav_label": {"tr": "Ana gezinme", "en": "Main navigation"},
+    "shell.nav.workspace": {"tr": "Çalışma alanı", "en": "Workspace"},
+    "shell.nav.sources": {"tr": "Kaynaklar", "en": "Sources"},
+    "shell.nav.enroll": {"tr": "Kayıt", "en": "Enrolment"},
+    "shell.nav.analyze": {"tr": "Analiz", "en": "Analysis"},
+    "shell.nav.jobs": {"tr": "İşler", "en": "Jobs"},
+    "shell.more_label": {"tr": "Ek sayfalar", "en": "More pages"},
+    "shell.more": {"tr": "Daha fazla", "en": "More"},
+    "shell.extra_nav_label": {"tr": "Ek gezinme", "en": "Extra navigation"},
+    "shell.nav.catalog": {"tr": "Katalog", "en": "Catalog"},
+    "shell.nav.admin": {"tr": "Yönetim", "en": "Administration"},
+    "shell.theme_to_dark": {"tr": "Koyu temaya geç", "en": "Switch to dark theme"},
+    "shell.theme_to_light": {"tr": "Açık temaya geç", "en": "Switch to light theme"},
+    "shell.footer_tagline": {
+        "tr": "Operatör ve yönetici arayüzü",
+        "en": "Operator and administrator interface",
+    },
+    "shell.lang_label": {"tr": "Arayüz dili", "en": "Interface language"},
+
+    # --- shared actions ----------------------------------------------------
+    "common.refresh": {"tr": "Yenile", "en": "Refresh"},
+    "common.refreshing": {"tr": "Yenileniyor…", "en": "Refreshing…"},
+    "common.save": {"tr": "Kaydet", "en": "Save"},
+    "common.cancel": {"tr": "Vazgeç", "en": "Cancel"},
+    "common.delete": {"tr": "Sil", "en": "Delete"},
+    "common.back": {"tr": "Geri", "en": "Back"},
+    "common.name": {"tr": "Ad", "en": "Name"},
+    "common.path": {"tr": "Yol", "en": "Path"},
+    "common.type": {"tr": "Tür", "en": "Type"},
+    "common.status": {"tr": "Durum", "en": "Status"},
+    "common.actions": {"tr": "Eylemler", "en": "Actions"},
+    "common.none": {"tr": "Kayıt yok.", "en": "No records."},
+
+    # --- sources -----------------------------------------------------------
+    "src.title": {"tr": "Veri kaynakları", "en": "Data sources"},
+    "src.lede": {
+        "tr": "Yalnızca izinli veri kökleri içindeki klasörleri ve veritabanlarını kaydedin.",
+        "en": "Register only folders and databases inside the allowed data roots.",
+    },
+    "src.back": {"tr": "Çalışma alanına dön", "en": "Back to the workspace"},
+    "src.new": {"tr": "Yeni kaynak", "en": "New source"},
+    "src.add": {"tr": "Kaynak ekle", "en": "Add source"},
+    "src.inventory": {"tr": "Envanter", "en": "Inventory"},
+    "src.registered": {"tr": "Kayıtlı kaynaklar", "en": "Registered sources"},
+    "src.tablet_eyebrow": {"tr": "Tablet uyumlu seçim", "en": "Tablet-friendly selection"},
+    "src.allowed": {"tr": "İzinli kaynaklar", "en": "Allowed sources"},
+    "src.open_folders": {"tr": "Klasörleri aç", "en": "Browse folders"},
+    "src.open_databases": {"tr": "Veritabanlarını aç", "en": "Browse databases"},
+    "src.browser_help": {
+        "tr": (
+            "Sunucudaki dosya seçme penceresine ihtiyaç duymadan izinli kökler içinde klasör "
+            "ve SQLite veritabanı gezinin."
+        ),
+        "en": (
+            "Browse folders and SQLite databases inside the allowed roots without the "
+            "server-side file dialog."
+        ),
+    },
+
+    "src.table_caption": {"tr": "Kayıtlı veri kaynakları", "en": "Registered data sources"},
+    "src.col.source": {"tr": "Kaynak", "en": "Source"},
+    "src.col.summary": {"tr": "Özet", "en": "Summary"},
+    "src.empty.title": {"tr": "Henüz kaynak yok", "en": "No sources yet"},
+    "src.empty.help": {
+        "tr": "Başlamak için yukarıdaki formdan bir klasör veya SQLite veritabanı ekleyin.",
+        "en": "Add a folder or SQLite database with the form above to get started.",
+    },
+    "src.builtin": {"tr": "Yerleşik kayıt", "en": "Built-in record"},
+    "src.files": {"tr": "dosya", "en": "files"},
+    "src.speakers": {"tr": "konuşmacı", "en": "speakers"},
+    "src.profiles": {"tr": "profil", "en": "profiles"},
+    "src.action_enroll": {"tr": "Kayıt", "en": "Register"},
+    "src.action_analyze": {"tr": "Analiz", "en": "Analyse"},
+    "src.disable": {"tr": "Devre dışı bırak", "en": "Disable"},
+    "src.enable": {"tr": "Etkinleştir", "en": "Enable"},
+    "src.remove_confirm": {
+        "tr": "Bu kaynağı kaldırmak istediğinize emin misiniz?",
+        "en": "Are you sure you want to remove this source?",
+    },
+    "src.remove": {"tr": "Kaldır", "en": "Remove"},
+    "src.show_inventory": {"tr": "Envanteri göster", "en": "Show inventory"},
+    "src.first_20": {"tr": "İlk 20 kayıt gösteriliyor.", "en": "Showing the first 20 records."},
+    "src.no_speakers": {
+        "tr": "Bu kaynakta listelenebilir konuşmacı bulunamadı.",
+        "en": "No listable speaker was found in this source.",
+    },
+    "src.parent_folder": {"tr": "Üst klasör", "en": "Parent folder"},
+    "src.select_here": {"tr": "Bu konumu seç", "en": "Select this location"},
+    "src.select_folder": {"tr": "Bu klasörü seç", "en": "Select this folder"},
+    "src.select_database": {"tr": "Bu veritabanını seç", "en": "Select this database"},
+    "src.empty_folder": {
+        "tr": "Bu klasörde gösterilecek öğe yok.",
+        "en": "Nothing to show in this folder.",
+    },
+    "src.no_js_help": {
+        "tr": "JavaScript kullanılamıyorsa yolu Kaynak ekleme formuna yazabilirsiniz.",
+        "en": "Without JavaScript you can type the path into the add-source form.",
+    },
+    "src.form.name": {"tr": "Görünen ad", "en": "Display name"},
+    "src.form.name_ph": {"tr": "Ör. Çağrı kayıtları", "en": "e.g. Call recordings"},
+    "src.form.path": {"tr": "Veri kaynağı yolu", "en": "Data source path"},
+    "src.form.path_help": {
+        "tr": "Sunucudaki mutlak yol. Yalnızca izinli veri kökleri kabul edilir.",
+        "en": "An absolute path on the server. Only allowed data roots are accepted.",
+    },
+    "src.form.folder": {"tr": "Klasör", "en": "Folder"},
+    "src.form.database": {"tr": "SQLite veritabanı", "en": "SQLite database"},
+    "src.form.layout": {"tr": "Klasör düzeni", "en": "Folder layout"},
+    "src.form.layout_auto": {"tr": "Otomatik algıla", "en": "Detect automatically"},
+    "src.form.layout_flat": {"tr": "Düz / konuşmacı klasörleri", "en": "Flat / speaker folders"},
+    "src.form.layout_gsm": {"tr": "GSM / iki taraf", "en": "GSM / two-party"},
+    "src.form.pattern": {
+        "tr": "Konuşmacı kimliği deseni (isteğe bağlı)",
+        "en": "Speaker ID pattern (optional)",
+    },
+    "src.form.pattern_ph": {"tr": "ör. (.*)_customer", "en": "e.g. (.*)_customer"},
+    "src.form.pattern_help": {
+        "tr": "Yalnızca bir yakalama grubu olan düzenli ifade kullanın.",
+        "en": "Use a regular expression with exactly one capture group.",
+    },
+    "src.form.submit": {"tr": "Kaynağı ekle", "en": "Add source"},
+    "src.form.path_taken": {
+        "tr": "Yol forma alındı; kaynağı eklemek için adı da doldurun.",
+        "en": "The path is in the form; fill in the name too to add the source.",
+    },
+    "src.form.status": {
+        "tr": "Eklenen kaynaklar aşağıdaki listede görünür.",
+        "en": "Added sources appear in the list below.",
+    },
+
+    # --- jobs --------------------------------------------------------------
+    "jobs.eyebrow": {"tr": "Operasyonlar", "en": "Operations"},
+    "jobs.title": {"tr": "İşler", "en": "Jobs"},
+    "jobs.lede": {
+        "tr": "Kalıcı iş geçmişi ve aktif ilerleme burada görünür.",
+        "en": "The durable job history and live progress appear here.",
+    },
+    "jobs.selected_label": {"tr": "Seçili iş", "en": "Selected job"},
+    "jobs.table_caption": {"tr": "Son işler", "en": "Recent jobs"},
+    "jobs.col.phase": {"tr": "Aşama", "en": "Phase"},
+    "jobs.col.progress": {"tr": "İlerleme", "en": "Progress"},
+    "jobs.col.updated": {"tr": "Güncelleme", "en": "Updated"},
+    "jobs.open": {"tr": "Aç", "en": "Open"},
+    "jobs.view": {"tr": "Görüntüle", "en": "View"},
+    "jobs.empty.title": {"tr": "Henüz iş yok", "en": "No jobs yet"},
+    "jobs.empty.help": {
+        "tr": "Kayıt ve analiz işlemleri başladığında burada listelenecek.",
+        "en": "Registration and analysis jobs will be listed here once they start.",
+    },
+
+    # --- enrolment ---------------------------------------------------------
+    "enr.title": {"tr": "Konuşmacı kaydı", "en": "Speaker registration"},
+    "enr.lede": {
+        "tr": "Kaynak envanterini kontrol edin ve kayıt işini arka planda başlatın.",
+        "en": "Check the source inventory and start the registration job in the background.",
+    },
+    "enr.change_source": {"tr": "Kaynak değiştir", "en": "Change source"},
+    "enr.pick": {"tr": "Kaynak seçimi", "en": "Source selection"},
+    "enr.source_label": {"tr": "Veri kaynağı", "en": "Data source"},
+    "enr.pick_placeholder": {"tr": "Kaynak seçin", "en": "Choose a source"},
+    "enr.use_source": {"tr": "Kaynağı kullan", "en": "Use this source"},
+    "enr.selected": {"tr": "Seçili kaynak", "en": "Selected source"},
+    "enr.stat_files": {"tr": "Dosya", "en": "Files"},
+    "enr.stat_duration": {"tr": "Süre", "en": "Duration"},
+    "enr.unsupported_source": {
+        "tr": "Bu kaynak türünde kayıt başlatılamaz. Klasör veya veritabanı kaynağı seçin.",
+        "en": "Registration cannot start for this source type. Choose a folder or database source.",
+    },
+    "enr.scope": {"tr": "Konuşmacı kapsamı", "en": "Speaker scope"},
+    "enr.scope_all": {"tr": "Tüm konuşmacılar", "en": "All speakers"},
+    "enr.scope_first_n": {"tr": "İlk N konuşmacı", "en": "First N speakers"},
+    "enr.scope_pick": {"tr": "Listeden seç", "en": "Pick from the list"},
+    "enr.n_label": {"tr": "N değeri", "en": "N value"},
+    "enr.n_help": {
+        "tr": "Yalnızca “İlk N” seçiliyken kullanılır.",
+        "en": "Used only when “First N” is selected.",
+    },
+    "enr.n_ph": {"tr": "Örneğin 25", "en": "For example 25"},
+    "enr.pick_from_list": {"tr": "Listeden seçim", "en": "Selection from the list"},
+    "enr.first_200": {
+        "tr": (
+            "İlk 200 kayıt gösteriliyor; tümünü almak için “Tüm konuşmacılar” seçeneğini "
+            "kullanın."
+        ),
+        "en": "Showing the first 200 records; choose “All speakers” to take all of them.",
+    },
+    "enr.gsm_mode": {"tr": "GSM kayıt modu", "en": "GSM registration mode"},
+    "enr.gsm_roles": {"tr": "Kanal / rol bazlı", "en": "Channel / role based"},
+    "enr.gsm_split": {"tr": "Kayıt bazlı çok konuşmacı", "en": "Recording based, multi-speaker"},
+    "enr.fixed_channel": {"tr": "Sabit kanal indeksi", "en": "Fixed channel index"},
+    "enr.fixed_channel_help": {
+        "tr": "İsteğe bağlı; çoğu kaynakta boş bırakın.",
+        "en": "Optional; leave empty for most sources.",
+    },
+    "enr.start": {"tr": "Kaydı başlat", "en": "Start registration"},
+    "enr.to_analysis": {"tr": "Analize geç", "en": "Go to analysis"},
+    "enr.background_note": {
+        "tr": "İş arka planda çalışır ve",
+        "en": "The job runs in the background and is tracked permanently on the",
+    },
+    "enr.background_note_tail": {
+        "tr": "sayfasında kalıcı olarak izlenir.",
+        "en": "page.",
+    },
+    "enr.no_speakers": {
+        "tr": "Bu kaynakta kaydedilebilir konuşmacı bulunamadı.",
+        "en": "No registerable speaker was found in this source.",
+    },
+    "enr.empty.title": {"tr": "Önce bir kaynak seçin", "en": "Choose a source first"},
+    "enr.empty.help": {
+        "tr": "Kaynak bağlamı olmadan kayıt işlemi başlatılamaz.",
+        "en": "Registration cannot start without a source context.",
+    },
+
+    # --- analysis ----------------------------------------------------------
+    "ana.title": {"tr": "Ses analizi", "en": "Audio analysis"},
+    "ana.lede": {
+        "tr": "Kaynaktan bir dosya seçin, işlemi başlatın ve sonucu kalıcı iş kaydından inceleyin.",
+        "en": (
+            "Pick a file from the source, start the operation, and review the result in the "
+            "durable job record."
+        ),
+    },
+    "ana.back_enroll": {"tr": "Kayıt adımına dön", "en": "Back to the registration step"},
+    "ana.file": {"tr": "Ses dosyası", "en": "Audio file"},
+    "ana.pick_file": {"tr": "Dosya seçin", "en": "Choose a file"},
+    "ana.operation": {"tr": "İşlem", "en": "Operation"},
+    "ana.op.identify": {"tr": "Kimlik tespiti", "en": "Identification"},
+    "ana.op.verify": {"tr": "Doğrulama", "en": "Verification"},
+    "ana.op.process": {"tr": "İşleme / segmentler", "en": "Processing / segments"},
+    "ana.op.emotion": {"tr": "Duygu analizi", "en": "Emotion analysis"},
+    "ana.op.transcribe": {"tr": "Metne dönüştürme", "en": "Transcription"},
+    "ana.metric": {"tr": "Benzetme ölçütü", "en": "Similarity metric"},
+    "ana.metric_auto": {"tr": "Otomatik", "en": "Automatic"},
+    "ana.verify_speaker": {"tr": "Doğrulama konuşmacı kimliği", "en": "Verification speaker ID"},
+    "ana.verify_speaker_help": {
+        "tr": "Yalnızca “Doğrulama” işleminde zorunludur.",
+        "en": "Required only for the “Verification” operation.",
+    },
+    "ana.start": {"tr": "Analizi başlat", "en": "Start analysis"},
+    "ana.back_enroll_short": {"tr": "Kayda dön", "en": "Back to registration"},
+    "ana.background_note": {
+        "tr": "İş arka planda çalışır; ilerleme ve sonuç",
+        "en": "The job runs in the background; progress and result are stored on the",
+    },
+    "ana.preview": {"tr": "Dosya önizleme:", "en": "File preview:"},
+    "ana.preview_help": {
+        "tr": "seçili dosyayı aşağıdaki yerel oynatıcıdan dinleyebilirsiniz.",
+        "en": "you can listen to the selected file in the local player below.",
+    },
+    "ana.no_files": {
+        "tr": (
+            "Bu kaynakta analiz edilebilir ses dosyası bulunamadı veya kaynak türü dosya "
+            "analizi desteklemiyor."
+        ),
+        "en": (
+            "No analysable audio file was found in this source, or the source type does not "
+            "support file analysis."
+        ),
+    },
+    "ana.empty.title": {"tr": "Analiz için kaynak seçin", "en": "Choose a source to analyse"},
+    "ana.empty.help": {
+        "tr": "Kaynak seçtiğinizde dosya ve işlem alanları burada açılacak.",
+        "en": "The file and operation fields open here once you choose a source.",
+    },
+
+    # --- catalog -----------------------------------------------------------
+    "cat.eyebrow": {"tr": "İkincil alan", "en": "Secondary area"},
+    "cat.title": {"tr": "Konuşmacı kataloğu", "en": "Speaker catalog"},
+    "cat.lede": {
+        "tr": "Kayıtlı konuşmacıları, referansları ve bütünlük kontrollerini yönetin.",
+        "en": "Manage registered speakers, their references and the integrity checks.",
+    },
+    "cat.search": {"tr": "Ara", "en": "Search"},
+    "cat.search_ph": {"tr": "Kimlik veya görünen ad", "en": "ID or display name"},
+    "cat.show_inactive": {"tr": "Pasif kayıtları göster", "en": "Show inactive records"},
+    "cat.filter": {"tr": "Filtrele", "en": "Filter"},
+    "cat.clear": {"tr": "Temizle", "en": "Clear"},
+    "cat.health": {"tr": "Sağlık", "en": "Health"},
+    "cat.integrity": {"tr": "Bütünlük ve kapsama", "en": "Integrity and coverage"},
+    "cat.active_profiles": {"tr": "aktif profil", "en": "active profiles"},
+    "cat.check.config": {"tr": "Ayar uyumu", "en": "Configuration match"},
+    "cat.check.thin": {"tr": "İnce kayıtlar", "en": "Thin recordings"},
+    "cat.check.coverage": {"tr": "Model kapsamı", "en": "Model coverage"},
+    "cat.suggested_action": {"tr": "Önerilen işlem:", "en": "Suggested action:"},
+    "cat.no_issues": {
+        "tr": "Bütünlük kontrollerinde bir sorun bulunmadı.",
+        "en": "The integrity checks found no problem.",
+    },
+    "cat.no_report": {
+        "tr": "Bütünlük raporu hesaplanamadı; katalog kayıtları yine de listelenebilir.",
+        "en": "The integrity report could not be computed; the catalog records are still listed.",
+    },
+    "cat.bulk_label": {"tr": "Seçili kayıtlar için işlem", "en": "Action for the selected records"},
+    "cat.restore": {"tr": "Geri al", "en": "Restore"},
+    "cat.apply": {"tr": "Uygula", "en": "Apply"},
+    "cat.table_caption": {"tr": "Konuşmacı kataloğu", "en": "Speaker catalog"},
+    "cat.select": {"tr": "Seç", "en": "Select"},
+    "cat.models": {"tr": "Modeller", "en": "Models"},
+    "cat.actions": {"tr": "İşlemler", "en": "Actions"},
+    "cat.select_speaker": {"tr": "şu konuşmacıyı seç:", "en": "select speaker"},
+    "cat.mismatch": {"tr": "Ayar uyuşmazlığı", "en": "Configuration mismatch"},
+    "cat.active": {"tr": "Aktif", "en": "Active"},
+    "cat.inactive": {"tr": "Pasif", "en": "Inactive"},
+    "cat.no_profile": {"tr": "Profil yok", "en": "No profile"},
+    "cat.edit": {"tr": "Düzenle", "en": "Edit"},
+    "enr.form_display_name": {"tr": "Görünen ad", "en": "Display name"},
+    "cat.tag": {"tr": "Etiketle", "en": "Tag"},
+    "cat.empty.title": {"tr": "Kayıt bulunamadı", "en": "No record found"},
+    "cat.empty.help": {
+        "tr": "Arama kriterlerinizi değiştirin veya yeni bir konuşmacı kaydı oluşturun.",
+        "en": "Change your search criteria or create a new speaker record.",
+    },
+    "cat.references": {"tr": "Referanslar", "en": "References"},
+    "cat.close": {"tr": "Kapat", "en": "Close"},
+    "cat.ref_caption": {"tr": "Referans kayıtları", "en": "Reference records"},
+    "cat.ref.source": {"tr": "Kaynak", "en": "Source"},
+    "cat.ref.channel": {"tr": "Kanal", "en": "Channel"},
+    "cat.ref.duration": {"tr": "Süre", "en": "Duration"},
+    "cat.ref.quality": {"tr": "Kalite", "en": "Quality"},
+    "cat.no_refs": {
+        "tr": "Bu konuşmacı için referans kaydı yok.",
+        "en": "There is no reference record for this speaker.",
+    },
+
+    # --- administration ----------------------------------------------------
+    "adm.settings": {"tr": "Ayarlar", "en": "Settings"},
+    "adm.benchmarks": {"tr": "Benchmark geçmişi", "en": "Benchmark history"},
+    "adm.system_status": {"tr": "Sistem durumu", "en": "System status"},
+    "adm.lede": {
+        "tr": "Operatör akışından ayrı, sunucu tarafında çalışan yönetim alanı.",
+        "en": "An administration area that runs server-side, apart from the operator flow.",
+    },
+    "adm.sections_label": {"tr": "Yönetim bölümleri", "en": "Administration sections"},
+    "adm.runtime": {"tr": "Çalışma zamanı", "en": "Runtime"},
+    "adm.service_settings": {"tr": "Servis ayarları", "en": "Service settings"},
+    "adm.app_device": {"tr": "Uygulama cihazı", "en": "Application device"},
+    "adm.embedding_provider": {"tr": "Embedding sağlayıcısı", "en": "Embedding provider"},
+    "adm.embedding_model": {"tr": "Embedding modeli", "en": "Embedding model"},
+    "adm.search_backend": {"tr": "Arama arka ucu", "en": "Search backend"},
+    "adm.search_metric": {"tr": "Eşleşme ölçütü", "en": "Match metric"},
+    "adm.inference_executor": {"tr": "Inference yürütücüsü", "en": "Inference executor"},
+    "adm.executor_subprocess": {"tr": "Alt süreç", "en": "Subprocess"},
+    "adm.executor_inline": {"tr": "Satır içi", "en": "Inline"},
+    "adm.max_upload": {"tr": "Azami yükleme boyutu (bayt)", "en": "Maximum upload size (bytes)"},
+    "adm.allow_local_dialog": {
+        "tr": "Yerel dosya seçiciyi etkinleştir",
+        "en": "Enable the local file picker",
+    },
+    "adm.allowed_roots": {"tr": "İzinli veri kökleri", "en": "Allowed data roots"},
+    "adm.allowed_roots_help": {
+        "tr": "Her satır bir kök yol olmalı.",
+        "en": "Each line must be a root path.",
+    },
+    "adm.apply_runtime": {"tr": "Çalışma zamanına uygula", "en": "Apply at runtime"},
+    "adm.rebuild_note": {
+        "tr": (
+            "Bu işlem etkin servisleri yeniden oluşturur; model değişiklikleri kayıt "
+            "uyumluluğunu etkileyebilir."
+        ),
+        "en": "This rebuilds the active services; model changes can affect record compatibility.",
+    },
+    "adm.active_config": {"tr": "Etkin yapılandırma", "en": "Active configuration"},
+    "adm.summary": {"tr": "Özet", "en": "Summary"},
+    "adm.database": {"tr": "Veritabanı", "en": "Database"},
+    "adm.index": {"tr": "İndeks", "en": "Index"},
+    "adm.data_sources": {"tr": "Veri kaynakları", "en": "Data sources"},
+    "adm.models_dir": {"tr": "Model dizini", "en": "Model directory"},
+    "adm.history": {"tr": "Geçmiş", "en": "History"},
+    "adm.benchmark_runs": {"tr": "Benchmark kayıtları", "en": "Benchmark runs"},
+    "adm.json_api": {"tr": "JSON API", "en": "JSON API"},
+    "adm.col.id": {"tr": "Kimlik", "en": "ID"},
+    "adm.col.started": {"tr": "Başlangıç", "en": "Started"},
+    "adm.col.duration": {"tr": "Süre", "en": "Duration"},
+    "adm.bench_empty.title": {"tr": "Henüz benchmark kaydı yok", "en": "No benchmark run yet"},
+    "adm.bench_empty.help": {
+        "tr": "Benchmark çalıştırma kapsamı ayrıca netleştirilecek.",
+        "en": "The scope of benchmark execution will be defined separately.",
+    },
+    "adm.detail": {"tr": "Detay", "en": "Detail"},
+    "adm.diagnostics": {"tr": "Tanılama", "en": "Diagnostics"},
+    "adm.ready": {"tr": "Hazır", "en": "Ready"},
+    "adm.not_ready": {"tr": "Hazır değil", "en": "Not ready"},
+    "adm.service_failed": {
+        "tr": "Servis başlatılamadı veya hazırlık kontrolü başarısız oldu.",
+        "en": "The service could not start, or the readiness check failed.",
+    },
+    "adm.app": {"tr": "Uygulama", "en": "Application"},
+    "adm.source_warning": {"tr": "Veri kaynağı uyarısı", "en": "Data source warning"},
+    "adm.none": {"tr": "Yok", "en": "None"},
+    "adm.api_auth": {"tr": "API kimlik doğrulaması", "en": "API authentication"},
+    "adm.api_auth_value": {
+        "tr": "Tarayıcı oturumu sonraki aşamada",
+        "en": "Browser session comes in a later phase",
+    },
+
+    # --- server-side notices and errors -------------------------------------
+    # These are produced in the router, not a template, so they are looked up
+    # with the same catalogue rather than left as Turkish literals.
+    "notice.source_added": {"tr": "Veri kaynağı eklendi.", "en": "Data source added."},
+    "notice.source_updated": {"tr": "Veri kaynağı güncellendi.", "en": "Data source updated."},
+    "notice.source_deleted": {"tr": "Veri kaynağı kaldırıldı.", "en": "Data source removed."},
+    "notice.speaker_updated": {"tr": "Konuşmacı güncellendi.", "en": "Speaker updated."},
+    "notice.speaker_deleted": {"tr": "Konuşmacı silindi.", "en": "Speaker deleted."},
+    "notice.speaker_restored": {"tr": "Konuşmacı geri alındı.", "en": "Speaker restored."},
+    "notice.speakers_merged": {"tr": "Konuşmacılar birleştirildi.", "en": "Speakers merged."},
+    "notice.enroll_queued": {
+        "tr": "Kayıt işi başlatıldı; ilerlemeyi İşler sayfasından izleyebilirsiniz.",
+        "en": "The registration job has started; track it on the Jobs page.",
+    },
+    "notice.analysis_queued": {
+        "tr": "Analiz işi başlatıldı; ilerlemeyi İşler sayfasından izleyebilirsiniz.",
+        "en": "The analysis job has started; track it on the Jobs page.",
+    },
+    "notice.job_started": {
+        "tr": "İş başlatıldı; ilerleme aşağıda otomatik güncellenir.",
+        "en": "The job has started; the progress below updates itself.",
+    },
+    "notice.runtime_applied": {
+        "tr": "Çalışma zamanı ayarları uygulandı.",
+        "en": "Runtime settings applied.",
+    },
+    "notice.benchmark_deleted": {"tr": "Benchmark kaydı silindi.", "en": "Benchmark run deleted."},
+    "notice.benchmark_restored": {
+        "tr": "Benchmark kaydı geri alındı.",
+        "en": "Benchmark run restored.",
+    },
+
+    "error.pick_operation_and_speakers": {
+        "tr": "Geçerli bir işlem ve en az bir konuşmacı seçin.",
+        "en": "Choose a valid operation and at least one speaker.",
+    },
+    "error.unknown_speaker": {
+        "tr": "Bilinmeyen konuşmacı: {names}",
+        "en": "Unknown speaker: {names}",
+    },
+    "error.benchmark_not_found": {
+        "tr": "Benchmark kaydı bulunamadı.",
+        "en": "Benchmark run was not found.",
+    },
+    "error.pick_a_source": {"tr": "Bir veri kaynağı seçin.", "en": "Choose a data source."},
+    "error.enroll_unsupported": {
+        "tr": "Bu kaynak türünde kayıt başlatılamaz.",
+        "en": "Registration cannot start for this source type.",
+    },
+    "error.pick_source_and_file": {
+        "tr": "Kaynak ve ses dosyası seçin.",
+        "en": "Choose a source and an audio file.",
+    },
+    "error.analyze_unsupported": {
+        "tr": "Bu kaynak türünde analiz başlatılamaz.",
+        "en": "Analysis cannot start for this source type.",
+    },
+    "error.verify_needs_speaker": {
+        "tr": "Doğrulama için konuşmacı kimliği zorunludur.",
+        "en": "A speaker ID is required for verification.",
+    },
+    "error.job_busy_generic": {
+        "tr": "Sistem şu anda başka bir ağır iş çalıştırıyor. Bitince yeniden deneyin.",
+        "en": "The system is running another heavy job. Try again when it finishes.",
+    },
+    "error.job_busy_detail": {
+        "tr": "Tek ağır iş slotu şu anda dolu: {kind}{detail} çalışıyor. "
+        "Bu iş tamamlanınca yeniden deneyin; ilerlemeyi İşler sayfasından izleyebilirsiniz.",
+        "en": "The single heavy job slot is busy: {kind}{detail} is running. "
+        "Try again once it finishes; you can track it on the Jobs page.",
+    },
+    "jobkind.analyze": {"tr": "analiz", "en": "analysis"},
+    "jobkind.enroll": {"tr": "toplu kayıt", "en": "bulk registration"},
+    "jobkind.other": {"tr": "ağır iş", "en": "heavy job"},
+
+    # --- workspace ---------------------------------------------------------
+    "ws.eyebrow": {"tr": "Operatör çalışma alanı", "en": "Operator workspace"},
+    "ws.title": {"tr": "Ses kaynağından sonuca", "en": "From audio source to result"},
+    "ws.lede": {
+        "tr": "Kaynağı hazırlayın, konuşmacıları kaydedin veya mevcut katalogla analiz yapın.",
+        "en": "Prepare a source, register speakers, or analyse against the existing catalog.",
+    },
+    "ws.choose_source": {"tr": "Kaynak seç", "en": "Choose a source"},
+    "ws.enroll_now": {"tr": "Kayıt yap", "en": "Register"},
+    "ws.flow_label": {"tr": "Ana iş akışı", "en": "Primary workflow"},
+    "ws.step1": {"tr": "Kaynak", "en": "Source"},
+    "ws.step1_help": {"tr": "Ses dosyalarını hazırlayın", "en": "Prepare the audio files"},
+    "ws.step2": {"tr": "Kayıt", "en": "Registration"},
+    "ws.step2_help": {"tr": "Konuşmacı profilini oluşturun", "en": "Create a speaker profile"},
+    "ws.step3": {"tr": "Analiz", "en": "Analysis"},
+    "ws.step3_help": {
+        "tr": "Sonucu inceleyin ve dışa aktarın",
+        "en": "Review the result and export it",
+    },
+    "ws.current_task": {"tr": "Devam eden görev", "en": "Current task"},
+    "ws.pick_source": {"tr": "Bir kaynak seçin", "en": "Choose a source"},
+    "ws.change": {"tr": "Değiştir", "en": "Change"},
+    "ws.stat_type": {"tr": "Tür", "en": "Type"},
+    "ws.stat_files": {"tr": "Ses dosyası", "en": "Audio files"},
+    "ws.stat_speakers": {"tr": "Konuşmacı", "en": "Speakers"},
+    "ws.stat_duration": {"tr": "Toplam süre", "en": "Total duration"},
+    "ws.enroll_from": {"tr": "Bu kaynaktan kayıt yap", "en": "Register from this source"},
+    "ws.analyze_this": {"tr": "Bu kaynağı analiz et", "en": "Analyse this source"},
+    "ws.pick_source_help": {
+        "tr": "Kayıt ve analiz sayfalarında kullanılacak veri kaynağını buradan seçin.",
+        "en": "Choose here the data source to use on the registration and analysis pages.",
+    },
+    "ws.open_sources": {"tr": "Kaynakları aç", "en": "Open sources"},
+    "ws.system": {"tr": "Sistem", "en": "System"},
+    "ws.first_check": {"tr": "İlk kontrol", "en": "First check"},
+    "ws.check_sources": {
+        "tr": "Veri kaynakları sayfaya bağlandı",
+        "en": "Data sources are wired up",
+    },
+    "ws.check_enroll": {
+        "tr": "Kayıt formu bir sonraki adımda",
+        "en": "The registration form is the next step",
+    },
+    "ws.check_analyze": {
+        "tr": "Analiz ve işler bir sonraki adımda",
+        "en": "Analysis and jobs are the next step",
+    },
+
+    # --- job strip ---------------------------------------------------------
+    "strip.idle": {"tr": "Hazır", "en": "Ready"},
+    "strip.job_details": {"tr": "İş ayrıntıları", "en": "Job details"},
+    "strip.single_slot": {"tr": "tek slot", "en": "single slot"},
+    "strip.single_slot_hint": {
+        "tr": "Sistemde tek ağır iş slotu vardır; yeni bir iş bu bitene kadar başlatılamaz.",
+        "en": "The system has one heavy job slot; a new job cannot start until this one finishes.",
+    },
+    "strip.job": {"tr": "İş", "en": "Job"},
+    "strip.running": {"tr": "Çalışıyor", "en": "Running"},
+
+    # --- shared job card ---------------------------------------------------
+    "job.kind": {"tr": "İş", "en": "Job"},
+    "job.progress": {"tr": "İş ilerlemesi", "en": "Job progress"},
+    "job.pause": {"tr": "Duraklat", "en": "Pause"},
+    "job.resume": {"tr": "Devam et", "en": "Resume"},
+    "job.stop": {"tr": "Durdur", "en": "Stop"},
+    "job.no_result": {
+        "tr": "Bu iş için kaydedilmiş bir sonuç yok.",
+        "en": "No stored result for this job.",
+    },
+    "job.working": {
+        "tr": "İş arka planda çalışıyor; bu kart otomatik güncellenir.",
+        "en": "The job runs in the background; this card updates itself.",
+    },
+    "job.refresh": {"tr": "Durumu yenile", "en": "Refresh status"},
+    "job.raw_result": {"tr": "İş sonucu", "en": "Job result"},
+    "job.csv": {"tr": "CSV indir", "en": "Download CSV"},
+    "job.results_soon": {
+        "tr": "Sonuç hazırlanıyor; iş bitince bu kart güncellenir.",
+        "en": "Preparing the result; this card updates when the job finishes.",
+    },
+
+    # --- result card: media, speakers, match -------------------------------
+    "result.waveform": {"tr": "Ses dalgası", "en": "Waveform"},
+    "result.audio_unsupported": {
+        "tr": "Tarayıcınız ses oynatmayı desteklemiyor.",
+        "en": "Your browser cannot play audio.",
+    },
+    "result.speaker_timeline": {"tr": "Konuşmacı zaman çizelgesi", "en": "Speaker timeline"},
+    "result.scores": {"tr": "Eşleşme skorları", "en": "Match scores"},
+    "result.match_table_caption": {"tr": "Eşleşme sonuçları", "en": "Match results"},
+    "result.col.speaker": {"tr": "Konuşmacı", "en": "Speaker"},
+    "result.col.metric": {"tr": "Metrik", "en": "Metric"},
+    "result.col.decision": {"tr": "Karar", "en": "Decision"},
+    "result.col.similarity": {"tr": "Benzerlik", "en": "Similarity"},
+    "result.col.candidate": {"tr": "Aday", "en": "Candidate"},
+    "result.col.score": {"tr": "Skor", "en": "Score"},
+    "result.dash": {"tr": "—", "en": "—"},
+    "result.gauge.raw": {
+        "tr": "ham benzerlik · olasılık değildir",
+        "en": "raw similarity · not a probability",
+    },
+    "result.gauge.metric": {"tr": "metrik", "en": "metric"},
+
+    # --- result card: emotion ---------------------------------------------
+    "result.emotion": {"tr": "Duygu analizi", "en": "Emotion analysis"},
+    "result.emotion.none": {
+        "tr": "Bu kayıtta duygu penceresi üretilmedi.",
+        "en": "No emotion window was produced for this recording.",
+    },
+    "result.sentiment_timeline": {"tr": "Duygu zaman çizelgesi", "en": "Sentiment timeline"},
+
+    # --- result card: transcript ------------------------------------------
+    "result.transcript": {"tr": "Konuşma metni", "en": "Transcript"},
+    "result.transcript.none": {
+        "tr": "Zaman damgalı metin segmenti üretilmedi.",
+        "en": "No timestamped text segment was produced.",
+    },
+    "result.transcript.hint": {
+        "tr": "Bir satıra tıklayın; ses oynatıcı o anda atlar.",
+        "en": "Click a line; the player jumps to that moment.",
+    },
+    "result.transcript.jump_title": {
+        "tr": "buraya git",
+        "en": "jump here",
+    },
+}
+# fmt: on
+
+
+def normalise_locale(value: Any) -> str:
+    """Return a supported locale code, or the default."""
+    text = str(value or "").strip().lower().replace("_", "-")
+    if not text:
+        return DEFAULT_LOCALE
+    primary = text.split("-", 1)[0]
+    return primary if primary in LOCALES else DEFAULT_LOCALE
+
+
+def _accept_language_locale(header: str) -> str | None:
+    """Pick the first supported locale from an Accept-Language header."""
+    for chunk in str(header or "").split(","):
+        tag = chunk.split(";", 1)[0].strip().lower().replace("_", "-")
+        primary = tag.split("-", 1)[0]
+        if primary in LOCALES:
+            return primary
+    return None
+
+
+def resolve_locale(cookie_value: Any = None, accept_language: str = "") -> str:
+    """Resolve the locale: explicit cookie first, then Accept-Language, then default."""
+    if cookie_value:
+        candidate = str(cookie_value).strip()
+        primary = candidate.split("-", 1)[0].lower()
+        if primary in LOCALES:
+            return primary
+    from_header = _accept_language_locale(accept_language)
+    return from_header or DEFAULT_LOCALE
+
+
+def translate(key: str, locale: str = DEFAULT_LOCALE, **params: Any) -> str:
+    """Look up a key, falling back to Turkish and then to the key itself.
+
+    Never raises and never returns an empty string, so a missing translation
+    degrades to readable Turkish instead of a raw key.
+    """
+    entry = CATALOG.get(key)
+    if entry is None:
+        return key
+    text = entry.get(locale) or entry.get(DEFAULT_LOCALE) or key
+    if params:
+        return text.format(**params)
+    return text
+
+
+def translator(locale: str) -> Any:
+    """Return a single-argument callable bound to `locale` for template use."""
+
+    def _t(key: str, **params: Any) -> str:
+        return translate(key, locale, **params)
+
+    return _t
+
+
+def js_strings(locale: str) -> dict[str, str]:
+    """Translated strings for `app.js`, as a flat `{key: text}` mapping."""
+    return {key: translate(key, locale) for key in CATALOG}

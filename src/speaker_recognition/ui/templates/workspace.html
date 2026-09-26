@@ -1,35 +1,35 @@
 {% extends "base.html" %}
-{% block title %}SesAtlas · Çalışma Alanı{% endblock %}
+{% block title %}SesAtlas · {{ t('shell.nav.workspace') }}{% endblock %}
 {% block content %}
 <section class="hero">
   <div>
-    <p class="eyebrow">Operatör çalışma alanı</p>
-    <h1>Ses kaynağından sonuca</h1>
-    <p class="lede">Kaynağı hazırlayın, konuşmacıları kaydedin veya mevcut katalogla analiz yapın.</p>
+    <p class="eyebrow">{{ t('ws.eyebrow') }}</p>
+    <h1>{{ t('ws.title') }}</h1>
+    <p class="lede">{{ t('ws.lede') }}</p>
   </div>
   <div class="hero-actions">
-    <a class="button primary" href="/ui/sources">Kaynak seç</a>
-    <a class="button secondary" href="/ui/enroll{% if selected_source %}?source={{ selected_source.id }}{% endif %}">Kayıt yap</a>
+    <a class="button primary" href="/ui/sources">{{ t('ws.choose_source') }}</a>
+    <a class="button secondary" href="/ui/enroll{% if selected_source %}?source={{ selected_source.id }}{% endif %}">{{ t('ws.enroll_now') }}</a>
   </div>
 </section>
 
-<ol class="workflow" aria-label="Ana iş akışı">
+<ol class="workflow" aria-label="{{ t('ws.flow_label') }}">
   <li class="workflow-step {% if active_page == 'workspace' %}current{% endif %}">
     <a href="/ui/sources">
       <span class="step-number">1</span>
-      <span><strong>Kaynak</strong><small>Ses dosyalarını hazırlayın</small></span>
+      <span><strong>{{ t('ws.step1') }}</strong><small>{{ t('ws.step1_help') }}</small></span>
     </a>
   </li>
   <li class="workflow-step {% if active_page == 'enroll' %}current{% endif %}">
     <a href="/ui/enroll{% if selected_source %}?source={{ selected_source.id }}{% endif %}">
       <span class="step-number">2</span>
-      <span><strong>Kayıt</strong><small>Konuşmacı profilini oluşturun</small></span>
+      <span><strong>{{ t('ws.step2') }}</strong><small>{{ t('ws.step2_help') }}</small></span>
     </a>
   </li>
   <li class="workflow-step {% if active_page == 'analyze' %}current{% endif %}">
     <a href="/ui/analyze{% if selected_source %}?source={{ selected_source.id }}{% endif %}">
       <span class="step-number">3</span>
-      <span><strong>Analiz</strong><small>Sonucu inceleyin ve dışa aktarın</small></span>
+      <span><strong>{{ t('ws.step3') }}</strong><small>{{ t('ws.step3_help') }}</small></span>
     </a>
   </li>
 </ol>
@@ -38,37 +38,37 @@
   <section class="card span-2">
     <div class="card-heading">
       <div>
-        <p class="eyebrow">Devam eden görev</p>
-        <h2>{% if selected_source %}{{ selected_source.name }}{% else %}Bir kaynak seçin{% endif %}</h2>
+        <p class="eyebrow">{{ t('ws.current_task') }}</p>
+        <h2>{% if selected_source %}{{ selected_source.name }}{% else %}{{ t('ws.pick_source') }}{% endif %}</h2>
       </div>
       {% if selected_source %}
-        <a href="/ui/sources">Değiştir</a>
+        <a href="/ui/sources">{{ t('ws.change') }}</a>
       {% endif %}
     </div>
     {% if selected_source %}
       <dl class="source-summary">
-        <div><dt>Tür</dt><dd>{{ selected_source.sourceType }}</dd></div>
-        <div><dt>Ses dosyası</dt><dd>{{ selected_source.stats.get('fileCount', 0) }}</dd></div>
-        <div><dt>Konuşmacı</dt><dd>{{ selected_source.stats.get('speakerCount', 0) }}</dd></div>
-        <div><dt>Toplam süre</dt><dd>{{ selected_source.stats.get('totalDurationSeconds', 0) | duration }}</dd></div>
+        <div><dt>{{ t('ws.stat_type') }}</dt><dd>{{ selected_source.sourceType }}</dd></div>
+        <div><dt>{{ t('ws.stat_files') }}</dt><dd>{{ selected_source.stats.get('fileCount', 0) }}</dd></div>
+        <div><dt>{{ t('ws.stat_speakers') }}</dt><dd>{{ selected_source.stats.get('speakerCount', 0) }}</dd></div>
+        <div><dt>{{ t('ws.stat_duration') }}</dt><dd>{{ selected_source.stats.get('totalDurationSeconds', 0) | duration }}</dd></div>
       </dl>
       <div class="button-row">
-        <a class="button primary" href="/ui/enroll?source={{ selected_source.id }}">Bu kaynaktan kayıt yap</a>
-        <a class="button secondary" href="/ui/analyze?source={{ selected_source.id }}">Bu kaynağı analiz et</a>
+        <a class="button primary" href="/ui/enroll?source={{ selected_source.id }}">{{ t('ws.enroll_from') }}</a>
+        <a class="button secondary" href="/ui/analyze?source={{ selected_source.id }}">{{ t('ws.analyze_this') }}</a>
       </div>
     {% else %}
-      <p class="muted">Kayıt ve analiz sayfalarında kullanılacak veri kaynağını buradan seçin.</p>
-      <a class="button primary" href="/ui/sources">Kaynakları aç</a>
+      <p class="muted">{{ t('ws.pick_source_help') }}</p>
+      <a class="button primary" href="/ui/sources">{{ t('ws.open_sources') }}</a>
     {% endif %}
   </section>
 
   <aside class="card">
-    <p class="eyebrow">Sistem</p>
-    <h2>İlk kontrol</h2>
+    <p class="eyebrow">{{ t('ws.system') }}</p>
+    <h2>{{ t('ws.first_check') }}</h2>
     <ul class="check-list">
-      <li><span class="check good">✓</span> Veri kaynakları sayfaya bağlandı</li>
-      <li><span class="check">→</span> Kayıt formu bir sonraki adımda</li>
-      <li><span class="check">→</span> Analiz ve işler bir sonraki adımda</li>
+      <li><span class="check good">✓</span> {{ t('ws.check_sources') }}</li>
+      <li><span class="check">→</span> {{ t('ws.check_enroll') }}</li>
+      <li><span class="check">→</span> {{ t('ws.check_analyze') }}</li>
     </ul>
     {% if source_warning %}
       <p class="notice warning">{{ source_warning }}</p>

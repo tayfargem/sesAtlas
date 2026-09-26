@@ -2,7 +2,7 @@
 
 Target repo: `/home/tyf/spid/sesAtlas`
 Baseline at plan time: `0.50.2` (commit `43a8948`), working tree clean.
-Status: **in progress.** Phases A and B are approved and executing; Phase D is blocked on
+Status: **in progress.** Phases A, B and C are delivered; Phase D is blocked on
 owner decisions.
 
 **Owner decisions applied to this plan:**
@@ -231,6 +231,37 @@ commit time.
 
 ---
 
+## 6a. Phase C — shell and chrome
+
+Not part of `revizeUI.md`; these came out of the UI review that was folded into
+`docs/interface/ui-standard.md` §8. Recorded here so the plan stays the single ledger of what
+the shell does and does not have.
+
+- [x] **C1 Turkish/English language switch.**
+  **Delivered:** the whole operator chrome is localised — every template, the HTMX-swapped job
+  partial, and the strings `app.js` writes — into a 328-key catalogue in
+  `src/speaker_recognition/ui/i18n.py`. Turkish stays the source language and the lookup
+  fallback, so a missing entry degrades to readable Turkish, never to a raw key.
+  **Translated presentation only.** API paths, payload fields, configuration keys *and their
+  values*, job `kind`/`state`, speaker types and CSV headers stay English, because scripts,
+  logs and API clients read them (rule 10). Operator-entered data is never translated.
+  **Server-rendered, not a client swap.** Rule 6 makes the server HTML the single source of
+  truth, a browser-side swap would leave the page half-translated without JavaScript, and it
+  would need the shared client store rule 4 forbids. `app.js` reads the resolved catalogue
+  from a JSON blob the shell and the swapped partial both inject, with a Turkish fallback map.
+  **Works without JavaScript:** the switch is two plain links to `GET /ui/lang/{locale}?next=…`
+  that set the `sesatlas-lang` cookie and 303 back. `next` is validated same-origin.
+  **Bug found on the way:** five HTMX partial render paths bypassed `_context()` and would
+  have raised `t is undefined`; they now share one `_partial()` helper.
+
+The two remaining review observations stay deferred: a recent-result summary on the workspace
+for resuming without opening Jobs, and source readiness / catalog coverage beside the primary
+action. Neither is a correctness problem; both are additions, not gaps.
+
+Commits: one `feat` commit per step, in order. Version numbers are assigned at commit time.
+
+---
+
 ## 7. Phase D — decision-gated (BLOCKED, do not start)
 
 These need owner answers. Each is **backend work first**; none benefit from a frontend rewrite.
@@ -284,6 +315,7 @@ file instead.**
 | B1 | Playwright: SSE-driven updates; terminal render once; no leaked connection |
 | B2 | Unit + Playwright: busy rejection is explicit, not a hang |
 | B3 | Playwright: toggle persists; OS change does not override an explicit choice |
+| C1 | Playwright: switch translates the shell, persists across pages, works as a plain link; unit: no template or JS key is missing from the catalogue, no English entry contains Turkish characters, no off-site redirect |
 
 Every step additionally runs: `pytest tests/unit`, `ruff check .`, `mypy`.
 Phase A–B steps run `tests/integration/test_ui_smoke.py`.
@@ -329,6 +361,7 @@ re-implement a partial in JavaScript).
 
 **Deferred UX observations**, not in scope here, recorded so the docs do not drift again: a
 recent-result summary on the workspace for resuming without opening Jobs, and source readiness /
-catalog coverage beside the primary action.
+catalog coverage beside the primary action. Both are noted in §6a as still deferred; the
+language switch that shared that review round is delivered as C1.
 
 Phase D remains unstarted until its gate questions are answered.

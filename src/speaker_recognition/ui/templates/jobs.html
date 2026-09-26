@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% block title %}SesAtlas · İşler{% endblock %}
+{% block title %}SesAtlas · {{ t('shell.nav.jobs') }}{% endblock %}
 {% block content %}
 <section class="page-heading">
   <div>
-    <p class="eyebrow">Operasyonlar</p>
-    <h1>İşler</h1>
-    <p class="lede">Kalıcı iş geçmişi ve aktif ilerleme burada görünür.</p>
+    <p class="eyebrow">{{ t('jobs.eyebrow') }}</p>
+    <h1>{{ t('jobs.title') }}</h1>
+    <p class="lede">{{ t('jobs.lede') }}</p>
   </div>
-  <a class="button secondary" href="/ui/workspace">Çalışma alanına dön</a>
+  <a class="button secondary" href="/ui/workspace">{{ t('src.back') }}</a>
 </section>
 
 {% if selected_job %}
-  <section class="job-panel" aria-label="Seçili iş">
+  <section class="job-panel" aria-label="{{ t('jobs.selected_label') }}">
     {% include "partials/job_detail.html" %}
   </section>
 {% endif %}
@@ -20,8 +20,8 @@
   {% if jobs %}
     <div class="table-wrap">
       <table>
-        <caption class="sr-only">Son işler</caption>
-        <thead><tr><th scope="col">Tür</th><th scope="col">Durum</th><th scope="col">Aşama</th><th scope="col">İlerleme</th><th scope="col">Güncelleme</th><th scope="col"><span class="sr-only">Aç</span></th></tr></thead>
+        <caption class="sr-only">{{ t('jobs.table_caption') }}</caption>
+        <thead><tr><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('jobs.col.phase') }}</th><th scope="col">{{ t('jobs.col.progress') }}</th><th scope="col">{{ t('jobs.col.updated') }}</th><th scope="col"><span class="sr-only">{{ t('jobs.open') }}</span></th></tr></thead>
         <tbody>
           {% for job in jobs %}
             <tr>
@@ -30,14 +30,14 @@
               <td>{{ job.get('phase', '—') }}</td>
               <td>{% if job.get('total') %}{{ job.get('done', 0) }} / {{ job.get('total') }}{% else %}—{% endif %}</td>
               <td><time>{{ job.get('updatedAt', '—') }}</time></td>
-              <td><a class="link-button" href="/ui/jobs?job={{ job.get('jobId', '') }}">Görüntüle</a></td>
+              <td><a class="link-button" href="/ui/jobs?job={{ job.get('jobId', '') }}">{{ t('jobs.view') }}</a></td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   {% else %}
-    <div class="empty-state"><h2>Henüz iş yok</h2><p>Kayıt ve analiz işlemleri başladığında burada listelenecek.</p></div>
+    <div class="empty-state"><h2>{{ t('jobs.empty.title') }}</h2><p>{{ t('jobs.empty.help') }}</p></div>
   {% endif %}
 </section>
 {% endblock %}

@@ -1,0 +1,120 @@
+"""The presentation catalogue must stay complete and in sync with its users.
+
+Localisation is presentation-only and server-side, so two failure modes are
+worth guarding mechanically:
+
+1. a template or ``app.js`` asks for a key that is not in the catalogue, which
+   would render the raw key to the operator;
+2. a key exists for Turkish but not English (or vice versa), which would
+   silently fall back and leave part of the page in the other language.
+"""
+
+import re
+from importlib.resources import files
+from pathlib import Path
+
+import pytest
+
+from speaker_recognition.ui.i18n import CATALOG, DEFAULT_LOCALE, LOCALES
+
+_TEMPLATES = Path(str(files("speaker_recognition") / "ui" / "templates"))
+_TEMPLATE_KEY = re.compile(r"""\bt\(\s*['"]([a-z0-9_.]+)['"]""")
+_JS_KEY = re.compile(r"""\bt\(\s*['"]([a-z0-9_.]+)['"]""")
+
+
+def _template_keys() -> set[str]:
+    keys: set[str] = set()
+    for path in _TEMPLATES.rglob("*.html"):
+        keys |= set(_TEMPLATE_KEY.findall(path.read_text(encoding="utf-8")))
+    return keys
+
+
+def _js_keys() -> set[str]:
+    source = (Path(str(files("speaker_recognition") / "ui" / "static" / "app.js"))).read_text(
+        encoding="utf-8"
+    )
+    return set(_JS_KEY.findall(source))
+
+
+@pytest.mark.parametrize("locale", LOCALES)
+def test_every_catalog_key_is_translated_in_every_locale(locale: str) -> None:
+    missing = [key for key, entry in CATALOG.items() if not (entry.get(locale) or "").strip()]
+    assert not missing, f"catalog keys with no {locale} text: {missing}"
+
+
+def test_every_key_used_by_a_template_exists() -> None:
+    unknown = sorted(_template_keys() - set(CATALOG))
+    assert not unknown, f"templates reference unknown catalogue keys: {unknown}"
+
+
+def test_every_key_used_by_app_js_exists() -> None:
+    unknown = sorted(_js_keys() - set(CATALOG))
+    assert not unknown, f"app.js references unknown catalogue keys: {unknown}"
+
+
+def test_turkish_is_the_source_language() -> None:
+    """Turkish is the fallback, so no key may be authored without it."""
+    missing = [
+        key for key, entry in CATALOG.items() if not (entry.get(DEFAULT_LOCALE) or "").strip()
+    ]
+    assert not missing, f"catalog keys with no {DEFAULT_LOCALE} text: {missing}"
+
+
+def test_english_entries_are_actually_english() -> None:
+    """A copy-pasted Turkish string is the likeliest authoring mistake."""
+    turkish_markers = ("ğ", "ü", "ş", "ı", "İ", "ç", "ö")
+    offenders = [
+        key
+        for key, entry in CATALOG.items()
+        if any(marker in (entry.get("en") or "") for marker in turkish_markers)
+    ]
+    assert not offenders, f"English entries still contain Turkish characters: {offenders}"
+
+
+def test_switching_locale_changes_the_rendered_page(demo_config) -> None:
+    """The shell follows the locale cookie in both directions."""
+    from fastapi.testclient import TestClient
+
+    from speaker_recognition.api.app import create_app
+
+    with TestClient(create_app(demo_config)) as client:
+        default = client.get("/ui/workspace")
+        assert default.status_code == 200
+        assert "Kaynaklar" in default.text
+        assert '<html lang="tr"' in default.text
+
+        client.get("/ui/lang/en", params={"next": "/ui/workspace"}, follow_redirects=False)
+        english = client.get("/ui/workspace")
+        assert english.status_code == 200
+        assert '<html lang="en"' in english.text
+        assert "Sources" in english.text
+        assert "Kaynaklar" not in english.text
+
+        client.get("/ui/lang/tr", params={"next": "/ui/workspace"}, follow_redirects=False)
+        back = client.get("/ui/workspace")
+        assert "Kaynaklar" in back.text
+
+
+def test_locale_route_refuses_offsite_redirects() -> None:
+    """`next` is a same-origin path only; an external target is ignored."""
+    from fastapi.testclient import TestClient
+
+    from speaker_recognition.api.app import create_app
+    from speaker_recognition.config import load_config
+
+    root = Path(__file__).resolve().parents[2]
+    config = load_config(
+        root / "config" / "base.yaml",
+        ["app.device=cpu", "embedding.provider=fake", "embedding.model=deterministic"],
+    )
+    with TestClient(create_app(config)) as client:
+        response = client.get(
+            "/ui/lang/en", params={"next": "https://example.com/evil"}, follow_redirects=False
+        )
+        assert response.status_code == 303
+        assert response.headers["location"] == "/ui/workspace"
+
+        protocol_relative = client.get(
+            "/ui/lang/en", params={"next": "//example.com/evil"}, follow_redirects=False
+        )
+        assert protocol_relative.headers["location"] == "/ui/workspace"

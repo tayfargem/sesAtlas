@@ -4,38 +4,38 @@
     {% if source.get('managed', True) %}
       <small class="path-text" title="{{ source.path }}">{{ source.path }}</small>
     {% else %}
-      <small class="muted">Yerleşik kayıt</small>
+      <small class="muted">{{ t('src.builtin') }}</small>
     {% endif %}
   </th>
   <td><span class="badge">{{ source.sourceType }}</span></td>
   <td>
-    <span>{{ source.stats.get('fileCount', 0) }} dosya</span>
-    <small>{{ source.stats.get('speakerCount', 0) }} konuşmacı · {{ source.stats.get('totalDurationSeconds', 0) | duration }}</small>
+    <span>{{ source.stats.get('fileCount', 0) }} {{ t('src.files') }}</span>
+    <small>{{ source.stats.get('speakerCount', 0) }} {{ t('src.speakers') }} · {{ source.stats.get('totalDurationSeconds', 0) | duration }}</small>
   </td>
   <td class="actions-cell">
     <div class="button-row compact">
-      <a class="button secondary" href="/ui/enroll?source={{ source.id }}">Kayıt</a>
-      <a class="button secondary" href="/ui/analyze?source={{ source.id }}">Analiz</a>
+      <a class="button secondary" href="/ui/enroll?source={{ source.id }}">{{ t('src.action_enroll') }}</a>
+      <a class="button secondary" href="/ui/analyze?source={{ source.id }}">{{ t('src.action_analyze') }}</a>
       {% if source.get('managed', True) %}
         <form method="post" action="{{ url_for('toggle_source_ui', source_id=source.id) }}"
               hx-post="{{ url_for('toggle_source_ui', source_id=source.id) }}"
               hx-target="#source-row-{{ source.id }}" hx-swap="outerHTML">
           <button class="button secondary" type="submit">
-            {{ 'Devre dışı' if source.enabled else 'Etkinleştir' }}
+            {{ t('src.disable') if source.enabled else t('src.enable') }}
           </button>
         </form>
         <form method="post" action="{{ url_for('delete_source_ui', source_id=source.id) }}"
               hx-post="{{ url_for('delete_source_ui', source_id=source.id) }}"
-              hx-confirm="Bu kaynağı kaldırmak istediğinize emin misiniz?"
+              hx-confirm="{{ t('src.remove_confirm') }}"
               hx-target="#source-list" hx-swap="outerHTML">
-          <button class="button danger" type="submit">Kaldır</button>
+          <button class="button danger" type="submit">{{ t('src.remove') }}</button>
         </form>
       {% endif %}
     </div>
     <a class="link-button"
        href="{{ url_for('source_inventory_partial', source_id=source.id) }}"
        hx-get="{{ url_for('source_inventory_partial', source_id=source.id) }}"
-       hx-target="#inventory-{{ source.id }}" hx-swap="innerHTML">Envanteri göster</a>
+       hx-target="#inventory-{{ source.id }}" hx-swap="innerHTML">{{ t('src.show_inventory') }}</a>
     <div id="inventory-{{ source.id }}" class="inventory" aria-live="polite"></div>
   </td>
 </tr>
