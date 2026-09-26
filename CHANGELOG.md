@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.60.0] - 2026-09-26
+
+- feat: Add a resume summary and readiness figures to the operator workspace. The workspace hero now reports source readiness and catalog coverage beside the primary action, and a new grid card links to the newest completed durable job that carries a result, so an operator can resume without opening Jobs. Coverage is read inside the runtime lease and degrades to a readable unavailable label instead of failing the page; the summary reads JobStore rather than the live manager and therefore survives a restart. Copy is added to both locale catalogues and covered by two deterministic unit tests, with the UI standard, API/UI reference and UI adoption plan updated to record the delivered C2/C3 observations.
+
 ## [0.59.2] - 2026-09-26
 
 - fix: Localise the duration units and stop rendering an empty score chart. The duration filter read Turkish units whatever the locale, so English pages showed sn/dk/sa; it now reads the page translator through the catalogue, and the app.js chart label and timeline tooltip come from the same catalogue. The score chart is revealed only after Chart.js paints a canvas, so a result with no candidate scores or a blocked CDN falls back to the match table instead of a blank bordered box.

@@ -254,9 +254,20 @@ the shell does and does not have.
   **Bug found on the way:** five HTMX partial render paths bypassed `_context()` and would
   have raised `t is undefined`; they now share one `_partial()` helper.
 
-The two remaining review observations stay deferred: a recent-result summary on the workspace
-for resuming without opening Jobs, and source readiness / catalog coverage beside the primary
-action. Neither is a correctness problem; both are additions, not gaps.
+- [x] **C2 Workspace source readiness and catalog coverage.**
+  **Delivered:** the workspace hero carries the readiness figures beside the primary
+  action — `Kaynak: ready/total hazır` over the visible sources, and
+  `Katalog: covered/total konuşmacı` counting active speakers with at least one profile.
+  Coverage is read inside the runtime lease and degrades to `Katalog: okunamadı` when the
+  runtime is unreachable, rather than failing the page.
+- [x] **C3 Recent-result summary on the workspace.**
+  **Delivered:** a card in the workspace grid links to the newest completed durable job
+  that carries a result, so an operator can resume without opening Jobs. It reads
+  `JobStore` rather than the live manager, so the summary survives a restart; with no
+  completed result it shows an empty state that links to Jobs.
+
+The two review observations that C1 left open are now delivered as C2 and C3; no items
+remain deferred.
 
 Commits: one `feat` commit per step, in order. Version numbers are assigned at commit time.
 
@@ -359,9 +370,9 @@ hard rules — in particular rule 1/2 (native form and fallback paths keep worki
 global store), and rule 6 (server-rendered HTML stays the single source of truth; do not
 re-implement a partial in JavaScript).
 
-**Deferred UX observations**, not in scope here, recorded so the docs do not drift again: a
-recent-result summary on the workspace for resuming without opening Jobs, and source readiness /
-catalog coverage beside the primary action. Both are noted in §6a as still deferred; the
-language switch that shared that review round is delivered as C1.
+**Deferred UX observations:** none remain. The two observations recorded after the language
+switch — a recent-result summary on the workspace for resuming without opening Jobs, and
+source readiness / catalog coverage beside the primary action — are delivered as C2 and C3
+in §6a.
 
 Phase D remains unstarted until its gate questions are answered.
