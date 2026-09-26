@@ -19,8 +19,19 @@ dokümanlardaki **mevcut uygulama** ve **alternatif tasarım** ifadeleri özelli
 | Enrollment ve SQLite | [enrollment-and-persistence.md](enrollment-and-persistence.md) | `enrollment/`, `persistence/` |
 | Benchmark ve veri setleri | [benchmark-and-datasets.md](benchmark-and-datasets.md) | `benchmark/`, `scripts/` |
 | REST API, kullanıcı ekranı ve ayarlar | [api-ui-and-configuration.md](api-ui-and-configuration.md) | `api/`, `config/` |
+| Arayüz standardı ve yasaklar | [obey_UI.md](obey_UI.md) | `ui/templates/`, `ui/static/` |
 | Bilinen sınırlar ve açık teknik borç | [known-limitations.md](known-limitations.md) | Uygulamanın bütünü |
 | İndirilmeyen büyük dosyaların envanteri | [artifacts.md](artifacts.md) | `scripts/download_models.py` |
+
+## Yönergeler ve planlar
+
+| Doküman | Durum |
+|---|---|
+| [obey_UI.md](obey_UI.md) | Yürürlükteki arayüz standardı: yığın, katı kurallar, katman sınırları, bilinen sınırlar |
+| [plan_us.md](plan_us.md) | Operator/admin arayüzünün teslim edilen kapsamı ve kapsam dışı maddeler |
+| [sesatlas-engine-split.md](sesatlas-engine-split.md) | Motor/uygulama ayrımı (`sa_core`, `sa_speaker`, `sa_stt`, `sa_tts`, `sa_emotion`, `sa_app`) — uygulanacak |
+| [revize-ui-adoption.md](revize-ui-adoption.md) | Sonuç görselleştirme ve kuyruk işi (Faz 0/A/B); Faz D sahip kararlarına bağlı |
+| [plan_tts.md](plan_tts.md) | TTS entegrasyonu — ayrı proje, henüz uygulanmadı |
 
 ## Uçtan uca akış
 
