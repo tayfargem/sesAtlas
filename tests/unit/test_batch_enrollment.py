@@ -6,14 +6,14 @@ from types import SimpleNamespace
 import pytest
 
 from sa_core.exceptions import EnrollmentValidationError
-from speaker_recognition.domain.models import EnrollmentResult
-from speaker_recognition.enrollment.batch import (
+from sa_speaker.enrollment.batch import (
     BatchEnrollmentEntry,
     enroll_batch,
     entries_from_directory,
     entries_from_external_mapping,
     entries_from_manifest,
 )
+from sa_speaker.types import EnrollmentResult
 
 
 def test_directory_input_uses_immediate_folder_name_as_speaker_id(tmp_path):

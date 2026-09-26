@@ -1,4 +1,3 @@
-- [ ] Phase 4: move speaker engine modules into sa_speaker/ and add the SpeakerEngine facade
 - [ ] Phase 5: move host layer into sa_app/, split api/app.py into routers, add config/assembly.py
 - [ ] Phase 6: packaging config, sa_tts slot, boundary and import-isolation tests
 - [ ] Phase 7: delete the compat shim, re-point scripts and tests, update docs

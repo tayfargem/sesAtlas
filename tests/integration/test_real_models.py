@@ -3,8 +3,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from speaker_recognition.config.models import EmbeddingConfig
-from speaker_recognition.embedding import create_embedder
+from sa_speaker.config import EmbeddingConfig
+from sa_speaker.embedding import create_embedder
 
 
 @pytest.mark.integration

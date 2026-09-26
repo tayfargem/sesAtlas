@@ -1,5 +1,5 @@
-from speaker_recognition.domain.models import SpeakerCandidate
-from speaker_recognition.identification import decide_identity
+from sa_speaker.identification import decide_identity
+from sa_speaker.types import SpeakerCandidate
 
 
 def candidates(first=0.8, second=0.6):

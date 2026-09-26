@@ -1,12 +1,12 @@
 import numpy as np
 
-from speaker_recognition.config.models import IdentificationConfig
-from speaker_recognition.domain.models import (
+from sa_core.types import SpeechSegment
+from sa_speaker.config import IdentificationConfig
+from sa_speaker.identification import SpeakerIdentifier, SpeakerVerifier
+from sa_speaker.types import (
     SpeakerCandidate,
     SpeakerProfile,
-    SpeechSegment,
 )
-from speaker_recognition.identification import SpeakerIdentifier, SpeakerVerifier
 
 
 class _Search:

@@ -12,18 +12,19 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 
-import speaker_recognition.enrollment.service as service_module
+import sa_speaker.enrollment.service as service_module
+from sa_core.config.models import AudioConfig
 from sa_core.exceptions import EnrollmentValidationError
-from speaker_recognition.config.models import AudioConfig, EnrollmentConfig
-from speaker_recognition.domain.models import (
+from sa_core.types import (
     AudioData,
     AudioStream,
     DiarizedSegment,
-    SpeakerReference,
     SpeechSegment,
 )
-from speaker_recognition.enrollment import EnrollmentService, register_gsm_recordings_split
-from speaker_recognition.persistence import SpeakerRepository
+from sa_speaker.config import EnrollmentConfig
+from sa_speaker.enrollment import EnrollmentService, register_gsm_recordings_split
+from sa_speaker.persistence import SpeakerRepository
+from sa_speaker.types import SpeakerReference
 
 
 class _StubEmbedder:

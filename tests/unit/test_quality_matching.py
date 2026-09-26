@@ -1,8 +1,12 @@
 import numpy as np
 
-from speaker_recognition.config.models import ApplicationConfig, SigmoidCalibrationProfile
-from speaker_recognition.domain.models import QueryEmbeddingSet, SpeakerReference
-from speaker_recognition.matching import score_speaker
+from sa_speaker.config import SigmoidCalibrationProfile
+from sa_speaker.matching import score_speaker
+from sa_speaker.types import (
+    QueryEmbeddingSet,
+    SpeakerReference,
+)
+from speaker_recognition.config.models import ApplicationConfig
 
 
 def _reference(

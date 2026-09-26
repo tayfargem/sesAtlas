@@ -9,9 +9,12 @@ import math
 import numpy as np
 import pytest
 
-from speaker_recognition.config.models import FaissConfig, SearchConfig
-from speaker_recognition.domain.models import SpeakerProfile
-from speaker_recognition.search.faiss_search import FaissSearchBackend
+from sa_speaker.config import (
+    FaissConfig,
+    SearchConfig,
+)
+from sa_speaker.search.faiss_search import FaissSearchBackend
+from sa_speaker.types import SpeakerProfile
 
 
 def _backend(tmp_path, l2_transform: str = "exponential", centroid_top_k: int = 1):

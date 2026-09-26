@@ -1,17 +1,17 @@
-"""Engine configuration sections plus the aggregate `ApplicationConfig`.
+"""The aggregate `ApplicationConfig` plus the host-owned configuration sections.
 
 The shared sections (paths, audio, VAD, diarization, logging, app mode) live in
-`sa_core.config.models`; the sections owned by an engine are declared here
-until the engine split moves them. `ApplicationConfig` assembles every section
-with the same field names and defaults as before, so `config/*.yaml` is
-unchanged. The host layer replaces this module with
-`sa_app/config/assembly.py` once every engine owns its own sections.
+`sa_core.config.models`, the speaker sections in `sa_speaker.config`, the
+emotion section in `sa_emotion.config` and the speech-to-text section in
+`sa_stt.config`. What is left here is what the host layer owns: the benchmark
+and API sections, the aggregate itself, and the fingerprint helpers.
+`ApplicationConfig` assembles every section with the same field names and
+defaults as before, so `config/*.yaml` is unchanged. The host layer replaces
+this module with `sa_app/config/assembly.py` in the next split phase.
 """
 
-import json
-from hashlib import sha256
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import Field, model_validator
 
@@ -30,344 +30,41 @@ from sa_core.config.models import (
 from sa_core.config.models import (
     VadRobustnessConfig as VadRobustnessConfig,
 )
-from sa_core.utils.device import DevicePreference
 from sa_emotion.config import EmotionConfig as EmotionConfig
+from sa_speaker.config import (
+    EmbeddingConfig as EmbeddingConfig,
+)
+from sa_speaker.config import (
+    EnrollmentConfig as EnrollmentConfig,
+)
+from sa_speaker.config import (
+    IdentificationConfig as IdentificationConfig,
+)
+from sa_speaker.config import (
+    IdentificationMetricProfile as IdentificationMetricProfile,
+)
+from sa_speaker.config import (
+    SearchConfig as SearchConfig,
+)
+from sa_speaker.config import (
+    SpeakerManagementConfig as SpeakerManagementConfig,
+)
+from sa_speaker.config import (
+    VerificationConfig as VerificationConfig,
+)
+from sa_speaker.config import (
+    VerificationMetricProfile as VerificationMetricProfile,
+)
+from sa_speaker.config import (
+    compare_configs as compare_configs,
+)
+from sa_speaker.config import (
+    compute_fingerprint as compute_fingerprint,
+)
+from sa_speaker.config import (
+    extract_extraction_config as extract_extraction_config,
+)
 from sa_stt.config import STTConfig as STTConfig
-
-
-class EmbeddingConfig(StrictModel):
-    provider: Literal["redimnet2", "campplus", "ecapa", "fake"] = "campplus"
-    model: str = "campplus_cn_common"
-    device: DevicePreference = "auto"
-    l2_normalize: bool = True
-    batch_size: int = Field(8, ge=1)
-    min_segment_seconds: float = Field(1.0, gt=0)
-    segment_aggregation: Literal["centroid", "duration_weighted_centroid"] = (
-        "duration_weighted_centroid"
-    )
-    window_seconds: float = Field(3.0, gt=0)
-    window_hop_seconds: float = Field(1.5, gt=0)
-    max_query_windows: int = Field(6, ge=1)
-
-    @model_validator(mode="after")
-    def validate_windowing(self) -> "EmbeddingConfig":
-        if self.window_hop_seconds > self.window_seconds:
-            raise ValueError("embedding.window_hop_seconds cannot exceed window_seconds")
-        return self
-
-
-class FaissConfig(StrictModel):
-    index_type: Literal["flat_ip", "ivf_flat", "hnsw"] = "flat_ip"
-    use_gpu: bool = False
-    nlist: int = Field(
-        64, ge=1, description="IVF cluster count for approximate float/binary indices"
-    )
-    nprobe: int = Field(4, ge=1, description="IVF clusters probed per query")
-
-    @model_validator(mode="after")
-    def validate_index_clusters(self) -> "FaissConfig":
-        if self.index_type == "ivf_flat" and self.nprobe > self.nlist:
-            raise ValueError("search.faiss.nprobe cannot exceed search.faiss.nlist")
-        return self
-
-
-class HybridMetricConfig(StrictModel):
-    cosine_weight: float = Field(0.8, ge=0, le=1)
-    hamming_weight: float = Field(0.2, ge=0, le=1)
-
-    @model_validator(mode="after")
-    def validate_weights(self) -> "HybridMetricConfig":
-        if abs(self.cosine_weight + self.hamming_weight - 1.0) > 1e-6:
-            raise ValueError("search.hybrid cosine_weight and hamming_weight must sum to 1")
-        return self
-
-
-class SigmoidCalibrationProfile(StrictModel):
-    enabled: bool = False
-    sigmoid_a: float = Field(1.0, description="Platt scaling slope")
-    sigmoid_b: float = Field(0.0, description="Platt scaling intercept")
-
-
-class ScoreCalibrationConfig(StrictModel):
-    enabled: bool = False
-    sigmoid_a: float = Field(1.0, description="Legacy default Platt scaling slope")
-    sigmoid_b: float = Field(0.0, description="Legacy default Platt scaling intercept")
-    metric_profiles: dict[str, SigmoidCalibrationProfile] = Field(
-        default_factory=lambda: {
-            metric: SigmoidCalibrationProfile() for metric in ("cosine", "l2", "hamming", "hybrid")
-        }
-    )
-
-    @model_validator(mode="after")
-    def validate_metric_profiles(self) -> "ScoreCalibrationConfig":
-        missing = {"cosine", "l2", "hamming", "hybrid"} - set(self.metric_profiles)
-        if missing:
-            raise ValueError(
-                "search.score_calibration.metric_profiles is missing: " + ", ".join(sorted(missing))
-            )
-        return self
-
-    def for_metric(self, metric: str) -> SigmoidCalibrationProfile:
-        profile = self.metric_profiles[metric]
-        if (
-            self.enabled
-            and not profile.enabled
-            and profile.sigmoid_a == 1.0
-            and profile.sigmoid_b == 0.0
-        ):
-            return SigmoidCalibrationProfile(
-                enabled=True, sigmoid_a=self.sigmoid_a, sigmoid_b=self.sigmoid_b
-            )
-        return profile
-
-
-MatchingMetric = Literal["cosine", "l2", "hamming", "hybrid"]
-L2Transform = Literal["linear", "exponential", "squared"]
-
-
-class SearchConfig(StrictModel):
-    enabled: bool = True
-    backend: Literal["numpy", "faiss"] = "faiss"
-    metric: MatchingMetric = "hybrid"
-    l2_transform: L2Transform = "linear"
-    top_k: int = Field(5, ge=1)
-    reference_top_k: int = Field(200, ge=1)
-    centroid_top_k: int = Field(50, ge=1)
-    max_candidate_speakers: int = Field(100, ge=1)
-    rerank_top_m: int = Field(3, ge=1)
-    reference_evidence_weight: float = Field(0.75, ge=0, le=1)
-    centroid_evidence_weight: float = Field(0.25, ge=0, le=1)
-    simhash_bits: Literal[256] = 256
-    simhash_seed: int = 1701
-    require_calibration: bool = False
-    hybrid: HybridMetricConfig = Field(default_factory=HybridMetricConfig)
-    score_calibration: ScoreCalibrationConfig = Field(default_factory=ScoreCalibrationConfig)
-    duration_saturation_seconds: float = Field(
-        10.0,
-        gt=0,
-        description="Reference quality weighting cap; kept in sync with enrollment setting",
-    )
-    vad_activity_weight: float = Field(0.0, ge=0, le=1)
-    snr_weight: float = Field(0.0, ge=0, le=1)
-    snr_saturation_db: float = Field(20.0, gt=0)
-    on_mismatch: Literal["fail", "rebuild"] = "fail"
-    faiss: FaissConfig = Field(default_factory=FaissConfig)
-
-    @model_validator(mode="after")
-    def validate_evidence_weights(self) -> "SearchConfig":
-        if abs(self.reference_evidence_weight + self.centroid_evidence_weight - 1.0) > 1e-6:
-            raise ValueError(
-                "search reference_evidence_weight and centroid_evidence_weight must sum to 1"
-            )
-        if self.max_candidate_speakers < self.top_k:
-            raise ValueError("search.max_candidate_speakers cannot be smaller than top_k")
-        return self
-
-
-class IdentificationMetricProfile(StrictModel):
-    similarity_threshold: float = Field(0.7, ge=-1, le=1)
-    min_top1_top2_margin: float = Field(0.05, ge=0, le=2)
-
-
-def _identification_profiles() -> dict[str, IdentificationMetricProfile]:
-    return {
-        "cosine": IdentificationMetricProfile(similarity_threshold=0.70, min_top1_top2_margin=0.05),
-        "l2": IdentificationMetricProfile(similarity_threshold=0.613, min_top1_top2_margin=0.03),
-        "hamming": IdentificationMetricProfile(
-            similarity_threshold=0.70, min_top1_top2_margin=0.05
-        ),
-        "hybrid": IdentificationMetricProfile(similarity_threshold=0.82, min_top1_top2_margin=0.03),
-    }
-
-
-class IdentificationConfig(StrictModel):
-    enabled: bool = True
-    open_set: bool = True
-    similarity_threshold: float = Field(0.7, ge=-1, le=1)
-    min_top1_top2_margin: float = Field(0.05, ge=0, le=2)
-    metric_profiles: dict[str, IdentificationMetricProfile] = Field(
-        default_factory=_identification_profiles
-    )
-
-    @model_validator(mode="after")
-    def validate_metric_profiles(self) -> "IdentificationConfig":
-        missing = {"cosine", "l2", "hamming", "hybrid"} - set(self.metric_profiles)
-        if missing:
-            raise ValueError(
-                "identification.metric_profiles is missing: " + ", ".join(sorted(missing))
-            )
-        return self
-
-    def profile_for(self, metric: str) -> IdentificationMetricProfile:
-        if metric == "cosine":
-            return IdentificationMetricProfile(
-                similarity_threshold=self.similarity_threshold,
-                min_top1_top2_margin=self.min_top1_top2_margin,
-            )
-        return self.metric_profiles[metric]
-
-
-class VerificationMetricProfile(StrictModel):
-    similarity_threshold: float = Field(0.7, ge=-1, le=1)
-
-
-def _verification_profiles() -> dict[str, VerificationMetricProfile]:
-    return {
-        "cosine": VerificationMetricProfile(similarity_threshold=0.70),
-        "l2": VerificationMetricProfile(similarity_threshold=0.613),
-        "hamming": VerificationMetricProfile(similarity_threshold=0.70),
-        "hybrid": VerificationMetricProfile(similarity_threshold=0.82),
-    }
-
-
-class VerificationConfig(StrictModel):
-    similarity_threshold: float = Field(0.7, ge=-1, le=1)
-    metric_profiles: dict[str, VerificationMetricProfile] = Field(
-        default_factory=_verification_profiles
-    )
-
-    @model_validator(mode="after")
-    def validate_metric_profiles(self) -> "VerificationConfig":
-        missing = {"cosine", "l2", "hamming", "hybrid"} - set(self.metric_profiles)
-        if missing:
-            raise ValueError(
-                "verification.metric_profiles is missing: " + ", ".join(sorted(missing))
-            )
-        return self
-
-    def threshold_for(self, metric: str) -> float:
-        if metric == "cosine":
-            return self.similarity_threshold
-        return self.metric_profiles[metric].similarity_threshold
-
-
-class EnrollmentConfig(StrictModel):
-    aggregation: Literal["centroid", "multi_reference", "sub_center"] = "multi_reference"
-    max_sub_centers: int = Field(3, ge=1, le=8)
-    sub_center_split_threshold: float = Field(0.15, ge=0, le=1)
-    min_total_speech_seconds: float = Field(20.0, gt=0)
-    max_total_speech_seconds: float = Field(180.0, gt=0)
-    spread_sampling: bool = True
-    spread_window_seconds: float = Field(30.0, gt=0)
-    spread_per_file_seconds: float = Field(12.0, gt=0)
-    min_reference_speech_seconds: float = Field(2.0, gt=0)
-    max_clipping_ratio: float = Field(0.05, ge=0, le=1)
-    duration_saturation_seconds: float = Field(10.0, gt=0)
-    activity_saturation_ratio: float = Field(0.30, gt=0, le=1)
-    max_active_references: int = Field(32, ge=1)
-    quality_selection_weight: float = Field(0.75, ge=0, le=1)
-    diversity_selection_weight: float = Field(0.25, ge=0, le=1)
-    store_reference_audio: bool = False
-    gsm_use_channel_sides: bool = False
-    gsm_extract_roles: list[str] = Field(default_factory=lambda: ["customer"])
-    gsm_max_correlation: float = Field(0.95, ge=0, le=1)
-    gsm_min_channel_energy: float = Field(1e-08, gt=0)
-    gsm_customer_label: str = "customer"
-    gsm_cc_label: str = "cc"
-    # Hard filtering for speaker registration: when on, recordings shorter than
-    # ``hard_filter_min_seconds`` are skipped and only the last
-    # ``hard_filter_tail_seconds`` of every kept recording is analyzed, so
-    # tele-secretary / robocall announcements that open a call are eliminated
-    # and real human speech is targeted. Registration-only: analysis on full
-    # files is unaffected.
-    hard_filtering: bool = False
-    hard_filter_min_seconds: float = Field(120.0, gt=0)
-    hard_filter_tail_seconds: float = Field(60.0, gt=0)
-    # Multi-speaker registration: when on, a single recording is diarized and
-    # every detected speaker is enrolled under a recording-derived id
-    # (``544111`` alone for one speaker, ``544111_s1``, ``544111_s2`` ... for
-    # several). ``registration_split_analysis`` decides the analysis window
-    # independently of the master ``hard_filtering`` toggle: ``tail`` reuses the
-    # skip-short/tail-only window (tele-secretary-safe), ``full`` analyzes the
-    # whole recording. Existing persona ids are reused (references appended)
-    # when they were created for this recording.
-    register_recordings_split: bool = False
-    registration_split_analysis: Literal["tail", "full"] = "tail"
-    registration_max_personas: int = Field(4, ge=1)
-    registration_min_persona_speech_seconds: float = Field(2.0, gt=0)
-    registration_id_suffix: str = "_s"
-
-    @model_validator(mode="after")
-    def validate_speech_duration_range(self) -> "EnrollmentConfig":
-        if self.min_total_speech_seconds > self.max_total_speech_seconds:
-            raise ValueError("min_total_speech_seconds cannot exceed max_total_speech_seconds")
-        if abs(self.quality_selection_weight + self.diversity_selection_weight - 1.0) > 1e-6:
-            raise ValueError(
-                "enrollment quality_selection_weight and diversity_selection_weight must sum to 1"
-            )
-        if self.hard_filter_min_seconds < self.hard_filter_tail_seconds:
-            raise ValueError(
-                "enrollment.hard_filter_min_seconds cannot be below hard_filter_tail_seconds"
-            )
-        if not self.registration_id_suffix:
-            raise ValueError("enrollment.registration_id_suffix cannot be empty")
-        return self
-
-    def effective_audio_config(self, audio: AudioConfig) -> AudioConfig:
-        """Return the :class:`AudioConfig` the enrollment pipeline should use.
-
-        With hard filtering disabled the shared audio config is returned
-        unchanged; when enabled a copy enforces the skip-short-and-read-the-tail
-        behavior without mutating the analysis-side configuration.
-        """
-        if not self.hard_filtering:
-            return audio
-        return audio.model_copy(
-            update={
-                "min_file_duration_seconds": max(
-                    audio.min_file_duration_seconds, self.hard_filter_min_seconds
-                ),
-                "analysis_window_origin": "tail",
-                "analysis_window_seconds": self.hard_filter_tail_seconds,
-            }
-        )
-
-    def registration_audio_config(self, audio: AudioConfig) -> AudioConfig:
-        """Return the :class:`AudioConfig` for multi-speaker recording registration.
-
-        ``registration_split_analysis='tail'`` enforces the same skip-short /
-        read-the-tail window as hard filtering (independently of the master
-        ``hard_filtering`` toggle), so tele-secretary announcements opening a
-        call are excluded; ``'full'`` analyzes the entire recording under the
-        base audio pre-flight rules.
-        """
-        if self.registration_split_analysis == "full":
-            return audio
-        return audio.model_copy(
-            update={
-                "min_file_duration_seconds": max(
-                    audio.min_file_duration_seconds, self.hard_filter_min_seconds
-                ),
-                "analysis_window_origin": "tail",
-                "analysis_window_seconds": self.hard_filter_tail_seconds,
-            }
-        )
-
-
-class SpeakerManagementConfig(StrictModel):
-    """Duplicate detection policy for the speaker catalog (supports merging)."""
-
-    dedup_enabled: bool = True
-    duplicate_score_threshold: float = Field(
-        0.95, ge=0, le=1, description="Auto-merge pair similarity (hard threshold)"
-    )
-    suggestion_score_threshold: float = Field(
-        0.80,
-        ge=0,
-        le=1,
-        description="Pairs at/above this similarity are shown as merge suggestions",
-    )
-    dedup_metric: Literal["auto", "cosine", "l2", "hamming", "hybrid"] = "auto"
-    dedup_top_k: int = Field(20, ge=1)
-
-    @model_validator(mode="after")
-    def validate_thresholds(self) -> "SpeakerManagementConfig":
-        if self.suggestion_score_threshold > self.duplicate_score_threshold:
-            raise ValueError(
-                "speaker_management.suggestion_score_threshold cannot exceed "
-                "duplicate_score_threshold"
-            )
-        return self
 
 
 class BenchmarkConfig(StrictModel):
@@ -446,58 +143,3 @@ class ApplicationConfig(StrictModel):
                 "audio.target_sample_rate must be 8000 or 16000 when vad.provider is silero"
             )
         return self
-
-
-def extract_extraction_config(config: ApplicationConfig) -> dict[str, Any]:
-    """Extract critical parameters that directly affect embedding output."""
-    extracted: dict[str, Any] = {
-        "window_seconds": config.embedding.window_seconds,
-        "window_hop_seconds": config.embedding.window_hop_seconds,
-        "max_query_windows": config.embedding.max_query_windows,
-        "min_segment_seconds": config.embedding.min_segment_seconds,
-        "target_sample_rate": config.audio.target_sample_rate,
-        "channel_mode": config.audio.channel_mode,
-        "vad_threshold": config.vad.threshold,
-        "vad_min_speech_duration_ms": config.vad.min_speech_duration_ms,
-        "vad_min_silence_duration_ms": config.vad.min_silence_duration_ms,
-    }
-    # Only embedding-affecting audio options; defaults (full/mean) are omitted so
-    # profiles enrolled under the previous behavior do not mismatch spuriously.
-    # Hard filtering is registration-side but changes which audio reaches the
-    # embedder (only the tail), so it claims the window here.
-    if config.enrollment.hard_filtering:
-        extracted["analysis_window_origin"] = "tail"
-        extracted["analysis_window_seconds"] = config.enrollment.hard_filter_tail_seconds
-    elif config.audio.analysis_window_origin != "full":
-        extracted["analysis_window_origin"] = config.audio.analysis_window_origin
-        extracted["analysis_window_seconds"] = config.audio.analysis_window_seconds
-    if config.audio.mono_merge != "mean":
-        extracted["mono_merge"] = config.audio.mono_merge
-        extracted["merge_window_seconds"] = config.audio.merge_window_seconds
-    return extracted
-
-
-def compute_fingerprint(config_dict: dict[str, Any]) -> str:
-    """Compute a deterministic fingerprint of a config dict using SHA-256.
-
-    The built-in ``hash()`` is salted per process (PYTHONHASHSEED), so values
-    persisted by one server process could never be reproduced by the next; a
-    content hash keeps the fingerprint stable across restarts.
-    """
-    serialized = json.dumps(config_dict, sort_keys=True, ensure_ascii=False)
-    return sha256(serialized.encode("utf-8")).hexdigest()[:16]
-
-
-def compare_configs(
-    stored: dict[str, Any] | None,
-    current: dict[str, Any],
-) -> tuple[bool, list[str]]:
-    """Compare stored config with current. Returns (match, list of mismatched param names)."""
-    if stored is None:
-        return True, []
-    mismatched = []
-    for key, current_value in current.items():
-        stored_value = stored.get(key)
-        if stored_value != current_value:
-            mismatched.append(key)
-    return len(mismatched) == 0, mismatched

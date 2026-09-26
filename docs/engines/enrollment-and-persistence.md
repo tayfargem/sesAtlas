@@ -2,6 +2,35 @@
 
 ## Enrollment doğrulaması
 
+## Paket sınırı ve `SpeakerEngine`
+
+Bu dokümandaki tüm parçalar `sa_speaker` paketindedir ve yalnızca `sa_core` üzerine
+kurulur; başka bir motoru veya host katmanını içe aktarmazlar. Motorun başsız (headless)
+giriş noktası `SpeakerEngine` cephe sınıfıdır:
+
+```python
+from sa_speaker import create_speaker_engine
+
+engine = create_speaker_engine(config)        # config: SpeakerSettings
+result = engine.process("call.wav")           # ProcessingResult
+engine.verify("call.wav", "SPK_001")          # VerificationResult
+engine.diarize("call.wav")                    # list[DiarizedSegment]
+engine.enroll("SPK_002", ["a.wav", "b.wav"])  # EnrollmentResult
+engine.rebuild_index()                        # katalog değişiminden sonra
+engine.close()
+```
+
+`create_speaker_engine` motorun kendi bileşim köküdür (depo, embedder, arama backend'i,
+enrollment servisi). Host katmanı (`sa_app`) aynı motorun üstüne emotion, konuşmadan metne ve
+API'yi ekler; hiçbirini yeniden uygulamaz. `SpeakerPipeline` adı `SpeakerEngine` için takma
+ad olarak korunur, böylece ayrıştırma öncesi içe aktarma yolları çözülmeye devam eder.
+
+Yapılandırma yüzeyi yapısal bir protokoldur (`sa_speaker.config.SpeakerSettings`): motor,
+bölümleri birleştiren `ApplicationConfig`'i içe aktarmak zorunda değildir.
+`tests/unit/test_architecture_boundaries.py` ve `tests/unit/test_engine_import_isolation.py`
+sınırı ve ağır backend'ler olmadan içe aktarılabilirliği doğrular.
+
+
 `EnrollmentService` her istek için:
 
 1. En az bir ses dosyası bulunduğunu doğrular; sabit bir dosya sayısı şartı uygulamaz.

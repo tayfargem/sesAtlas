@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from sa_core.exceptions import SpeakerNotFoundError
-from speaker_recognition.persistence import SpeakerRepository
+from sa_speaker.persistence import SpeakerRepository
 
 
 def test_repository_upsert_list_delete_and_revision(tmp_path):

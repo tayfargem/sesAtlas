@@ -1,3 +1,9 @@
-from .factory import create_search_backend
+"""Compatibility shim: this module now lives in :mod:`sa_speaker.search`."""
 
-__all__ = ["create_search_backend"]
+from sa_speaker.search import (
+    create_search_backend,
+)
+
+__all__ = [
+    "create_search_backend",
+]

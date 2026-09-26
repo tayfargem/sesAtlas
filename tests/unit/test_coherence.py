@@ -10,15 +10,15 @@ the library Bütünlük tab.
 import numpy as np
 import pytest
 
-from speaker_recognition.config.models import SearchConfig
-from speaker_recognition.enrollment.coherence import (
+from sa_speaker.config import SearchConfig
+from sa_speaker.enrollment.coherence import (
     ALL_CHECKS,
     build_coherence_report,
     current_extraction_fingerprint,
     mismatched_speaker_ids,
 )
-from speaker_recognition.persistence import SpeakerRepository
-from speaker_recognition.search.numpy_search import NumPySearchBackend
+from sa_speaker.persistence import SpeakerRepository
+from sa_speaker.search.numpy_search import NumPySearchBackend
 
 MODEL_KEY = "unit_coherence"
 

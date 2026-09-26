@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from sa_core.exceptions import EmbeddingDimensionMismatchError, SpeakerNotFoundError
-from speaker_recognition.persistence import SpeakerRepository
+from sa_speaker.persistence import SpeakerRepository
 
 
 def _add_reference(repository, speaker_id, index, vector, duration=3.0):
@@ -137,7 +137,7 @@ def test_upsert_sub_centers_requires_an_active_profile(tmp_path):
 
 
 def test_ensure_profile_sub_centers_migrates_existing_catalog(tmp_path):
-    from speaker_recognition.enrollment.service import ensure_profile_sub_centers
+    from sa_speaker.enrollment.service import ensure_profile_sub_centers
 
     repository = SpeakerRepository(tmp_path / "sub_centers_migrate.sqlite")
     try:

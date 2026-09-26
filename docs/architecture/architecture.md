@@ -23,7 +23,7 @@ sa_core  →  (başka hiçbir sa_* paketi yoktur)
 |---|---|---|
 | `sa_core` | Ortak ilkeller: `audio` (okuma, süre sınırı, resampling, kanal kararı, G.711), `vad` (konuşma aralıkları), `diarization` (geçici konuşmacı segmentleri), `utils`, `exceptions`, `types`, `config` (paths/audio/vad/diarization/logging bölümleri) | Taşındı |
 | `sa_app` | Host/denetim katmanı: `streaming/` (telefoni/IVR akışı), servis bileşimi, API, UI, CLI, benchmark | `streaming/` taşındı, kalan fazlarda |
-| `sa_speaker` | Konuşmacı motoru: `embedding`, `search`, `enrollment`, `persistence`, kimlik tanıma/doğrulama, `SpeakerEngine` | Sonraki faz |
+| `sa_speaker` | Konuşmacı motoru: `embedding`, `search`, `matching`, `calibration`, `identification`, `enrollment`, `persistence`, sonuç tipleri (`types.py`), yapılandırma bölümleri (`config.py`) ve `speaker_engine.py` içindeki `SpeakerEngine` cephe sınıfı | Taşındı |
 | `sa_stt` | Konuşmadan metne: motor ABC'si, sağlayıcı adaptörleri, artifact yazan servis, `stt` yapılandırma bölümü | Taşındı |
 | `sa_emotion` | Akustik duygu ve sentiment: motor ABC'si, Emotion2Vec/fake analizörler, pencere servisi, sonuç tipleri (`types.py`), `emotion` yapılandırma bölümü | Taşındı |
 | `sa_tts` | Konuşma sentezi (uygulama daha sonra) | Planlanan paket yuvası |
@@ -40,7 +40,7 @@ fazda ilgili satır hedef pakete taşınır ve buradaki karşılığı güncelle
 6. `embedding/`: Dalga biçiminden konuşmacı vektörü (`sa_speaker`).
 7. `enrollment/` ve `persistence/`: Referans doğrulama, centroid ve SQLite profilleri (`sa_speaker`).
 8. `search/` ve `identification.py`: En yakın adaylar ile açık-küme kararı (`sa_speaker`).
-9. `pipeline.py`: Bütün aşamaları sıralayan uygulama servisi (`sa_app/orchestration`).
+9. `pipeline.py`: Host bileşim kökü (`sa_app/orchestration`). Uçtan uca işleme (`process`, `diarize`, `verify`, `identify`, `embed`) `sa_speaker.speaker_engine.SpeakerEngine` içindedir; `create_services` yalnızca motorun üstüne emotion ve konuşmadan metne ekler.
 10. `emotion/`: Pencere bazlı akustik duygu ve türetilmiş sentiment analizi (`sa_emotion`); VAD/diarization isteğe bağlı enjekte edilen iş ortaklarıdır, backend seçimi `sa_app.orchestration`'a aittir.
 11. `data_sources.py`: Yerel klasör/SQLite kaynak kataloğu, envanter ve güvenli dosya çözümleme.
 12. `api/` (REST + FastAPI web arayüzü), `ui/` (Jinja şablonları, statik varlıklar ve geçişteki eski sayfa varlıkları), `cli/`, `benchmark/`: Dış kullanım yüzeyleri.

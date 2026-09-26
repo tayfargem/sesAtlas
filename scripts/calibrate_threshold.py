@@ -3,10 +3,10 @@ import csv
 import json
 from pathlib import Path
 
+from sa_speaker.calibration import calibration_fingerprint, calibration_scope
+from sa_speaker.matching import metric_scores
 from speaker_recognition.benchmark.runner import equal_error_rate, verification_rates
-from speaker_recognition.calibration import calibration_fingerprint, calibration_scope
 from speaker_recognition.config import load_config
-from speaker_recognition.matching import metric_scores
 from speaker_recognition.pipeline import create_services
 
 METRICS = ("cosine", "l2", "hamming", "hybrid")

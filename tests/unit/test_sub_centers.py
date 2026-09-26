@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from sa_core.utils.normalization import normalize_l2
-from speaker_recognition.enrollment.centroids import generate_sub_centers
+from sa_speaker.enrollment.centroids import generate_sub_centers
 
 
 def _similarity(a, b):

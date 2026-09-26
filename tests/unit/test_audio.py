@@ -2,9 +2,15 @@ import numpy as np
 import pytest
 
 from sa_core.audio import AudioPreprocessor, load_audio, vad_levelled_copy
+from sa_core.config.models import (
+    AudioConfig,
+    VadRobustnessConfig,
+)
 from sa_core.exceptions import AudioSkippedError, InvalidAudioError
-from speaker_recognition.config.models import AudioConfig, VadRobustnessConfig
-from speaker_recognition.domain.models import AudioData, AudioStream
+from sa_core.types import (
+    AudioData,
+    AudioStream,
+)
 
 
 def test_resampling_and_canonical_shape(tone_factory):

@@ -1,0 +1,78 @@
+from pathlib import Path
+
+import numpy as np
+
+from sa_core.exceptions import ModelUnavailableError
+from sa_core.utils.model_manifest import verify_model_cache
+from sa_core.utils.normalization import normalize_l2
+
+from .base import SpeakerEmbedder
+
+
+class RedimNet2Embedder(SpeakerEmbedder):
+    def __init__(self, models_dir: Path, model: str = "b2", device: str = "cpu"):
+        self.models_dir = models_dir
+        self.model_name = model
+        self.device = device
+        self._model = None
+        self._dimension: int | None = None
+
+    @property
+    def model_key(self) -> str:
+        return f"redimnet2_{self.model_name}"
+
+    def _load(self):
+        if self._model is not None:
+            return self._model
+        try:
+            import torch
+        except ImportError as exc:
+            raise ModelUnavailableError(
+                "ReDimNet2 is selected but PyTorch is unavailable. Install the 'redimnet2' extra."
+            ) from exc
+        torch.hub.set_dir(str(self.models_dir / "redimnet2" / "torchhub"))
+        verify_model_cache(self.models_dir, "redimnet2")
+        repository = self.models_dir / "redimnet2" / "repository"
+        if not (repository / "hubconf.py").is_file():
+            raise ModelUnavailableError(
+                f"ReDimNet2 repository is missing at {repository}. "
+                "Run: python scripts/download_models.py redimnet2"
+            )
+        try:
+            self._model = (
+                torch.hub.load(
+                    str(repository),
+                    "redimnet2",
+                    source="local",
+                    model_name=self.model_name,
+                    train_type="lm",
+                    pretrained=True,
+                )
+                .to(self.device)
+                .eval()
+            )
+        except Exception as exc:
+            raise ModelUnavailableError(f"Unable to load ReDimNet2: {exc}") from exc
+        return self._model
+
+    def embed(self, audio: np.ndarray, sample_rate: int) -> np.ndarray:
+        if sample_rate != 16000:
+            raise ValueError("ReDimNet2 expects preprocessed 16 kHz audio")
+        model = self._load()
+        import torch
+
+        waveform = (
+            torch.from_numpy(np.asarray(audio, dtype=np.float32)).unsqueeze(0).to(self.device)
+        )
+        with torch.inference_mode():
+            output = model(waveform)
+        vector = normalize_l2(output.detach().cpu().numpy().reshape(-1))
+        self._dimension = vector.size
+        return vector
+
+    @property
+    def dimension(self) -> int:
+        if self._dimension is None:
+            self.embed(np.zeros(16000, dtype=np.float32) + 1e-4, 16000)
+        assert self._dimension is not None
+        return self._dimension

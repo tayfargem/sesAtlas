@@ -1,23 +1,9 @@
-from abc import ABC, abstractmethod
-from collections.abc import Sequence
+"""Compatibility shim: this module now lives in :mod:`sa_speaker.embedding.base`."""
 
-import numpy as np
+from sa_speaker.embedding.base import (
+    SpeakerEmbedder,
+)
 
-
-class SpeakerEmbedder(ABC):
-    @abstractmethod
-    def embed(self, audio: np.ndarray, sample_rate: int) -> np.ndarray:
-        """Return one speaker embedding for one mono waveform."""
-
-    def embed_batch(self, audio: Sequence[np.ndarray], sample_rate: int) -> np.ndarray:
-        return np.stack([self.embed(item, sample_rate) for item in audio])
-
-    @property
-    @abstractmethod
-    def dimension(self) -> int:
-        pass
-
-    @property
-    @abstractmethod
-    def model_key(self) -> str:
-        pass
+__all__ = [
+    "SpeakerEmbedder",
+]

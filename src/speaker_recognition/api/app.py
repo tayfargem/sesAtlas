@@ -49,6 +49,36 @@ from sa_core.exceptions import (
 from sa_core.utils.device import resolve_device
 from sa_core.utils.request_context import request_id_context
 from sa_core.utils.speaker_ids import generate_unique_speaker_id
+from sa_speaker.config import (
+    MatchingMetric,
+    compute_fingerprint,
+    extract_extraction_config,
+)
+from sa_speaker.embedding.registry import known_embedding_models
+from sa_speaker.enrollment import (
+    analyze_gsm_folder,
+    analyze_named_gsm_folder,
+    enroll_batch,
+    entries_from_directory,
+    entries_from_external_mapping,
+    entries_from_gsm_directory,
+    entries_from_manifest,
+    filter_entries_by_phones,
+    gsm_inventory,
+    register_gsm_recordings_split,
+    serialize_gsm_report,
+    write_gsm_csv_report,
+)
+from sa_speaker.enrollment.coherence import (
+    ALL_CHECKS,
+    build_coherence_report,
+    current_extraction_fingerprint,
+    mismatched_speaker_ids,
+)
+from sa_speaker.enrollment.dedup import (
+    detect_duplicates,
+    merge_cluster,
+)
 from speaker_recognition import __version__
 from speaker_recognition.application.benchmark_config import apply_benchmark_overrides
 from speaker_recognition.application.benchmark_sources import write_benchmark_manifest
@@ -67,11 +97,6 @@ from speaker_recognition.benchmark import (
 )
 from speaker_recognition.benchmark.runner import run_benchmark
 from speaker_recognition.config import ApplicationConfig, load_config, save_local_config
-from speaker_recognition.config.models import (
-    MatchingMetric,
-    compute_fingerprint,
-    extract_extraction_config,
-)
 from speaker_recognition.data_sources import (
     AUDIO_SUFFIXES,
     DataSourceRegistry,
@@ -80,31 +105,6 @@ from speaker_recognition.data_sources import (
     database_inventory,
     detect_folder_layout,
     folder_inventory,
-)
-from speaker_recognition.embedding.registry import known_embedding_models
-from speaker_recognition.enrollment import (
-    analyze_gsm_folder,
-    analyze_named_gsm_folder,
-    enroll_batch,
-    entries_from_directory,
-    entries_from_external_mapping,
-    entries_from_gsm_directory,
-    entries_from_manifest,
-    filter_entries_by_phones,
-    gsm_inventory,
-    register_gsm_recordings_split,
-    serialize_gsm_report,
-    write_gsm_csv_report,
-)
-from speaker_recognition.enrollment.coherence import (
-    ALL_CHECKS,
-    build_coherence_report,
-    current_extraction_fingerprint,
-    mismatched_speaker_ids,
-)
-from speaker_recognition.enrollment.dedup import (
-    detect_duplicates,
-    merge_cluster,
 )
 from speaker_recognition.pipeline import ApplicationServices, create_services
 from speaker_recognition.resources import (

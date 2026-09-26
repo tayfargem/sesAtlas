@@ -1,6 +1,6 @@
 from typing import Final
 
-from speaker_recognition.calibration import SCORING_VERSION
+from sa_speaker.calibration import SCORING_VERSION
 
 
 def module_version(minor: int, patch: int = 0) -> str:

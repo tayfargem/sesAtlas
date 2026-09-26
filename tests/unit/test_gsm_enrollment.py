@@ -9,12 +9,16 @@ import pytest
 import soundfile as sf
 
 from sa_core.audio.preprocessor import AudioPreprocessor
+from sa_core.config.models import AudioConfig
 from sa_core.exceptions import EnrollmentValidationError
+from sa_core.types import (
+    AudioStream,
+    SpeechSegment,
+)
 from sa_core.vad import PassThroughVad
 from sa_core.vad.base import VoiceActivityDetector
-from speaker_recognition.config.models import AudioConfig, EnrollmentConfig
-from speaker_recognition.domain.models import AudioStream, EnrollmentResult, SpeechSegment
-from speaker_recognition.enrollment.gsm import (
+from sa_speaker.config import EnrollmentConfig
+from sa_speaker.enrollment.gsm import (
     CSV_COLUMNS,
     analyze_gsm_folder,
     analyze_named_gsm_folder,
@@ -25,6 +29,7 @@ from speaker_recognition.enrollment.gsm import (
     serialize_gsm_report,
     write_gsm_csv_report,
 )
+from sa_speaker.types import EnrollmentResult
 
 SAMPLE_RATE = 16000
 

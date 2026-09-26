@@ -1,21 +1,22 @@
-from .batch import (
+"""Compatibility shim: this module now lives in :mod:`sa_speaker.enrollment`."""
+
+from sa_speaker.enrollment import (
     BatchEnrollmentEntry,
-    enroll_batch,
-    entries_from_directory,
-    entries_from_external_mapping,
-    entries_from_manifest,
-)
-from .gsm import (
+    EnrollmentService,
     analyze_gsm_folder,
     analyze_named_gsm_folder,
+    enroll_batch,
+    ensure_profile_sub_centers,
+    entries_from_directory,
+    entries_from_external_mapping,
     entries_from_gsm_directory,
+    entries_from_manifest,
     filter_entries_by_phones,
     gsm_inventory,
     register_gsm_recordings_split,
     serialize_gsm_report,
     write_gsm_csv_report,
 )
-from .service import EnrollmentService, ensure_profile_sub_centers
 
 __all__ = [
     "BatchEnrollmentEntry",
@@ -23,11 +24,11 @@ __all__ = [
     "analyze_gsm_folder",
     "analyze_named_gsm_folder",
     "enroll_batch",
+    "ensure_profile_sub_centers",
     "entries_from_directory",
     "entries_from_external_mapping",
     "entries_from_gsm_directory",
     "entries_from_manifest",
-    "ensure_profile_sub_centers",
     "filter_entries_by_phones",
     "gsm_inventory",
     "register_gsm_recordings_split",

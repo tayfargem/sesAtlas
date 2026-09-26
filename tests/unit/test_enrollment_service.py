@@ -4,21 +4,21 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 
-import speaker_recognition.enrollment.service as service_module
+import sa_speaker.enrollment.service as service_module
 from sa_core.exceptions import (
     AudioSkippedError,
     EnrollmentValidationError,
     InvalidAudioError,
 )
-from sa_core.vad.base import VoiceActivityDetector
-from speaker_recognition.config.models import EnrollmentConfig
-from speaker_recognition.domain.models import (
+from sa_core.types import (
     AudioData,
     AudioStream,
-    SpeakerProfile,
     SpeechSegment,
 )
-from speaker_recognition.enrollment.service import EnrollmentService
+from sa_core.vad.base import VoiceActivityDetector
+from sa_speaker.config import EnrollmentConfig
+from sa_speaker.enrollment.service import EnrollmentService
+from sa_speaker.types import SpeakerProfile
 
 
 class _LengthVad(VoiceActivityDetector):

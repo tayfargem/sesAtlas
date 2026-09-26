@@ -5,12 +5,7 @@ from typing import Any
 
 import numpy as np
 
-from speaker_recognition.api.app import processing_payload, serialize
-from speaker_recognition.benchmark.comparison import compare_models
-from speaker_recognition.benchmark.emotion import run_emotion_benchmark
-from speaker_recognition.benchmark.runner import run_benchmark, run_scaling_benchmark
-from speaker_recognition.config import load_config
-from speaker_recognition.enrollment import (
+from sa_speaker.enrollment import (
     analyze_gsm_folder,
     analyze_named_gsm_folder,
     enroll_batch,
@@ -22,7 +17,12 @@ from speaker_recognition.enrollment import (
     serialize_gsm_report,
     write_gsm_csv_report,
 )
-from speaker_recognition.enrollment.batch import AUDIO_EXTENSIONS
+from sa_speaker.enrollment.batch import AUDIO_EXTENSIONS
+from speaker_recognition.api.app import processing_payload, serialize
+from speaker_recognition.benchmark.comparison import compare_models
+from speaker_recognition.benchmark.emotion import run_emotion_benchmark
+from speaker_recognition.benchmark.runner import run_benchmark, run_scaling_benchmark
+from speaker_recognition.config import load_config
 from speaker_recognition.pipeline import create_services
 
 
