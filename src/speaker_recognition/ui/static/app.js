@@ -521,14 +521,20 @@
         kind = document.createElement("strong");
         current = document.createElement("span");
         current.dataset.jobCurrent = "true";
+        const note = document.createElement("span");
+        note.className = "job-slot-note";
+        note.title =
+          "Sistemde tek ağır iş slotu vardır; yeni bir iş bu bitene kadar başlatılamaz.";
+        note.textContent = "tek slot";
         const link = document.createElement("a");
         link.href = "/ui/jobs";
         link.textContent = "İş ayrıntıları";
-        strip.append(dot, kind, current, link);
+        strip.append(dot, kind, current, note, link);
       }
       const progress = job.total ? ` ${job.done || 0} / ${job.total}` : "";
       kind.textContent = job.kind || "İş";
-      current.textContent = `${job.current || job.phase || "Çalışıyor"}${progress}`;
+      // The job snapshot names the file under `currentFile`; `current` is not a field.
+      current.textContent = `${job.currentFile || job.phase || "Çalışıyor"}${progress}`;
     };
     const refresh = async () => {
       try {

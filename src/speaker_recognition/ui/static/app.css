@@ -127,8 +127,7 @@ body {
   box-shadow: var(--shadow);
 }
 
-.job-strip {
-  display: flex;
+.job-strip {  display: flex;
   min-height: 2.35rem;
   align-items: center;
   justify-content: center;
@@ -151,6 +150,14 @@ body {
 
 .job-idle {
   color: #c7d8e8;
+}
+
+.job-slot-note {
+  font-size: 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 .4rem;
+  white-space: nowrap;
 }
 
 .page-shell {

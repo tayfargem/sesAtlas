@@ -279,6 +279,33 @@ def _context(request: Request, active_page: str) -> dict[str, Any]:
     }
 
 
+_JOB_KIND_LABELS = {"analyze": "analiz", "enroll": "toplu kayıt"}
+
+
+def _busy_message(request: Request) -> str:
+    """Operator-facing text for the single heavy job slot being occupied.
+
+    The slot is single by design and a second job is refused rather than queued
+    (`docs/obey_UI.md` §5), so the message has to say plainly what holds the slot
+    and where to watch it. UI copy is Turkish while the machine-facing
+    `JobBusyError` text stays English.
+    """
+    try:
+        active = request.app.state.job_manager.snapshot()
+    except RuntimeError:
+        active = None
+    if not isinstance(active, dict) or not active.get("active", True):
+        return "Sistem şu anda başka bir ağır iş çalıştırıyor. Bitince yeniden deneyin."
+    kind = _JOB_KIND_LABELS.get(str(active.get("kind") or ""), "ağır iş")
+    # The snapshot names the file under `currentFile`; `current` is not a field.
+    current = str(active.get("currentFile") or "").strip()
+    detail = f" · {current}" if current else ""
+    return (
+        f"Tek ağır iş slotu şu anda dolu: {kind}{detail} çalışıyor. "
+        "Bu iş tamamlanınca yeniden deneyin; ilerlemeyi İşler sayfasından izleyebilirsiniz."
+    )
+
+
 def _render(
     request: Request,
     name: str,
@@ -1170,8 +1197,10 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
             phase="enroll",
             controllable=True,
         )
-    except JobBusyError as exc:
-        return _enroll_page(request, source_id=source_id, error=str(exc), status_code=409)
+    except JobBusyError:
+        return _enroll_page(
+            request, source_id=source_id, error=_busy_message(request), status_code=409
+        )
     background_tasks.add_task(_run_ui_enrollment, request.app, source_id, payload, handle)
     return RedirectResponse(f"/ui/jobs?job={handle.job_id}&notice=queued", status_code=303)
 
@@ -1226,8 +1255,10 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
             phase="analyze",
             controllable=False,
         )
-    except JobBusyError as exc:
-        return _analyze_page(request, source_id=source_id, error=str(exc), status_code=409)
+    except JobBusyError:
+        return _analyze_page(
+            request, source_id=source_id, error=_busy_message(request), status_code=409
+        )
     payload = {
         "operation": operation,
         "metric": metric,

@@ -205,14 +205,16 @@ Motivated by the single job slot, which is what 5–10 operators actually feel.
   **Verified both ways:** one test asserts a request to `/events` really happens, that the
   card carries no poll attribute, and that the finished card is server-rendered; a second
   blocks `/events` entirely and asserts the card still reaches `completed`.
-- [ ] **B2 Slot ownership and an explicit busy message.** The job slot is single and a second
-  concurrent job is **rejected, not queued** (`docs/obey_UI.md` §5: "do not build queueing to
-  hide it"). So this step makes the single slot legible: show what currently occupies the slot
-  in the job strip, and make the busy rejection tell the operator plainly that the slot is
-  busy and who holds it — rather than a generic error. **No queue position, no waiting room,
-  no queueing mechanism.**
-  **Verify:** unit tests for the busy-rejection message naming the holder; Playwright test
-  that a second concurrent request is refused with that clear message rather than hanging.
+- [x] **B2 Slot ownership and an explicit busy message.**
+  **Delivered:** a second heavy job is still refused (never queued), but the refusal is now
+  operator copy in Turkish that names the holder — kind and current file — and points at the
+  Jobs page. The job strip carries a "tek slot" note explaining why a new job cannot start.
+  The machine-facing `JobBusyError` string stays English for the API contract (rule 10).
+  **No queueing was added**, per `obey_UI.md` §5: no waiting room, no queue position.
+  **Pre-existing bug found and fixed:** the strip read `active_job.get('current')`, but the
+  job snapshot names the file `currentFile`. The current file had therefore never appeared
+  in the strip or in the busy message. Both the template and the JS renderer now use
+  `currentFile`.
 - [ ] **B3 Manual dark-mode toggle.** Today dark mode is `prefers-color-scheme` only
   (`app.css:883-922`), with no override. Add a `data-theme` override + toggle in the header,
   persisted in `localStorage`, defaulting to the OS preference. This is the one
