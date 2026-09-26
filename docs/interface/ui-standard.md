@@ -51,6 +51,12 @@ All five browser libraries load from a CDN. Vendoring is an open resilience deci
 10. **UI text is localised, Turkish by default; API fields, config keys, job states and code
     identifiers are English.** Do not translate the machine-facing surface. Localisation is
     presentation-only and server-rendered — see §4a.
+11. **A screen that edits configuration derives its fields from `ApplicationConfig`, not from a
+    hand-written list.** `ui/advanced_settings.py` walks the schema, so a new key is editable in
+    the UI the moment it is declared and a key cannot go missing; field labels are the dotted
+    configuration keys, which keeps rule 10 intact without a translated alias layer. A new
+    annotation the walker cannot map raises `TypeError` on purpose, so it fails a test instead
+    of producing a field nobody can reach.
 
 ## 3. Layering — engines vs. control layer
 

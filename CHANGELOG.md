@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.62.0] - 2026-09-26
+
+- feat: Add an advanced settings sub-tab that edits the whole configuration schema from the GUI. Settings gains a second sub-tab at /ui/admin/settings/advanced, next to the nine keys the service screen already edits. Its fields are derived by walking ApplicationConfig (ui/advanced_settings.py) rather than listed by hand: a key becomes editable the moment it is declared, a new annotation the walker cannot map raises TypeError so it fails a test instead of producing an unreachable field, and a unit test compares the rendered paths against an independent schema walk so drift is caught. Labels are the dotted configuration keys, which keeps the machine-facing surface English while section titles, buttons and notices are localised; sections are native details disclosures so the screen works without JavaScript. Three buttons map to the existing JSON endpoint semantics - validate only, apply at runtime, and save - and a rejected submission is re-rendered with the typed values and an error that names the offending key. The atomic .gui-local.json write moved out of the /v1/config/save handler into config.loader.save_local_config so the endpoint and the screen cannot drift apart; applying now happens before the write, which keeps the same guarantee that a failed apply leaves the file untouched and the same transaction reporting when the write itself fails.
+
 ## [0.61.0] - 2026-09-26
 
 - feat: Show every nav destination and densify the operator shell. Pin Pico's viewport-scaled root font to 100% so the web-first layout fits a normal screen, list all seven destinations in the header instead of a 'Daha fazla' menu, define the missing sr-only rule that leaked captions and column headers, and make the Jobs view action an explicit bordered control that scrolls to the selected job via #job-panel.

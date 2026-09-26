@@ -115,11 +115,14 @@ bir frontend derleme adımı yoktur.
   süresine dayanır, isteğe bağlı kütüphane gerektirmez.
 - `/ui/catalog`: konuşmacı kataloğu, arama/filtreleme, referans işlemleri ve
   bütünlük/coherence özetini sunar.
-- `/ui/admin/settings`, `/ui/admin/benchmarks` ve `/ui/admin/system`: operatör
-  akışından ayrılmış yönetim alanlarıdır. Ayarlar çalışma zamanına uygulanır;
-  benchmark ekranı geçmiş, detay, silme ve geri alma yönetir (koşu başlatma
-  kontrolleri ayrı bir servis sözleşmesi olarak ertelenmiştir); sistem ekranı
+- `/ui/admin/settings`, `/ui/admin/settings/advanced`, `/ui/admin/benchmarks` ve
+  `/ui/admin/system`: operatör akışından ayrılmış yönetim alanlarıdır. Ayarlar çalışma
+  zamanına uygulanır; benchmark ekranı geçmiş, detay, silme ve geri alma yönetir (koşu
+  başlatma kontrolleri ayrı bir servis sözleşmesi olarak ertelenmiştir); sistem ekranı
   veritabanı, model, arama ve isteğe bağlı servis durumunu gösterir.
+- Ayarlar alanı iki alt sekmedir. **Servis ayarları** (`/ui/admin/settings`) sık kullanılan
+  dokuz anahtarı düzenler; **gelişmiş ayarlar** (`/ui/admin/settings/advanced`) ise şemanın
+  tamamını düzenler. Alt sekmeler düz bağlantılardır, JavaScript gerekmez.
 
 ### Arayüz dili
 
@@ -368,6 +371,17 @@ chunk'ları kabul eder ancak model çıkarımı `process` komutunda toplu yapıl
 - `POST /v1/config/apply`: Yeni servisleri oluşturup süreç içinde atomik değiştirir.
 - `POST /v1/config/save`: Ayarı çalışana uygular ve `.gui-local.json` dosyasına
   kalıcı yazar; bu yerel dosya Git'e eklenmez.
+
+Bu üç işlem JSON API'de olduğu gibi gelişmiş ayarlar ekranında da üç düğme olarak
+bulunur: `POST /ui/admin/settings/advanced` `<button name="action">` değerine göre
+`validate` (yalnızca doğrular, çalışan servislere dokunmaz), `apply` (çalışma zamanına
+uygular) veya `save` (uygular ve `.gui-local.json` dosyasına yazar) çalıştırır. Yazma
+işlemini `config.loader.save_local_config` yapar; JSON API ve UI aynı atomik yazımı
+paylaşır, böylece iki yol farklı dosya davranışı üretemez. Doğrulama her zaman önce
+çalışır ve reddedilen bir form, operatörün yazdığı değerler korunarak yeniden çizilir;
+hata metni suçlanan anahtarı adıyla belirtir (422). Alanlar `ApplicationConfig`
+şemasından türetilir (`ui/advanced_settings.py`), etiketler de yapılandırma anahtarlarının
+kendisidir; bölüm başlıkları ve düğmeler çevrilir.
 
 Sadece iki YAML dosyası dağıtılır: `config/base.yaml` (tam şema) ve `config/application-docker.yaml`
 (Docker için `SPEAKER_DATA_DIR`/`SPEAKER_MODEL_DIR` relocation). Eski profiller artık

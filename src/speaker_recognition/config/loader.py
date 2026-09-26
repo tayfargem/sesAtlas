@@ -149,3 +149,25 @@ def load_config(
     raw = _expand_environment(_load_mapping(config_path))
     raw = _apply_overrides(raw, overrides)
     return ApplicationConfig.model_validate(raw)
+
+
+def save_local_config(config: ApplicationConfig) -> Path:
+    """Write the configuration to the local GUI state file and return its path.
+
+    This is the file :func:`load_config` prefers on the next start, so saving from
+    the admin screen is what makes a change survive a restart. The content goes to a
+    temporary file first and is renamed into place: an interrupted write must not
+    leave a truncated file that the next start would refuse to load.
+    """
+    destination = _GUI_STATE_PATH
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_suffix(".json.tmp")
+    try:
+        with temporary.open("w", encoding="utf-8", newline="\n") as handle:
+            json.dump(config.model_dump(mode="json"), handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        temporary.replace(destination)
+    except OSError:
+        temporary.unlink(missing_ok=True)
+        raise
+    return destination

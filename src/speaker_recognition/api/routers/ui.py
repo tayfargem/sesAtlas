@@ -42,10 +42,12 @@ from speaker_recognition.api.workflows import (
     source_audio_choices,
 )
 from speaker_recognition.benchmark import list_benchmark_runs, load_benchmark_run
+from speaker_recognition.config import save_local_config
 from speaker_recognition.config.models import ApplicationConfig
 from speaker_recognition.data_sources import database_inventory
 from speaker_recognition.enrollment.coherence import build_coherence_report
 from speaker_recognition.exceptions import EnrollmentValidationError, SpeakerNotFoundError
+from speaker_recognition.ui.advanced_settings import advanced_field_groups, merge_advanced_form
 from speaker_recognition.ui.i18n import (
     LOCALE_COOKIE,
     LOCALE_LABELS,
@@ -319,8 +321,20 @@ def _context(request: Request, active_page: str) -> dict[str, Any]:
 _JOB_KIND_LABEL_KEYS = {"analyze": "jobkind.analyze", "enroll": "jobkind.enroll"}
 _ADMIN_NOTICES = {
     "applied": "notice.runtime_applied",
+    "advanced_validated": "notice.advanced_validated",
+    "advanced_applied": "notice.advanced_applied",
+    "advanced_saved": "notice.advanced_saved",
     "benchmarks_deleted": "notice.benchmark_deleted",
     "benchmarks_restored": "notice.benchmark_restored",
+}
+
+#: What the advanced settings form can be asked to do, mapped to the notice its
+#: redirect reports. Keeping both in one place means the router cannot apply a
+#: configuration for an unknown button.
+_ADVANCED_ACTIONS = {
+    "validate": "advanced_validated",
+    "apply": "advanced_applied",
+    "save": "advanced_saved",
 }
 
 
@@ -338,6 +352,30 @@ def _msg(request: Request, key: str, **params: Any) -> str:
         ),
         **params,
     )
+
+
+def _admin_notice(request: Request) -> str:
+    """Localized notice of an admin screen, read from the redirect's query."""
+    notice = request.query_params.get("notice", "")
+    return _msg(request, _ADMIN_NOTICES[notice]) if notice in _ADMIN_NOTICES else ""
+
+
+def _config_error(exc: Exception) -> str:
+    """Flatten a configuration failure into one line naming the offending keys.
+
+    The advanced form edits the whole schema, so "invalid input" without a key is
+    unusable. Pydantic reports one location per error and those locations are the
+    dotted configuration paths the form already labels its fields with; a
+    whole-model rule (``min_top1_top2_margin`` and friends) has no location and is
+    reported as its own sentence.
+    """
+    if not isinstance(exc, ValidationError):
+        return str(exc)
+    parts: list[str] = []
+    for error in exc.errors():
+        location = ".".join(str(item) for item in error["loc"])
+        parts.append(f"{location}: {error['msg']}" if location else str(error["msg"]))
+    return "; ".join(parts) or str(exc)
 
 
 def _unusable_source_notice(
@@ -654,9 +692,7 @@ def _admin_page(
     context: dict[str, Any] = {
         "active_page": "admin",
         "admin_section": section,
-        "admin_notice": _msg(request, _ADMIN_NOTICES[request.query_params["notice"]])
-        if request.query_params.get("notice", "") in _ADMIN_NOTICES
-        else "",
+        "admin_notice": _admin_notice(request),
         "error": error,
     }
     if section == "benchmarks":
@@ -686,6 +722,42 @@ def _admin_page(
             ),
         }
     return _render(request, "admin.html", context=context, status_code=status_code)
+
+
+def _advanced_settings_page(
+    request: Request,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+    values: dict[str, Any] | None = None,
+) -> Any:
+    """Render the whole configuration schema as one form.
+
+    `values` overrides the active configuration, so a rejected submission can be
+    re-rendered with what the administrator typed instead of silently reverting
+    every field they had corrected.
+    """
+    state = request.app.state.service_state
+    dumped = state.config.model_dump(mode="json") if values is None else values
+    return _render(
+        request,
+        "admin.html",
+        context={
+            "active_page": "admin",
+            "admin_section": "advanced",
+            "admin_notice": _admin_notice(request),
+            "error": error,
+            "advanced_groups": [
+                {
+                    "key": group.key,
+                    "title": _msg(request, f"adm.group.{group.key}"),
+                    "fields": group.fields,
+                }
+                for group in advanced_field_groups(dumped)
+            ],
+        },
+        status_code=status_code,
+    )
 
 
 def _enroll_page(
@@ -952,6 +1024,11 @@ def catalog_ui(request: Request):
 @router.get("/ui/admin/settings", response_class=HTMLResponse, include_in_schema=False)
 def admin_settings_ui(request: Request):
     return _admin_page(request, "settings")
+
+
+@router.get("/ui/admin/settings/advanced", response_class=HTMLResponse, include_in_schema=False)
+def admin_advanced_settings_ui(request: Request):
+    return _advanced_settings_page(request)
 
 
 @router.get("/ui/admin/benchmarks", response_class=HTMLResponse, include_in_schema=False)
@@ -1270,6 +1347,46 @@ async def apply_admin_settings(request: Request):
     except Exception as exc:
         return _admin_page(request, "settings", error=str(exc), status_code=503)
     return RedirectResponse("/ui/admin/settings?notice=applied", status_code=303)
+
+
+@router.post("/ui/admin/settings/advanced", include_in_schema=False)
+async def apply_admin_advanced_settings(request: Request):
+    """Validate, apply or save the whole configuration, as the button asked.
+
+    Validation always runs first and the typed values survive a rejection, so a
+    single wrong number in one section does not cost the rest of the form. Applying
+    rebuilds the service tree (models reload), which is why "validate" exists as a
+    separate action.
+    """
+    form = await request.form()
+    state = request.app.state.service_state
+    action = str(form.get("action", "apply")).strip() or "apply"
+    if action not in _ADVANCED_ACTIONS:
+        return _advanced_settings_page(
+            request, error=_msg(request, "error.unknown_settings_action"), status_code=422
+        )
+    try:
+        merged = merge_advanced_form(state.config, form)
+    except (TypeError, ValueError) as exc:
+        return _advanced_settings_page(request, error=_config_error(exc), status_code=422)
+    try:
+        candidate = ApplicationConfig.model_validate(merged)
+    except ValidationError as exc:
+        return _advanced_settings_page(
+            request, error=_config_error(exc), status_code=422, values=merged
+        )
+    if action != "validate":
+        try:
+            state.apply(candidate)
+            if action == "save":
+                save_local_config(candidate)
+        except Exception as exc:
+            return _advanced_settings_page(
+                request, error=_config_error(exc), status_code=503, values=merged
+            )
+    return RedirectResponse(
+        f"/ui/admin/settings/advanced?notice={_ADVANCED_ACTIONS[action]}", status_code=303
+    )
 
 
 @router.post("/ui/admin/benchmarks/{run_id}/delete", include_in_schema=False)

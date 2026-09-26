@@ -56,7 +56,7 @@ from speaker_recognition.benchmark import (
     restore_benchmark_run,
 )
 from speaker_recognition.benchmark.runner import run_benchmark
-from speaker_recognition.config import ApplicationConfig, load_config
+from speaker_recognition.config import ApplicationConfig, load_config, save_local_config
 from speaker_recognition.config.models import (
     MatchingMetric,
     compute_fingerprint,
@@ -1325,24 +1325,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     def save_configuration(payload: Annotated[dict[str, Any], Body()]):
         config_value = validated_runtime_config(payload)
         previous_model = state.services.embedder.model_key if state.services is not None else None
-        destination = Path(".gui-local.json")
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        temporary = destination.with_suffix(".json.tmp")
+        runtime = state.apply(config_value)
         try:
-            with temporary.open("w", encoding="utf-8", newline="\n") as handle:
-                json.dump(
-                    config_value.model_dump(mode="json"),
-                    handle,
-                    ensure_ascii=False,
-                    indent=2,
-                )
-                handle.write("\n")
-            runtime = state.apply(config_value)
-        except Exception:
-            temporary.unlink(missing_ok=True)
-            raise
-        try:
-            temporary.replace(destination)
+            path = save_local_config(config_value)
         except OSError as exc:
             raise HTTPException(
                 status_code=500,
@@ -1357,7 +1342,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         return {
             "status": "SAVED_AND_APPLIED",
             "transaction": {"runtime": "COMMITTED", "configurationFile": "COMMITTED"},
-            "path": str(destination),
+            "path": str(path),
             "modelChanged": previous_model is not None
             and previous_model != runtime.embedder.model_key,
             "config": config_value.model_dump(mode="json"),

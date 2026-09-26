@@ -4,15 +4,25 @@
 <section class="page-heading">
   <div>
     <p class="eyebrow">{{ t('shell.nav.admin') }}</p>
-    <h1>{% if admin_section == 'settings' %}{{ t('adm.settings') }}{% elif admin_section == 'benchmarks' %}{{ t('adm.benchmarks') }}{% else %}{{ t('adm.system_status') }}{% endif %}</h1>
+    <h1>{% if admin_section == 'advanced' %}{{ t('adm.advanced') }}{% elif admin_section == 'settings' %}{{ t('adm.settings') }}{% elif admin_section == 'benchmarks' %}{{ t('adm.benchmarks') }}{% else %}{{ t('adm.system_status') }}{% endif %}</h1>
     <p class="lede">{{ t('adm.lede') }}</p>
   </div>
 </section>
 <nav class="admin-tabs" aria-label="{{ t('adm.sections_label') }}">
-  <a href="/ui/admin/settings" {% if admin_section == 'settings' %}aria-current="page"{% endif %}>{{ t('adm.settings') }}</a>
+  <a href="/ui/admin/settings" {% if admin_section in ('settings', 'advanced') %}aria-current="page"{% endif %}>{{ t('adm.settings') }}</a>
   <a href="/ui/admin/benchmarks" {% if admin_section == 'benchmarks' %}aria-current="page"{% endif %}>{{ t('adm.benchmarks') }}</a>
   <a href="/ui/admin/system" {% if admin_section == 'system' %}aria-current="page"{% endif %}>{{ t('adm.system_status') }}</a>
 </nav>
+
+{% if admin_section in ('settings', 'advanced') %}
+  {# Two screens of the same area: the nine keys an operator touches often, and the
+     full schema an administrator configures. Plain links, so both work without
+     JavaScript. #}
+  <nav class="admin-tabs" aria-label="{{ t('adm.settings_sections_label') }}">
+    <a href="/ui/admin/settings" {% if admin_section == 'settings' %}aria-current="page"{% endif %}>{{ t('adm.service_settings') }}</a>
+    <a href="/ui/admin/settings/advanced" {% if admin_section == 'advanced' %}aria-current="page"{% endif %}>{{ t('adm.advanced') }}</a>
+  </nav>
+{% endif %}
 
 {% if admin_section == 'settings' %}
   <section class="card narrow-card">
@@ -33,6 +43,57 @@
       <textarea id="allowed-roots" name="allowed_data_roots" rows="3">{{ settings_values.allowed_data_roots }}</textarea>
       <div class="button-row"><button class="button primary" type="submit">{{ t('adm.apply_runtime') }}</button><a class="button secondary" href="/ui/admin/settings">{{ t('common.cancel') }}</a></div>
       <p class="form-status">{{ t('adm.rebuild_note') }}</p>
+    </form>
+  </section>
+  <section class="card config-summary-card">
+    <div class="card-heading"><div><p class="eyebrow">{{ t('adm.active_config') }}</p><h2>{{ t('adm.summary') }}</h2></div></div>
+    <dl class="source-summary">
+      <div><dt>{{ t('adm.database') }}</dt><dd>{{ config.paths.database }}</dd></div>
+      <div><dt>{{ t('adm.index') }}</dt><dd>{{ config.paths.index }}</dd></div>
+      <div><dt>{{ t('adm.data_sources') }}</dt><dd>{{ config.paths.data_sources }}</dd></div>
+      <div><dt>{{ t('adm.models_dir') }}</dt><dd>{{ config.paths.models }}</dd></div>
+    </dl>
+  </section>
+{% elif admin_section == 'advanced' %}
+  <section class="card">
+    <div class="card-heading"><div><p class="eyebrow">{{ t('adm.runtime') }}</p><h2>{{ t('adm.advanced_title') }}</h2></div></div>
+    <form method="post" action="/ui/admin/settings/advanced" class="stack-form">
+      <p class="form-status">{{ t('adm.advanced_hint') }}</p>
+      {# The schema is ~180 keys wide, so each section is a native disclosure: it
+         collapses without JavaScript and the first one stays open. #}
+      {% for group in advanced_groups %}
+        <details class="advanced-group" {% if loop.first %}open{% endif %}>
+          <summary>{{ group.title }}</summary>
+          <div class="form-grid">
+            {% for field in group.fields %}
+              <div class="advanced-field">
+                {% if field.kind == 'checkbox' %}
+                  <label class="choice" for="{{ field.element_id }}"><input type="checkbox" id="{{ field.element_id }}" name="{{ field.path }}" value="1" {% if field.checked %}checked{% endif %}><span>{{ field.path }}{% if field.help %}<small>{{ field.help }}</small>{% endif %}</span></label>
+                {% else %}
+                  <label for="{{ field.element_id }}">{{ field.path }}</label>
+                  {% if field.help %}<small>{{ field.help }}</small>{% endif %}
+                  {% if field.kind == 'select' %}
+                    <select id="{{ field.element_id }}" name="{{ field.path }}">{% for option in field.options %}<option value="{{ option }}" {% if option == field.value %}selected{% endif %}>{{ option }}</option>{% endfor %}</select>
+                  {% elif field.kind == 'number' %}
+                    <input id="{{ field.element_id }}" name="{{ field.path }}" type="number" step="{{ field.step }}"{% if field.minimum is not none %} min="{{ field.minimum }}"{% endif %}{% if field.maximum is not none %} max="{{ field.maximum }}"{% endif %} value="{{ field.value }}">
+                  {% elif field.kind == 'list' %}
+                    <input id="{{ field.element_id }}" name="{{ field.path }}" type="text" placeholder="{{ t('adm.advanced_list_hint') }}" value="{{ field.value }}">
+                  {% else %}
+                    <input id="{{ field.element_id }}" name="{{ field.path }}" type="text" value="{{ field.value }}">
+                  {% endif %}
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        </details>
+      {% endfor %}
+      <div class="button-row">
+        <button class="button secondary" type="submit" name="action" value="validate">{{ t('adm.advanced_validate') }}</button>
+        <button class="button primary" type="submit" name="action" value="apply">{{ t('adm.apply_runtime') }}</button>
+        <button class="button secondary" type="submit" name="action" value="save">{{ t('adm.advanced_save') }}</button>
+        <a class="button secondary" href="/ui/admin/settings">{{ t('common.cancel') }}</a>
+      </div>
+      <p class="form-status">{{ t('adm.advanced_note') }}</p>
     </form>
   </section>
   <section class="card config-summary-card">
