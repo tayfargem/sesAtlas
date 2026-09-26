@@ -13,6 +13,7 @@ import csv
 import io
 import json
 import sqlite3
+from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Any
@@ -80,6 +81,69 @@ _LEGACY_TABS = {
     "catalog": "/ui/catalog",
     "coherence": "/ui/catalog#integrity",
 }
+
+
+@dataclass(frozen=True)
+class NavItem:
+    """One destination in the operator shell's left panel.
+
+    The inventory lives in the router rather than in ``base.html`` so the panel and
+    the routes cannot drift: the template renders what the router hands it, ``key``
+    is what a page passes as ``active_page`` to be highlighted, and a link to a
+    route that no longer exists fails the shell test instead of 404-ing an operator.
+    """
+
+    key: str
+    href: str
+    label_key: str
+    icon: str
+
+
+#: Every screen the operator can reach, in panel order. Transcription and Emotion
+#: are not separate pages: they are operations of the analysis form, so they
+#: deep-link into it with the operation preselected. That is also why their ``key``
+#: is not ``analyze`` — the panel highlights the function that was asked for, not
+#: the screen that happens to host it.
+_NAV_ITEMS = (
+    NavItem("workspace", "/ui/workspace", "shell.nav.workspace", "dashboard"),
+    NavItem("sources", "/ui/sources", "shell.nav.sources", "folder"),
+    NavItem("enroll", "/ui/enroll", "shell.nav.enroll", "person"),
+    NavItem("analyze", "/ui/analyze", "shell.nav.analyze", "waveform"),
+    NavItem("stt", "/ui/analyze?operation=transcribe", "shell.nav.stt", "captions"),
+    NavItem("emotion", "/ui/analyze?operation=emotion", "shell.nav.emotion", "smiley"),
+    NavItem("jobs", "/ui/jobs", "shell.nav.jobs", "queue"),
+    NavItem("catalog", "/ui/catalog", "shell.nav.catalog", "people"),
+    NavItem("admin", "/ui/admin/settings", "shell.nav.admin", "sliders"),
+)
+
+#: Operations the analysis form offers, as ``(name, label_key)`` in select order.
+#: The panel deep-links two of them, so this tuple is the single statement of which
+#: operation names exist: a deep link to an operation the form does not offer would
+#: preselect nothing and then submit the default instead. The label keys live here
+#: rather than being composed in the template so that ``test_ui_i18n`` can check
+#: them — its scan only sees literal keys, and a composed one would render raw.
+_ANALYSIS_OPERATIONS = (
+    ("identify", "ana.op.identify"),
+    ("verify", "ana.op.verify"),
+    ("process", "ana.op.process"),
+    ("emotion", "ana.op.emotion"),
+    ("transcribe", "ana.op.transcribe"),
+)
+
+#: Which panel entry an analysis operation belongs to, so arriving through
+#: Transcription or Emotion highlights that entry rather than Analysis.
+_ANALYSIS_NAV_KEYS = {"transcribe": "stt", "emotion": "emotion"}
+
+
+def _analysis_operation(request: Request) -> str:
+    """The operation the analysis form should preselect, from ``?operation=``.
+
+    An unrecognised or absent value yields the empty string, which leaves the
+    select on its first option. Rejecting the request instead would make a
+    mistyped link an error page over a cosmetic preference.
+    """
+    operation = request.query_params.get("operation", "").strip()
+    return operation if operation in {name for name, _ in _ANALYSIS_OPERATIONS} else ""
 
 
 @pass_context
@@ -303,6 +367,7 @@ def _context(request: Request, active_page: str) -> dict[str, Any]:
     return {
         "request": request,
         "active_page": active_page,
+        "nav_items": _NAV_ITEMS,
         "app_version": __version__,
         "config": config,
         "sources": sources,
@@ -513,7 +578,10 @@ def _render(
     context: dict[str, Any] | None = None,
     status_code: int = 200,
 ):
-    values = _context(request, name.split("/", 1)[0])
+    # The template stem is the page key, so a page that does not pass ``active_page``
+    # itself still marks the right panel entry. Splitting on "/" only would leave
+    # "sources.html" as the key, which matches no destination.
+    values = _context(request, name.rsplit("/", 1)[-1].removesuffix(".html"))
     if context:
         values.update(context)
     return templates.TemplateResponse(
@@ -973,13 +1041,16 @@ def _analyze_page(
             files = source_audio_choices(request.app.state.data_sources, str(source["id"]))
         except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
             inventory_error = str(exc)
+    operation = _analysis_operation(request)
     return _render(
         request,
         "analyze.html",
         context={
-            "active_page": "analyze",
+            "active_page": _ANALYSIS_NAV_KEYS.get(operation, "analyze"),
             "selected_source": source,
             "analysis_files": files,
+            "analysis_operation": operation,
+            "analysis_operations": _ANALYSIS_OPERATIONS,
             "error": error or inventory_error,
             "unusable_notice": _unusable_source_notice(request, sources, source_id, source),
             "notice": _msg(request, "notice.analysis_queued")

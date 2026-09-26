@@ -17,6 +17,8 @@
 <section class="card narrow-card">
   <h2>{{ t('enr.pick') }}</h2>
   <form method="get" action="/ui/analyze" class="stack-form">
+    {# Carried through so picking a source does not drop a deep link's operation. #}
+    <input type="hidden" name="operation" value="{{ analysis_operation }}">
     <label for="analysis-source">{{ t('enr.source_label') }}</label>
     <select id="analysis-source" name="source">
       <option value="">{{ t('enr.pick_placeholder') }}</option>
@@ -54,11 +56,9 @@
           <div>
             <label for="analysis-operation">{{ t('ana.operation') }}</label>
             <select id="analysis-operation" name="operation">
-              <option value="identify">{{ t('ana.op.identify') }}</option>
-              <option value="verify">{{ t('ana.op.verify') }}</option>
-              <option value="process">{{ t('ana.op.process') }}</option>
-              <option value="emotion">{{ t('ana.op.emotion') }}</option>
-              <option value="transcribe">{{ t('ana.op.transcribe') }}</option>
+              {% for name, label_key in analysis_operations %}
+                <option value="{{ name }}" {% if name == analysis_operation %}selected{% endif %}>{{ t(label_key) }}</option>
+              {% endfor %}
             </select>
           </div>
           <div>

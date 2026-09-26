@@ -164,7 +164,10 @@ persisted choice.
   `channel_mode=split_channels`. A browser microphone is mono, so a browser page cannot
   meaningfully drive it — duplicating one channel into two makes diarization meaningless.
   The real feed is telephony. **Do not build a browser live-STT screen.** Drive the
-  endpoint from a script or a two-channel test file.
+  endpoint from a script or a two-channel test file. This is why the left panel has no
+  "Record" entry: a browser mic cannot satisfy the channel contract the endpoint requires, so
+  such a screen would render results it cannot produce. Supporting a mono browser capture is
+  a backend change to the stream handler, not a UI task, and is not in scope.
 - **Result payloads are currently dumped as raw JSON** in a `<details>` block
   (`partials/job_detail.html`). Rich rendering from those same payloads is planned and needs
   no backend change. *Since 0.51.0 the job result card also draws a speaker timeline
@@ -184,11 +187,18 @@ persisted choice.
 - **Call-center surfaces** (call pool, NetGSM ingestion, live transcription UI, TTS lab)
   are gated on backend work and owner answers. They are not UI-only tasks and are tracked
   in the UI adoption plan, not here.
-- **Sidebar navigation? Not now — the top bar lists every destination.** The 0.61.0 shell
-  drops the *Daha fazla* disclosure and shows Workspace, Sources, Enrolment, Analysis, Jobs,
-  Catalog and Administration directly in the header; it wraps to two rows on phones and works
-  without JavaScript. Seven links still fit a desktop viewport at the pinned 100% font size.
-  Revisit a sidebar only if destinations grow well past this set.
+- **Sidebar navigation — decided, shipped in `0.63.0`.** The condition this entry used to
+  set ("revisit a sidebar only if destinations grow well past this set") has been met: the
+  panel carries nine entries, because Speech to text and Emotion are destinations in their
+  own right. The 0.61.0 top bar is replaced by a fixed-width left panel; the header keeps
+  the brand, the language switch and the theme toggle, so no destination is duplicated. The
+  shell is a two-column CSS grid and collapses to a horizontally scrollable strip below
+  900px, which keeps the one-column rule at narrow widths. The inventory lives in
+  `_NAV_ITEMS` in `api/routers/ui.py` rather than in the template, so an entry pointing at a
+  route that no longer exists fails `tests/unit/test_ui_shell.py` instead of 404-ing an
+  operator. The two operation entries deep-link into the analysis form with `?operation=`
+  preselected and mark *themselves* current, because the operator asked for a function
+  rather than for the screen that happens to host it.
 
 ## 7. When a build step would be justified
 
@@ -220,6 +230,11 @@ delivered shares one contract with the API:
   header exposes every destination directly, `.sr-only` is defined so captions and column
   headers stay hidden, and a Jobs row action is a bordered control that links to the
   `#job-panel` fragment so selecting a job is visibly acknowledged.
+- Since `0.63.0` the primary navigation is a left panel rather than a top bar (§6). It is
+  built from one router-side inventory, pairs an inline SVG with a visible label on every
+  entry, marks the active entry with `aria-current`, keeps a 44px tap target, and becomes a
+  horizontal strip below 900px. Speech to text and Emotion are reachable as panel entries
+  that preselect the matching analysis operation.
 
 **Compatibility and retirement.** Legacy `?tab=` links and old page URLs remain safe 307
 redirects. Retired CSS/JS URLs redirect to `/ui/assets/app.css` or `/ui/assets/app.js`. The

@@ -38,6 +38,8 @@ CATALOG: dict[str, dict[str, str]] = {
     "shell.nav.sources": {"tr": "Kaynaklar", "en": "Sources"},
     "shell.nav.enroll": {"tr": "Kayıt", "en": "Enrolment"},
     "shell.nav.analyze": {"tr": "Analiz", "en": "Analysis"},
+    "shell.nav.stt": {"tr": "Konuşmadan metne", "en": "Speech to text"},
+    "shell.nav.emotion": {"tr": "Duygu", "en": "Emotion"},
     "shell.nav.jobs": {"tr": "İşler", "en": "Jobs"},
     "shell.nav.catalog": {"tr": "Katalog", "en": "Catalog"},
     "shell.nav.admin": {"tr": "Yönetim", "en": "Administration"},

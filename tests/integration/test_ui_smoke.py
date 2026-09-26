@@ -946,7 +946,7 @@ def test_language_switch_translates_the_whole_shell_and_persists(
         try:
             page.goto(live_server + "/ui/workspace", wait_until="load")
             assert page.locator("html").get_attribute("lang") == "tr"
-            turkish_nav = page.locator(".primary-nav a").first.inner_text()
+            turkish_nav = page.locator(".side-nav a").first.inner_text()
             assert turkish_nav == translate("shell.nav.workspace", "tr")
 
             # The switch is a plain link, so it must not depend on JavaScript.
@@ -955,7 +955,7 @@ def test_language_switch_translates_the_whole_shell_and_persists(
             page.goto(switch.get_attribute("href"), wait_until="load")
 
             assert page.locator("html").get_attribute("lang") == "en"
-            assert page.locator(".primary-nav a").first.inner_text() == translate(
+            assert page.locator(".side-nav a").first.inner_text() == translate(
                 "shell.nav.workspace", "en"
             )
             assert (

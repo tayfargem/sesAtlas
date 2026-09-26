@@ -19,59 +19,107 @@
        instead of hard-coding a language, and Turkish stays the fallback. #}
     <script type="application/json" id="ui-strings">{{ ui_strings | tojson }}</script>
     <a class="skip-link" href="#main-content">{{ t('shell.skip') }}</a>
-    <header class="site-header">
-      <div class="header-inner">
-        <a class="brand" href="/ui/workspace" aria-label="{{ t('shell.brand_label') }}">
-          <img src="{{ url_for('project_logo') }}" alt="" width="36" height="36">
-          <span>SesAtlas</span>
-        </a>
-        {# Every destination is a visible link. No disclosure menu: it hid pages
-           and could overlay a table action, and it is one click fewer. #}
-        <nav class="primary-nav" aria-label="{{ t('shell.nav_label') }}">
-          <a href="/ui/workspace" {% if active_page == 'workspace' %}aria-current="page"{% endif %}>{{ t('shell.nav.workspace') }}</a>
-          <a href="/ui/sources" {% if active_page == 'sources' %}aria-current="page"{% endif %}>{{ t('shell.nav.sources') }}</a>
-          <a href="/ui/enroll" {% if active_page == 'enroll' %}aria-current="page"{% endif %}>{{ t('shell.nav.enroll') }}</a>
-          <a href="/ui/analyze" {% if active_page == 'analyze' %}aria-current="page"{% endif %}>{{ t('shell.nav.analyze') }}</a>
-          <a href="/ui/jobs" {% if active_page == 'jobs' %}aria-current="page"{% endif %}>{{ t('shell.nav.jobs') }}</a>
-          <a href="/ui/catalog" {% if active_page == 'catalog' %}aria-current="page"{% endif %}>{{ t('shell.nav.catalog') }}</a>
-          <a href="/ui/admin/settings" {% if active_page == 'admin' %}aria-current="page"{% endif %}>{{ t('shell.nav.admin') }}</a>
-        </nav>
-        {# A link, not a script: switching works with JavaScript disabled. #}
-        <nav class="lang-switch" aria-label="{{ t('shell.lang_label') }}">
-          {% for code in locale_codes %}
-            <a href="{{ url_for('set_locale', locale=code) }}?next={{ locale_switch_here }}"
-               hreflang="{{ code }}" lang="{{ code }}"
-               {% if locale == code %}aria-current="true"{% endif %}>{{ locale_labels[code] }}</a>
+    {#
+      Left panel icons are inline SVG, one 24x24 stroked family, for the reason
+      the theme toggle's icon is: an icon font or package is a dependency the
+      standard rules out, and a glyph like ◐ renders blank on a system that
+      lacks it. Every panel entry pairs its icon with a visible text label, so
+      nothing depends on recognising the picture.
+    #}
+    {% macro nav_icon(name) -%}
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none"
+           stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        {%- if name == 'dashboard' -%}
+          <rect x="3" y="3" width="7.5" height="7.5" rx="1.5"></rect>
+          <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"></rect>
+          <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"></rect>
+          <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"></rect>
+        {%- elif name == 'folder' -%}
+          <path d="M3 7a2 2 0 0 1 2-2h3.4l2 2.4H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path>
+        {%- elif name == 'person' -%}
+          <circle cx="12" cy="8" r="3.4"></circle>
+          <path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"></path>
+        {%- elif name == 'waveform' -%}
+          <path d="M3 12h2.5M7 7.5v9M11 4.5v15M15 8.5v7M19 10.5v3M21.5 12H19"></path>
+        {%- elif name == 'captions' -%}
+          <rect x="3" y="5" width="18" height="14" rx="2.5"></rect>
+          <path d="M7 11h3.5M13 11h4M7 14.5h6M15.5 14.5H17"></path>
+        {%- elif name == 'smiley' -%}
+          <circle cx="12" cy="12" r="8.5"></circle>
+          <path d="M8.6 14.2a4.4 4.4 0 0 0 6.8 0M9.2 9.6h.01M14.8 9.6h.01"></path>
+        {%- elif name == 'queue' -%}
+          <path d="M4 6.5h11M4 12h11M4 17.5h7"></path>
+          <path d="M18.5 5.5v13M15.5 15.5l3 3 3-3"></path>
+        {%- elif name == 'people' -%}
+          <circle cx="9" cy="8" r="3.2"></circle>
+          <path d="M2.8 19.5a6.2 6.2 0 0 1 12.4 0"></path>
+          <path d="M16 5.4a3.2 3.2 0 0 1 0 5.2M17.8 14.2a6.2 6.2 0 0 1 3.4 5.3"></path>
+        {%- elif name == 'sliders' -%}
+          <path d="M4 7h5M15 7h5M4 17h9M19 17h1M4 12h3M13 12h7"></path>
+          <circle cx="12" cy="7" r="2.2"></circle>
+          <circle cx="10" cy="12" r="2.2"></circle>
+          <circle cx="16" cy="17" r="2.2"></circle>
+        {%- endif -%}
+      </svg>
+    {%- endmacro %}
+    <div class="app-shell">
+      <header class="site-header">
+        <div class="header-inner">
+          <a class="brand" href="/ui/workspace" aria-label="{{ t('shell.brand_label') }}">
+            <img src="{{ url_for('project_logo') }}" alt="" width="36" height="36">
+            <span>SesAtlas</span>
+          </a>
+          {# A link, not a script: switching works with JavaScript disabled. #}
+          <nav class="lang-switch" aria-label="{{ t('shell.lang_label') }}">
+            {% for code in locale_codes %}
+              <a href="{{ url_for('set_locale', locale=code) }}?next={{ locale_switch_here }}"
+                 hreflang="{{ code }}" lang="{{ code }}"
+                 {% if locale == code %}aria-current="true"{% endif %}>{{ locale_labels[code] }}</a>
+            {% endfor %}
+          </nav>
+          <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false"
+                  aria-label="{{ t('shell.theme_to_dark') }}" title="{{ t('shell.theme_to_dark') }}">
+            {# Inline icon: a glyph like ◐ is font-dependent and renders blank on
+               systems without it. #}
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"
+                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor" stroke="none"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      {% include "partials/job_strip.html" %}
+
+      {# Every destination is a visible link in one place. No disclosure menu: it hid
+         pages, could overlay a table action, and cost a click. #}
+      <nav class="side-nav" aria-label="{{ t('shell.nav_label') }}">
+        <ul>
+          {% for item in nav_items %}
+            <li>
+              <a href="{{ item.href }}" {% if active_page == item.key %}aria-current="page"{% endif %}>
+                {{ nav_icon(item.icon) }}<span>{{ t(item.label_key) }}</span>
+              </a>
+            </li>
           {% endfor %}
-        </nav>
-        <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false"
-                aria-label="{{ t('shell.theme_to_dark') }}" title="{{ t('shell.theme_to_dark') }}">
-          {# Inline icon: a glyph like ◐ is font-dependent and renders blank on
-             systems without it. #}
-          <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"
-               fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <circle cx="12" cy="12" r="9"></circle>
-            <path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor" stroke="none"></path>
-          </svg>
-        </button>
-      </div>
-    </header>
+        </ul>
+      </nav>
 
-    {% include "partials/job_strip.html" %}
+      <main id="main-content" class="page-shell">
+        {% if notice or admin_notice %}
+          <div class="notice success" role="status">{{ notice or admin_notice }}</div>
+        {% endif %}
+        {% if error %}
+          <div class="notice error" role="alert">{{ error }}</div>
+        {% endif %}
+        {% block content %}{% endblock %}
+      </main>
 
-    <main id="main-content" class="page-shell">
-      {% if notice or admin_notice %}
-        <div class="notice success" role="status">{{ notice or admin_notice }}</div>
-      {% endif %}
-      {% if error %}
-        <div class="notice error" role="alert">{{ error }}</div>
-      {% endif %}
-      {% block content %}{% endblock %}
-    </main>
-
-    <footer class="site-footer">
-      <span>SesAtlas {{ app_version }}</span>
-      <span>{{ t('shell.footer_tagline') }}</span>
-    </footer>
+      <footer class="site-footer">
+        <span>SesAtlas {{ app_version }}</span>
+        <span>{{ t('shell.footer_tagline') }}</span>
+      </footer>
+    </div>
   </body>
 </html>

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from speaker_recognition.api.routers.ui import _ANALYSIS_OPERATIONS, _NAV_ITEMS
 from speaker_recognition.ui.i18n import CATALOG, DEFAULT_LOCALE, LOCALES
 
 _TEMPLATES = Path(str(files("speaker_recognition") / "ui" / "templates"))
@@ -50,6 +51,28 @@ def test_every_key_used_by_a_template_exists() -> None:
 def test_every_key_used_by_app_js_exists() -> None:
     unknown = sorted(_js_keys() - set(CATALOG))
     assert not unknown, f"app.js references unknown catalogue keys: {unknown}"
+
+
+def test_every_side_nav_label_is_translated() -> None:
+    """The panel builds its labels from ``label_key``, so the literal scan misses them.
+
+    A missing entry would render the raw key in the operator's navigation, which is
+    the failure this module exists to prevent.
+    """
+    for item in _NAV_ITEMS:
+        assert item.label_key in CATALOG, f"side-nav item {item.key} has no label"
+        for locale in LOCALES:
+            assert (CATALOG[item.label_key].get(locale) or "").strip(), (
+                f"{item.label_key} has no {locale} text"
+            )
+
+
+def test_every_analysis_operation_label_is_translated() -> None:
+    """The select labels come from the router, so the literal scan cannot see them."""
+    for operation, key in _ANALYSIS_OPERATIONS:
+        assert key in CATALOG, f"analysis operation {operation} has no label"
+        for locale in LOCALES:
+            assert (CATALOG[key].get(locale) or "").strip(), f"{key} has no {locale} text"
 
 
 def test_turkish_is_the_source_language() -> None:
