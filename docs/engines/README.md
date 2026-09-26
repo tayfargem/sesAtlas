@@ -1,13 +1,10 @@
 # Engines
 
-One document per engine, named to match the package separation
-(`sa_core`, `sa_speaker`, `sa_stt`, `sa_emotion`, `sa_tts`) in
-[../plans/engine-split.md](../plans/engine-split.md). The split is landing in phases: `sa_core`
-and the `sa_app` host layer already exist, and the engines move out of the legacy
-`speaker_recognition` package phase by phase. Until a phase lands, the code for that engine
-still lives in `src/speaker_recognition/`; the document names already point at the target
-package. See the `Paket sınırı` section of each engine document for what that engine is
-allowed to import.
+One document per engine, named to match the packages (`sa_core`, `sa_speaker`, `sa_stt`,
+`sa_emotion`, `sa_tts`) of the separation described in
+[../plans/engine-split.md](../plans/engine-split.md). Each engine document ends with a
+`Paket sınırı` section stating exactly what that engine may import; those rules are
+enforced by `tests/unit/test_architecture_boundaries.py`, not by convention.
 
 | Engine | Document | Covers |
 |---|---|---|

@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
+from sa_app.config import load_config
 from sa_app.orchestration import create_emotion_service
-from speaker_recognition.config import load_config
 
 
 @pytest.mark.integration

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from speaker_recognition.application.source_resolution import (
+from sa_app.application.source_resolution import (
     SourceExpiredError,
     SourcePathError,
     resolve_process_source,

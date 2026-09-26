@@ -2,10 +2,10 @@ from importlib import import_module
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from speaker_recognition.api.app import ServiceState
-from speaker_recognition.config.models import ApplicationConfig
+from sa_app.api.app import ServiceState
+from sa_app.config.assembly import ApplicationConfig
 
-api_module = import_module("speaker_recognition.api.app")
+api_module = import_module("sa_app.api.app")
 
 
 def test_model_change_rebuilds_incompatible_search_index(monkeypatch):

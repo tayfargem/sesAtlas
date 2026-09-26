@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from sa_app.benchmark.runner import _run_rows
 from sa_core.exceptions import ModelUnavailableError, NoSpeechDetectedError
-from speaker_recognition.benchmark.runner import _run_rows
 
 
 def _candidate(speaker_id, score):
@@ -129,7 +129,7 @@ def test_scaling_benchmark_warms_once_without_mutating_config(tmp_path, monkeypa
     runtime = _runtime(Pipeline(), enrolled=["A"])
     runtime.config = SimpleNamespace(benchmark=SimpleNamespace(warmup_runs=3))
 
-    import speaker_recognition.benchmark.runner as runner_module
+    import sa_app.benchmark.runner as runner_module
 
     monkeypatch.setattr(
         runner_module,
@@ -146,7 +146,7 @@ def test_scaling_benchmark_warms_once_without_mutating_config(tmp_path, monkeypa
 
 
 def test_scaling_benchmark_rejects_empty_scales(tmp_path):
-    import speaker_recognition.benchmark.runner as runner_module
+    import sa_app.benchmark.runner as runner_module
 
     runtime = _runtime(SimpleNamespace(process=lambda path: SimpleNamespace(speakers=[])))
 

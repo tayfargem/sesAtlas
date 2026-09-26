@@ -1,5 +1,6 @@
 import pytest
 
+from sa_app.versions import ALGORITHM_VERSIONS, module_version
 from scripts.bump_version import (
     MAJOR_APPROVAL_ENV,
     VALID_TYPES,
@@ -12,7 +13,6 @@ from scripts.bump_version import (
     replace_project_version,
     validate_commit_type,
 )
-from speaker_recognition.versions import ALGORITHM_VERSIONS, module_version
 
 
 @pytest.mark.parametrize(

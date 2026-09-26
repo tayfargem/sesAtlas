@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-from speaker_recognition.data_sources import collect_speakers
+from sa_app.data_sources import collect_speakers
 
 DEFAULT_PATTERN = r"^([^-]+)-\d{8}-[^-]+$"
 

@@ -1,0 +1,43 @@
+"""Compatibility shim: this module now lives in :mod:`sa_app.config.assembly`."""
+
+from sa_app.config.assembly import (
+    ApiConfig,
+    AppConfig,
+    ApplicationConfig,
+    AudioConfig,
+    BenchmarkConfig,
+    DiarizationConfig,
+    EmbeddingConfig,
+    EmotionConfig,
+    EnrollmentConfig,
+    IdentificationConfig,
+    LoggingConfig,
+    PathsConfig,
+    SearchConfig,
+    SpeakerManagementConfig,
+    StrictModel,
+    STTConfig,
+    VadConfig,
+    VerificationConfig,
+)
+
+__all__ = [
+    "ApiConfig",
+    "AppConfig",
+    "ApplicationConfig",
+    "AudioConfig",
+    "BenchmarkConfig",
+    "DiarizationConfig",
+    "EmbeddingConfig",
+    "EmotionConfig",
+    "EnrollmentConfig",
+    "IdentificationConfig",
+    "LoggingConfig",
+    "PathsConfig",
+    "STTConfig",
+    "SearchConfig",
+    "SpeakerManagementConfig",
+    "StrictModel",
+    "VadConfig",
+    "VerificationConfig",
+]

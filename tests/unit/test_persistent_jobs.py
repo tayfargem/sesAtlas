@@ -1,5 +1,5 @@
-from speaker_recognition.api.jobs import JobManager
-from speaker_recognition.api.persistent_jobs import JobStore
+from sa_app.api.jobs import JobManager
+from sa_app.api.persistent_jobs import JobStore
 
 
 def test_job_store_persists_request_correlation_and_completion(tmp_path):

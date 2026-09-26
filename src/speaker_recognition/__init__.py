@@ -8,4 +8,4 @@ and holds nothing but re-exports; it is removed once the last consumer is
 re-pointed.
 """
 
-__version__ = "0.63.4"
+__version__ = "0.63.5"

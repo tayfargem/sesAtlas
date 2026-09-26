@@ -5,14 +5,14 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from speaker_recognition.api.analysis import (
+from sa_app.api.analysis import (
     ANALYSIS_METRICS,
     ANALYSIS_OPERATIONS,
     batch_worker_operation,
     resolve_batch_entries,
     validate_json_batch,
 )
-from speaker_recognition.data_sources import DataSourceRegistry
+from sa_app.data_sources import DataSourceRegistry
 
 
 def test_analysis_operations_map_public_tasks_to_worker_operations():

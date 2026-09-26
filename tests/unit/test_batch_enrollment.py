@@ -151,7 +151,7 @@ def test_batch_continues_after_expected_speaker_failure(tmp_path):
 
 
 def test_batch_cli_writes_json_report(tmp_path, monkeypatch):
-    cli_module = importlib.import_module("speaker_recognition.cli.main")
+    cli_module = importlib.import_module("sa_app.cli.main")
     source = tmp_path / "speakers" / "CUSTOMER_001"
     source.mkdir(parents=True)
     (source / "reference.wav").write_bytes(b"audio")

@@ -3,6 +3,8 @@ from unittest.mock import MagicMock
 import pytest
 from pydantic import ValidationError
 
+from sa_app.config.assembly import ApplicationConfig
+from sa_app.config.loader import load_config
 from sa_core.config.models import (
     DiarizationConfig,
     VadConfig,
@@ -21,8 +23,6 @@ from sa_speaker.embedding.factory import create_embedder
 from sa_speaker.embedding.fake import DeterministicFakeEmbedder
 from sa_speaker.search.factory import create_search_backend
 from sa_speaker.search.numpy_search import NumPySearchBackend
-from speaker_recognition.config.loader import load_config
-from speaker_recognition.config.models import ApplicationConfig
 
 
 def test_fake_and_local_factories_do_not_load_real_models(tmp_path):
@@ -80,7 +80,7 @@ def test_invalid_enrollment_duration_range_is_rejected():
 
 
 def test_search_duration_saturation_follows_enrollment_setting(demo_config):
-    from speaker_recognition.pipeline import create_services
+    from sa_app.orchestration.services import create_services
 
     demo_config.enrollment.duration_saturation_seconds = 6.5
     services = create_services(demo_config)

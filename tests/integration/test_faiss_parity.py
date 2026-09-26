@@ -5,6 +5,7 @@ import pytest
 
 faiss = pytest.importorskip("faiss")
 
+from sa_app.config.assembly import ApplicationConfig  # noqa: E402
 from sa_core.exceptions import SearchIndexMismatchError  # noqa: E402
 from sa_speaker.config import SearchConfig  # noqa: E402
 from sa_speaker.persistence import SpeakerRepository  # noqa: E402
@@ -15,7 +16,6 @@ from sa_speaker.types import (  # noqa: E402
     SpeakerProfile,
     SpeakerReference,
 )
-from speaker_recognition.config.models import ApplicationConfig  # noqa: E402
 
 
 def test_numpy_faiss_parity_and_persistence(tmp_path):

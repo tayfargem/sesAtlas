@@ -53,7 +53,7 @@ Start the API:
 
 ```bash
 SPEAKER_CONFIG=config/base.yaml \
-  python -m uvicorn speaker_recognition.api.app:app \
+  python -m uvicorn sa_app.api.app:app \
   --host 127.0.0.1 --port 8000
 ```
 

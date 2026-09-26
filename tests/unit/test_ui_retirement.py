@@ -2,8 +2,8 @@
 
 from fastapi.testclient import TestClient
 
-import speaker_recognition.ui as ui_package
-from speaker_recognition.api.app import create_app
+import sa_app.ui as ui_package
+from sa_app.api.app import create_app
 
 
 def test_legacy_pages_redirect_to_replacement_ui(demo_config):

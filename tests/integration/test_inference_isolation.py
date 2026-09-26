@@ -12,8 +12,8 @@ import sys
 import pytest
 from fastapi.testclient import TestClient
 
-from speaker_recognition.api.app import create_app
-from speaker_recognition.api.inference_executor import (
+from sa_app.api.app import create_app
+from sa_app.api.inference_executor import (
     InferenceCrashError,
     InferenceRequest,
     SubprocessExecutor,

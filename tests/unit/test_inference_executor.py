@@ -13,6 +13,17 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from sa_app.api.inference_executor import (
+    InferenceCrashError,
+    InferenceRequest,
+    InferenceTimeoutError,
+    InlineExecutor,
+    SubprocessExecutor,
+    create_inference_executor,
+)
+from sa_app.api.inference_worker import run_operation
+from sa_app.config.assembly import ApplicationConfig
+from sa_app.resources import THREAD_ENV_VARS
 from sa_core.exceptions import (
     InvalidAudioError,
     ModelUnavailableError,
@@ -27,17 +38,6 @@ from sa_speaker.types import (
     ProcessingResult,
     SpeakerResult,
 )
-from speaker_recognition.api.inference_executor import (
-    InferenceCrashError,
-    InferenceRequest,
-    InferenceTimeoutError,
-    InlineExecutor,
-    SubprocessExecutor,
-    create_inference_executor,
-)
-from speaker_recognition.api.inference_worker import run_operation
-from speaker_recognition.config.models import ApplicationConfig
-from speaker_recognition.resources import THREAD_ENV_VARS
 
 
 def _request(**overrides) -> InferenceRequest:

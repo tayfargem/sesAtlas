@@ -64,10 +64,9 @@ All five browser libraries load from a CDN. Vendoring is an open resilience deci
 
 ## 3. Layering — engines vs. control layer
 
-**Target, not current state.** The `sa_*` packages below do not exist yet; today everything
-still lives in the single `speaker_recognition` package. This section records the boundary
-the engine separation ([`docs/plans/engine-split.md`](../plans/engine-split.md)) will
-introduce and the rule the UI must obey once it does. No boundary test enforces this yet.
+**Current state.** The `sa_*` packages below exist; `sa_app` is the only control layer, as
+described in [`docs/plans/engine-split.md`](../plans/engine-split.md). The rules are enforced
+mechanically by `tests/unit/test_architecture_boundaries.py`, not by convention.
 
 The UI is a **client of the app layer**, never of engine internals:
 
@@ -90,11 +89,12 @@ sa_core        audio I/O, VAD, diarization, shared types, exceptions, utils
 - Engines must never import `sa_app`, `fastapi`, `jinja2`, or any template/static asset.
 - Optional heavy backends (torch, onnxruntime, sherpa, faster-whisper, funasr) are imported
   **inside** the backend constructor, never at module import time.
-- A temporary `speaker_recognition` compatibility package re-exports the old paths during
-  the migration. It is import-only: no factories, no logic, no new names. Nothing new may be
-  added to it.
-- These rules will be machine-checked by `tests/unit/test_architecture_boundaries.py` once the
-  split lands, not by convention. Until then nothing enforces them.
+- A temporary `speaker_recognition` compatibility package re-exports the pre-split paths
+  during the migration. It is import-only: no factories, no logic, no new names. Nothing new
+  may be added to it, and no engine may import it.
+- These rules are machine-checked by `tests/unit/test_architecture_boundaries.py`;
+  `tests/unit/test_engine_import_isolation.py` additionally proves each engine imports with
+  the heavy backends blocked.
 
 ## 4. What is deliberately absent
 
@@ -132,7 +132,7 @@ by scripts, logs and API clients; translating them would break those readers. Op
 entered, never machine-translated.
 
 **Mechanism, and why it is server-side.** The catalogue lives in
-`src/speaker_recognition/ui/i18n.py` as `CATALOG: {key: {"tr": …, "en": …}}`. Turkish is the
+`src/sa_app/ui/i18n.py` as `CATALOG: {key: {"tr": …, "en": …}}`. Turkish is the
 source language: lookup falls back to `tr`, then to the key, so a missing entry degrades to
 readable Turkish rather than a raw key or an exception. Templates call `t('key')`; the router
 uses `translate(key, locale)` for the notices and errors it builds itself.

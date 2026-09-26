@@ -89,7 +89,7 @@ def test_optional_stt_type_imports_do_not_require_model_extras():
         "src/speaker_recognition",
     ]
     assert "force-include" not in wheel
-    packaged_logo = ROOT / "src" / "speaker_recognition" / "_assets" / "sesAtlas.jpeg"
+    packaged_logo = ROOT / "src" / "sa_app" / "_assets" / "sesAtlas.jpeg"
     canonical_logo = ROOT / "assets" / "logo" / "sesAtlas.jpeg"
     assert packaged_logo.is_file(), "wheel-shipped logo missing from the package assets"
     assert canonical_logo.is_file(), "canonical logo missing from assets/logo"

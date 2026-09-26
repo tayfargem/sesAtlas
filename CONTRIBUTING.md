@@ -63,7 +63,7 @@ Windows üzerinde `make` yoksa eşdeğer komutlar şunlardır:
 python -m pytest tests/unit
 python -m ruff check .
 python -m mypy
-python -m pytest tests/unit --cov=speaker_recognition --cov-report=term-missing --cov-report=xml --cov-report=html
+python -m pytest tests/unit --cov=sa_app --cov=sa_core --cov=sa_emotion --cov=sa_speaker --cov=sa_stt --cov-report=term-missing --cov-report=xml --cov-report=html
 ```
 
 Unit testler ağ erişimi, gerçek model ağırlığı veya kalıcı kullanıcı verisi gerektirmemelidir.

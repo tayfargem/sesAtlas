@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from speaker_recognition.benchmark import comparison
-from speaker_recognition.config.models import ApplicationConfig
+from sa_app.benchmark import comparison
+from sa_app.config.assembly import ApplicationConfig
 
 
 def test_compare_models_cleans_temporary_files_when_runtime_creation_fails(tmp_path, monkeypatch):

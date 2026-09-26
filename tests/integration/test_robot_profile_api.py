@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from speaker_recognition.api.app import create_app
+from sa_app.api.app import create_app
 
 
 def test_robot_profile_can_be_tagged_and_reserved_id_stays_robot(demo_config, tone_factory):

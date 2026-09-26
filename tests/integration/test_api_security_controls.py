@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from speaker_recognition.api.app import create_app
+from sa_app.api.app import create_app
 
 
 def test_cors_and_rate_limit_are_opt_in(demo_config):

@@ -12,7 +12,7 @@ devam ettirme ve iptal mevcut kontrollerle çalışır; iptal edilen işin kalı
 durumu ve mümkünse son hata metni saklanır; ses, embedding veya kimlik bilgisi
 snapshot'a yazılmaz.
 
-`speaker_recognition.audit` logger'ı ayrıca her HTTP isteğini JSON audit kaydı olarak
+`sa_app.api.audit` logger'ı ayrıca her HTTP isteğini JSON audit kaydı olarak
 yazar: `requestId`, method, path, status, duration ve mevcutsa `jobId` alanları
 `X-Request-ID` ile korelasyon kurar. Kayıtlar istek/response gövdesi, ses, embedding
 veya kimlik bilgisi içermez.
@@ -164,7 +164,7 @@ kaybettirmez, sat yüksekliği 44px'tir.
   değerleri, iş `kind`/`state` değerleri, konuşmacı türleri (`HUMAN`, `ROBOT`) ve CSV
   başlıkları İngilizce kalır; bunları okuyan betikler ve API istemcileri bozulmamalıdır.
   Operatörün girdiği veri (kaynak adları, yollar, konuşmacı görünen adları) çevrilmez.
-- Katalog `src/speaker_recognition/ui/i18n.py` içinde `CATALOG` sözlüğüdür. Türkçe kaynak
+- Katalog `src/sa_app/ui/i18n.py` içinde `CATALOG` sözlüğüdür. Türkçe kaynak
   dildir: sıralama önce `tr`, sonra anahtar döner; eksik bir giriş ham anahtar yerine okunur
   Türkçe metin verir. Şablonlar `t('key')` çağırır, yönlendirici kendi oluşturduğu
   bildirim ve hatalar için `translate(key, locale)` kullanır. `app.js` çözülmüş katalogu
@@ -217,9 +217,9 @@ kullanır ve bu ayrı bir gezinme düzeyidir.
 ### Stil ve paketleme
 
 Yeni sayfalar satır içi `<style>` veya Python'da üretilen HTML kullanmaz. Ortak
-kabuk, responsive düzen ve durum stilleri `src/speaker_recognition/ui/static/app.css`
+kabuk, responsive düzen ve durum stilleri `src/sa_app/ui/static/app.css`
 içinde; küçük progressive enhancement davranışı `app.js` içindedir. Şablonlar
-`src/speaker_recognition/ui/templates/` altında paketlenir ve FastAPI uygulaması
+`src/sa_app/ui/templates/` altında paketlenir ve FastAPI uygulaması
 `/ui/assets` yolunu statik olarak sunar. CDN kütüphaneleri yalnızca sunum katmanında
 kullanılır; alan hesaplama veya dosya erişimi tarayıcıya bırakılmaz.
 
@@ -310,7 +310,7 @@ kapsamı dışındadır (takip konusu).
 `null` iken bütçe konteynerin cgroup/CPU affinity sınırından **otomatik** tespit edilir, böylece
 çalıştırma komutuna makineye özgü `--workers`/thread argümanı vermek gerekmez. API süreci
 otomatik bütçeyi NumPy yüklenmeden önce uygular (`api/__init__.py`); açık bir değer her analiz alt
-sürecinin ortamında zorlanır. Tespit mantığı `speaker_recognition.resources` içindedir.
+sürecinin ortamında zorlanır. Tespit mantığı `sa_app.resources` içindedir.
 
 | `GET /v1/benchmarks/{id}` | Tek koşumun tam kaydını döndürür; detay sayfası bunu kullanır. |
 | `DELETE /v1/benchmarks/{id}` | Koşum kaydını geçmiş klasörü altındaki `trash/` dizinine taşır (listelerden düşer). |
@@ -455,10 +455,10 @@ oluşur). `SPEAKER_CONFIG` açıkça verilmişse her zaman o yol önceliklidir:
 
 ```powershell
 $env:SPEAKER_CONFIG="config/base.yaml"
-.\.venv\Scripts\python.exe -m uvicorn speaker_recognition.api.app:app `
+.\.venv\Scripts\python.exe -m uvicorn sa_app.api.app:app `
   --host 127.0.0.1 --port 8000
 # benchmark one-liner örneği
-.\.venv\Scripts\python.exe -m speaker_recognition.cli.main --config config/base.yaml `
+.\.venv\Scripts\python.exe -m sa_app.cli.main --config config/base.yaml `
   --set app.mode=benchmark --set app.device=cpu --set embedding.provider=redimnet2 `
   --set search.backend=numpy --set search.metric=cosine benchmark --manifest data/manifests/test.csv
 ```

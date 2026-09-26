@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from speaker_recognition.cli.main import build_parser
-from speaker_recognition.config import load_config
-from speaker_recognition.config.models import ApplicationConfig
+from sa_app.cli.main import build_parser
+from sa_app.config import load_config
+from sa_app.config.assembly import ApplicationConfig
 
 
 def test_all_shipped_configs_validate():
@@ -170,7 +170,7 @@ def test_benchmark_turkish_inherits_benchmark_profile():
 
 
 def test_dotted_sugar_and_set_are_equivalent():
-    from speaker_recognition.cli.main import _collect_overrides, _extract_dotted_overrides
+    from sa_app.cli.main import _collect_overrides, _extract_dotted_overrides
 
     parser = build_parser()
     filtered, dotted = _extract_dotted_overrides(
@@ -206,7 +206,7 @@ def test_override_comma_list_and_overwrite():
 
 
 def test_parse_benchmark_scales_normalizes_and_guards():
-    from speaker_recognition.cli.main import _parse_scales
+    from sa_app.cli.main import _parse_scales
 
     assert _parse_scales("1,10,50") == [1, 10, 50]
     assert _parse_scales("1,  ,50") == [1, 50]

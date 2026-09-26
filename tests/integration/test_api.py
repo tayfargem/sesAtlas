@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from sa_app.api.app import create_app
 from sa_stt import STTResult, TranscriptionService, TranscriptSegment
-from speaker_recognition.api.app import create_app
 
 
 class StubSTTEngine:
@@ -434,9 +434,9 @@ def test_benchmark_reports_job_during_slow_model_load(demo_config, monkeypatch):
     import threading
     import time
 
-    from speaker_recognition.api import app as fastapi_instance  # noqa: F401
+    from sa_app.api import app as fastapi_instance  # noqa: F401
 
-    api_app_module = sys.modules["speaker_recognition.api.app"]
+    api_app_module = sys.modules["sa_app.api.app"]
 
     real_create_services = api_app_module.create_services
 
@@ -482,7 +482,7 @@ def test_benchmark_reports_job_during_slow_model_load(demo_config, monkeypatch):
 
 
 def test_job_pause_resume_stop_controls(demo_config):
-    from speaker_recognition.api.jobs import JobBusyError, JobCancelledError
+    from sa_app.api.jobs import JobBusyError, JobCancelledError
 
     app = create_app(demo_config)
     with TestClient(app) as client:
@@ -531,8 +531,8 @@ def test_job_pause_resume_stop_controls(demo_config):
 def test_job_cancelled_error_maps_to_409(demo_config):
     from fastapi import FastAPI
 
-    from speaker_recognition.api.exception_handlers import register_handlers
-    from speaker_recognition.api.jobs import JobCancelledError
+    from sa_app.api.exception_handlers import register_handlers
+    from sa_app.api.jobs import JobCancelledError
 
     probe = FastAPI()
     register_handlers(probe)
@@ -552,9 +552,9 @@ def test_batch_enrollment_reports_upload_then_enroll_phase(demo_config, tone_fac
     import threading
     import time
 
-    from speaker_recognition.api import helpers as api_helpers
+    from sa_app.api import helpers as api_helpers
 
-    api_app_module = sys.modules["speaker_recognition.api.app"]
+    api_app_module = sys.modules["sa_app.api.app"]
     real_destination = api_helpers.batch_upload_destination
     real_enroll_batch = api_app_module.enroll_batch
 
@@ -976,7 +976,7 @@ def test_analysis_batch_upload_reports_progress_and_per_file_results(
     import threading
     import time
 
-    from speaker_recognition.api import inference_executor as executor_module
+    from sa_app.api import inference_executor as executor_module
 
     monkeypatch.chdir(tmp_path)
     ok_a = tone_factory("batch-a.wav", 300)
@@ -1408,7 +1408,7 @@ def test_data_source_picker_and_moved_path_update(monkeypatch, tmp_path, demo_co
     original.mkdir()
     tone_factory("picked.wav", 440).replace(original / "sample.wav")
     app = create_app(demo_config)
-    api_module = __import__("speaker_recognition.api.app", fromlist=["select_local_path"])
+    api_module = __import__("sa_app.api.app", fromlist=["select_local_path"])
     monkeypatch.setattr(api_module, "select_local_path", lambda *_: original)
 
     with TestClient(app) as client:

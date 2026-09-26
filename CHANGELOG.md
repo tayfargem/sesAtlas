@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.63.5] - 2026-09-27
+
+- maint: Move the host layer into the sa_app package. The FastAPI app, web UI assets, CLI, benchmarks, the application helpers and the data-source catalog now live in sa_app, together with the wheel-shipped logo. Configuration is assembled in sa_app.config.assembly from the section each engine owns, and the composition root moved to sa_app.orchestration.services. Launch commands (Makefile, README, INSTALL, docs) now name sa_app, since a python -m entry point cannot run through a re-export shim.
+
 ## [0.63.4] - 2026-09-27
 
 - maint: Move the speaker engine into the sa_speaker package. Embeddings, vector search, matching, calibration, identification, enrollment, the SQLite catalog, the result types and the speaker configuration sections now live in sa_speaker, which imports only sa_core. The end-to-end processing moved into a new SpeakerEngine facade with its own composition root, so the engine is usable headless; the host create_services only adds emotion and speech-to-text on top of it. The legacy speaker_recognition modules are import-only shims.

@@ -1,0 +1,76 @@
+"""Durable SQLite storage for background-job progress and outcomes."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+
+class JobStore:
+    """Persist job snapshots without storing audio, embeddings, or credentials.
+
+    The store is intentionally small: one row per job and a JSON snapshot column
+    keeps the schema stable while progress payloads evolve.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS jobs (
+                    job_id TEXT PRIMARY KEY,
+                    request_id TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL,
+                    snapshot TEXT NOT NULL
+                )
+                """
+            )
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.path, timeout=10)
+        connection.execute("PRAGMA journal_mode=WAL")
+        return connection
+
+    def save(self, job_id: str, request_id: str, kind: str, snapshot: dict[str, Any]) -> None:
+        now = time.time()
+        encoded = json.dumps(snapshot, ensure_ascii=False, sort_keys=True)
+        with self._lock, self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO jobs(job_id, request_id, kind, state, created_at, updated_at, snapshot)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(job_id) DO UPDATE SET
+                    request_id=excluded.request_id,
+                    kind=excluded.kind,
+                    state=excluded.state,
+                    updated_at=excluded.updated_at,
+                    snapshot=excluded.snapshot
+                """,
+                (job_id, request_id, kind, snapshot["state"], now, now, encoded),
+            )
+
+    def get(self, job_id: str) -> dict[str, Any] | None:
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                "SELECT snapshot FROM jobs WHERE job_id = ?", (job_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return json.loads(row[0])
+
+    def list(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                "SELECT snapshot FROM jobs ORDER BY updated_at DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [json.loads(row[0]) for row in rows]

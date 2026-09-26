@@ -1,65 +1,8 @@
-"""Host composition root: the application service graph.
+"""Compatibility shim: this module now lives in :mod:`sa_app.orchestration.services`."""
 
-`create_services` is what the API, the CLI, the web UI and the benchmarks all
-call. It builds the speaker engine with `sa_speaker.create_speaker_engine` and
-then adds the two things the speaker engine deliberately does not know about —
-emotion analysis and speech-to-text — on top of it.
+from sa_app.orchestration.services import (
+    ApplicationServices,
+    create_services,
+)
 
-The end-to-end processing itself moved to `sa_speaker.speaker_engine`; the
-`SpeakerPipeline` name is kept as an alias so the pre-split import path
-resolves.
-"""
-
-from dataclasses import dataclass
-
-from sa_app.orchestration import create_emotion_service
-from sa_core.exceptions import SpeakerRecognitionError
-from sa_emotion import EmotionAnalysisService
-from sa_speaker.embedding.base import SpeakerEmbedder
-from sa_speaker.enrollment import EnrollmentService
-from sa_speaker.persistence import SpeakerRepository
-from sa_speaker.search.base import SpeakerSearchBackend
-from sa_speaker.speaker_engine import SpeakerEngine, create_speaker_engine
-from sa_stt import TranscriptionService, create_transcription_service
-from speaker_recognition.config.models import ApplicationConfig
-
-
-@dataclass(slots=True)
-class ApplicationServices:
-    config: ApplicationConfig
-    repository: SpeakerRepository
-    embedder: SpeakerEmbedder
-    search: SpeakerSearchBackend
-    pipeline: SpeakerEngine
-    enrollment: EnrollmentService
-    emotion: EmotionAnalysisService | None = None
-    transcription: TranscriptionService | None = None
-
-    def close(self) -> None:
-        self.repository.close()
-
-
-def create_services(
-    config: ApplicationConfig, *, rebuild_search_index_on_mismatch: bool = False
-) -> ApplicationServices:
-    """Build every service the application needs, including the speaker engine."""
-    engine = create_speaker_engine(
-        config, rebuild_search_index_on_mismatch=rebuild_search_index_on_mismatch
-    )
-    emotion = create_emotion_service(config) if config.emotion.enabled else None
-    transcription = create_transcription_service(config.stt) if config.stt.enabled else None
-    if engine.search is None or engine.enrollment is None:
-        raise SpeakerRecognitionError(
-            "create_speaker_engine must return an engine with a search backend and an "
-            "enrollment service"
-        )
-    return ApplicationServices(
-        config=config,
-        repository=engine.repository,
-        embedder=engine.embedder,
-        search=engine.search,
-        pipeline=engine,
-        enrollment=engine.enrollment,
-        emotion=emotion,
-        transcription=transcription,
-    )
+__all__ = ["ApplicationServices", "create_services"]

@@ -3,8 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from sa_app.data_sources import compile_speaker_pattern
 from scripts.generate_speaker_manifest import load_prompt_texts
-from speaker_recognition.data_sources import compile_speaker_pattern
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "generate_speaker_manifest.py"
 
@@ -31,7 +31,7 @@ def _make_dataset(root: Path) -> None:
 
 
 def test_collect_speakers_groups_unique_speakers_and_reports_ignored(tmp_path):
-    from speaker_recognition.data_sources import collect_speakers
+    from sa_app.data_sources import collect_speakers
 
     root = tmp_path / "dataset"
     _make_dataset(root)
