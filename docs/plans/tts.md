@@ -314,13 +314,13 @@ Synthesize a short known Turkish phrase and assert:
 
 ## 10. Documentation and licensing
 
-Add `docs/text-to-speech.md` and update relevant existing docs:
+Add `docs/engines/speech-to-text.md` and update relevant existing docs:
 
 - `README.md` and `INSTALL.md`: explicit two-environment setup and commands;
-- `docs/architecture.md`: new optional TTS adapter/worker boundary;
-- `docs/api-ui-and-configuration.md`: request/response/config contract;
-- `docs/known-limitations.md`: Turkish-only, fixed voice, no cloning/streaming, cold starts, long-input degradation, CPU cost, discontinued upstream development;
-- `docs/artifacts.md`: generated speech retention and cleanup;
+- `docs/architecture/architecture.md`: new optional TTS adapter/worker boundary;
+- `docs/interface/api-and-ui.md`: request/response/config contract;
+- `docs/operations/known-limitations.md`: Turkish-only, fixed voice, no cloning/streaming, cold starts, long-input degradation, CPU cost, discontinued upstream development;
+- `docs/operations/artifacts.md`: generated speech retention and cleanup;
 - `THIRD_PARTY_LICENSES.md`: Antalia code/model, BigVGAN code/weights, exact source links, and license distinction;
 - `config/base.yaml`: disabled full-schema defaults;
 - `.gitignore`: `data/speech/` and any generated runtime-manifest paths;

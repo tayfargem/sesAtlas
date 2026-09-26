@@ -56,7 +56,7 @@ Three real coupling hubs, not directory layout, are what blocks independent use:
    (739 lines) and `benchmark/` sit next to it with no layer boundary.
 
 Reality check on scope: **TTS does not exist in code today.** There is no `tts/` package;
-the only TTS artifact is the untracked `docs/plan_tts.md` (401 lines). So "moving TTS" is
+the only TTS artifact is the untracked `docs/plans/tts.md` (401 lines). So "moving TTS" is
 reserving a package slot plus a config section, not moving files. TTS *implementation* stays
 a separate, later phase.
 
@@ -188,10 +188,10 @@ one patch-level commit but keeps each reviewable.
 ## 8. TTS handling in this plan
 
 - `sa_tts` is created in phase 6 as a package with only a docstring, a `TTSConfig` section
-  (mirroring `docs/plan_tts.md`'s typed contract), and a boundary-test entry.
+  (mirroring `docs/plans/tts.md`'s typed contract), and a boundary-test entry.
 - TTS *implementation* (runtime installer, model download, isolated child process, API/UI
   wiring) is a separate feature phase after the split, still governed by
-  `docs/plan_tts.md`. No TTS code is written during phases 1–7.
+  `docs/plans/tts.md`. No TTS code is written during phases 1–7.
 
 ## 9. Risks and rollback
 
@@ -224,14 +224,14 @@ Before any phase starts:
   `speaker_repository.py`, `test_api_security_controls.py`, `test_benchmark_comparison.py`,
   `test_quality_matching.py` — never fold it into a phase commit (un-stage, commit with
   `git commit --only`, re-stage).
-- Leave untracked `docs/plan_tts.md` and `revizeUI.md` untouched.
+- Leave untracked `docs/plans/tts.md` and `revizeUI.md` untouched.
 - Verify each rewritten commit with `git show --stat` for leaked unrelated files.
 
 ## 12. Documentation updates per phase
 
-- `docs/architecture.md`: new package map + dependency-direction rules.
-- `docs/api-ui-and-configuration.md`: no contract change; note engine boundaries.
-- `docs/plan_us.md` (current UI status doc): unchanged, it is a different scope.
-- New `docs/engines.md`: what each engine owns, how to use it headless, config section, and
+- `docs/architecture/architecture.md`: new package map + dependency-direction rules.
+- `docs/interface/api-and-ui.md`: no contract change; note engine boundaries.
+- `docs/interface/ui-scope.md` (current UI status doc): unchanged, it is a different scope.
+- New `docs/engines/README.md`: what each engine owns, how to use it headless, config section, and
   the boundary rules.
 - `CHANGELOG.md`: one entry per phase version.

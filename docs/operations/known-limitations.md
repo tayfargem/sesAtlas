@@ -22,7 +22,7 @@ Durum doğrulaması: 0.57.0 çalışma ağacı (2026-09-26).
   politikası ve işlemler arası hukuki/operasyonel yönetişüm eklenmelidir.
 - SQLite kaynak aktarımı yalnız aktif modele ait uyumlu centroid profillerini kopyalar;
   reference embedding ve kalite geçmişini taşımaz. Bu, "profil kopyası/aktarımı" olarak
-  etiketlenmelidir (semantik için `docs/architecture.md`). Tam aktarım, transaction içinde
+  etiketlenmelidir (semantik için `docs/architecture/architecture.md`). Tam aktarım, transaction içinde
   speaker/profile/reference/sample tablolarının model ve checksum doğrulamasıyla
   kopyalanmasını gerektirir.
 
@@ -72,4 +72,4 @@ Durum doğrulaması: 0.57.0 çalışma ağacı (2026-09-26).
 Domain kalibrasyonu, klasör benchmark veri sızıntısı, stereo eşik ölçümü, zengin kalite
 ölçüsü, pencere örnekleme, Hybrid ablation ve SER frame-level birleştirme varsayılan
 davranışa alınmadı. Ayrıntılı risk listesi ve önerilen doğrulama matrisi:
-[docs/benchmark-and-datasets.md](benchmark-and-datasets.md).
+[docs/operations/benchmark-and-datasets.md](benchmark-and-datasets.md).

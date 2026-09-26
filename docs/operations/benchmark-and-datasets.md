@@ -99,7 +99,7 @@ Türkçe ses, metin, örnek sayısı ve gender alanı sağlar; yayınlanan TSV �
 sayısıdır, kişi kimliği değildir. Bu nedenle ASR/dil/audio robustness testi yapılabilir fakat
 ground-truth speaker identification veya verification metriği üretilemez.
 
-Kaynak revision ve arşiv hashleri [artifacts.md](artifacts.md) dosyasındadır.
+Kaynak revision ve arşiv hashleri [artifacts.md](../operations/artifacts.md) dosyasındadır.
 
 ## Dış veri klasörlerini bağlama
 
@@ -148,7 +148,7 @@ raporu gerekir. Önerilen en az kapsam:
 
 Matris speaker-disjoint calibration/test bölünmesiyle çalıştırılmalı; threshold final testten
 öğrenilmemelidir. Açık deney risklerinin tam listesi
-[known-limitations.md](known-limitations.md) dosyasındadır.
+[known-limitations.md](../operations/known-limitations.md) dosyasındadır.
 
 ## Dil ve domain
 

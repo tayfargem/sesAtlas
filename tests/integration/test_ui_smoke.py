@@ -366,7 +366,7 @@ def test_speaker_timeline_survives_missing_optional_libraries(
 ) -> None:
     """The speaker timeline and result tables need no optional library.
 
-    `docs/obey_UI.md` rule 3 requires optional libraries to fail silently rather
+    `docs/interface/ui-standard.md` rule 3 requires optional libraries to fail silently rather
     than break the page, so this blocks wavesurfer and Chart.js and asserts the
     native audio, the server-rendered tables and the speaker timeline still work.
     HTMX stays available: it is a page dependency, not an optional enhancement,
@@ -766,7 +766,7 @@ def test_second_job_is_refused_with_a_message_naming_the_holder(
 ) -> None:
     """The single slot refuses a second job and says what is holding it.
 
-    `docs/obey_UI.md` §5: the slot is single and a second job is rejected, not
+    `docs/interface/ui-standard.md` §5: the slot is single and a second job is rejected, not
     queued. The operator must be told plainly, in Turkish, what occupies it.
     """
     source_root = tmp_path / "busy"

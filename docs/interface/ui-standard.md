@@ -135,10 +135,10 @@ step.
 
 ## 8. Related documents
 
-- `docs/api-ui-and-configuration.md` — actual routes, jobs, security behaviour, compatibility.
-- `docs/architecture.md` — package map and why the modules are separated.
-- `docs/plan_us.md` — delivered UI surface and explicit non-goals.
-- `docs/known-limitations.md` — current open technical debt.
-- `revize-ui-adoption.md` — planned result visualisation and queue work (Phase A/B), with
+- `docs/interface/api-and-ui.md` — actual routes, jobs, security behaviour, compatibility.
+- `docs/architecture/architecture.md` — package map and why the modules are separated.
+- `docs/interface/ui-scope.md` — delivered UI surface and explicit non-goals.
+- `docs/operations/known-limitations.md` — current open technical debt.
+- `docs/plans/ui-adoption.md` — planned result visualisation and queue work (Phase A/B), with
   Phase D gated.
-- `sesatlas-engine-split.md` — engine/app separation this document's §3 describes.
+- `docs/plans/engine-split.md` — engine/app separation this document's §3 describes.

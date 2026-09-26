@@ -101,7 +101,7 @@ başlatamayan ortamlar için demo profilinde aktif) tarihsel süreç-içi davran
 Bilinçli kapsam: eğitim (`/v1/enrollment`, toplu kayıt) ve canlı `WS /v1/stream` duygu kolları
 gerçek zamanlı/küçük pencere işleri oldukları için süreç içinde kalır; takip konusudur.
 Diarization'ı tüm dosyada sınırsız çalıştıran tek aşama olduğundan `diarization.max_stream_seconds`
-ile tavanlanır (bkz. `docs/diarization.md`).
+ile tavanlanır (bkz. `docs/engines/diarization.md`).
 
 ## Kaynak bütçesi (thread)
 
