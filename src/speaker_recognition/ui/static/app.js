@@ -33,10 +33,118 @@
     });
   };
 
+  // Ordered, de-duplicated colour per distinct speaker. Colours are chosen to
+  // stay distinguishable in both themes and are never the only cue: every region
+  // also carries a text label.
+  const SPEAKER_COLOURS = Object.freeze([
+    "#49bdff", "#50d39a", "#ffc963", "#c792ea", "#ff7585", "#7fd1c1",
+  ]);
+  const speakerColour = (() => {
+    const assigned = new Map();
+    return (label) => {
+      if (!assigned.has(label)) {
+        assigned.set(label, SPEAKER_COLOURS[assigned.size % SPEAKER_COLOURS.length]);
+      }
+      return assigned.get(label);
+    };
+  })();
+
+  const numeric = (value) => (Number.isFinite(Number(value)) ? Number(value) : null);
+
+  // Flattens every speaker segment the payload carries, in time order. The
+  // `process` operation nests them under `speakers[]`; the dedicated diarize
+  // operation returns a flat `segments[]` list. Both are accepted.
+  const collectSegments = (payload) => {
+    const rows = [];
+    const push = (segment, speaker, identity) => {
+      const start = numeric(segment?.startSeconds ?? segment?.start_seconds);
+      const end = numeric(segment?.endSeconds ?? segment?.end_seconds);
+      if (start === null || end === null || !(end > start)) return;
+      rows.push({
+        start,
+        end,
+        label: String(segment?.speakerLabel ?? segment?.speaker_label ?? speaker ?? "—"),
+        identity: identity ? String(identity) : "",
+      });
+    };
+    if (Array.isArray(payload?.speakers)) {
+      payload.speakers.forEach((speaker) => {
+        (speaker.segments || []).forEach((segment) =>
+          push(segment, speaker.speakerLabel, speaker.identity),
+        );
+      });
+    }
+    if (!rows.length && Array.isArray(payload?.segments)) {
+      payload.segments.forEach((segment) => push(segment, segment?.speakerLabel));
+    }
+    return rows.sort((a, b) => a.start - b.start);
+  };
+
+  const readPayload = (element) => {
+    const script = element.closest("[data-result]")?.querySelector(
+      "script.analysis-result",
+    );
+    if (!script) return null;
+    try {
+      return JSON.parse(script.textContent || "null");
+    } catch (_) {
+      return null;
+    }
+  };
+
+  const regionLabel = (segment) => {
+    if (segment.identity) return String(segment.identity);
+    const match = /^SPEAKER_?(\d+)$/i.exec(segment.label.trim());
+    // "SPEAKER_00" is an internal handle; operators read it as Konuşmacı 1.
+    return match ? `Konuşmacı ${Number(match[1]) + 1}` : segment.label;
+  };
+
+  // The speaker timeline is drawn as plain positioned elements in its own strip.
+  // It deliberately depends on nothing but the server-rendered payload and the
+  // native audio element's duration, so it still renders when the optional
+  // waveform is unavailable. Each segment carries a text label, so colour is
+  // never the only cue.
+  const paintSpeakerTimeline = (element, audio, segments) => {
+    const timeline = element.parentElement?.querySelector("[data-speaker-timeline]");
+    if (!timeline || !segments.length) return;
+    const paint = (duration) => {
+      if (!Number.isFinite(duration) || duration <= 0) return;
+      const nodes = segments.map((segment) => {
+        const node = document.createElement("span");
+        node.className = "speaker-segment";
+        const start = Math.max(0, Math.min(duration, segment.start));
+        const end = Math.max(start, Math.min(duration, segment.end));
+        node.style.left = `${(start / duration) * 100}%`;
+        node.style.width = `${Math.max(0.4, ((end - start) / duration) * 100)}%`;
+        node.style.background = speakerColour(segment.label);
+        node.textContent = regionLabel(segment);
+        const range = `${segment.start.toFixed(1)}–${segment.end.toFixed(1)} sn`;
+        node.title = `${regionLabel(segment)} · ${range}`;
+        return node;
+      });
+      timeline.replaceChildren(...nodes);
+      timeline.hidden = false;
+    };
+    if (audio && audio.readyState >= 1) {
+      paint(audio.duration);
+    } else if (audio) {
+      audio.addEventListener("loadedmetadata", () => paint(audio.duration), { once: true });
+    }
+  };
+
+  const initSpeakerTimeline = (element) => {
+    if (element.dataset.timeline === "true") return;
+    const segments = collectSegments(readPayload(element));
+    if (!segments.length) return;
+    element.dataset.timeline = "true";
+    const audio = element.closest("[data-result]")?.querySelector("audio");
+    paintSpeakerTimeline(element, audio, segments);
+  };
+
   const initWaveform = (element) => {
     if (element.dataset.enhanced === "true") return;
     element.dataset.enhanced = "true";
-    const audio = element.parentElement?.querySelector("audio");
+    const audio = element.closest("[data-result]")?.querySelector("audio");
     const source = element.dataset.audioSrc;
     if (!source) return;
     loadScript(CDN.wavesurfer)
@@ -129,6 +237,9 @@
 
   const initMedia = () => {
     document.querySelectorAll(".waveform[data-audio-src]").forEach(initWaveform);
+    // The speaker timeline needs no optional library, so it is bound first and
+    // survives a CDN outage that would otherwise hide the waveform.
+    document.querySelectorAll(".waveform[data-audio-src]").forEach(initSpeakerTimeline);
     document.querySelectorAll("[data-analysis-chart]").forEach(initChart);
   };
 

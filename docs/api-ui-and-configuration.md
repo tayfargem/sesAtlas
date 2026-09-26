@@ -59,6 +59,15 @@ bir frontend derleme adımı yoktur.
 - `/ui/jobs`: kalıcı iş geçmişi, terminal sonuçları, ilerleme kontrolleri ve CSV
   dışa aktarımını sunar. Çalışan kartlar HTMX ile yaklaşık bir saniyede bir
   güncellenir; `/ui/jobs/{jobId}/events` aynı snapshot için SSE alternatifi sunar.
+  Terminal sonuç kartı, sunucunun gömülü gönderdiği sonuç yükünü okuyarak dört görünüm
+  çizer: **ses dalgası** (wavesurfer, isteğe bağlı), **konuşmacı zaman çizelgesi**,
+  **eşleşme skoru grafiği** (Chart.js, isteğe bağlı) ve **sonuç tabloları**. Konuşmacı
+  zaman çizelgesi `speakers[].segments[]` (ya da `diarize` işleminin `segments[]`)
+  başlıklarını ses süresine göre yüzde konumlanmış, her biri metin etiketi ve zaman
+  aralığı taşıyan şeritler olarak çizer; `SPEAKER_00` gibi içsel etiketler
+  "Konuşmacı 1" biçiminde okunur, kimlik varsa onun adı gösterilir. Zaman çizelgesi
+  yalnızca sunucu yükünü ve yerel `<audio>` süresini kullandığı için dalga formu
+  kütüphanesi yüklenemese de görünür kalır (obey_UI kural 3).
 - `/ui/catalog`: konuşmacı kataloğu, arama/filtreleme, referans işlemleri ve
   bütünlük/coherence özetini sunar.
 - `/ui/admin/settings`, `/ui/admin/benchmarks` ve `/ui/admin/system`: operatör

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.51.0] - 2026-09-26
+
+- feat: Draw a speaker timeline on the analysis result card. The job result card now renders a speaker timeline from the payload the server already embeds: speakers[].segments[] (or the diarize operation's segments[]) are laid out as percentage-positioned strips over the audio duration, coloured per speaker label, each carrying a readable text label (identity, else 'Konuşmacı N' instead of the internal SPEAKER_00 handle) and its time range in the tooltip. The waveform, the score chart and the result tables all read one embedded payload. The timeline deliberately depends on nothing but that payload and the native audio element's duration, so it still renders when the optional wavesurfer or Chart.js bundles cannot load; the native audio and tables remain the fallbacks per obey_UI rule 3. wavesurfer's regions plugin was evaluated and rejected: it attaches as WaveSurfer.Regions rather than its own global, the core bundle overwrites window.WaveSurfer so load order matters, it requires an explicit registerPlugin call, and in 7.8.6 its region elements have empty class names and cannot be styled or asserted. Covered by two Playwright tests: segment count, labels and geometry against the payload, and a run with the optional libraries blocked.
+
 ## [0.50.2] - 2026-09-26
 
 - docs: rewrite `docs/obey_UI.md` as an as-built UI standard and move the engine-separation and UI-adoption plans into `docs/`.
