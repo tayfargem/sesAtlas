@@ -96,8 +96,53 @@ def _bytes(value: Any) -> str:
     return "—"
 
 
+def _timestamp(value: Any) -> str:
+    """Render a media position as mm:ss for transcript jump targets."""
+    try:
+        seconds = max(0.0, float(value or 0))
+    except (TypeError, ValueError):
+        return "0:00"
+    minutes, remainder = divmod(int(seconds), 60)
+    if minutes < 60:
+        return f"{minutes}:{remainder:02d}"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02d}:{remainder:02d}"
+
+
+def _utterances(segments: Any, gap: float = 0.6) -> list[dict[str, Any]]:
+    """Group word/phrase segments into readable utterances.
+
+    `TranscriptSegment` carries only start, end, text and confidence — no channel
+    or speaker — so a two-column caller/agent chat layout is not derivable from
+    this payload. Adjacent segments separated by less than `gap` seconds are
+    merged; a longer silence starts a new utterance.
+    """
+    if not isinstance(segments, list):
+        return []
+    merged: list[dict[str, Any]] = []
+    for segment in segments:
+        if not isinstance(segment, dict):
+            continue
+        text = str(segment.get("text") or "").strip()
+        if not text:
+            continue
+        try:
+            start = float(segment.get("startSeconds") or 0.0)
+            end = float(segment.get("endSeconds") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if merged and start - merged[-1]["end"] <= gap:
+            merged[-1]["text"] = f"{merged[-1]['text']} {text}".strip()
+            merged[-1]["end"] = max(merged[-1]["end"], end)
+        else:
+            merged.append({"start": start, "end": end, "text": text})
+    return merged
+
+
 templates.env.filters["duration"] = _duration
 templates.env.filters["bytes"] = _bytes
+templates.env.filters["timestamp"] = _timestamp
+templates.env.filters["utterances"] = _utterances
 
 
 def _selected_source(request: Request, sources: list[dict[str, Any]]) -> dict[str, Any] | None:

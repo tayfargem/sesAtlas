@@ -369,3 +369,36 @@ def test_catalog_and_admin_views_render_and_manage_speaker(demo_config, tmp_path
             follow_redirects=False,
         )
         assert applied.status_code == 303
+
+
+def test_transcript_utterances_group_adjacent_segments():
+    """Adjacent segments merge into one utterance; a long silence starts a new one."""
+    from speaker_recognition.api.routers.ui import _utterances
+
+    segments = [
+        {"startSeconds": 0.0, "endSeconds": 0.4, "text": "Merhaba"},
+        {"startSeconds": 0.45, "endSeconds": 0.9, "text": "nasılsınız"},
+        {"startSeconds": 4.0, "endSeconds": 4.5, "text": "İyiyim teşekkürler"},
+    ]
+    grouped = _utterances(segments)
+    assert [item["text"] for item in grouped] == [
+        "Merhaba nasılsınız",
+        "İyiyim teşekkürler",
+    ]
+    assert grouped[0]["start"] == 0.0
+    assert grouped[0]["end"] == 0.9
+    assert grouped[1]["start"] == 4.0
+
+    # Malformed and empty input is dropped rather than rendered.
+    assert _utterances([None, {"text": ""}, {"text": "x", "startSeconds": "a"}]) == []
+    assert _utterances("not-a-list") == []
+
+
+def test_timestamp_filter_formats_media_positions():
+    from speaker_recognition.api.routers.ui import _timestamp
+
+    assert _timestamp(0) == "0:00"
+    assert _timestamp(9.6) == "0:09"
+    assert _timestamp(75) == "1:15"
+    assert _timestamp(3671) == "1:01:11"
+    assert _timestamp(None) == "0:00"

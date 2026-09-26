@@ -143,12 +143,17 @@ template change plus a bounded addition to `static/app.js`. Touch points per ste
   call, and in 7.8.6 the rendered region elements have empty class names and are not
   reachable for styling or testing. Drawing the strip directly removes all four problems
   and one CDN dependency.
-- [ ] **A2 Transcript with click-to-seek** — render `transcript.segments[]` as a
-  chat-style two-column block (channel/labelled side vs the other). Clicking a segment seeks
-  the player to `startSeconds`. Group segments into utterances on a gap threshold rather than
-  rendering every word.
-  **Verify:** Playwright test on the `transcribe` operation asserting click-to-seek sets
-  `audio.currentTime` within tolerance.
+- [x] **A2 Transcript with click-to-seek.**
+  **Delivered:** `transcript.segments[]` is grouped into utterances on a 0.6 s gap by a Jinja
+  filter (`utterances`) and rendered as a server-rendered list where each line is a real
+  `<button>` carrying `data-seek`; clicking it moves the native audio element (clamped to the
+  track) and the optional waveform follows through the existing `timeupdate` bridge.
+  **Deviation from the original step, deliberate:** it was specified as a two-column
+  caller/agent chat. `TranscriptSegment` (`stt/base.py:6-11`) carries only start, end, text
+  and confidence — no channel and no speaker — so that layout is **not derivable from the
+  payload**. It is a data gap, not a UI choice; a two-column view would need the STT layer to
+  emit channel attribution first. Until then a timestamped, clickable list is the honest
+  rendering.
 - [ ] **A3 Emotion / sentiment timeline** — Chart.js line or stepped bar over
   `tracks[].windows[]` plotting `startSeconds`/`endSeconds` against dominant sentiment, plus a
   summary chip. Reuse the existing chart bootstrap and the existing

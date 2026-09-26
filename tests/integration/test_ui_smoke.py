@@ -29,8 +29,10 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
-def _serve(config: Any) -> Iterator[str]:
+def _serve(config: Any, configure: Any = None) -> Iterator[str]:
     app = create_app(config)
+    if configure is not None:
+        configure(app)
     port = _free_port()
     uconfig = uvicorn.Config(
         app, host="127.0.0.1", port=port, log_level="warning", access_log=False
@@ -54,6 +56,43 @@ def _serve(config: Any) -> Iterator[str]:
 @pytest.fixture
 def live_server(demo_config) -> Iterator[str]:
     yield from _serve(demo_config)
+
+
+class _StubSTTEngine:
+    """Deterministic STT stand-in so the transcript view can be exercised in a browser.
+
+    Segments deliberately straddle the 0.6s utterance gap so the grouping rule
+    is exercised: the first two merge, the third starts a new utterance.
+    """
+
+    def transcribe(self, audio, *, return_timestamps: bool = True) -> Any:
+        from speaker_recognition.stt import STTResult, TranscriptSegment
+
+        return STTResult(
+            text="Merhaba nasılsınız. İyiyim teşekkürler.",
+            segments=[
+                TranscriptSegment(0.0, 0.4, "Merhaba"),
+                TranscriptSegment(0.45, 0.9, "nasılsınız"),
+                TranscriptSegment(1.7, 2.4, "İyiyim teşekkürler."),
+            ],
+            processing_time_seconds=0.01,
+            model_name="stub-tr",
+        )
+
+
+@pytest.fixture
+def live_server_with_stt(demo_config, tmp_path) -> Iterator[str]:
+    """A server whose transcription service returns a deterministic stub result."""
+    from speaker_recognition.stt import TranscriptionService
+
+    demo_config.stt.enabled = True
+
+    def configure(app: Any) -> None:
+        app.state.service_state.get().transcription = TranscriptionService(
+            _StubSTTEngine(), tmp_path / "transcripts"
+        )
+
+    yield from _serve(demo_config, configure)
 
 
 def test_new_workspace_is_responsive_and_navigation_works(live_server: str) -> None:
@@ -376,6 +415,67 @@ def test_speaker_timeline_survives_missing_optional_libraries(
             assert page.locator(".speaker-segment").count() >= 1
             # The optional waveform may hide itself; that must not break anything.
             assert page.locator(".job-detail").count() == 1
+        finally:
+            browser.close()
+
+
+def test_transcript_renders_utterances_and_seeks_on_click(
+    live_server_with_stt: str, tone_factory, tmp_path
+) -> None:
+    """Transcribed segments render as utterances and clicking one seeks the audio."""
+    source_root = tmp_path / "stt-ui"
+    (source_root / "alice").mkdir(parents=True)
+    tone_factory("stt-ui/alice/one.wav", 330, duration=3.0)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            created = page.request.post(
+                f"{live_server_with_stt}/v1/data-sources",
+                data=json.dumps(
+                    {
+                        "name": "STT UI",
+                        "path": str(source_root),
+                        "sourceType": "folder",
+                        "folderLayout": "flat",
+                    }
+                ),
+                headers={"Content-Type": "application/json"},
+            )
+            assert created.ok, created.text()
+            source_id = created.json()["source"]["id"]
+
+            page.goto(
+                f"{live_server_with_stt}/ui/analyze?source={source_id}", wait_until="load"
+            )
+            page.locator("#analysis-file").select_option("alice/one.wav")
+            page.locator("#analysis-operation").select_option("transcribe")
+            page.get_by_role("button", name="Analizi başlat").click()
+            page.wait_for_url("**/ui/jobs?job=*")
+            page.wait_for_function(
+                "() => document.querySelector('.job-detail .status')"
+                "?.textContent.trim() === 'completed'"
+            )
+
+            # The first two segments merge; the third starts a new utterance.
+            jumps = page.locator(".transcript-jump")
+            assert jumps.count() == 2, "expected two grouped utterances"
+            assert "Merhaba nasılsınız" in jumps.nth(0).inner_text()
+            assert "0:00" in jumps.nth(0).inner_text()
+            assert "İyiyim" in jumps.nth(1).inner_text()
+            # Each control is a real button, so it is keyboard reachable.
+            assert jumps.nth(0).evaluate("n => n.tagName") == "BUTTON"
+
+            # Clicking the second utterance moves the player to its start time.
+            jumps.nth(1).click()
+            page.wait_for_function(
+                "() => {const a=document.querySelector('audio.audio-preview');"
+                "return a && Math.abs(a.currentTime - 1.7) < 0.05;}"
+            )
         finally:
             browser.close()
 
