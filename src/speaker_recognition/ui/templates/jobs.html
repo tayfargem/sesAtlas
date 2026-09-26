@@ -11,7 +11,7 @@
 </section>
 
 {% if selected_job %}
-  <section class="job-panel" aria-label="{{ t('jobs.selected_label') }}">
+  <section class="job-panel" id="job-panel" aria-label="{{ t('jobs.selected_label') }}">
     {% include "partials/job_detail.html" %}
   </section>
 {% endif %}
@@ -25,12 +25,12 @@
         <tbody>
           {% for job in jobs %}
             <tr>
-              <th scope="row"><a href="/ui/jobs?job={{ job.get('jobId', '') }}">{{ job.get('kind', '—') }}</a><small>{{ job.get('jobId', '—') }}</small></th>
+              <th scope="row"><a href="/ui/jobs?job={{ job.get('jobId', '') }}#job-panel">{{ job.get('kind', '—') }}</a><small>{{ job.get('jobId', '—') }}</small></th>
               <td><span class="status status-{{ job.get('state', 'unknown') }}">{{ job.get('state', 'unknown') }}</span></td>
               <td>{{ job.get('phase', '—') }}</td>
               <td>{% if job.get('total') %}{{ job.get('done', 0) }} / {{ job.get('total') }}{% else %}—{% endif %}</td>
               <td><time>{{ job.get('updatedAt', '—') }}</time></td>
-              <td><a class="link-button" href="/ui/jobs?job={{ job.get('jobId', '') }}">{{ t('jobs.view') }}</a></td>
+              <td><a class="row-action" href="/ui/jobs?job={{ job.get('jobId', '') }}#job-panel">{{ t('jobs.view') }}</a></td>
             </tr>
           {% endfor %}
         </tbody>

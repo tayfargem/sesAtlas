@@ -174,8 +174,11 @@ persisted choice.
 - **Call-center surfaces** (call pool, NetGSM ingestion, live transcription UI, TTS lab)
   are gated on backend work and owner answers. They are not UI-only tasks and are tracked
   in the UI adoption plan, not here.
-- **Sidebar navigation?** Current top navigation + mobile disclosure menu is complete and
-  works without JS. Revisit only if destinations grow past ~6.
+- **Sidebar navigation? Not now — the top bar lists every destination.** The 0.61.0 shell
+  drops the *Daha fazla* disclosure and shows Workspace, Sources, Enrolment, Analysis, Jobs,
+  Catalog and Administration directly in the header; it wraps to two rows on phones and works
+  without JavaScript. Seven links still fit a desktop viewport at the pinned 100% font size.
+  Revisit a sidebar only if destinations grow well past this set.
 
 ## 7. When a build step would be justified
 
@@ -203,6 +206,10 @@ delivered shares one contract with the API:
 - The workspace header reports source readiness and catalog coverage beside the primary
   action, and a grid card links to the newest completed result so an operator can resume
   without opening Jobs.
+- The shell is denser and web-first: Pico's viewport-scaled root font is pinned to 100%, the
+  header exposes every destination directly, `.sr-only` is defined so captions and column
+  headers stay hidden, and a Jobs row action is a bordered control that links to the
+  `#job-panel` fragment so selecting a job is visibly acknowledged.
 
 **Compatibility and retirement.** Legacy `?tab=` links and old page URLs remain safe 307
 redirects. Retired CSS/JS URLs redirect to `/ui/assets/app.css` or `/ui/assets/app.js`. The

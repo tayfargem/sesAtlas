@@ -10,6 +10,12 @@
   --shadow: 0 12px 32px rgb(20 44 68 / 8%);
   --radius: 1rem;
 
+  /* Pico scales the root font up to 131.25% on wide screens, which makes the
+     operator console overflow a normal web viewport and leaves the large
+     headings enormous. Pin it to the browser default; every rem-based size
+     then follows, giving the dense web-first layout this console wants. */
+  --pico-font-size: 100%;
+
   /* Dark palette, defined once. The OS media query and the explicit
      data-theme="dark" override below both resolve these values, so the
      colours have a single source of truth even though the two trigger
@@ -48,6 +54,21 @@ body {
 
 .skip-link:focus {
   top: 1rem;
+}
+
+/* Visually hidden but exposed to assistive technology. Pico 2 does not ship
+   this class, and without it captions and column headers marked sr-only render
+   as stray visible text. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .site-header {
@@ -92,62 +113,27 @@ body {
   gap: .25rem;
 }
 
-.primary-nav a,
-.menu-dropdown a {
+.primary-nav a {
   display: inline-flex;
   min-height: 2.75rem;
   align-items: center;
-  padding: .5rem .7rem;
+  padding: .4rem .6rem;
   border-radius: .6rem;
   color: var(--pico-muted-color, #52616d);
-  font-size: .93rem;
+  font-size: .9rem;
   font-weight: 650;
   text-decoration: none;
   white-space: nowrap;
 }
 
 .primary-nav a:hover,
-.primary-nav a[aria-current="page"],
-.menu-dropdown a:hover,
-.menu-dropdown a[aria-current="page"] {
+.primary-nav a[aria-current="page"] {
   background: #e5f2fb;
   color: var(--brand-strong);
 }
 
-.menu-dropdown {
-  position: relative;
-  flex: 0 0 auto;
-}
-
-.menu-dropdown summary {
-  display: inline-flex;
-  min-height: 2.75rem;
-  align-items: center;
-  padding: .65rem .7rem;
-  border: 1px solid var(--line);
-  border-radius: .6rem;
-  cursor: pointer;
-  list-style: none;
-}
-
-.menu-dropdown summary::-webkit-details-marker {
-  display: none;
-}
-
-.menu-dropdown nav {
-  position: absolute;
-  right: 0;
-  display: grid;
-  min-width: 10rem;
-  padding: .4rem;
-  border: 1px solid var(--line);
-  border-radius: .7rem;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-
 .job-strip {  display: flex;
-  min-height: 2.35rem;
+  min-height: 2.75rem;
   align-items: center;
   justify-content: center;
   gap: .65rem;
@@ -158,6 +144,9 @@ body {
 }
 
 .job-strip a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
   color: #fff;
   font-weight: 700;
 }
@@ -223,8 +212,8 @@ body {
 
 .lang-switch a {
   display: inline-flex;
-  min-width: 40px;
-  min-height: 2.5rem;
+  min-width: 44px;
+  min-height: 2.75rem;
   align-items: center;
   justify-content: center;
   border-radius: 8px;
@@ -248,7 +237,7 @@ body {
 .page-shell {
   width: min(1180px, calc(100% - 2rem));
   margin: 0 auto;
-  padding: 2.5rem 0 4rem;
+  padding: 1.75rem 0 3rem;
 }
 
 .hero,
@@ -264,7 +253,7 @@ body {
 
 .hero {
   align-items: end;
-  margin-bottom: 2rem;
+  margin-bottom: 1.4rem;
 }
 
 .hero-actions {
@@ -285,7 +274,7 @@ body {
 
 .page-heading {
   align-items: start;
-  margin-bottom: 1.6rem;
+  margin-bottom: 1.2rem;
 }
 
 .eyebrow {
@@ -305,8 +294,8 @@ h3 {
 
 h1 {
   margin-bottom: .45rem;
-  font-size: clamp(2rem, 5vw, 3.35rem);
-  letter-spacing: -.035em;
+  font-size: clamp(1.7rem, 2.8vw, 2.4rem);
+  letter-spacing: -.03em;
 }
 
 h2 {
@@ -347,7 +336,7 @@ small {
 
 .workflow-step a {
   display: flex;
-  min-height: 5.2rem;
+  min-height: 4.4rem;
   align-items: center;
   gap: .8rem;
   padding: .85rem 1rem;
@@ -528,7 +517,9 @@ a.button.secondary:hover {
 }
 
 .link-button {
+  display: inline-flex;
   min-height: 2.75rem;
+  align-items: center;
   padding: .35rem 0;
   border: 0;
   background: transparent;
@@ -537,6 +528,28 @@ a.button.secondary:hover {
   font-weight: 700;
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* The row action is a bordered control rather than underlined text, so it reads
+   as the thing to press in a dense table and keeps a 44px touch target. */
+.row-action {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: .35rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: var(--surface-muted);
+  color: var(--brand-strong);
+  font-size: .82rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.row-action:hover {
+  border-color: var(--brand);
+  background: #e5f2fb;
 }
 
 .check-list {
@@ -838,6 +851,9 @@ td small {
 
 .job-panel {
   margin-bottom: 1rem;
+  /* The header is sticky; leave room so the #job-panel fragment from a job
+     link does not scroll the panel under it. */
+  scroll-margin-top: 5rem;
 }
 
 .job-detail {
@@ -1311,6 +1327,9 @@ td small {
 }
 
 .admin-tabs a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
   padding: .55rem .8rem;
   border: 1px solid var(--line);
   border-radius: .6rem;
@@ -1388,8 +1407,6 @@ td small {
 
   :root:not([data-theme="light"]) .primary-nav a:hover,
   :root:not([data-theme="light"]) .primary-nav a[aria-current="page"],
-  :root:not([data-theme="light"]) .menu-dropdown a:hover,
-  :root:not([data-theme="light"]) .menu-dropdown a[aria-current="page"],
   :root:not([data-theme="light"]) .lang-switch a:hover {
     background: var(--dark-nav-bg);
     color: var(--dark-nav-fg);
@@ -1405,6 +1422,18 @@ td small {
   }
 
   :root:not([data-theme="light"]) a.button.secondary:hover {
+    border-color: var(--dark-nav-fg);
+    background: var(--dark-nav-bg);
+    color: var(--dark-nav-fg);
+  }
+
+  :root:not([data-theme="light"]) .row-action {
+    border-color: var(--dark-line);
+    background: var(--dark-tile);
+    color: var(--dark-nav-fg);
+  }
+
+  :root:not([data-theme="light"]) .row-action:hover {
     border-color: var(--dark-nav-fg);
     background: var(--dark-nav-bg);
     color: var(--dark-nav-fg);
@@ -1439,8 +1468,6 @@ td small {
 
 :root[data-theme="dark"] .primary-nav a:hover,
 :root[data-theme="dark"] .primary-nav a[aria-current="page"],
-:root[data-theme="dark"] .menu-dropdown a:hover,
-:root[data-theme="dark"] .menu-dropdown a[aria-current="page"],
 :root[data-theme="dark"] .lang-switch a:hover {
   background: var(--dark-nav-bg);
   color: var(--dark-nav-fg);
@@ -1453,6 +1480,18 @@ td small {
 }
 
 :root[data-theme="dark"] a.button.secondary:hover {
+  border-color: var(--dark-nav-fg);
+  background: var(--dark-nav-bg);
+  color: var(--dark-nav-fg);
+}
+
+:root[data-theme="dark"] .row-action {
+  border-color: var(--dark-line);
+  background: var(--dark-tile);
+  color: var(--dark-nav-fg);
+}
+
+:root[data-theme="dark"] .row-action:hover {
   border-color: var(--dark-nav-fg);
   background: var(--dark-nav-bg);
   color: var(--dark-nav-fg);
@@ -1482,10 +1521,6 @@ td small {
     width: 100%;
     flex-basis: 100%;
     padding-bottom: .25rem;
-  }
-
-  .menu-dropdown {
-    margin-left: auto;
   }
 
   .dashboard-grid,

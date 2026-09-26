@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.61.0] - 2026-09-26
+
+- feat: Show every nav destination and densify the operator shell. Pin Pico's viewport-scaled root font to 100% so the web-first layout fits a normal screen, list all seven destinations in the header instead of a 'Daha fazla' menu, define the missing sr-only rule that leaked captions and column headers, and make the Jobs view action an explicit bordered control that scrolls to the selected job via #job-panel.
+
 ## [0.60.0] - 2026-09-26
 
 - feat: Add a resume summary and readiness figures to the operator workspace. The workspace hero now reports source readiness and catalog coverage beside the primary action, and a new grid card links to the newest completed durable job that carries a result, so an operator can resume without opening Jobs. Coverage is read inside the runtime lease and degrades to a readable unavailable label instead of failing the page; the summary reads JobStore rather than the live manager and therefore survives a restart. Copy is added to both locale catalogues and covered by two deterministic unit tests, with the UI standard, API/UI reference and UI adoption plan updated to record the delivered C2/C3 observations.

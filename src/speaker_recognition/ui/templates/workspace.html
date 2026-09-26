@@ -103,7 +103,7 @@
         <p class="muted">{{ t(recent_result.kind_key) }}</p>
       {% endif %}
       <div class="button-row">
-        <a class="button secondary" href="/ui/jobs?job={{ recent_result.jobId }}">{{ t('ws.recent.open') }}</a>
+        <a class="button secondary" href="/ui/jobs?job={{ recent_result.jobId }}#job-panel">{{ t('ws.recent.open') }}</a>
       </div>
     {% else %}
       <p class="muted">{{ t('ws.recent.empty') }}</p>
