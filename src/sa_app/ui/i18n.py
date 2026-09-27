@@ -633,20 +633,6 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Choose here the data source to use on the registration and analysis pages.",
     },
     "ws.open_sources": {"tr": "Kaynakları aç", "en": "Open sources"},
-    "ws.system": {"tr": "Sistem", "en": "System"},
-    "ws.first_check": {"tr": "İlk kontrol", "en": "First check"},
-    "ws.check_sources": {
-        "tr": "Veri kaynakları sayfaya bağlandı",
-        "en": "Data sources are wired up",
-    },
-    "ws.check_enroll": {
-        "tr": "Kayıt formu bir sonraki adımda",
-        "en": "The registration form is the next step",
-    },
-    "ws.check_analyze": {
-        "tr": "Analiz ve işler bir sonraki adımda",
-        "en": "Analysis and jobs are the next step",
-    },
     "ws.ready.label": {"tr": "Hazırlık durumu", "en": "Readiness"},
     "ws.ready.sources": {
         "tr": "Kaynak: {ready}/{total} hazır",

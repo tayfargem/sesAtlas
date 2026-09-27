@@ -46,6 +46,12 @@
   </li>
 </ol>
 
+{% if source_warning %}
+  {# A real configuration warning; it used to sit inside the removed checklist
+     card, whose ✓/→ marks never reflected actual state. #}
+  <div class="notice warning" role="status">{{ source_warning }}</div>
+{% endif %}
+
 <div class="dashboard-grid">
   <section class="card span-2">
     <div class="card-heading">
@@ -74,18 +80,9 @@
     {% endif %}
   </section>
 
-  <aside class="card">
-    <p class="eyebrow">{{ t('ws.system') }}</p>
-    <h2>{{ t('ws.first_check') }}</h2>
-    <ul class="check-list">
-      <li><span class="check good">✓</span> {{ t('ws.check_sources') }}</li>
-      <li><span class="check">→</span> {{ t('ws.check_enroll') }}</li>
-      <li><span class="check">→</span> {{ t('ws.check_analyze') }}</li>
-    </ul>
-    {% if source_warning %}
-      <p class="notice warning">{{ source_warning }}</p>
-    {% endif %}
-  </aside>
+  {# The workflow steps above and the hero's live readiness figures carry the
+     setup state; the old "first check" card duplicated them with static ✓/→
+     marks that never changed, so it is gone. #}
 
   <aside class="card recent-result">
     <div class="card-heading">
