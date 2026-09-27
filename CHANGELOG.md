@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.64.0] - 2026-09-27
+
+- feat: Align the analysis timelines and split the result into two columns. The sentiment strip moves out of the emotion section into the media block, directly under the speaker timeline, so both time-aligned strips share the audio's time scale and one glance shows who spoke when and how they felt; the timestamped window list stays in the emotion section as the accessible fallback. The result blocks reorganise into a two-column grid on wide screens - outcome (gauge, chart, match table, emotion) beside a height-bounded transcript column - collapsing automatically to one column when either side is missing or the viewport is narrow, so a transcript-only result keeps full width. DOM order is outcome-then-transcript so keyboard focus and reading order match the visual order. No payload, route or partial contract changes; the raw JSON details and CSV link stay full-width below.
+
 ## [0.63.8] - 2026-09-27
 
 - docs: Retire the delivered UI plans and record the UI refresh plan. ui-adoption.md (delivered through Phase C) and the rejected revizeUI.md pitch are deleted; the delivered features are recorded in ui-standard.md section 8 and the rejected stack in its section 4, the decision-gated call-queue and file-comparison ideas move to plans/TODO.md, and the stale known-limitation bullets that described the pre-0.51 result dump and the unused SSE client are corrected. The new plans/ui-refresh.md scopes the next presentation work: aligned timelines and a two-column analysis result, an operation picker with descriptions, and removal of the fake-state workspace checklist, all layout and copy only on the existing stack.

@@ -33,12 +33,28 @@
         <div class="media-preview">
           <div class="waveform" data-audio-src="{{ result.get('audioUrl') }}" aria-label="{{ t('result.waveform') }}"></div>
           <div class="speaker-timeline" data-speaker-timeline hidden aria-label="{{ t('result.speaker_timeline') }}"></div>
+          {# Beside the speaker timeline on purpose: both strips share the audio's
+             time scale, so one glance shows who spoke when and how they felt.
+             Painted by app.js from the payload; the timestamped window list in
+             the emotion section below stays the accessible fallback. #}
+          <div class="sentiment-strip" data-sentiment-strip hidden aria-label="{{ t('result.sentiment_timeline') }}"></div>
           <audio class="audio-preview" controls preload="metadata" src="{{ result.get('audioUrl') }}">{{ t('result.audio_unsupported') }}</audio>
         </div>
         {% endif %}
         {# One normalised row list for every operation envelope, so identify
            (results[]), process (speakers[]) and bare candidates all render. #}
         {% set rows = result | speaker_results %}
+        {% set emotion = result.get('emotion') or (result if result.get('tracks') else none) %}
+        {% set transcript = result.get('transcript') %}
+        {% if rows or emotion or transcript %}
+        {# Outcome beside transcript on wide screens (auto-fit collapses to one
+           column when either side is missing or the viewport is narrow). DOM
+           order is outcome-then-transcript so keyboard focus and reading order
+           match the visual order. #}
+        <div class="result-columns">
+          {% if rows or emotion %}
+          <div class="result-outcome">
+        {% endif %}
         {% if rows %}
         {% set top = rows[0] %}
         {% if top.get('similarity') is not none %}
@@ -101,8 +117,8 @@
             {% endif %}
           </h3>
           {% if windows %}
-          {# The strip is a progressive enhancement; the list below is the fallback. #}
-          <div class="sentiment-strip" data-sentiment-strip hidden aria-label="{{ t('result.sentiment_timeline') }}"></div>
+          {# The time-aligned strip lives in the media block above, sharing the
+             audio's time scale; this list is the fallback and the detail. #}
           <ol class="emotion-list">
             {% for window in windows %}
             <li class="emotion-line">
@@ -117,8 +133,11 @@
           {% endif %}
         </section>
         {% endif %}
-        {% set transcript = result.get('transcript') %}
+        {% if rows or emotion %}
+        </div>
+        {% endif %}
         {% if transcript %}
+        <div class="result-transcript">
         {% set lines = transcript.get('segments') | utterances %}
         <section class="transcript" aria-labelledby="transcript-title">
           <h3 id="transcript-title" class="transcript-heading">
@@ -142,6 +161,9 @@
           <p class="muted">{{ t('result.transcript.none') }}</p>
           {% endif %}
         </section>
+        {% endif %}
+        </div>
+        </div>
         {% endif %}
         </div>
       {% endif %}

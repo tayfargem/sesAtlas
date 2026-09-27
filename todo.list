@@ -1,4 +1,3 @@
 - [ ] Phase 5b: split api/app.py into routers under sa_app/api/routers/
-- [ ] UI refresh R1: aligned timelines and two-column analysis result (docs/plans/ui-refresh.md)
 - [ ] UI refresh R2: analysis form operation picker with descriptions (docs/plans/ui-refresh.md)
 - [ ] UI refresh R3: remove the fake-state checklist from the workspace (docs/plans/ui-refresh.md)
