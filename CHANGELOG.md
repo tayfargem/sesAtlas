@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.66.1] - 2026-09-27
+
+- maint: Satisfy the pre-push format gate with a repo-wide ruff format run. The pre-push hook runs ruff format --check, and eight files were unformatted: comment alignment in the Python code blocks of five engine documents plus two blank-line and one line-wrap difference in source and test files. This is a formatting-only change with no behavioural effect, kept in its own commit so the engine-split and UI-refresh commits stay surgical.
+
 ## [0.66.0] - 2026-09-27
 
 - feat: Drop the fake-state checklist from the workspace. The workspace's 'first check' card rendered a static check mark for sources and arrows for enrolment and analysis regardless of the real state, duplicating the workflow steps with marks that never changed. The card is removed together with its orphaned i18n keys and CSS; the live readiness figures in the hero and the workflow steps carry the setup state, and the configuration warning the card happened to contain is now a page-level notice under the workflow. With this the three-step UI refresh is complete (0.64.0-0.66.0), so the ui-refresh plan is retired per the plans-folder convention and its delivered behaviour is recorded in docs/interface/api-and-ui.md; the plans index notes the retirement.

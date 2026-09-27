@@ -308,7 +308,6 @@ class SpeakerEngine:
             ]
         return self._segments(streams[0], True, timing)
 
-
     def identify(self, path: str | Path, metric: str | None = None) -> SpeakerResult:
         """Identify a single-speaker recording; see `process` for multi-speaker audio."""
         results = self.identify_metrics(path, [metric] if metric else [self.config.search.metric])

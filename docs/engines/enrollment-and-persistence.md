@@ -11,12 +11,12 @@ giriş noktası `SpeakerEngine` cephe sınıfıdır:
 ```python
 from sa_speaker import create_speaker_engine
 
-engine = create_speaker_engine(config)        # config: SpeakerSettings
-result = engine.process("call.wav")           # ProcessingResult
-engine.verify("call.wav", "SPK_001")          # VerificationResult
-engine.diarize("call.wav")                    # list[DiarizedSegment]
+engine = create_speaker_engine(config)  # config: SpeakerSettings
+result = engine.process("call.wav")  # ProcessingResult
+engine.verify("call.wav", "SPK_001")  # VerificationResult
+engine.diarize("call.wav")  # list[DiarizedSegment]
 engine.enroll("SPK_002", ["a.wav", "b.wav"])  # EnrollmentResult
-engine.rebuild_index()                        # katalog değişiminden sonra
+engine.rebuild_index()  # katalog değişiminden sonra
 engine.close()
 ```
 
