@@ -116,18 +116,19 @@ _NAV_ITEMS = (
     NavItem("admin", "/ui/admin/settings", "shell.nav.admin", "sliders"),
 )
 
-#: Operations the analysis form offers, as ``(name, label_key)`` in select order.
-#: The panel deep-links two of them, so this tuple is the single statement of which
-#: operation names exist: a deep link to an operation the form does not offer would
-#: preselect nothing and then submit the default instead. The label keys live here
-#: rather than being composed in the template so that ``test_ui_i18n`` can check
-#: them — its scan only sees literal keys, and a composed one would render raw.
+#: Operations the analysis form offers, as ``(name, label_key, help_key)`` in
+#: display order. The panel deep-links two of them, so this tuple is the single
+#: statement of which operation names exist: a deep link to an operation the form
+#: does not offer would preselect nothing and then submit the default instead.
+#: The label and help keys live here rather than being composed in the template
+#: so that ``test_ui_i18n`` can check them — its scan only sees literal keys,
+#: and a composed one would render raw.
 _ANALYSIS_OPERATIONS = (
-    ("identify", "ana.op.identify"),
-    ("verify", "ana.op.verify"),
-    ("process", "ana.op.process"),
-    ("emotion", "ana.op.emotion"),
-    ("transcribe", "ana.op.transcribe"),
+    ("identify", "ana.op.identify", "ana.op.identify.help"),
+    ("verify", "ana.op.verify", "ana.op.verify.help"),
+    ("process", "ana.op.process", "ana.op.process.help"),
+    ("emotion", "ana.op.emotion", "ana.op.emotion.help"),
+    ("transcribe", "ana.op.transcribe", "ana.op.transcribe.help"),
 )
 
 #: Which panel entry an analysis operation belongs to, so arriving through
@@ -143,7 +144,7 @@ def _analysis_operation(request: Request) -> str:
     mistyped link an error page over a cosmetic preference.
     """
     operation = request.query_params.get("operation", "").strip()
-    return operation if operation in {name for name, _ in _ANALYSIS_OPERATIONS} else ""
+    return operation if operation in {name for name, _, _ in _ANALYSIS_OPERATIONS} else ""
 
 
 @pass_context

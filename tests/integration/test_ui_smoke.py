@@ -273,7 +273,7 @@ def test_operator_registration_and_analysis_workflow(
             page.wait_for_function(
                 "() => document.querySelector('audio.audio-preview')?.src.includes('two.wav')"
             )
-            page.locator("#analysis-operation").select_option("process")
+            page.locator('label[for="op-process"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
             page.wait_for_url("**/ui/jobs?job=*")
             page.wait_for_function(
@@ -322,7 +322,7 @@ def test_process_result_draws_speaker_regions_on_the_waveform(
 
             page.goto(f"{live_server}/ui/analyze?source={source_id}", wait_until="load")
             page.locator("#analysis-file").select_option("alice/two.wav")
-            page.locator("#analysis-operation").select_option("process")
+            page.locator('label[for="op-process"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
             page.wait_for_url("**/ui/jobs?job=*")
             page.wait_for_function(
@@ -411,7 +411,7 @@ def test_speaker_timeline_survives_missing_optional_libraries(
 
             page.goto(f"{live_server}/ui/analyze?source={source_id}", wait_until="load")
             page.locator("#analysis-file").select_option("alice/one.wav")
-            page.locator("#analysis-operation").select_option("process")
+            page.locator('label[for="op-process"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
             page.wait_for_url("**/ui/jobs?job=*")
             page.wait_for_function(
@@ -461,7 +461,7 @@ def test_transcript_renders_utterances_and_seeks_on_click(
 
             page.goto(f"{live_server_with_stt}/ui/analyze?source={source_id}", wait_until="load")
             page.locator("#analysis-file").select_option("alice/one.wav")
-            page.locator("#analysis-operation").select_option("transcribe")
+            page.locator('label[for="op-transcribe"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
             page.wait_for_url("**/ui/jobs?job=*")
             page.wait_for_function(
@@ -520,7 +520,7 @@ def test_emotion_result_renders_sentiment_strip_and_window_list(
 
             page.goto(f"{live_server_emotion}/ui/analyze?source={source_id}", wait_until="load")
             page.locator("#analysis-file").select_option("alice/one.wav")
-            page.locator("#analysis-operation").select_option("emotion")
+            page.locator('label[for="op-emotion"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
             page.wait_for_url("**/ui/jobs?job=*")
             page.wait_for_function(
@@ -602,7 +602,7 @@ def test_identity_gauge_is_server_rendered_without_javascript(
 
             page.goto(f"{live_server}/ui/analyze?source={source_id}", wait_until="load")
             page.locator("#analysis-file").select_option("alice/two.wav")
-            page.locator("#analysis-operation").select_option("identify")
+            page.locator('label[for="op-identify"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
             page.wait_for_url("**/ui/jobs?job=*")
             _reload_until_job_completes(page)
@@ -684,7 +684,7 @@ def test_job_progress_uses_sse_and_renders_the_final_card(
 
             page.goto(f"{live_server}/ui/analyze?source={source_id}", wait_until="load")
             page.locator("#analysis-file").select_option("alice/one.wav")
-            page.locator("#analysis-operation").select_option("process")
+            page.locator('label[for="op-process"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
             page.wait_for_url("**/ui/jobs?job=*")
 
@@ -744,7 +744,7 @@ def test_job_progress_falls_back_to_polling_when_sse_is_unavailable(
 
             page.goto(f"{live_server}/ui/analyze?source={source_id}", wait_until="load")
             page.locator("#analysis-file").select_option("alice/one.wav")
-            page.locator("#analysis-operation").select_option("process")
+            page.locator('label[for="op-process"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
             page.wait_for_url("**/ui/jobs?job=*")
 

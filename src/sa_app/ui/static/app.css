@@ -825,6 +825,69 @@ td small {
   border-radius: .7rem;
 }
 
+/* Operation picker: native radios presented as cards, so the most-used control
+   on the analysis screen says what each operation produces without JavaScript.
+   The radio input itself is visually folded into its card but stays in the
+   accessibility tree: it is opacity-hidden, not display:none, so it keeps its
+   group semantics and focus, and the sibling selectors carry the checked state
+   onto the card. */
+.operation-picker {
+  gap: .6rem;
+}
+
+.operation-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: .5rem;
+}
+
+.operation-card {
+  position: relative;
+  display: grid;
+}
+
+.operation-card input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+
+.operation-card label {
+  display: grid;
+  gap: .15rem;
+  min-height: 2.75rem;
+  align-content: center;
+  padding: .6rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--surface-muted);
+  cursor: pointer;
+}
+
+.operation-card label strong {
+  font-size: .88rem;
+}
+
+.operation-card label small {
+  color: var(--pico-muted-color, #52616d);
+  font-size: .76rem;
+  line-height: 1.3;
+}
+
+.operation-card input:checked + label {
+  border-color: var(--brand);
+  background: #e5f2fb;
+}
+
+.operation-card input:focus-visible + label {
+  outline: 2px solid var(--pico-primary-background, #1769aa);
+  outline-offset: 1px;
+}
+
 .workflow-form legend {
   padding: 0 .35rem;
   font-weight: 750;
@@ -1522,6 +1585,11 @@ td small {
     color: var(--dark-nav-fg);
   }
 
+  :root:not([data-theme="light"]) .operation-card input:checked + label {
+    border-color: var(--dark-nav-fg);
+    background: var(--dark-nav-bg);
+  }
+
   /* The secondary anchor button keeps dark-navy text from the light palette,
      which is unreadable on the dark tile background. Give it the same
      tile/foreground pairing the dark nav uses. */
@@ -1581,6 +1649,10 @@ td small {
 :root[data-theme="dark"] .lang-switch a:hover {
   background: var(--dark-nav-bg);
   color: var(--dark-nav-fg);
+}
+:root[data-theme="dark"] .operation-card input:checked + label {
+  border-color: var(--dark-nav-fg);
+  background: var(--dark-nav-bg);
 }
 
 :root[data-theme="dark"] a.button.secondary {

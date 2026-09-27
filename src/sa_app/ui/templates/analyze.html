@@ -52,25 +52,34 @@
             <option value="{{ file.relativePath }}" {% if loop.first %}selected{% endif %}>{{ file.relativePath }}{% if file.speakerId %} · {{ file.speakerId }}{% endif %}</option>
           {% endfor %}
         </select>
-        <div class="form-grid">
-          <div>
-            <label for="analysis-operation">{{ t('ana.operation') }}</label>
-            <select id="analysis-operation" name="operation">
-              {% for name, label_key in analysis_operations %}
-                <option value="{{ name }}" {% if name == analysis_operation %}selected{% endif %}>{{ t(label_key) }}</option>
-              {% endfor %}
-            </select>
+        <fieldset class="operation-picker">
+          <legend>{{ t('ana.operation') }}</legend>
+          {# Native radios, not a select: each operation carries its own
+             description, so the most-used control on this screen explains what
+             it produces. The input is visually folded into the card but stays
+             in the accessibility tree; the checked card is the state. #}
+          <div class="operation-cards">
+            {% for name, label_key, help_key in analysis_operations %}
+              <div class="operation-card">
+                <input type="radio" id="op-{{ name }}" name="operation" value="{{ name }}"
+                       {% if name == analysis_operation or (not analysis_operation and loop.first) %}checked{% endif %}>
+                <label for="op-{{ name }}">
+                  <strong>{{ t(label_key) }}</strong>
+                  <small>{{ t(help_key) }}</small>
+                </label>
+              </div>
+            {% endfor %}
           </div>
-          <div>
-            <label for="analysis-metric">{{ t('ana.metric') }}</label>
-            <select id="analysis-metric" name="metric">
-              <option value="">{{ t('ana.metric_auto') }}</option>
-              <option value="cosine">Cosine</option>
-              <option value="l2">L2</option>
-              <option value="hamming">Hamming</option>
-              <option value="hybrid">Hybrid</option>
-            </select>
-          </div>
+        </fieldset>
+        <div>
+          <label for="analysis-metric">{{ t('ana.metric') }}</label>
+          <select id="analysis-metric" name="metric">
+            <option value="">{{ t('ana.metric_auto') }}</option>
+            <option value="cosine">Cosine</option>
+            <option value="l2">L2</option>
+            <option value="hamming">Hamming</option>
+            <option value="hybrid">Hybrid</option>
+          </select>
         </div>
         <label for="analysis-speaker">{{ t('ana.verify_speaker') }} <small>{{ t('ana.verify_speaker_help') }}</small></label>
         <input id="analysis-speaker" name="speaker_id" type="text" autocomplete="off">
