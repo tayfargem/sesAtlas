@@ -1,10 +1,11 @@
 # Engines
 
-One document per engine, named to match the packages (`sa_core`, `sa_speaker`, `sa_stt`,
-`sa_emotion`, `sa_tts`) of the separation described in
-[../plans/engine-split.md](../plans/engine-split.md). Each engine document ends with a
-`Paket sınırı` section stating exactly what that engine may import; those rules are
-enforced by `tests/unit/test_architecture_boundaries.py`, not by convention.
+One document per engine, named to match the packages `sa_core`, `sa_speaker`, `sa_stt`,
+`sa_emotion` and `sa_tts`. Each engine document ends with a `Paket sınırı` section stating
+exactly what that engine may import; those rules are enforced by
+`tests/unit/test_architecture_boundaries.py`, not by convention. See
+[../architecture/architecture.md](../architecture/architecture.md) for how the packages fit
+together.
 
 | Engine | Document | Covers |
 |---|---|---|

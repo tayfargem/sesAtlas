@@ -5,11 +5,17 @@ Baseline at plan time: `0.50.2` (commit `43a8948`), working tree clean.
 Status: **in progress.** Phases A, B and C are delivered; Phase D is blocked on
 owner decisions.
 
+**Paths:** this plan was written against the pre-split layout, where everything lived under
+`src/speaker_recognition/`. The engine split has since moved it, so the module references
+below are recorded as the post-split paths (`sa_app/`, `sa_speaker/`, `sa_stt/`,
+`sa_emotion/`), and line numbers are dropped because they no longer hold. The `ui/`,
+`api/`, `static/` and `templates/` trees named here are now `sa_app/ui/`, `sa_app/api/`
+and so on; no asset or route was renamed.
+
 **Owner decisions applied to this plan:**
 
-- **Order:** this UI plan runs **before** the engine split (`docs/plans/engine-split.md`),
-  so the split's phase-5 `git mv` carries the committed UI work along instead of this plan
-  being re-pathed mid-flight.
+- **Order:** this UI plan ran **before** the engine split, so the split's `git mv` carried
+  the committed UI work along. That ordering is now history, not a constraint.
 - **Connectivity:** installs **have internet**. Offline vendoring is dropped; CDN loading
   stays as-is and no air-gap question gates this work.
 - **Versioning and commit types are not planned here.** They are decided when each stage is
@@ -54,32 +60,35 @@ icon library, not a streaming requirement).
 
 ---
 
-## 2. Verified enabling facts
+## 2. Enabling facts, verified at `0.50.2`
 
-These were checked in the current tree. Do not re-derive them; do not assume the old
-Python-generated UI (retired in `0.50.0`) still exists.
+This section is a **snapshot taken when the plan was written**, not a description of the
+current tree. It is kept because it is the justification for the prioritisation below, and
+because the payload keys it lists are still the contract. Do not re-derive it; do not
+assume the old Python-generated UI (retired in `0.50.0`) still exists.
 
-**The backend already produces everything the analysis screen needs.** It is currently
-dumped into a raw `<pre>` in `templates/partials/job_detail.html:55-58`.
+**The backend already produces everything the analysis screen needs.** At `0.50.2` it was
+dumped into a raw `<pre>` in `templates/partials/job_detail.html`; Phase A replaced that with
+the real visualisation and left the `<pre>` as the no-JavaScript fallback.
 
 | Needed for | Payload key | Source |
 |---|---|---|
-| Per-speaker timeline regions | `speakers[].segments[].{startSeconds,endSeconds}` | `SpeakerResult.segments` populated at `identification.py:83,107`; camelCased by `api/serializers.py:48-65` |
-| Speaker-labelled regions (dedicated op) | `segments[].{speakerLabel,startSeconds,endSeconds}` | `api/inference_worker.py:72-73` |
-| Transcript with click-to-seek | `transcript.segments[].{startSeconds,endSeconds,text,confidence}` | `stt/base.py:6-11`, `serializers.py:68-69` |
-| Emotion/sentiment timeline | `tracks[].windows[].{startSeconds,endSeconds,summary.dominantSentiment}` (standalone op) or `emotion.*` (embedded in `process`) | `domain/models.py:123-149`, `inference_worker.py:74-77` |
+| Per-speaker timeline regions | `speakers[].segments[].{startSeconds,endSeconds}` | `SpeakerResult.segments` populated at `sa_speaker/identification.py`; camelCased by `sa_app/api/serializers.py` |
+| Speaker-labelled regions (dedicated op) | `segments[].{speakerLabel,startSeconds,endSeconds}` | `sa_app/api/inference_worker.py` |
+| Transcript with click-to-seek | `transcript.segments[].{startSeconds,endSeconds,text,confidence}` | `sa_stt/base.py`, `sa_app/api/serializers.py` |
+| Emotion/sentiment timeline | `tracks[].windows[].{startSeconds,endSeconds,summary.dominantSentiment}` (standalone op) or `emotion.*` (embedded in `process`) | `sa_emotion/types.py`, `sa_app/api/inference_worker.py` |
 | Identity gauge | `speakers[].{identity,similarity,decision}` | already partially charted |
-| Domain model contract | `DiarizedSegment`, `SpeakerResult`, `EmotionTrackResult`, `TranscriptSegment` | `domain/models.py:51-53, 81-95, 123-149`, `stt/base.py:6-11` |
+| Domain model contract | `DiarizedSegment`, `SpeakerResult`, `EmotionTrackResult`, `TranscriptSegment` | `sa_core/types.py`, `sa_speaker/types.py`, `sa_emotion/types.py`, `sa_stt/base.py` |
 
 **Infrastructure that exists but is unused by the browser:**
 
-- SSE job stream: `GET /ui/jobs/{job_id}/events` — `api/routers/ui.py:1164-1188`. Emits the
+- SSE job stream: `GET /ui/jobs/{job_id}/events` — `sa_app/api/routers/ui.py`. Emits the
   **full job snapshot JSON**, change-detected, 1 s, terminates on terminal state. No client.
-- Live STT WebSocket: `GET /v1/stream` — `api/app.py:2211-2349`. Live STT + emotion windows.
-  No client. **Hard-wired to 8 kHz, 2 channels, PCM16LE** (`audio/live_stream.py:20-23`) —
+- Live STT WebSocket: `GET /v1/stream` — `sa_app/api/app.py`. Live STT + emotion windows.
+  No client. **Hard-wired to 8 kHz, 2 channels, PCM16LE** (`sa_app/streaming/live_stream.py`) —
   see the caveat in §7.
 - Vendored frontend assets: **none**. All five libraries load from jsdelivr —
-  `templates/base.html:8-12`, `static/app.js:6-7`.
+  `sa_app/ui/templates/base.html`, `sa_app/ui/static/app.js`.
 
 **Constraint that shapes prioritisation:** `JobManager` is a **single-slot** job store
 (`docs/operations/known-limitations.md:38`). With 5–10 operators this — not the frontend — is the real
@@ -88,7 +97,7 @@ contention point, which is why Phase B is about queue visibility.
 **Wavesurfer regions plugin is a clean drop-in:** `wavesurfer.js@7.8.6/dist/plugins/regions.min.js`
 is a **UMD** build (11,953 bytes) exposing `window.RegionsPlugin`, the same shape as the
 `dist/wavesurfer.min.js` the app already loads. It can be added to the existing lazy
-script-tag loader in `static/app.js:5-26`. There is no ESM/UMD interop problem.
+script-tag loader in `sa_app/ui/static/app.js`. There is no ESM/UMD interop problem.
 
 ---
 
@@ -114,11 +123,11 @@ resilience decision rather than current behaviour; nothing here changes that.
 
 One documentation step survives, because it is not about connectivity:
 
-- [ ] **0.1 Record the `revizeUI.md` disposition** — a short header note on the root-level
+- [x] **0.1 Record the `revizeUI.md` disposition** — a short header note on the root-level
   `revizeUI.md` stating that its §1 library table and §3 Faz 1 are rejected and that
   `docs/interface/ui-standard.md` is the governing standard, pointing here for the adopted features.
   Without it, an unindexed root-level pitch document invites the exact rewrite the owner
-  declined.
+  declined. **Delivered** as the header note on `revizeUI.md`.
 
 Commits: one `feat` commit for 0.1–0.3, one `docs` commit for 0.4. **Version numbers are
 assigned at commit time, not in this plan** (per owner instruction).
@@ -149,7 +158,7 @@ template change plus a bounded addition to `static/app.js`. Touch points per ste
   `<button>` carrying `data-seek`; clicking it moves the native audio element (clamped to the
   track) and the optional waveform follows through the existing `timeupdate` bridge.
   **Deviation from the original step, deliberate:** it was specified as a two-column
-  caller/agent chat. `TranscriptSegment` (`stt/base.py:6-11`) carries only start, end, text
+  caller/agent chat. `TranscriptSegment` (`sa_stt/base.py`) carries only start, end, text
   and confidence — no channel and no speaker — so that layout is **not derivable from the
   payload**. It is a data gap, not a UI choice; a two-column view would need the STT layer to
   emit channel attribution first. Until then a timestamped, clickable list is the honest
@@ -240,7 +249,7 @@ the shell does and does not have.
 - [x] **C1 Turkish/English language switch.**
   **Delivered:** the whole operator chrome is localised — every template, the HTMX-swapped job
   partial, and the strings `app.js` writes — into a 328-key catalogue in
-  `src/speaker_recognition/ui/i18n.py`. Turkish stays the source language and the lookup
+  `src/sa_app/ui/i18n.py`. Turkish stays the source language and the lookup
   fallback, so a missing entry degrades to readable Turkish, never to a raw key.
   **Translated presentation only.** API paths, payload fields, configuration keys *and their
   values*, job `kind`/`state`, speaker types and CSV headers stay English, because scripts,
@@ -304,7 +313,7 @@ The plan deliberately leaves them open rather than assuming.
 
 `revizeUI.md` §2A asks for a "Canlı Analiz" screen driven by a live word stream. The
 WebSocket exists but is **hard-wired to 8 kHz / 2 channels / PCM16LE**
-(`audio/live_stream.py:20-23`) and the pipeline runs `channel_mode=split_channels`. A browser
+(`sa_app/streaming/live_stream.py`) and the pipeline runs `channel_mode=split_channels`. A browser
 microphone is **mono**, so a browser page cannot exercise the actual capability — it would
 have to duplicate one channel into both, which makes diarization meaningless. The real feed
 for this endpoint is telephony/Netgsm, which is D2. **Recommendation: do not build a browser
@@ -358,11 +367,11 @@ Phase A–B steps run `tests/integration/test_ui_smoke.py`.
 commit time from the change type (`feat` → minor, `fix`/`test`/`docs`/`maint` → patch), and
 `scripts/bump_version.py bump` assigns it.
 
-**Ordering (owner-decided):** this UI plan runs **first**. The engine-separation restructuring
-([`sesatlas-engine-split.md`](engine-split.md)) relocates `ui/`, `api/`, and
-`static/` into the `sa_app` package, and every step here edits those paths. Running this plan
-to completion first means the split's phase-5 `git mv` of the `ui/` tree carries the finished
-UI work along automatically. Do not interleave the two plans.
+**Ordering (owner-decided, now history):** this UI plan ran to Phases A–C first, then the
+engine-separation restructuring relocated `ui/`, `api/` and `static/` into the `sa_app`
+package with a plain `git mv`, so the finished UI work moved along without a re-path. Any
+step still open in Phase D must be written against the `sa_app/` paths, not the pre-split
+ones.
 
 **Compliance:** `docs/interface/ui-standard.md` is the governing UI standard. Every step here must obey its
 hard rules — in particular rule 1/2 (native form and fallback paths keep working), rule 3
