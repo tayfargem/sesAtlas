@@ -99,7 +99,7 @@ verilmezse kanal başına saf numpy pencerelemesiyle çalışır. Somut backend'
 
 ```python
 from sa_app.orchestration import create_emotion_service  # yapılandırmayı okur, backend kurar
-from sa_emotion import EmotionAnalysisService            # motor, yalnız sa_core'a bağlı
+from sa_emotion import EmotionAnalysisService  # motor, yalnız sa_core'a bağlı
 ```
 
 `create_emotion_service` ve `analyze_audio` bu yüzden `sa_emotion` değil `sa_app.orchestration`

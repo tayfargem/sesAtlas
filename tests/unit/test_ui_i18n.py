@@ -31,9 +31,7 @@ def _template_keys() -> set[str]:
 
 
 def _js_keys() -> set[str]:
-    source = (Path(str(files("sa_app") / "ui" / "static" / "app.js"))).read_text(
-        encoding="utf-8"
-    )
+    source = (Path(str(files("sa_app") / "ui" / "static" / "app.js"))).read_text(encoding="utf-8")
     return set(_JS_KEY.findall(source))
 
 

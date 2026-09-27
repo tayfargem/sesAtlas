@@ -356,6 +356,7 @@ class SpeakerManagementConfig(StrictModel):
             )
         return self
 
+
 class SpeakerSettings(Protocol):
     """The configuration surface the speaker engine reads.
 
