@@ -169,12 +169,6 @@ persisted choice.
   "Record" entry: a browser mic cannot satisfy the channel contract the endpoint requires, so
   such a screen would render results it cannot produce. Supporting a mono browser capture is
   a backend change to the stream handler, not a UI task, and is not in scope.
-- **Result payloads are currently dumped as raw JSON** in a `<details>` block
-  (`partials/job_detail.html`). Rich rendering from those same payloads is planned and needs
-  no backend change. *Since 0.51.0 the job result card also draws a speaker timeline
-  directly from `speakers[].segments[]`; the raw JSON block remains as the fallback.*
-- **SSE job stream has no browser client yet.** It exists (`GET /ui/jobs/{id}/events`) and
-  emits full change-detected snapshots, terminating on terminal state.
 - **The job slot is single.** A second concurrent job is rejected with an explicit busy
   error, not queued. Surface that clearly; do not build queueing to hide it.
 - **Word-level timestamps do not exist.** `STTResult` carries segments only, so
@@ -187,7 +181,7 @@ persisted choice.
   answered before it starts.
 - **Call-center surfaces** (call pool, NetGSM ingestion, live transcription UI, TTS lab)
   are gated on backend work and owner answers. They are not UI-only tasks and are tracked
-  in the UI adoption plan, not here.
+  in [../plans/TODO.md](../plans/TODO.md) and [../plans/tts.md](../plans/tts.md), not here.
 - **Sidebar navigation — decided, shipped in `0.63.0`.** The condition this entry used to
   set ("revisit a sidebar only if destinations grow well past this set") has been met: the
   panel carries nine entries, because Speech to text and Emotion are destinations in their
@@ -227,6 +221,12 @@ delivered shares one contract with the API:
 - The workspace header reports source readiness and catalog coverage beside the primary
   action, and a grid card links to the newest completed result so an operator can resume
   without opening Jobs.
+- The running job card is driven by the SSE stream (`GET /ui/jobs/{id}/events`) as a
+  notification channel: on a terminal state the client asks the server to re-render the
+  same HTMX partial, and if the stream cannot open or drops, a 1 s HTMX poll is restored.
+  The result card renders the payload richly — waveform, speaker timeline, identity
+  gauge, match table, score chart, emotion timeline and click-to-seek transcript — with
+  the raw JSON `<details>` kept as the no-JavaScript fallback.
 - The shell is denser and web-first: Pico's viewport-scaled root font is pinned to 100%, the
   header exposes every destination directly, `.sr-only` is defined so captions and column
   headers stay hidden, and a Jobs row action is a bordered control that links to the
@@ -260,7 +260,7 @@ is unchanged), TTS implementation, and broader API/service decomposition.
   it is server-side.
 - §8 of this document — delivered scope, verification baseline and explicit non-goals.
 - `docs/operations/known-limitations.md` — current open technical debt.
-- `docs/plans/ui-adoption.md` — planned result visualisation and queue work (Phase A/B), with
-  Phase D gated.
-- `docs/plans/TODO.md` — the one structural item the separation left behind: splitting
-  `sa_app/api/app.py` into routers.
+- `docs/plans/ui-refresh.md` — the in-progress layout and copy refresh of the analysis
+  result, analysis form and workspace.
+- `docs/plans/TODO.md` — the one structural item the separation left behind (splitting
+  `sa_app/api/app.py` into routers) and the decision-gated UI surfaces.

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.63.8] - 2026-09-27
+
+- docs: Retire the delivered UI plans and record the UI refresh plan. ui-adoption.md (delivered through Phase C) and the rejected revizeUI.md pitch are deleted; the delivered features are recorded in ui-standard.md section 8 and the rejected stack in its section 4, the decision-gated call-queue and file-comparison ideas move to plans/TODO.md, and the stale known-limitation bullets that described the pre-0.51 result dump and the unused SSE client are corrected. The new plans/ui-refresh.md scopes the next presentation work: aligned timelines and a two-column analysis result, an operation picker with descriptions, and removal of the fake-state workspace checklist, all layout and copy only on the existing stack.
+
 ## [0.63.7] - 2026-09-27
 
 - docs: Retire the engine-split plan and clean the stale plan documents. engine-split.md is removed now that the split has landed; the one item it left behind, splitting api/app.py into routers, moves to todo.list and keeps its design notes in plans/TODO.md. The remaining plans are re-pointed at the post-split package layout: ui-adoption.md's snapshot section is marked as taken at 0.50.2 instead of claiming to describe the current tree, tts.md's module paths and version instruction are corrected, and revizeUI.md gains the disposition header that ui-adoption.md task 0.1 asked for. Live links to the deleted plan and the stale code paths in docs/README.md and the architecture and UI-standard documents are fixed.
