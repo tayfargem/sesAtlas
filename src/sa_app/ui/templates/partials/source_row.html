@@ -17,6 +17,11 @@
       <a class="button secondary" href="/ui/enroll?source={{ source.id }}">{{ t('src.action_enroll') }}</a>
       <a class="button secondary" href="/ui/analyze?source={{ source.id }}">{{ t('src.action_analyze') }}</a>
       {% if source.get('managed', True) %}
+        <form method="post" action="{{ url_for('refresh_source_ui', source_id=source.id) }}"
+              hx-post="{{ url_for('refresh_source_ui', source_id=source.id) }}"
+              hx-target="#source-list" hx-swap="outerHTML">
+          <button class="button secondary" type="submit">{{ t('common.refresh') }}</button>
+        </form>
         <form method="post" action="{{ url_for('toggle_source_ui', source_id=source.id) }}"
               hx-post="{{ url_for('toggle_source_ui', source_id=source.id) }}"
               hx-target="#source-row-{{ source.id }}" hx-swap="outerHTML">
@@ -32,6 +37,9 @@
         </form>
       {% endif %}
     </div>
+    {% if source.get('managed', True) %}
+      {% include "partials/source_edit.html" %}
+    {% endif %}
     <a class="link-button"
        href="{{ url_for('source_inventory_partial', source_id=source.id) }}"
        hx-get="{{ url_for('source_inventory_partial', source_id=source.id) }}"

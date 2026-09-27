@@ -737,9 +737,26 @@ td small {
 }
 
 .browser-toolbar {
-  justify-content: flex-start;
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  justify-content: flex-start;
   margin: 1rem 1.25rem;
+}
+
+.browser-path-form {
+  display: flex;
+  flex: 1 1 18rem;
+  gap: .4rem;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+}
+
+.browser-path-form input {
+  min-height: 2.75rem;
+  margin: 0;
 }
 
 .browser-toolbar code {
@@ -775,6 +792,36 @@ td small {
 .browser-entry .button {
   width: 100%;
   min-height: 2.75rem;
+}
+
+.browser-nav {
+  display: inline-flex;
+  gap: .3rem;
+  align-items: center;
+}
+
+.browser-file {
+  color: var(--pico-muted-color, #52616d);
+}
+
+.source-edit {
+  margin-top: .5rem;
+}
+
+.source-edit > summary {
+  display: inline-flex;
+  width: auto;
+  cursor: pointer;
+}
+
+.source-edit-form {
+  min-width: min(28rem, 80vw);
+  margin-top: .5rem;
+  padding: .75rem;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: var(--surface-muted);
 }
 
 .narrow-card,

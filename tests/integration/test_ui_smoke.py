@@ -185,6 +185,15 @@ def test_source_workflow_adds_source_and_loads_inventory(
             page.wait_for_selector("#source-browser .browser-entry")
             page.get_by_role("button", name="Bu klasörü seç").first.click()
             assert page.locator("#source-form input[name='path']").input_value() == str(tmp_path)
+            page.locator("#browser-path").fill(str(source_root))
+            page.get_by_role("button", name="Git").click()
+            page.wait_for_selector("#source-browser .browser-entry")
+            assert page.locator("#browser-path").input_value() == str(source_root)
+            page.get_by_role("link", name="alice").click()
+            page.wait_for_function(
+                "document.querySelector('#browser-path').value.endsWith('alice')"
+            )
+            assert "one.wav" in page.inner_text("#source-browser")
             page.get_by_role("link", name="Veritabanlarını aç").click()
             page.wait_for_selector("#source-browser .browser-entry")
             page.locator("#source-browser a").first.click()
@@ -199,6 +208,10 @@ def test_source_workflow_adds_source_and_loads_inventory(
             page.wait_for_selector(".inventory-list")
             assert "alice" in page.inner_text(".inventory-list")
             assert "2 dosya" in page.inner_text(".inventory-list")
+            page.locator("summary:has-text('Düzenle')").first.click()
+            page.locator(".source-edit-form input[name='name']").fill("Renamed source")
+            page.locator(".source-edit-form button[type='submit']").click()
+            page.wait_for_selector("text=Renamed source")
         finally:
             browser.close()
 

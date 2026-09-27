@@ -1527,7 +1527,7 @@ def test_data_source_speaker_pattern_merges_sessions_end_to_end(
         assert renamed.json()["source"]["stats"]["speakerCount"] == 3
 
 
-def test_data_source_browser_lists_directories_within_allowed_roots(tmp_path, demo_config):
+def test_data_source_browser_lists_all_entries_within_allowed_roots(tmp_path, demo_config):
     demo_config.api.allowed_data_roots = [tmp_path / "kayitlar"]
     root = tmp_path / "kayitlar"
     (root / "muzik" / "derin").mkdir(parents=True)
@@ -1545,8 +1545,10 @@ def test_data_source_browser_lists_directories_within_allowed_roots(tmp_path, de
             "/v1/data-sources/browse",
             params={"sourceType": "folder", "path": str(root)},
         ).json()
-        assert [item["name"] for item in listing["directories"]] == ["muzik"]
-        assert listing["files"] == []
+        # Nothing is filtered: dotfolders, files of any extension and symlinks
+        # all show up, directories first.
+        assert [item["name"] for item in listing["directories"]] == [".gizli", "muzik"]
+        assert [item["name"] for item in listing["files"]] == ["katalog.db", "notlar.txt"]
         assert listing["parent"] is None
 
         nested = client.get(
@@ -1554,13 +1556,14 @@ def test_data_source_browser_lists_directories_within_allowed_roots(tmp_path, de
             params={"sourceType": "folder", "path": str(root / "muzik")},
         ).json()
         assert [item["name"] for item in nested["directories"]] == ["derin"]
+        assert nested["files"] == []
         assert nested["parent"] == str(root)
 
         database = client.get(
             "/v1/data-sources/browse",
             params={"sourceType": "database", "path": str(root)},
         ).json()
-        assert [item["name"] for item in database["files"]] == ["katalog.db"]
+        assert [item["name"] for item in database["files"]] == ["katalog.db", "notlar.txt"]
 
         outside = client.get(
             "/v1/data-sources/browse",

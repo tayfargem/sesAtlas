@@ -76,15 +76,22 @@ kaybettirmez, sat yüksekliği 44px'tir.
   kaldığı yerden devam edebilir. Tamamlanmış sonuç yoksa kart İşler'e yönlendiren boş
   durumu gösterir. Eski "İlk kontrol" kartı kaldırıldı: ✓/→ işaretleri hiçbir gerçek durumu
   yansıtmıyordu; kurulum durumu canlı hazırlık sayıları ve iş akışı adımlarıyla taşınır.
-- `/ui/sources`: izinli veri köklerinden klasör/SQLite kaynağı ekleme, etkinleştirme,
-  kaldırma ve envanter önizleme ekranıdır. Formlar JavaScript olmadan da POST edilebilir;
-  HTMX etkinse liste parçası yenilenir. İzinli kök gezginindeki klasör/veritabanı
-  seçimleri JavaScript ile forma yol taşıyabilir; JavaScript olmadan form yolu
-  doğrudan düzenlenebilir. HTMX doğrulama hataları da liste parçası içinde
-  gösterilir; JavaScript olmadan tam sayfa form yanıtı kullanılır. Klasör ve
-  SQLite gezginleri aynı güvenli kök doğrulamasını kullanır. Kaynak güvenlik
-  kontrolü mevcut
-  `api.allowed_data_roots` ve `/v1/data-sources` mantığını yeniden kullanır.
+- `/ui/sources`: izinli veri köklerinden klasör/SQLite kaynağı ekleme, düzenleme,
+  yenileme, etkinleştirme, kaldırma ve envanter önizleme ekranıdır. Formlar JavaScript
+  olmadan da POST edilebilir; HTMX etkinse liste parçası yenilenir. İzinli kök
+  gezgini dizinleri **ve dosyaları** listeler; hiçbir girdi filtrelenmez (gizli
+  dosyalar ve sembolik bağlantılar dahil, her uzantı görünür), dizinler önce gelir.
+  Gezginin üst klasöre çıkan ve kök listesine dönen gezinme okları ile düzenlenebilir
+  bir yol alanı vardır; alanı yazıp **Git**'e basmak yeni konumu yükler. Klasör ve
+  veritabanı seçimleri JavaScript ile forma yol taşıyabilir; JavaScript olmadan form
+  yolu doğrudan düzenlenebilir. Kayıtlı kaynak satırında ad, yol, tür, klasör düzeni
+  ve konuşmacı desenini değiştiren bir **Düzenle** formu, envanteri yeniden tarayan
+  bir **Yenile** düğmesi ve mevcut etkinleştir/devre dışı bırak/kaldır eylemleri
+  bulunur (`DataSourceRegistry.update` ile aynı doğrulama). HTMX doğrulama hataları
+  da liste parçası içinde gösterilir; JavaScript olmadan tam sayfa form yanıtı
+  kullanılır. Gezginler aynı güvenli kök doğrulamasını kullanır; kaynak güvenlik
+  kontrolü mevcut `api.allowed_data_roots` ve `/v1/data-sources` mantığını yeniden
+  kullanır.
 - `/ui/enroll?source=<id>`: kaynak envanterinden tüm, ilk N veya seçili
   konuşmacıları arka planda kaydeder; GSM kaynaklarında rol/kanal ve split
   kayıt modlarını destekler.
@@ -337,7 +344,7 @@ sürecinin ortamında zorlanır. Tespit mantığı `sa_app.resources` içindedir
 | `GET/POST /v1/data-sources` | Yerel veri kaynağı envanterini listeler veya kaynak ekler (`speakerIdPattern` opsiyonel). Liste, ek olarak benzetilmiş (sentetik) `active-database` (SQLite kataloğu) ve `library-store` (`paths.enrollment` altındaki saklanan referans kayıtları; `sourceType=library`, `enabled` alanı `store_reference_audio` yansıtır) girdilerini içerir — arayüzler bunları listenin geri kalanı gibi tüketir. |
 | `GET /v1/data-sources/preview-speakers` | Yol+desen için benzersiz konuşmacı ve atlanan klasör önizlemesi (kök korumalı). |
 | `POST /v1/data-sources/select-path` | Sistem dosya penceresiyle yerel klasör/SQLite yolu seçer; `api.allow_local_file_dialog=true` (varsayılan) gerekir. |
-| `GET /v1/data-sources/browse` | `api.allowed_data_roots` içinde klasör/SQLite listesi; uzak veya headless istemciler için ek ucu. |
+| `GET /v1/data-sources/browse` | `api.allowed_data_roots` içindeki klasörleri ve dosyaları listeler; hiçbir girdi filtrelenmez (gizli dosyalar, sembolik bağlantılar ve her uzantı görünür), dizinler önce gelir. Uzak veya headless istemciler için ek ucu. |
 | `PATCH/DELETE /v1/data-sources/{id}` | Kaynağı yeniler, etkinleştirir veya envanterden kaldırır. |
 | `GET /v1/data-sources/{id}/inventory` | Kaynaktaki kişi, profil ve ses dosyalarını listeler. |
 | `POST /v1/data-sources/{id}/enroll` | Kaynaktan tüm/ilk N/seçili kişileri aktif kataloğa kaydeder. GSM kaynaklarında `gsmMode: "split"` kanal yerine diyarlaşarak kaydeder. |

@@ -136,7 +136,7 @@ from .playback import PlaybackStore, audio_media_type
 from .routers.ui import STATIC_DIR
 from .routers.ui import router as ui_router
 from .serializers import processing_payload, serialize, serialize_reference
-from .source_inventory import available_data_sources
+from .source_inventory import available_data_sources, directory_entries
 from .workflows import analyze_data_source_file, enroll_data_source
 
 logger = logging.getLogger("sa_app.api")
@@ -1214,25 +1214,11 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         if not target.is_dir():
             raise HTTPException(status_code=422, detail=f"Directory does not exist: {target}")
         try:
-            children = sorted(target.iterdir(), key=lambda item: item.name.lower())
+            entries = directory_entries(target)
         except OSError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        directories = [
-            entry(child)
-            for child in children
-            if child.is_dir() and not child.is_symlink() and not child.name.startswith(".")
-        ]
-        files = (
-            [
-                entry(child)
-                for child in children
-                if child.is_file()
-                and not child.is_symlink()
-                and child.suffix.lower() in {".db", ".sqlite", ".sqlite3"}
-            ]
-            if sourceType == "database"
-            else []
-        )
+        directories = [item for item in entries if item["kind"] == "directory"]
+        files = [item for item in entries if item["kind"] == "file"]
         parent = None
         if all(target != root for root in roots):
             above = target.parent
