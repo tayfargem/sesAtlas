@@ -364,6 +364,106 @@ def test_source_page_adds_and_renders_inventory_partial(demo_config, tmp_path):
     assert deleted.status_code == 303
 
 
+def test_source_edit_and_refresh_routes_update_registered_source(demo_config, tmp_path):
+    source_root = tmp_path / "recordings"
+    (source_root / "alice").mkdir(parents=True)
+    (source_root / "alice" / "sample.wav").write_bytes(b"not-decoded-audio")
+    moved_root = tmp_path / "renamed"
+    (moved_root / "bob").mkdir(parents=True)
+    (moved_root / "bob" / "clip.wav").write_bytes(b"not-decoded-audio")
+
+    with TestClient(create_app(demo_config)) as client:
+        client.post(
+            "/ui/sources",
+            data={
+                "name": "Original",
+                "path": str(source_root),
+                "source_type": "folder",
+                "folder_layout": "flat",
+            },
+            follow_redirects=False,
+        )
+        sources = client.get("/v1/data-sources").json()["sources"]
+        source_id = next(
+            item["id"] for item in sources if item.get("path") == str(source_root.resolve())
+        )
+
+        page = client.get("/ui/sources")
+        assert f'id="source-row-{source_id}"' in page.text
+        assert "Düzenle" in page.text
+        assert f'value="{source_root}"' in page.text
+
+        updated = client.post(
+            f"/ui/sources/{source_id}/update",
+            data={
+                "name": "Renamed",
+                "path": str(moved_root),
+                "source_type": "folder",
+                "folder_layout": "flat",
+                "speaker_id_pattern": "",
+            },
+            follow_redirects=False,
+        )
+        assert updated.status_code == 303
+        assert updated.headers["location"] == "/ui/sources?notice=updated"
+
+        rejected = client.post(
+            f"/ui/sources/{source_id}/update",
+            headers={"HX-Request": "true"},
+            data={
+                "name": "Renamed",
+                "path": str(tmp_path.parent / "outside-ui-source"),
+                "source_type": "folder",
+                "folder_layout": "flat",
+                "speaker_id_pattern": "",
+            },
+        )
+        assert rejected.status_code == 422
+        assert 'id="source-list"' in rejected.text
+
+        refreshed = client.post(f"/ui/sources/{source_id}/refresh", follow_redirects=False)
+        assert refreshed.status_code == 303
+
+        sources = client.get("/v1/data-sources").json()["sources"]
+        source = next(item for item in sources if item["id"] == source_id)
+        assert source["name"] == "Renamed"
+        assert source["path"] == str(moved_root.resolve())
+
+
+def test_source_browser_lists_files_and_shows_navigation(demo_config, tmp_path):
+    root = tmp_path / "kayitlar"
+    (root / "sub").mkdir(parents=True)
+    (root / "notes.txt").write_text("x", encoding="utf-8")
+    demo_config.api.allowed_data_roots = [root]
+
+    with TestClient(create_app(demo_config)) as client:
+        partial = client.get(
+            "/ui/partials/sources/browse",
+            params={"sourceType": "folder", "path": str(root)},
+        )
+        assert partial.status_code == 200
+        # Every entry shows, including files of any extension and the editable path.
+        assert "notes.txt" in partial.text
+        assert "📄" in partial.text
+        assert 'class="browser-path-form"' in partial.text
+        assert f'value="{root}"' in partial.text
+
+        nested = client.get(
+            "/ui/partials/sources/browse",
+            params={"sourceType": "folder", "path": str(root / "sub")},
+        )
+        assert nested.status_code == 200
+        assert "Üst klasör" in nested.text
+        assert "Veri kökleri" in nested.text
+
+        outside = client.get(
+            "/ui/partials/sources/browse",
+            params={"sourceType": "folder", "path": str(tmp_path)},
+        )
+        assert outside.status_code == 422
+        assert "Bu konum açılamadı" in outside.text
+
+
 def test_source_add_rejects_path_outside_allowed_root(demo_config, tmp_path):
     outside = tmp_path.parent / "outside-ui-source"
     outside.mkdir(exist_ok=True)

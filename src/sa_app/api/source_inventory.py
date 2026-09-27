@@ -9,6 +9,25 @@ from sa_app.config import ApplicationConfig
 from sa_app.data_sources import DataSourceRegistry, inspect_source, library_store_stats
 
 
+def directory_entries(target: Path) -> list[dict[str, str]]:
+    """List every entry in ``target`` for the source browser.
+
+    Nothing is filtered: dotfiles, symlinks and files of any extension are all
+    included so operators can see the whole directory. Directories sort before
+    files, both case-insensitively, for a stable order. The caller keeps
+    ``target`` inside the allowed roots; this helper only reads the directory.
+    """
+    children = sorted(target.iterdir(), key=lambda item: (not item.is_dir(), item.name.lower()))
+    return [
+        {
+            "name": child.name,
+            "path": str(child),
+            "kind": "directory" if child.is_dir() else "file",
+        }
+        for child in children
+    ]
+
+
 def available_data_sources(
     registry: DataSourceRegistry, config: ApplicationConfig
 ) -> list[dict[str, Any]]:

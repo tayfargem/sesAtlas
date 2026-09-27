@@ -136,6 +136,18 @@ CATALOG: dict[str, dict[str, str]] = {
         ),
     },
     "src.parent_folder": {"tr": "Üst klasör", "en": "Parent folder"},
+    "src.roots": {"tr": "Veri kökleri", "en": "Data roots"},
+    "src.path_label": {"tr": "Gezinilecek yol", "en": "Path to browse"},
+    "src.path_ph": {
+        "tr": "Klasör yolu yazın ve Git'e basın",
+        "en": "Type a folder path and press Go",
+    },
+    "src.go": {"tr": "Git", "en": "Go"},
+    "src.browse_error": {
+        "tr": "Bu konum açılamadı: {detail}",
+        "en": "This location could not be opened: {detail}",
+    },
+    "src.action_edit": {"tr": "Düzenle", "en": "Edit"},
     "src.select_here": {"tr": "Bu konumu seç", "en": "Select this location"},
     "src.select_folder": {"tr": "Bu klasörü seç", "en": "Select this folder"},
     "src.select_database": {"tr": "Bu veritabanını seç", "en": "Select this database"},

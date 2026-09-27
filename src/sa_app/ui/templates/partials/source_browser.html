@@ -1,15 +1,37 @@
 {% set browse_base = url_for('browse_sources_partial') %}
 <div class="browser-toolbar">
-  {% if parent_path %}
-    <a class="button secondary" href="{{ browse_base }}?{{ {'sourceType': source_type, 'path': parent_path}|urlencode }}" hx-get="{{ browse_base }}?{{ {'sourceType': source_type, 'path': parent_path}|urlencode }}" hx-target="#source-browser" hx-swap="innerHTML">← {{ t('src.parent_folder') }}</a>
-  {% endif %}
+  <div class="button-row compact">
+    {% if parent_path %}
+      <a class="button secondary browser-nav"
+         href="{{ browse_base }}?{{ {'sourceType': source_type, 'path': parent_path}|urlencode }}"
+         hx-get="{{ browse_base }}?{{ {'sourceType': source_type, 'path': parent_path}|urlencode }}"
+         hx-target="#source-browser" hx-swap="innerHTML"
+         title="{{ t('src.parent_folder') }}">↑ <span>{{ t('src.parent_folder') }}</span></a>
+    {% endif %}
+    {% if current_path %}
+      <a class="button secondary browser-nav"
+         href="{{ browse_base }}?{{ {'sourceType': source_type}|urlencode }}"
+         hx-get="{{ browse_base }}?{{ {'sourceType': source_type}|urlencode }}"
+         hx-target="#source-browser" hx-swap="innerHTML"
+         title="{{ t('src.roots') }}">⌂ <span>{{ t('src.roots') }}</span></a>
+    {% endif %}
+  </div>
+  <form class="browser-path-form" method="get" action="{{ browse_base }}"
+        hx-get="{{ browse_base }}" hx-target="#source-browser" hx-swap="innerHTML">
+    <input type="hidden" name="sourceType" value="{{ source_type }}">
+    <label class="sr-only" for="browser-path">{{ t('src.path_label') }}</label>
+    <input id="browser-path" name="path" type="text" value="{{ current_path or '' }}"
+           placeholder="{{ t('src.path_ph') }}" autocomplete="off" spellcheck="false">
+    <button class="button secondary compact" type="submit">{{ t('src.go') }}</button>
+  </form>
   {% if current_path %}
-    <code>{{ current_path }}</code>
     <button class="button secondary compact" type="button"
             data-source-select="{{ current_path }}" data-source-select-type="folder">{{ t('src.select_here') }}</button>
   {% endif %}
 </div>
-{% if entries %}
+{% if error %}
+  <div class="notice error" role="alert">{{ t('src.browse_error', detail=error) }}</div>
+{% elif entries %}
   <ul class="browser-list">
     {% for entry in entries %}
       <li class="browser-entry">
@@ -20,9 +42,11 @@
           <button class="button secondary compact" type="button"
                   data-source-select="{{ entry.path }}" data-source-select-type="folder">{{ t('src.select_folder') }}</button>
         {% else %}
-          <span>▣ {{ entry.name }}</span>
-          <button class="button secondary compact" type="button"
-                  data-source-select="{{ entry.path }}" data-source-select-type="database">{{ t('src.select_database') }}</button>
+          <span class="browser-file">📄 {{ entry.name }}</span>
+          {% if source_type == 'database' and entry.name.lower().endswith(('.db', '.sqlite', '.sqlite3')) %}
+            <button class="button secondary compact" type="button"
+                    data-source-select="{{ entry.path }}" data-source-select-type="database">{{ t('src.select_database') }}</button>
+          {% endif %}
         {% endif %}
       </li>
     {% endfor %}

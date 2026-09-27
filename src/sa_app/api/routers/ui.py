@@ -35,7 +35,7 @@ from sa_app import __version__
 from sa_app.api.helpers import ensure_allowed_data_path
 from sa_app.api.jobs import JobBusyError
 from sa_app.api.serializers import serialize, serialize_reference
-from sa_app.api.source_inventory import available_data_sources
+from sa_app.api.source_inventory import available_data_sources, directory_entries
 from sa_app.api.workflows import (
     analyze_data_source_file,
     enroll_data_source,
@@ -1157,26 +1157,32 @@ def browse_sources_partial(
             },
         )
     target = Path(path).expanduser().resolve()
+    entries = []
+    problem: str | None = None
     if not any(target == root or target.is_relative_to(root) for root in roots):
-        raise HTTPException(status_code=422, detail="Path is outside api.allowed_data_roots")
-    if not target.is_dir():
-        raise HTTPException(status_code=422, detail=f"Directory does not exist: {target}")
-    try:
-        children = sorted(target.iterdir(), key=lambda item: item.name.lower())
-    except OSError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    entries = [
-        {"name": child.name, "path": str(child), "kind": "directory"}
-        for child in children
-        if child.is_dir() and not child.is_symlink() and not child.name.startswith(".")
-    ]
-    if source_type == "database":
-        entries.extend(
-            {"name": child.name, "path": str(child), "kind": "file"}
-            for child in children
-            if child.is_file()
-            and not child.is_symlink()
-            and child.suffix.lower() in {".db", ".sqlite", ".sqlite3"}
+        problem = "Path is outside api.allowed_data_roots"
+    elif not target.is_dir():
+        problem = f"Directory does not exist: {target}"
+    if problem is None:
+        try:
+            entries = directory_entries(target)
+        except OSError as exc:
+            problem = str(exc)
+    if problem is not None:
+        # Render the failure inside the browser partial so an editable path
+        # swap shows feedback instead of an unhandled JSON error.
+        return _partial(
+            request,
+            "partials/source_browser.html",
+            {
+                "request": request,
+                "source_type": source_type,
+                "current_path": str(path),
+                "parent_path": None,
+                "entries": [],
+                "error": problem,
+            },
+            status_code=422,
         )
     parent = None
     if all(target != root for root in roots):
@@ -1253,6 +1259,63 @@ def add_source_ui(
     if request.headers.get("HX-Request"):
         return _source_list_partial(request, status_code=201)
     return RedirectResponse("/ui/sources?notice=added", status_code=303)
+
+
+def _source_edit_error(request: Request, message: str):
+    if request.headers.get("HX-Request"):
+        return _source_list_partial(request, error=message, status_code=422)
+    return _sources_page(request, error=message, status_code=422)
+
+
+@router.post("/ui/sources/{source_id}/update", response_class=HTMLResponse, include_in_schema=False)
+def update_source_ui(
+    request: Request,
+    source_id: str,
+    name: Annotated[str, Form()],
+    path: Annotated[str, Form()],
+    source_type: Annotated[str, Form()] = "folder",
+    folder_layout: Annotated[str, Form()] = "auto",
+    speaker_id_pattern: Annotated[str, Form()] = "",
+):
+    state = request.app.state.service_state
+    if source_type not in {"folder", "database"}:
+        return _source_edit_error(request, "Kaynak türü folder veya database olmalı.")
+    try:
+        current = request.app.state.data_sources.get(source_id, enabled_only=False)
+        allowed_path = ensure_allowed_data_path(path, state.config.api.allowed_data_roots)
+        pattern = speaker_id_pattern.strip() or None
+        # Only pass the fields that actually changed, so a name-only edit does not
+        # re-scan the folder: ``DataSourceRegistry.update`` refreshes whenever a
+        # path, type, layout or pattern change is submitted.
+        request.app.state.data_sources.update(
+            source_id,
+            name=name,
+            path=allowed_path if str(allowed_path) != current["path"] else None,
+            source_type=source_type if source_type != current["sourceType"] else None,
+            speaker_id_pattern=pattern,
+            pattern_changed=(current.get("speakerIdPattern") or None) != pattern,
+            folder_layout=folder_layout if source_type == "folder" else None,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Data source was not found") from exc
+    except (OSError, ValueError, sqlite3.DatabaseError) as exc:
+        return _source_edit_error(request, str(exc))
+    if request.headers.get("HX-Request"):
+        return _source_list_partial(request)
+    return RedirectResponse("/ui/sources?notice=updated", status_code=303)
+
+
+@router.post("/ui/sources/{source_id}/refresh", include_in_schema=False)
+def refresh_source_ui(request: Request, source_id: str):
+    try:
+        request.app.state.data_sources.update(source_id, refresh=True)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Data source was not found") from exc
+    except (OSError, ValueError, sqlite3.DatabaseError) as exc:
+        return _source_edit_error(request, str(exc))
+    if request.headers.get("HX-Request"):
+        return _source_list_partial(request)
+    return RedirectResponse("/ui/sources?notice=updated", status_code=303)
 
 
 @router.post("/ui/sources/{source_id}/toggle", include_in_schema=False)
