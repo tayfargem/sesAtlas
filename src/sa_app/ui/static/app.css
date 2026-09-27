@@ -190,8 +190,7 @@ body {
   font-weight: 700;
 }
 
-.job-dot,
-.check.good {
+.job-dot {
   color: #73e2b0;
 }
 
@@ -589,32 +588,6 @@ a.button.secondary:hover {
 .row-action:hover {
   border-color: var(--brand);
   background: #e5f2fb;
-}
-
-.check-list {
-  display: grid;
-  gap: .8rem;
-  padding: 0;
-  margin: 1.25rem;
-  list-style: none;
-}
-
-.check-list li {
-  display: flex;
-  align-items: start;
-  gap: .55rem;
-}
-
-.check {
-  display: inline-grid;
-  width: 1.35rem;
-  height: 1.35rem;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 50%;
-  background: #dcecf5;
-  color: var(--brand-strong);
-  font-weight: 800;
 }
 
 .notice {

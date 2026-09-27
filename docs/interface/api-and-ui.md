@@ -69,10 +69,13 @@ kaybettirmez, sat yüksekliği 44px'tir.
 - `/ui/workspace`: kaynak → kayıt → analiz sırasını gösteren yeni server-rendered
   çalışma alanı. Başlıkta birincil eylemin yanında kaynak hazırlığı (`Kaynak: n/m hazır`)
   ve katalog kapsamı (`Katalog: kapsanan/toplam konuşmacı`) gösterilir; kapsam runtime
-  kiralanamazsa `Katalog: okunamadı` ile geri düşer. Izgaradaki kart, dayanıklı depodaki
+  kiralanamazsa `Katalog: okunamadı` ile geri düşer. Bir yapılandırma uyarısı varsa
+  (`source_warning`) iş akışının altında sayfa düzeyinde uyarı olarak gösterilir. Izgaradaki
+  kart, dayanıklı depodaki
   sonuç taşıyan en yeni tamamlanmış işe bağlantı verir; böylece operatör İşler'i açmadan
   kaldığı yerden devam edebilir. Tamamlanmış sonuç yoksa kart İşler'e yönlendiren boş
-  durumu gösterir.
+  durumu gösterir. Eski "İlk kontrol" kartı kaldırıldı: ✓/→ işaretleri hiçbir gerçek durumu
+  yansıtmıyordu; kurulum durumu canlı hazırlık sayıları ve iş akışı adımlarıyla taşınır.
 - `/ui/sources`: izinli veri köklerinden klasör/SQLite kaynağı ekleme, etkinleştirme,
   kaldırma ve envanter önizleme ekranıdır. Formlar JavaScript olmadan da POST edilebilir;
   HTMX etkinse liste parçası yenilenir. İzinli kök gezginindeki klasör/veritabanı

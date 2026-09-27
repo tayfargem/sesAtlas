@@ -188,6 +188,25 @@ def test_job_detail_renders_list_results_and_exports_them(demo_config):
     assert "alice" in export.text
 
 
+def test_workspace_has_no_fake_state_checklist(demo_config):
+    """The old "first check" card showed static ✓/→ marks that never changed.
+
+    It duplicated the workflow steps with marks that pretended to be state; the
+    hero's live readiness figures and the workflow steps carry the real setup
+    state, and a configuration warning is now a page-level notice.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get("/ui/workspace")
+
+    assert page.status_code == 200
+    assert "check-list" not in page.text
+    assert "İlk kontrol" not in page.text
+    # What replaced it is still there: the workflow and the live figures.
+    assert 'class="workflow"' in page.text
+    match = re.search(r"Kaynak: (\d+)/(\d+) hazır", page.text)
+    assert match, "the workspace hero did not render source readiness"
+
+
 def test_job_detail_aligns_timelines_and_columns(demo_config):
     """The two time-aligned strips share the media block; outcome sits beside transcript.
 
@@ -253,7 +272,7 @@ def test_job_detail_aligns_timelines_and_columns(demo_config):
     assert "sentiment-strip" in media.group(0)
     assert media.group(0).index("speaker-timeline") < media.group(0).index("sentiment-strip")
     # The strip moved out of the emotion section: it appears exactly once.
-    assert body.count('data-sentiment-strip') == 1
+    assert body.count("data-sentiment-strip") == 1
     # Outcome and transcript are the two columns of the result grid.
     assert '<div class="result-columns">' in body
     assert '<div class="result-outcome">' in body

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.66.0] - 2026-09-27
+
+- feat: Drop the fake-state checklist from the workspace. The workspace's 'first check' card rendered a static check mark for sources and arrows for enrolment and analysis regardless of the real state, duplicating the workflow steps with marks that never changed. The card is removed together with its orphaned i18n keys and CSS; the live readiness figures in the hero and the workflow steps carry the setup state, and the configuration warning the card happened to contain is now a page-level notice under the workflow. With this the three-step UI refresh is complete (0.64.0-0.66.0), so the ui-refresh plan is retired per the plans-folder convention and its delivered behaviour is recorded in docs/interface/api-and-ui.md; the plans index notes the retirement.
+
 ## [0.65.0] - 2026-09-27
 
 - feat: Turn the analysis operation picker into described radio cards. The operation select on the analysis form becomes a native radio group presented as cards, each carrying the operation name and a one-line description of what it produces, so the most-used control on the screen is self-explanatory without JavaScript. The radio input stays in the accessibility tree (opacity-hidden, group semantics and focus preserved) and the checked card is highlighted with sibling selectors, with dark-theme variants in both dark trigger blocks. _ANALYSIS_OPERATIONS grows a help key per operation so the i18n completeness test covers keys a literal template scan cannot see. The submitted form field is unchanged, so the POST contract, the ?operation= deep links and the source picker's hidden carry-through field behave exactly as before.
