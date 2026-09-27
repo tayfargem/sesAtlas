@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.65.0] - 2026-09-27
+
+- feat: Turn the analysis operation picker into described radio cards. The operation select on the analysis form becomes a native radio group presented as cards, each carrying the operation name and a one-line description of what it produces, so the most-used control on the screen is self-explanatory without JavaScript. The radio input stays in the accessibility tree (opacity-hidden, group semantics and focus preserved) and the checked card is highlighted with sibling selectors, with dark-theme variants in both dark trigger blocks. _ANALYSIS_OPERATIONS grows a help key per operation so the i18n completeness test covers keys a literal template scan cannot see. The submitted form field is unchanged, so the POST contract, the ?operation= deep links and the source picker's hidden carry-through field behave exactly as before.
+
 ## [0.64.0] - 2026-09-27
 
 - feat: Align the analysis timelines and split the result into two columns. The sentiment strip moves out of the emotion section into the media block, directly under the speaker timeline, so both time-aligned strips share the audio's time scale and one glance shows who spoke when and how they felt; the timestamped window list stays in the emotion section as the accessible fallback. The result blocks reorganise into a two-column grid on wide screens - outcome (gauge, chart, match table, emotion) beside a height-bounded transcript column - collapsing automatically to one column when either side is missing or the viewport is narrow, so a transcript-only result keeps full width. DOM order is outcome-then-transcript so keyboard focus and reading order match the visual order. No payload, route or partial contract changes; the raw JSON details and CSV link stay full-width below.

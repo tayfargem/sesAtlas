@@ -87,6 +87,9 @@ kaybettirmez, sat yüksekliği 44px'tir.
   kayıt modlarını destekler.
 - `/ui/analyze?source=<id>`: kaynak içinden göreli bir ses dosyası seçerek
   `identify`, `verify`, `process`, `emotion` veya `transcribe` işlemini başlatır.
+  İşlem seçimi bir `<select>` değil, her kartında işlemin adı ve tek satırlık
+  açıklaması bulunan **radyo kartları**dır (native `fieldset`/`radio`; seçilen kart
+  kardeş seçicilerle vurgulanır, radyo girdisi erişilebilirlik ağacında kalır).
 - `/ui/jobs`: kalıcı iş geçmişi, terminal sonuçları, ilerleme kontrolleri ve CSV
   dışa aktarımını sunar. Çalışan kartlar SSE akışı (`/ui/jobs/{jobId}/events`) üzerinden
   yalnızca **bildirim** alır: iş terminal duruma geçtiğinde kart yeniden yine sunucu tarafından,

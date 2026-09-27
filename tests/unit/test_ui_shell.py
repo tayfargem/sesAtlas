@@ -108,7 +108,7 @@ def test_every_screen_marks_its_own_panel_entry(demo_config) -> None:
 def source_id(demo_config, tmp_path):
     """A registered folder source with one audio file, so the analysis form renders.
 
-    The operation select lives inside the "a source is selected" branch, so a deep
+    The operation picker lives inside the "a source is selected" branch, so a deep
     link cannot be checked against the bare page.
     """
     root = tmp_path / "recordings" / "alice"
@@ -131,11 +131,33 @@ def test_deep_link_preselects_the_operation(demo_config, source_id) -> None:
     with TestClient(create_app(demo_config)) as client:
         page = client.get(f"/ui/analyze?source={source_id}&operation=transcribe").text
 
-    assert '<option value="transcribe" selected>' in page
-    operation_select = re.search(r'<select id="analysis-operation".*?</select>', page, re.S)
-    assert operation_select
-    selected = re.findall(r'<option value="([^"]+)" selected>', operation_select.group(0))
-    assert selected == ["transcribe"], f"preselected {selected} instead of the deep link"
+    picker = re.search(r'<fieldset class="operation-picker">.*?</fieldset>', page, re.S)
+    assert picker, "the operation picker did not render"
+    checked = re.findall(
+        r'<input type="radio"[^>]*name="operation" value="([^"]+)"[^>]*checked', picker.group(0)
+    )
+    assert checked == ["transcribe"], f"preselected {checked} instead of the deep link"
+    # Every card carries its description, not just its label.
+    for name, _, help_key in _ANALYSIS_OPERATIONS:
+        assert f'id="op-{name}"' in picker.group(0), f"{name} has no radio card"
+        assert translate(help_key, "tr") in picker.group(0), f"{name} has no help text"
+
+
+def test_operation_picker_defaults_to_the_first_card(demo_config, source_id) -> None:
+    """Without a deep link the first radio is explicitly checked.
+
+    A radio group with nothing checked would still submit the router default
+    (`identify`), which would look like no choice at all.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get(f"/ui/analyze?source={source_id}").text
+
+    picker = re.search(r'<fieldset class="operation-picker">.*?</fieldset>', page, re.S)
+    assert picker
+    checked = re.findall(
+        r'<input type="radio"[^>]*name="operation" value="([^"]+)"[^>]*checked', picker.group(0)
+    )
+    assert checked == [_ANALYSIS_OPERATIONS[0][0]]
 
 
 def test_deep_link_marks_its_own_panel_entry(demo_config) -> None:
@@ -176,11 +198,11 @@ def test_an_unknown_operation_is_ignored_rather_than_rejected(demo_config) -> No
 
 
 def test_every_operation_the_panel_deep_links_is_offered_by_the_form() -> None:
-    """A deep link naming an operation the select lacks would preselect nothing."""
+    """A deep link naming an operation the picker lacks would preselect nothing."""
     linked = {
         item.href.split("operation=", 1)[1] for item in _NAV_ITEMS if "operation=" in item.href
     }
-    offered = {name for name, _ in _ANALYSIS_OPERATIONS}
+    offered = {name for name, _, _ in _ANALYSIS_OPERATIONS}
 
     assert linked
     assert linked <= offered

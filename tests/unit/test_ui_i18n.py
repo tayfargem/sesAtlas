@@ -68,11 +68,13 @@ def test_every_side_nav_label_is_translated() -> None:
 
 
 def test_every_analysis_operation_label_is_translated() -> None:
-    """The select labels come from the router, so the literal scan cannot see them."""
-    for operation, key in _ANALYSIS_OPERATIONS:
-        assert key in CATALOG, f"analysis operation {operation} has no label"
-        for locale in LOCALES:
-            assert (CATALOG[key].get(locale) or "").strip(), f"{key} has no {locale} text"
+    """The picker labels and help texts come from the router, so the literal scan cannot
+    see them."""
+    for operation, label_key, help_key in _ANALYSIS_OPERATIONS:
+        for key in (label_key, help_key):
+            assert key in CATALOG, f"analysis operation {operation} has no entry for {key}"
+            for locale in LOCALES:
+                assert (CATALOG[key].get(locale) or "").strip(), f"{key} has no {locale} text"
 
 
 def test_turkish_is_the_source_language() -> None:

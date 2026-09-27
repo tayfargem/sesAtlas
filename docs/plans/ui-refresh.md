@@ -53,6 +53,8 @@ paint, transcript seek still moves the audio.
 
 ## R2 — Analysis form: operation picker with descriptions
 
+**Delivered in `0.65.0`.**
+
 Replace the operation `<select>` with a native radio group styled as cards: one card per
 operation, each carrying its label and a one-line description of what it produces
 (`identify` → ranked matches against the catalog; `verify` → one speaker, one decision;

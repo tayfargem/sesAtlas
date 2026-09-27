@@ -281,6 +281,26 @@ CATALOG: dict[str, dict[str, str]] = {
     "ana.op.process": {"tr": "İşleme / segmentler", "en": "Processing / segments"},
     "ana.op.emotion": {"tr": "Duygu analizi", "en": "Emotion analysis"},
     "ana.op.transcribe": {"tr": "Metne dönüştürme", "en": "Transcription"},
+    "ana.op.identify.help": {
+        "tr": "Kayıtlı konuşmacılarla eşleşme sıralaması",
+        "en": "Ranked matches against enrolled speakers",
+    },
+    "ana.op.verify.help": {
+        "tr": "Tek konuşmacı için eşleşme kararı",
+        "en": "One speaker, one match decision",
+    },
+    "ana.op.process.help": {
+        "tr": "Konuşmacı ayrıştırma ve segmentler",
+        "en": "Diarized segments per speaker",
+    },
+    "ana.op.emotion.help": {
+        "tr": "Pencere bazlı duygu ve sentiment",
+        "en": "Per-window emotion and sentiment",
+    },
+    "ana.op.transcribe.help": {
+        "tr": "Sesten metne döküm",
+        "en": "Speech-to-text transcript",
+    },
     "ana.metric": {"tr": "Benzetme ölçütü", "en": "Similarity metric"},
     "ana.metric_auto": {"tr": "Otomatik", "en": "Automatic"},
     "ana.verify_speaker": {"tr": "Doğrulama konuşmacı kimliği", "en": "Verification speaker ID"},
