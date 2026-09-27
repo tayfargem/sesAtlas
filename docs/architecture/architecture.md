@@ -9,9 +9,9 @@ import edilmez.
 
 ## Katmanlar
 
-Uygulama paketleri `docs/plans/engine-split.md` planına göre ayrıştırılıyor. Her paket tek bir
-sorumluluk taşır ve bağımlılık yönü tek yönlüdür; sınırlar
-`tests/unit/test_architecture_boundaries.py` ile makine tarafından doğrulanır:
+Uygulama `sa_*` paketlerine ayrıştırılmıştır: her paket tek bir sorumluluk taşır ve bağımlılık
+yönü tek yönlüdür. Sınırlar `tests/unit/test_architecture_boundaries.py` ile makine tarafından
+doğrulanır:
 
 ```text
 sa_app   →  sa_core  +  sa_speaker  +  sa_stt  +  sa_emotion  +  sa_tts
@@ -66,15 +66,16 @@ legacy sunum modülleri 0.50.0'de kaldırıldı; eski URL'ler yalnızca yeni say
 
 Aşağıdaki modüller **bilinçli olarak ayrı** tutulur; birbirinin kopyası değildir:
 
-- `api/playback.py`: sunucu tarafında yüklenen sesi kısa ömürlü token'la saklayan depo.
-  `ui/static/app.js`: native audio denetimlerini koruyan, isteğe bağlı dalga ve grafik
+- `sa_app/api/playback.py`: sunucu tarafında yüklenen sesi kısa ömürlü token'la saklayan depo.
+  `sa_app/ui/static/app.js`: native audio denetimlerini koruyan, isteğe bağlı dalga ve grafik
   geliştirmelerini yükleyen sunum katmanı.
-- `embedding/factory.py`: yapılandırmaya göre embedder üretir. `embedding/registry.py`: yalnız
-  statik köken (provenance) meta verisi tutar, ağır bağımlılık yüklemez.
-- `exceptions.py` (`sa_core.exceptions`): domain hata tipleri.
-  `api/exception_handlers.py`: bu tiplerin HTTP durum kodlarına eşlenmesi.
-- `search/factory.py` ve `stt/factory.py`: sağlayıcı seçimi paket `__init__` yerine ayrı
-  dosyada tutulur; gerçek backend sayısı artarsa genişletilir.
+- `sa_speaker/embedding/factory.py`: yapılandırmaya göre embedder üretir.
+  `sa_speaker/embedding/registry.py`: yalnız statik köken (provenance) meta verisi tutar, ağır
+  bağımlılık yüklemez.
+- `sa_core/exceptions.py`: domain hata tipleri.
+  `sa_app/api/exception_handlers.py`: bu tiplerin HTTP durum kodlarına eşlenmesi.
+- `sa_speaker/search/factory.py` ve `sa_stt/factory.py`: sağlayıcı seçimi paket `__init__`
+  yerine ayrı dosyada tutulur; gerçek backend sayısı artarsa genişletilir.
 - `sa_app/orchestration/emotion_factory.py` ve `sa_app/orchestration/services.py`: somut
   backend seçimi ve host bileşimi. `sa_speaker/speaker_engine.py` motorun kendi bileşim
   köküdür; `sa_app` yalnızca onun üstüne emotion ve konuşmadan metne ekler.
@@ -85,8 +86,7 @@ Aşağıdaki modüller **bilinçli olarak ayrı** tutulur; birbirinin kopyası d
 
 ## Servis oluşturma
 
-`create_services` şu bağımlılıkları oluşturur (bugün `pipeline.py`, hedefte
-`sa_app/orchestration`):
+`sa_app.orchestration.create_services` şu bağımlılıkları oluşturur:
 
 ```text
 ApplicationConfig
@@ -97,7 +97,7 @@ ApplicationConfig
  ├─ VoiceActivityDetector (Silero / pass-through)
  ├─ SpeakerDiarizer (sherpa-onnx / fake / single-speaker)
  ├─ SpeakerIdentifier + SpeakerVerifier
- ├─ SpeakerPipeline
+ ├─ SpeakerEngine (`process`, `diarize`, `verify`, `identify`, `embed`)
  ├─ EmotionAnalysisService (Emotion2Vec+ / fake, isteğe bağlı)
  └─ EnrollmentService
 ```

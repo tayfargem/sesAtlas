@@ -64,9 +64,9 @@ All five browser libraries load from a CDN. Vendoring is an open resilience deci
 
 ## 3. Layering — engines vs. control layer
 
-**Current state.** The `sa_*` packages below exist; `sa_app` is the only control layer, as
-described in [`docs/plans/engine-split.md`](../plans/engine-split.md). The rules are enforced
-mechanically by `tests/unit/test_architecture_boundaries.py`, not by convention.
+**Current state.** The `sa_*` packages below exist and `sa_app` is the only control layer. The
+rules are enforced mechanically by `tests/unit/test_architecture_boundaries.py`, not by
+convention.
 
 The UI is a **client of the app layer**, never of engine internals:
 
@@ -262,4 +262,5 @@ is unchanged), TTS implementation, and broader API/service decomposition.
 - `docs/operations/known-limitations.md` — current open technical debt.
 - `docs/plans/ui-adoption.md` — planned result visualisation and queue work (Phase A/B), with
   Phase D gated.
-- `docs/plans/engine-split.md` — engine/app separation this document's §3 describes.
+- `docs/plans/TODO.md` — the one structural item the separation left behind: splitting
+  `sa_app/api/app.py` into routers.

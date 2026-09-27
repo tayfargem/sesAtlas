@@ -37,20 +37,20 @@ config keys, job states, code identifiers) is English and untranslated. See
 
 | Topic | Document | Relevant code |
 |---|---|---|
-| End-to-end architecture | [architecture/architecture.md](architecture/architecture.md) | `pipeline.py`, `domain/`, `config/` |
-| Configuration profiles and overrides | [architecture/configuration.md](architecture/configuration.md) | `config/`, `config/loader.py` |
-| Audio loading, channels and VAD | [engines/audio-and-vad.md](engines/audio-and-vad.md) | `audio/`, `vad/` |
-| Speaker embeddings and models | [engines/speaker-embeddings.md](engines/speaker-embeddings.md) | `embedding/`, `enrollment/centroids.py` |
-| Cosine similarity and vector search | [engines/similarity-and-search.md](engines/similarity-and-search.md) | `search/`, `utils/normalization.py` |
-| Recovering from a stale FAISS index | [engines/faiss-index-recovery.md](engines/faiss-index-recovery.md) | `search/factory.py` |
-| Identification and verification decisions | [engines/identification-and-verification.md](engines/identification-and-verification.md) | `identification.py` |
-| Multi-speaker diarization | [engines/diarization.md](engines/diarization.md) | `diarization/`, `pipeline.py` |
-| Speech emotion recognition | [engines/speech-emotion-recognition.md](engines/speech-emotion-recognition.md) | `emotion/`, `benchmark/emotion.py` |
-| Speech to text | [engines/speech-to-text.md](engines/speech-to-text.md) | `stt/` |
-| Enrollment and SQLite | [engines/enrollment-and-persistence.md](engines/enrollment-and-persistence.md) | `enrollment/`, `persistence/` |
-| REST API, web screens and settings | [interface/api-and-ui.md](interface/api-and-ui.md) | `api/`, `ui/` |
-| UI standard and prohibitions | [interface/ui-standard.md](interface/ui-standard.md) | `ui/templates/`, `ui/static/` |
-| Benchmarks and datasets | [operations/benchmark-and-datasets.md](operations/benchmark-and-datasets.md) | `benchmark/`, `scripts/` |
+| End-to-end architecture | [architecture/architecture.md](architecture/architecture.md) | `sa_speaker/speaker_engine.py`, `sa_core/types.py`, `sa_app/config/` |
+| Configuration profiles and overrides | [architecture/configuration.md](architecture/configuration.md) | `config/`, `sa_app/config/loader.py` |
+| Audio loading, channels and VAD | [engines/audio-and-vad.md](engines/audio-and-vad.md) | `sa_core/audio/`, `sa_core/vad/` |
+| Speaker embeddings and models | [engines/speaker-embeddings.md](engines/speaker-embeddings.md) | `sa_speaker/embedding/`, `sa_speaker/enrollment/centroids.py` |
+| Cosine similarity and vector search | [engines/similarity-and-search.md](engines/similarity-and-search.md) | `sa_speaker/search/`, `sa_core/utils/normalization.py` |
+| Recovering from a stale FAISS index | [engines/faiss-index-recovery.md](engines/faiss-index-recovery.md) | `sa_speaker/search/factory.py` |
+| Identification and verification decisions | [engines/identification-and-verification.md](engines/identification-and-verification.md) | `sa_speaker/identification.py` |
+| Multi-speaker diarization | [engines/diarization.md](engines/diarization.md) | `sa_core/diarization/`, `sa_speaker/speaker_engine.py` |
+| Speech emotion recognition | [engines/speech-emotion-recognition.md](engines/speech-emotion-recognition.md) | `sa_emotion/`, `sa_app/benchmark/emotion.py` |
+| Speech to text | [engines/speech-to-text.md](engines/speech-to-text.md) | `sa_stt/` |
+| Enrollment and SQLite | [engines/enrollment-and-persistence.md](engines/enrollment-and-persistence.md) | `sa_speaker/enrollment/`, `sa_speaker/persistence/` |
+| REST API, web screens and settings | [interface/api-and-ui.md](interface/api-and-ui.md) | `sa_app/api/`, `sa_app/ui/` |
+| UI standard and prohibitions | [interface/ui-standard.md](interface/ui-standard.md) | `sa_app/ui/templates/`, `sa_app/ui/static/` |
+| Benchmarks and datasets | [operations/benchmark-and-datasets.md](operations/benchmark-and-datasets.md) | `sa_app/benchmark/`, `scripts/` |
 | Known limits and open technical debt | [operations/known-limitations.md](operations/known-limitations.md) | The whole application |
 | Inventory of large undownloaded files | [operations/artifacts.md](operations/artifacts.md) | `scripts/download_models.py` |
 | Engineering lessons | [operations/lessons-learned.md](operations/lessons-learned.md) | — |

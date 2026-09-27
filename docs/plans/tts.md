@@ -4,6 +4,13 @@ Date: 2026-09-25
 Status: planning complete; implementation has not started  
 Selected approach: full TTS feature with an isolated Python 3.12 runtime
 
+**Paths:** written before the engine split, when everything lived under
+`src/speaker_recognition/`. The engine split has since landed, so the paths below are
+recorded as the current ones: the engine package is `src/sa_tts/` (already created, holding
+only `TTSConfig`), the host layer is `src/sa_app/`, the version marker is
+`src/sa_app/__init__.py`, and there is no `speaker_recognition` package any more. Where this
+plan says `src/speaker_recognition/tts/`, read `src/sa_tts/`.
+
 ## 1. Goal and success check
 
 Add `cloud0day3/antalia-1` as an optional Turkish text-to-speech backend with a complete user-facing path:
@@ -73,7 +80,7 @@ The parent must never import `torch`, `turkish_tts`, or `bigvgan`.
 
 ### Isolated child
 
-A small `speaker_recognition.tts.worker` module will run under the dedicated Python 3.12 environment. It will:
+A small `sa_tts.worker` module will run under the dedicated Python 3.12 environment. It will:
 
 - read a versioned JSON request and write a versioned JSON outcome;
 - import `synthesize_crossflow` only inside the child, after validating protocol/version/path inputs;
@@ -115,7 +122,7 @@ Ship `tts.enabled: false` in `config/base.yaml`; profiles inherit it. `/v1/confi
 
 ## 5. Domain and service design
 
-Create a `src/speaker_recognition/tts/` package mirroring the existing STT boundaries without importing STT types:
+Create a `src/sa_tts/` implementation package mirroring the existing `sa_stt` boundaries without importing STT types:
 
 - `base.py`: `SynthesisResult`, `TurkishTTSEngine`, and the synthesis contract;
 - `factory.py`: disabled/provider checks and lazy engine construction;
@@ -325,7 +332,7 @@ Add `docs/engines/speech-to-text.md` and update relevant existing docs:
 - `config/base.yaml`: disabled full-schema defaults;
 - `.gitignore`: `data/speech/` and any generated runtime-manifest paths;
 - `CHANGELOG.md`: feature summary and operational prerequisites;
-- `src/speaker_recognition/versions.py`: synthesis contract version.
+- `src/sa_app/versions.py`: synthesis contract version.
 
 Documentation must state that operators remain responsible for complying with Antalia's use-based restrictions. The UI and artifacts must not present output as a human recording; impersonation, fraud/scams, unsolicited calls, and undisclosed deceptive use are prohibited by the model license.
 
@@ -341,7 +348,7 @@ Documentation must state that operators remain responsible for complying with An
 8. Add docs, license notices, ignore rules, generated artifacts, and changelog.
 9. Run the complete verification matrix below.
 10. Remove this feature from `todo.list` immediately before its commit.
-11. Bump product version from `0.46.0` to `0.47.0` in `pyproject.toml` and `src/speaker_recognition/__init__.py`, then commit only this feature as `feat(sesatlas 0.47.0): add isolated Antalia TTS` with a short body. Do not include unrelated working-tree changes.
+11. Bump the product version with `scripts/bump_version.py bump minor --type feat` (it writes `pyproject.toml`, `src/sa_app/__init__.py` and the CHANGELOG entry), then commit only this feature as `feat(sesatlas {version}): add isolated Antalia TTS` with a short body. Do not include unrelated working-tree changes.
 
 ## 12. Verification commands
 
@@ -366,7 +373,7 @@ python3.12 scripts/install_tts_runtime.py --runtime-dir .venv-tts --models-dir m
 SESATLAS_RUN_TTS_INTEGRATION=1 .venv/bin/python -m pytest tests/integration/test_tts_antalia.py
 ```
 
-Also verify that the normal SesAtlas environment can import `speaker_recognition.tts` and create the application with `tts.enabled: false` while `torch`, `turkish_tts`, and `bigvgan` are unavailable.
+Also verify that the normal SesAtlas environment can import `sa_tts` and create the application with `tts.enabled: false` while `torch`, `turkish_tts`, and `bigvgan` are unavailable.
 
 ## 13. Non-goals
 
@@ -382,7 +389,8 @@ Also verify that the normal SesAtlas environment can import `speaker_recognition
 
 ## 14. Working-tree safety
 
-The repository is already heavily modified, including `pyproject.toml`, `src/speaker_recognition/config/models.py`, API/UI files, documentation, and tests; new UI templates/static files are also untracked. Treat all of it as user work.
+This is the standing rule from `AGENTS.md`, not a snapshot of any particular day: whatever is
+already modified when the work starts is somebody else's work unless this plan says otherwise.
 
 Before editing:
 

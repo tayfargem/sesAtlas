@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.63.7] - 2026-09-27
+
+- docs: Retire the engine-split plan and clean the stale plan documents. engine-split.md is removed now that the split has landed; the one item it left behind, splitting api/app.py into routers, moves to todo.list and keeps its design notes in plans/TODO.md. The remaining plans are re-pointed at the post-split package layout: ui-adoption.md's snapshot section is marked as taken at 0.50.2 instead of claiming to describe the current tree, tts.md's module paths and version instruction are corrected, and revizeUI.md gains the disposition header that ui-adoption.md task 0.1 asked for. Live links to the deleted plan and the stale code paths in docs/README.md and the architecture and UI-standard documents are fixed.
+
 ## [0.63.6] - 2026-09-27
 
 - maint: Reserve the sa_tts engine slot and delete the speaker_recognition compatibility package (engine-split phases 6 and 7). `sa_tts` exists as an engine package holding only the typed `TTSConfig` section and the package contract from `docs/plans/tts.md`, so the boundary and import-isolation tests already cover speech synthesis before any runtime lands; an empty `tts` extra reserves the install slot. With the last consumer re-pointed, the import-only shim that carried the pre-split paths is removed and `src/` now holds nothing but the six `sa_*` packages. The distribution version marker moves to `sa_app/__init__.py`, the console entry point and the CI coverage target name the new packages, and the boundary test now fails if the shim reappears or an undeclared top-level package is added.

@@ -1,3 +1,22 @@
+> **Durum: bu plan reddedildi. Uygulanmadı ve uygulanmayacak.**
+>
+> Bu belge React + Vite + TypeScript + Tailwind + Shadcn + Zustand + Recharts + Lucide
+> yığınını öneren bir pitch dokümanıdır. Sahibi (owner) bu yaklaşımı açıkça reddetti:
+> sistem 5–10 operatöre kurulur, yani ön yüz ölçekleme sorunu yoktur; derleme hattı,
+> paket yöneticisi ve istemci tarafı durum yönetimi yalnızca maliyet getirir.
+>
+> - **§1 kütüphane tablosu reddedildi.** Kullanılan kütüphaneler sunucu tarafında Jinja2 ile
+>   render edilen HTML'de, CDN'den yüklenen mevcut beş kütüphaneyle sınırlıdır. Bkz.
+>   [../interface/ui-standard.md](../interface/ui-standard.md) kural 4 ve 6.
+> - **§3 Faz 1 (Vite + React + TS + Tailwind + Shadcn) reddedildi.** Yerine sunucu tarafında
+>   render edilen tek doğruluk kaynağı korundu; ilerleme çubuğu SSE, grafikler CDN'den
+>   gelen küçük kütüphanelerle çizildi.
+> - **Bu belgedeki ekran fikirlerinin benimsenen kısmı** için bkz. [ui-adoption.md](ui-adoption.md);
+>   Faz A/B/C teslim edildi, Faz D sahibi kararlarını bekliyor.
+> - **TTS Laboratuvarı** henüz uygulanmadı; tasarımı [tts.md](tts.md) içinde.
+>
+> Bu metin yalnızca [ui-adoption.md](ui-adoption.md) planının girdi kaydı olarak saklanır.
+
 Ses işleme, kimliklendirme, STT ve TTS süreçlerini barındıran gelişmiş bir santral analiz paneli için görev bazlı frontend planı ve tasarım (UI/UX) stratejisi şu şekildedir:
 ------------------------------
 ## 1. Görev Bazlı Teknoloji ve Kütüphane Seçimi (Hangi İş İçin Ne Kullanılmalı?)
