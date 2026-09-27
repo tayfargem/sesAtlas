@@ -111,7 +111,12 @@ kaybettirmez, sat yüksekliği 44px'tir.
   mekanizma bilinçli olarak yoktur.
   Terminal sonuç kartı, sunucunun gömülü gönderdiği sonuç yükünü okuyarak dört görünüm
   çizer: **ses dalgası** (wavesurfer, isteğe bağlı), **konuşmacı zaman çizelgesi**,
-  **eşleşme skoru grafiği** (Chart.js, isteğe bağlı) ve **sonuç tabloları**. Konuşmacı
+  **eşleşme skoru grafiği** (Chart.js, isteğe bağlı) ve **sonuç tabloları**. Sonuç blokları
+  geniş ekranlarda iki sütuna dizilir: sol tarafta sonuç sütunu (kimlik göstergesi, skor
+  grafiği, eşleşme tablosu, duygu bölümü), sağ tarafta yüksekliği sınırlı **konuşma metni**
+  sütunu; dar ekranlarda ya da taraflardan biri yoksa tek sütuna iner (`auto-fit` ızgarası,
+  boş sütun bırakmaz). DOM sırası sonuç-önce-metnidir, böylece klavye odağı ve okuma sırası
+  görsel sırayla aynıdır. Konuşmacı
   zaman çizelgesi `speakers[].segments[]` (ya da `diarize` işleminin `segments[]`)
   başlıklarını ses süresine göre yüzde konumlanmış, her biri metin etiketi ve zaman
   aralığı taşıyan şeritler olarak çizer; `SPEAKER_00` gibi içsel etiketler
@@ -134,11 +139,13 @@ kaybettirmez, sat yüksekliği 44px'tir.
   bitiş, metin ve güven taşıdığı için iki sütunlu "müşteri/temsilci" sohbet düzeni bu
   yükten türetilemez; bu, ekran değil veri eksiğidir.
   Duygu sonuçları (`emotion` işlemi ya da `process` içine gömülü hâli) **Duygu analizi**
-  bölümünde gösterilir: başlıkta baskın duygu ve sentiment rozeti, altında kayıt süresine
-  hizalı **duygu şeridi** (pencere renkleri: yeşil pozitif, kırmızı negatif, gri nötr) ve
-  yanında zaman damgalı pencere listesi. Konuşma bulunmayan pencerelerin özeti olmadığı
-  için listede yer almaz. Şerit de konuşma metni gibi yalnızca sunucu yükü ile yerel ses
-  süresine dayanır, isteğe bağlı kütüphane gerektirmez.
+  bölümünde gösterilir: başlıkta baskın duygu ve sentiment rozeti, altında zaman damgalı
+  pencere listesi. Kayıt süresine hizalı **duygu şeridi** (pencere renkleri: yeşil pozitif,
+  kırmızı negatif, gri nötr) bölümün içinde değil, medya bloğunda konuşmacı zaman
+  çizelgesinin hemen altındadır: iki şerit aynı zaman ölçeğini paylaştığı için kimin ne
+  zaman konuştuğu ve nasıl hissettiği tek bakışta görünür. Konuşma bulunmayan pencerelerin
+  özeti olmadığı için listede yer almaz. Şerit de konuşma metni gibi yalnızca sunucu yükü
+  ile yerel ses süresine dayanır, isteğe bağlı kütüphane gerektirmez.
 - `/ui/catalog`: konuşmacı kataloğu, arama/filtreleme, referans işlemleri ve
   bütünlük/coherence özetini sunar.
 - `/ui/admin/settings`, `/ui/admin/settings/advanced`, `/ui/admin/benchmarks` ve

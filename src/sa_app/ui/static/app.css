@@ -969,6 +969,25 @@ td small {
   text-overflow: ellipsis;
 }
 
+/* Result columns: the outcome (gauge, chart, match table, emotion) beside the
+   transcript on wide screens, so the player and the conversation are one
+   glance instead of several screens apart. auto-fit collapses to a single
+   column when either side is absent or the viewport is narrow, so a
+   transcript-only result keeps the full width. DOM order is outcome first so
+   keyboard focus and reading order match the visual order. */
+.result-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  gap: .9rem;
+  align-items: start;
+  margin: .9rem 0;
+}
+
+.result-outcome,
+.result-transcript {
+  min-width: 0;
+}
+
 /* Transcript: a server-rendered list of utterances, each a real <button> so it is
    keyboard reachable. Clicking seeks the native audio element; the optional
    waveform follows through the existing timeupdate bridge. */
@@ -992,6 +1011,10 @@ td small {
   margin: 0;
   padding: 0;
   list-style: none;
+  /* Bounded like the emotion list so the two-column result keeps the whole
+     analysis on roughly one screen instead of growing a page-long column. */
+  max-height: 30rem;
+  overflow-y: auto;
 }
 
 .transcript-line {
@@ -1091,7 +1114,6 @@ td small {
 .sentiment-strip {
   position: relative;
   height: 1.5rem;
-  margin-bottom: .6rem;
   border: 1px solid var(--line);
   border-radius: .4rem;
   background: var(--pico-muted-background, rgba(128, 160, 190, .1));

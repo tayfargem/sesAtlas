@@ -23,6 +23,8 @@ makes the operator's one-screen glance better; none of them adds a capability.
 
 ## R1 — Analysis result: one aligned view instead of a long stack
 
+**Delivered in `0.64.0`.**
+
 The result card currently stacks media, gauge, chart, match table, emotion block and
 transcript in one column, so the player and the transcript are several screens apart and
 the two time-aligned strips (speaker timeline, sentiment) sit in different sections.

@@ -188,6 +188,103 @@ def test_job_detail_renders_list_results_and_exports_them(demo_config):
     assert "alice" in export.text
 
 
+def test_job_detail_aligns_timelines_and_columns(demo_config):
+    """The two time-aligned strips share the media block; outcome sits beside transcript.
+
+    The sentiment strip used to live inside the emotion section, several screens
+    below the speaker timeline it is scaled against, and every result block
+    stacked in one column so the player and the transcript were far apart.
+    """
+    result = {
+        "audioUrl": "/v1/playback/token",
+        "speakers": [
+            {
+                "identity": "alice",
+                "similarity": 0.93,
+                "metric": "cosine",
+                "decision": "MATCH",
+                "candidates": [{"speakerId": "alice", "similarity": 0.93}],
+                "segments": [
+                    {"startSeconds": 0.0, "endSeconds": 2.0, "speakerLabel": "SPEAKER_00"}
+                ],
+            }
+        ],
+        "emotion": {
+            "tracks": [
+                {
+                    "speakerLabel": "SPEAKER_00",
+                    "windows": [
+                        {
+                            "startSeconds": 0.0,
+                            "endSeconds": 2.0,
+                            "summary": {"dominantEmotion": "joy", "dominantSentiment": "positive"},
+                        }
+                    ],
+                }
+            ]
+        },
+        "transcript": {
+            "language": "tr",
+            "segments": [
+                {"startSeconds": 0.0, "endSeconds": 1.2, "text": "merhaba", "confidence": 0.9}
+            ],
+        },
+    }
+    with TestClient(create_app(demo_config)) as client:
+        client.app.state.job_store.save(
+            "aligned-result",
+            "-",
+            "analyze",
+            {
+                "jobId": "aligned-result",
+                "kind": "analyze",
+                "state": "completed",
+                "result": result,
+            },
+        )
+        page = client.get("/ui/jobs?job=aligned-result")
+
+    assert page.status_code == 200
+    body = page.text
+    # Both time-aligned strips live inside the media block, in scale order.
+    media = re.search(r'<div class="media-preview">.*?</div>\s*<audio', body, re.S)
+    assert media, "the media preview block did not render"
+    assert "speaker-timeline" in media.group(0)
+    assert "sentiment-strip" in media.group(0)
+    assert media.group(0).index("speaker-timeline") < media.group(0).index("sentiment-strip")
+    # The strip moved out of the emotion section: it appears exactly once.
+    assert body.count('data-sentiment-strip') == 1
+    # Outcome and transcript are the two columns of the result grid.
+    assert '<div class="result-columns">' in body
+    assert '<div class="result-outcome">' in body
+    assert '<div class="result-transcript">' in body
+    assert body.index('class="result-outcome"') < body.index('class="result-transcript"')
+
+
+def test_job_detail_transcript_only_result_keeps_one_column(demo_config):
+    """A transcribe result has no outcome column, so the grid must not squeeze it."""
+    result = {
+        "transcript": {
+            "language": "tr",
+            "segments": [
+                {"startSeconds": 0.0, "endSeconds": 1.2, "text": "merhaba", "confidence": 0.9}
+            ],
+        }
+    }
+    with TestClient(create_app(demo_config)) as client:
+        client.app.state.job_store.save(
+            "transcript-only",
+            "-",
+            "analyze",
+            {"jobId": "transcript-only", "kind": "analyze", "state": "completed", "result": result},
+        )
+        page = client.get("/ui/jobs?job=transcript-only")
+
+    assert page.status_code == 200
+    assert '<div class="result-transcript">' in page.text
+    assert 'class="result-outcome"' not in page.text
+
+
 def test_ui_job_controls_reject_non_controllable_jobs(demo_config):
     app = create_app(demo_config)
     with TestClient(app) as client:
