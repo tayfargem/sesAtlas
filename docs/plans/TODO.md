@@ -34,6 +34,23 @@ Rules for the work:
 - run `make quality` plus `tests/integration/test_api.py` and `tests/integration/test_ui_smoke.py`
   per router, since those are what exercise the real route table.
 
+## Decision-gated UI surfaces (backend work first)
+
+Two ideas inherited from the retired UI adoption plan that need owner answers before any
+design work, because both are new backend contracts rather than screens:
+
+- **Netgsm call queue.** There is no Netgsm ingestion today, only CLI-level GSM folder
+  analysis. A call queue implies a new ingestion path, a new persistence concept and a
+  "new call arrived" notification. *Gate question:* is Netgsm a hard source requirement,
+  or is an operator pointing a source at a recording folder sufficient? The latter is
+  already implemented and would remove this item entirely.
+- **File-vs-file comparison.** `identify`/`verify` compare a query against enrolled
+  profiles; there is no file-vs-file endpoint. *Gate question:* worth the new contract,
+  or is single-file analysis enough?
+
+(TTS is gated separately in [tts.md](tts.md); browser authentication is recorded as
+deliberately absent in `docs/interface/ui-standard.md` §4.)
+
 ## Security and data governance (partially delivered)
 
 Delivered: bearer-token auth (`api.auth_required`), CORS allow-list, request rate limiting,
