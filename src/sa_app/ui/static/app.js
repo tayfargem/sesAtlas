@@ -292,6 +292,60 @@
       });
   };
 
+  // Histograms on the source-analysis page. The payload (labels, counts,
+  // localized titles) is baked server-side next to the chart box, so this
+  // enhancement needs no catalogue keys of its own; the adjacent table is the
+  // textual fallback when the CDN is unreachable.
+  const initHistogramChart = (element) => {
+    if (element.dataset.enhanced === "true") return;
+    const payloadElement = element.parentElement?.querySelector("script.histogram-data");
+    if (!payloadElement) return;
+    let payload;
+    try {
+      payload = JSON.parse(payloadElement.textContent || "null");
+    } catch (_) {
+      return;
+    }
+    const labels = Array.isArray(payload?.labels) ? payload.labels : [];
+    const counts = Array.isArray(payload?.counts) ? payload.counts : [];
+    if (!labels.length || labels.length !== counts.length) return;
+    element.dataset.enhanced = "true";
+    loadScript(CDN.chart)
+      .then(() => {
+        if (!window.Chart) return;
+        const canvas = document.createElement("canvas");
+        canvas.height = 220;
+        canvas.setAttribute("role", "img");
+        canvas.setAttribute("aria-label", payload.title || "");
+        element.replaceChildren(canvas);
+        // The box is server-rendered hidden so an empty or failed chart does
+        // not leave a bordered placeholder; only a painted chart reveals it.
+        element.hidden = false;
+        new window.Chart(canvas, {
+          type: "bar",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: payload.countLabel || "",
+                data: counts,
+                backgroundColor: "#62a9d4",
+                borderRadius: 4,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+          },
+        });
+      })
+      .catch(() => {
+        // The table adjacent to the chart is the textual fallback.
+      });
+  };
+
   // Clicking a transcript utterance seeks the shared audio element. The optional
   // waveform follows automatically because it already mirrors `timeupdate`.
   const bindTranscriptJumps = () => {
@@ -497,6 +551,7 @@
     document.querySelectorAll(".waveform[data-audio-src]").forEach(initSentimentStrip);
     bindTranscriptJumps();
     document.querySelectorAll("[data-analysis-chart]").forEach(initChart);
+    document.querySelectorAll("[data-histogram-chart]").forEach(initHistogramChart);
     initJobStreams();
     initThemeToggle();
   };

@@ -40,6 +40,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "shell.nav.analyze": {"tr": "Analiz", "en": "Analysis"},
     "shell.nav.stt": {"tr": "Konuşmadan metne", "en": "Speech to text"},
     "shell.nav.emotion": {"tr": "Duygu", "en": "Emotion"},
+    "shell.nav.source_analysis": {"tr": "Kaynak analizi", "en": "Source analysis"},
     "shell.nav.jobs": {"tr": "İşler", "en": "Jobs"},
     "shell.nav.catalog": {"tr": "Katalog", "en": "Catalog"},
     "shell.nav.admin": {"tr": "Yönetim", "en": "Administration"},
@@ -189,6 +190,127 @@ CATALOG: dict[str, dict[str, str]] = {
     "src.form.status": {
         "tr": "Eklenen kaynaklar aşağıdaki listede görünür.",
         "en": "Added sources appear in the list below.",
+    },
+
+    # --- source analysis ---------------------------------------------------
+    "src_analysis.title": {"tr": "Kaynak analizi", "en": "Source analysis"},
+    "src_analysis.lede": {
+        "tr": (
+            "Kaynaktaki kayıtların süre ve boyut dağılımını gösterir; kayıt "
+            "eşiklerini ve kırpma pencerelerini veriye göre ayarlayın."
+        ),
+        "en": (
+            "Shows the duration and size distribution of a source's recordings, so "
+            "registration cut-offs and crop windows can be tuned to the data."
+        ),
+    },
+    "src_analysis.unreadable": {"tr": "Okunamayan", "en": "Unreadable"},
+    "src_analysis.total_size": {"tr": "Toplam boyut", "en": "Total size"},
+    "src_analysis.folder_only": {
+        "tr": "Dağılım analizi yalnızca klasör kaynakları için kullanılabilir.",
+        "en": "Distribution analysis is only available for folder sources.",
+    },
+    "src_analysis.no_files": {
+        "tr": "Bu kaynakta okunabilir ses dosyası bulunamadı.",
+        "en": "No readable audio file was found in this source.",
+    },
+    "src_analysis.empty.title": {
+        "tr": "Analiz için kaynak seçin",
+        "en": "Choose a source to analyse",
+    },
+    "src_analysis.empty.help": {
+        "tr": "Dağılımı görmek için yukarıdaki formdan bir klasör kaynağı seçin.",
+        "en": "Pick a folder source with the form above to see its distribution.",
+    },
+    "src_analysis.duration_eyebrow": {"tr": "Dağılım", "en": "Distribution"},
+    "src_analysis.duration_title": {"tr": "Kayıt süreleri", "en": "Recording durations"},
+    "src_analysis.duration_chart_aria": {
+        "tr": "Kayıt süresi dağılımı",
+        "en": "Recording duration distribution",
+    },
+    "src_analysis.size_eyebrow": {"tr": "Dağılım", "en": "Distribution"},
+    "src_analysis.size_title": {"tr": "Kayıt boyutları", "en": "Recording sizes"},
+    "src_analysis.size_chart_aria": {
+        "tr": "Kayıt boyutu dağılımı",
+        "en": "Recording size distribution",
+    },
+    "src_analysis.stat.min": {"tr": "En kısa", "en": "Shortest"},
+    "src_analysis.stat.median": {"tr": "Medyan", "en": "Median"},
+    "src_analysis.stat.mean": {"tr": "Ortalama", "en": "Mean"},
+    "src_analysis.stat.p90": {"tr": "%90", "en": "90th pct"},
+    "src_analysis.stat.max": {"tr": "En uzun", "en": "Longest"},
+    "src_analysis.col.bucket": {"tr": "Aralık", "en": "Bucket"},
+    "src_analysis.col.count": {"tr": "Dosya sayısı", "en": "File count"},
+    "src_analysis.col.share": {"tr": "Pay", "en": "Share"},
+    "src_analysis.col.setting": {"tr": "Ayar", "en": "Setting"},
+    "src_analysis.col.value": {"tr": "Değer", "en": "Value"},
+    "src_analysis.col.effect": {"tr": "Etki", "en": "Effect"},
+    "src_analysis.cutoff_eyebrow": {"tr": "Kayıt eşikleri", "en": "Registration cut-offs"},
+    "src_analysis.cutoff_title": {
+        "tr": "Eşikler ve kesme noktaları",
+        "en": "Cut-offs and crop windows",
+    },
+    "src_analysis.cutoff_help": {
+        "tr": (
+            "Kayıt işlemi bu kaynak üzerinde çalışsa idi hangi kayıtlar atlanır, "
+            "reddedilir veya kırpılırdı? Etkiler geçerli yapılandırmadan hesaplanır."
+        ),
+        "en": (
+            "Which recordings would an enrolment run over this source skip, reject "
+            "or crop? The effects are computed from the current configuration."
+        ),
+    },
+    "src_analysis.cutoff.min_duration": {
+        "tr": "Minimum kayıt süresi",
+        "en": "Minimum file duration",
+    },
+    "src_analysis.cutoff.min_size": {
+        "tr": "Minimum dosya boyutu",
+        "en": "Minimum file size",
+    },
+    "src_analysis.cutoff.max_duration": {
+        "tr": "Azami kayıt süresi",
+        "en": "Maximum file duration",
+    },
+    "src_analysis.cutoff.window": {"tr": "Kırpma penceresi", "en": "Crop window"},
+    "src_analysis.effect.skipped": {
+        "tr": "{count} dosya atlanır (%{ratio})",
+        "en": "{count} files skipped ({ratio}%)",
+    },
+    "src_analysis.effect.over_max": {
+        "tr": "{count} dosya sınırın üzerinde (%{ratio}); politika: {policy}",
+        "en": "{count} files over the limit ({ratio}%); policy: {policy}",
+    },
+    "src_analysis.effect.window": {
+        "tr": "{shorter} dosya pencereden kısa (kırpma tüm kaydı kapsar), {cropped} dosya kırpılır",
+        "en": (
+            "{shorter} files shorter than the window (crop covers the whole file), "
+            "{cropped} files cropped"
+        ),
+    },
+    "src_analysis.notice.many_skipped": {
+        "tr": (
+            "Uyarı: kayıtların %{ratio}'si {seconds} saniyelik minimum süre eşiğinin "
+            "altında. Bu eşik bu kaynak için fazla yüksek olabilir; kayıtların çoğu "
+            "kayıt sırasında atlanır."
+        ),
+        "en": (
+            "Warning: %{ratio} of the recordings are below the {seconds}-second "
+            "minimum duration. That cut-off may be too high for this source; most "
+            "recordings would be skipped at enrolment."
+        ),
+    },
+    "src_analysis.notice.most_within_window": {
+        "tr": (
+            "Uyarı: kayıtların %{ratio}'si {seconds} saniyelik kırpma penceresinden "
+            "kısa. Pencere kayıtların çoğunu tümüyle kapsıyor; kırpma ayarı bu "
+            "kaynakta pek işe yaramıyor olabilir."
+        ),
+        "en": (
+            "Warning: %{ratio} of the recordings are shorter than the {seconds}-second "
+            "crop window. The window already covers most recordings whole, so the "
+            "crop setting may do little for this source."
+        ),
     },
 
     # --- jobs --------------------------------------------------------------
