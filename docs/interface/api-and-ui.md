@@ -40,7 +40,7 @@ bir frontend derleme adımı yoktur.
 ### Sol yan panel (birincil gezinme)
 
 Birincil gezinme, `base.html` içinde başlık ve içerik arasında dikey bir **sol
-panel** olarak durur. Panel dokuz bağlantı listeler ve `ui.py` içindeki `_NAV_ITEMS`
+panel** olarak durur. Panel on bağlantı listeler ve `ui.py` içindeki `_NAV_ITEMS`
 sözlüğünden üretilir; şablon bağlantıları kendi yazmaz, böylece panel ile rotalar
 birbirinden ayrılamaz. Her satır bir sat içi SVG simge ile görünür metin etiketini
 birlikte gösterir — simge tek başına anlam taşımaz.
@@ -48,6 +48,7 @@ birlikte gösterir — simge tek başına anlam taşımaz.
 | Panel girdisi | Hedef |
 |---|---|
 | Çalışma alanı / Kaynaklar / Kayıt / Analiz / İşler / Katalog / Yönetim | `/ui/...` ekranları |
+| Kaynak analizi | `/ui/source-analysis` |
 | Konuşmadan metne | `/ui/analyze?operation=transcribe` |
 | Duygu | `/ui/analyze?operation=emotion` |
 
@@ -100,6 +101,18 @@ kaybettirmez, sat yüksekliği 44px'tir.
   İşlem seçimi bir `<select>` değil, her kartında işlemin adı ve tek satırlık
   açıklaması bulunan **radyo kartları**dır (native `fieldset`/`radio`; seçilen kart
   kardeş seçicilerle vurgulanır, radyo girdisi erişilebilirlik ağacında kalır).
+- `/ui/source-analysis?source=<id>`: klasör kaynağındaki kayıtların **süre ve boyut
+  dağılımını** ölçer (dosya başına yalnızca başlık okuma, kod çözme yok). Süre ve
+  boyut için ayrı kartlar; her kartta istatistikler (en kısa, medyan, ortalama, %90,
+  en uzun), tembel yüklenen Chart.js çubuk grafiği ve JavaScript olmadan da okunan
+  tablo düşüşü bulunur. **Kayıt eşikleri** kartı, geçerli kayıt yapılandırması
+  (`enrollment.effective_audio_config`: minimum süre/boyut, azami süre politikası,
+  kuyruk/kafa kırpma penceresi) ile dağılımı karşılaştırır: kaç kayıt atlanır,
+  reddedilir veya kırpılır, kayıtların ne kadarı kırpma penceresinden kısadır.
+  Kayıtların çoğu bir eşiğin altındaysa (≥%50) sayfa düzeyinde uyarı gösterilir; bu,
+  örneğin çoğu kaydı bir dakikanın altındaki bir kaynakta 120 saniyelik katı filtre
+  tabanının yanlış seçim olduğunu gösterir. Aynı veri `GET /v1/data-sources/{id}/analysis`
+  ucundan JSON olarak da alınır.
 - `/ui/jobs`: kalıcı iş geçmişi, terminal sonuçları, ilerleme kontrolleri ve CSV
   dışa aktarımını sunar. Çalışan kartlar SSE akışı (`/ui/jobs/{jobId}/events`) üzerinden
   yalnızca **bildirim** alır: iş terminal duruma geçtiğinde kart yeniden yine sunucu tarafından,
@@ -347,6 +360,7 @@ sürecinin ortamında zorlanır. Tespit mantığı `sa_app.resources` içindedir
 | `GET /v1/data-sources/browse` | `api.allowed_data_roots` içindeki klasörleri ve dosyaları listeler; hiçbir girdi filtrelenmez (gizli dosyalar, sembolik bağlantılar ve her uzantı görünür), dizinler önce gelir. Uzak veya headless istemciler için ek ucu. |
 | `PATCH/DELETE /v1/data-sources/{id}` | Kaynağı yeniler, etkinleştirir veya envanterden kaldırır. |
 | `GET /v1/data-sources/{id}/inventory` | Kaynaktaki kişi, profil ve ses dosyalarını listeler. |
+| `GET /v1/data-sources/{id}/analysis` | Klasör kaynağındaki kayıtların süre/boyut dağılımını (histogramlar, yüzdelikler) ve geçerli kayıt eşiklerine göre atlama/red/kırpma oranlarını döndürür. |
 | `POST /v1/data-sources/{id}/enroll` | Kaynaktan tüm/ilk N/seçili kişileri aktif kataloğa kaydeder. GSM kaynaklarında `gsmMode: "split"` kanal yerine diyarlaşarak kaydeder. |
 | `POST /v1/data-sources/{id}/process` | Klasör kaynağındaki güvenli göreli yolla tekil ses işlemi yapar. |
 | `POST /v1/data-sources/{id}/process-batch` | Klasör kaynağındaki güvenli göreli yollarla toplu analiz yapar (JSON: `operation`, `paths`; opsiyonel `speakerId`, `metric`, `allMetrics`). Kaynak kimliği URL'de verildiği için gövdede `source` aranmaz; sözleşme ve yanıt biçimi `/v1/analysis/batch` JSON gövdesiyle aynıdır (ince takma ad). |

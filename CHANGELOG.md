@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.68.0] - 2026-09-28
+
+- feat: add data-source analysis page with duration and size histograms. New /ui/source-analysis screen and GET /v1/data-sources/{id}/analysis endpoint measure a folder source's recording duration and size distributions (header probe per file, speaker-pattern aware) and compare them against the effective registration cut-offs, reporting how many files enrolment would skip, reject or crop, with warnings when a threshold or crop window misses most of the corpus.
+
 ## [0.67.0] - 2026-09-27
 
 - feat: Add source-browser navigation and registered-source editing. The source browser lists every entry inside the allowed roots - dotfiles, symlinks and all file extensions, directories first - and gains up/roots navigation arrows plus an editable path field whose Go button reloads any location, with failures rendered inside the partial. Registered sources get a Duzenle disclosure form (name, path, type, folder layout, speaker pattern) and a Yenile action backed by DataSourceRegistry.update; a name-only edit skips the re-scan. The /v1/data-sources/browse response keeps directories/files and now fills files for folder sources too.

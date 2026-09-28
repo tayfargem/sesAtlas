@@ -56,6 +56,11 @@ from sa_app.benchmark import (
 )
 from sa_app.benchmark.runner import run_benchmark
 from sa_app.config import ApplicationConfig, load_config, save_local_config
+from sa_app.data_source_analysis import (
+    collect_recording_measures,
+    evaluate_registration_thresholds,
+    summarize_recording_distributions,
+)
 from sa_app.data_sources import (
     AUDIO_SUFFIXES,
     DataSourceRegistry,
@@ -812,6 +817,34 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             ValueError,
             sqlite3.DatabaseError,
         ) as exc:
+            raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
+
+    @application.get("/v1/data-sources/{source_id}/analysis")
+    def data_source_analysis(source_id: str):
+        """Duration/size distributions and registration cut-off hit-rates."""
+        try:
+            source = data_sources.get(source_id)
+            if source["sourceType"] != "folder":
+                raise ValueError("Analysis is only available for folder sources")
+            ensure_allowed_data_path(source["path"])
+            measures = collect_recording_measures(
+                Path(source["path"]), data_sources.speaker_pattern(source_id)
+            )
+            effective = state.config.enrollment.effective_audio_config(state.config.audio)
+            return {
+                "sourceId": source_id,
+                "summary": summarize_recording_distributions(measures),
+                "thresholds": evaluate_registration_thresholds(
+                    measures,
+                    min_file_duration_seconds=effective.min_file_duration_seconds,
+                    min_file_size_bytes=effective.min_file_size_bytes,
+                    max_duration_seconds=effective.max_duration_seconds,
+                    over_duration_policy=effective.over_duration_policy,
+                    analysis_window_origin=effective.analysis_window_origin,
+                    analysis_window_seconds=effective.analysis_window_seconds,
+                ),
+            }
+        except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
             raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
 
     @application.post("/v1/data-sources/{source_id}/enroll")

@@ -45,6 +45,12 @@ from sa_app.api.workflows import (
 from sa_app.benchmark import list_benchmark_runs, load_benchmark_run
 from sa_app.config import save_local_config
 from sa_app.config.assembly import ApplicationConfig
+from sa_app.data_source_analysis import (
+    RecordingMeasures,
+    collect_recording_measures,
+    evaluate_registration_thresholds,
+    summarize_recording_distributions,
+)
 from sa_app.data_sources import database_inventory
 from sa_app.ui.advanced_settings import advanced_field_groups, merge_advanced_form
 from sa_app.ui.i18n import (
@@ -111,6 +117,7 @@ _NAV_ITEMS = (
     NavItem("analyze", "/ui/analyze", "shell.nav.analyze", "waveform"),
     NavItem("stt", "/ui/analyze?operation=transcribe", "shell.nav.stt", "captions"),
     NavItem("emotion", "/ui/analyze?operation=emotion", "shell.nav.emotion", "smiley"),
+    NavItem("source-analysis", "/ui/source-analysis", "shell.nav.source_analysis", "chart"),
     NavItem("jobs", "/ui/jobs", "shell.nav.jobs", "queue"),
     NavItem("catalog", "/ui/catalog", "shell.nav.catalog", "people"),
     NavItem("admin", "/ui/admin/settings", "shell.nav.admin", "sliders"),
@@ -1065,6 +1072,135 @@ def _analyze_page(
 @router.get("/ui/analyze", response_class=HTMLResponse, include_in_schema=False)
 def analyze_ui(request: Request):
     return _analyze_page(request)
+
+
+def _seconds_label(value: float, t: Any) -> str:
+    """One duration bound as locale-aware text, e.g. ``30 sn`` or ``2 dk``."""
+    if value >= 60:
+        return f"{value / 60:g} {t('unit.minute')}"
+    return f"{value:g} {t('unit.second')}"
+
+
+def _duration_bucket_label(bucket: dict[str, Any], t: Any) -> str:
+    low = _seconds_label(float(bucket["fromSeconds"]), t)
+    if bucket["toSeconds"] is None:
+        return f"{low}+"
+    return f"{low} – {_seconds_label(float(bucket['toSeconds']), t)}"
+
+
+def _size_bucket_label(bucket: dict[str, Any]) -> str:
+    low = _bytes(bucket["fromBytes"])
+    if bucket["toBytes"] is None:
+        return f"{low}+"
+    return f"{low} – {_bytes(bucket['toBytes'])}"
+
+
+def _histogram_chart_payload(
+    section: dict[str, Any], label_builder: Any, title: str, count_label: str
+) -> dict[str, Any]:
+    """Chart.js-ready labels and counts for one histogram.
+
+    Everything text-like is localized server-side, so the progressive
+    enhancement in ``app.js`` needs no catalogue keys of its own.
+    """
+    buckets = section["histogram"]
+    return {
+        "labels": [label_builder(bucket) for bucket in buckets],
+        "counts": [int(bucket["count"]) for bucket in buckets],
+        "title": title,
+        "countLabel": count_label,
+    }
+
+
+def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
+    """Distributions and registration cut-off hit-rates for one folder source.
+
+    The scan is the same header probe the registry's stats use, run on request:
+    it is fast enough for interactive use and always reflects the folder as it
+    is now, not as it was when the source was last refreshed.
+    """
+    state = request.app.state.service_state
+    sources = available_data_sources(request.app.state.data_sources, state.config)
+    source = _selected_source(request, sources)
+    if source is not None and not source.get("enabled", True):
+        source = None
+    summary: dict[str, Any] | None = None
+    thresholds: dict[str, Any] | None = None
+    folder_only_notice = False
+    analysis_error: str | None = None
+    if source is not None and source.get("sourceType") not in {"folder", "library"}:
+        folder_only_notice = True
+    elif (
+        source is not None
+        and not source.get("managed", True)
+        and not Path(str(source["path"])).is_dir()
+    ):
+        # The built-in library store can be enabled before anything was ever
+        # stored; that is an empty corpus, not a broken source. A managed
+        # folder that vanished still raises and surfaces as an error notice.
+        summary = summarize_recording_distributions(RecordingMeasures())
+    elif source is not None:
+        try:
+            ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
+            pattern = (
+                request.app.state.data_sources.speaker_pattern(str(source["id"]))
+                if source.get("managed", True)
+                else None
+            )
+            measures = collect_recording_measures(Path(source["path"]), pattern)
+            summary = summarize_recording_distributions(measures)
+            effective = state.config.enrollment.effective_audio_config(state.config.audio)
+            thresholds = evaluate_registration_thresholds(
+                measures,
+                min_file_duration_seconds=effective.min_file_duration_seconds,
+                min_file_size_bytes=effective.min_file_size_bytes,
+                max_duration_seconds=effective.max_duration_seconds,
+                over_duration_policy=effective.over_duration_policy,
+                analysis_window_origin=effective.analysis_window_origin,
+                analysis_window_seconds=effective.analysis_window_seconds,
+            )
+        except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
+            analysis_error = str(exc)
+    locale = resolve_locale(
+        request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
+    )
+    t = translator(locale)
+    duration_chart = size_chart = None
+    if summary is not None:
+        duration_chart = _histogram_chart_payload(
+            summary["duration"],
+            lambda bucket: _duration_bucket_label(bucket, t),
+            t("src_analysis.duration_chart_aria"),
+            t("src.files"),
+        )
+        size_chart = _histogram_chart_payload(
+            summary["size"],
+            _size_bucket_label,
+            t("src_analysis.size_chart_aria"),
+            t("src.files"),
+        )
+    return _render(
+        request,
+        "source_analysis.html",
+        context={
+            # The template stem uses an underscore while the panel key is hyphenated.
+            "active_page": "source-analysis",
+            "selected_source": source,
+            "summary": summary,
+            "thresholds": thresholds,
+            "duration_chart": duration_chart,
+            "size_chart": size_chart,
+            "folder_only_notice": folder_only_notice,
+            "error": analysis_error,
+            "unusable_notice": _unusable_source_notice(request, sources, None, source),
+        },
+        status_code=status_code,
+    )
+
+
+@router.get("/ui/source-analysis", response_class=HTMLResponse, include_in_schema=False)
+def source_analysis_ui(request: Request):
+    return _source_analysis_page(request)
 
 
 @router.get("/ui/jobs", response_class=HTMLResponse, include_in_schema=False)

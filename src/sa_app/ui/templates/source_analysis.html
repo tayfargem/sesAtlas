@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}SesAtlas · {{ t('shell.nav.source_analysis') }}{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <h1>{{ t('src_analysis.title') }}</h1>
+    <p class="lede">{{ t('src_analysis.lede') }}</p>
+  </div>
+  <a class="button secondary" href="/ui/sources">{{ t('src.back') }}</a>
+</section>
+
+{% if error %}
+  <div class="notice error" role="alert">{{ error }}</div>
+{% endif %}
+{% if unusable_notice %}
+  <div class="notice warning" role="status">{{ unusable_notice }}</div>
+{% endif %}
+
+<section class="card narrow-card">
+  <h2>{{ t('enr.pick') }}</h2>
+  <form method="get" action="/ui/source-analysis" class="stack-form">
+    <label for="analysis-source">{{ t('enr.source_label') }}</label>
+    <select id="analysis-source" name="source">
+      <option value="">{{ t('enr.pick_placeholder') }}</option>
+      {% for source in sources if source.enabled %}
+        <option value="{{ source.id }}" {% if selected_source and selected_source.id == source.id %}selected{% endif %}>{{ source.name }}</option>
+      {% endfor %}
+    </select>
+    <button class="button primary" type="submit">{{ t('enr.use_source') }}</button>
+  </form>
+</section>
+
+{% if selected_source %}
+  <section class="card source-context-card">
+    <div class="card-heading">
+      <div><p class="eyebrow">{{ t('enr.selected') }}</p><h2>{{ selected_source.name }}</h2></div>
+      <span class="badge">{{ selected_source.sourceType }}</span>
+    </div>
+    {% if folder_only_notice %}
+      <div class="notice warning" role="status">{{ t('src_analysis.folder_only') }}</div>
+    {% elif summary %}
+      <dl class="source-summary">
+        <div><dt>{{ t('enr.stat_files') }}</dt><dd>{{ summary.fileCount }}</dd></div>
+        <div><dt>{{ t('src_analysis.unreadable') }}</dt><dd>{{ summary.unreadableFiles }}</dd></div>
+        <div><dt>{{ t('enr.stat_duration') }}</dt><dd>{{ summary.totalDurationSeconds | duration }}</dd></div>
+        <div><dt>{{ t('src_analysis.total_size') }}</dt><dd>{{ summary.totalBytes | bytes }}</dd></div>
+      </dl>
+      {% if summary.readableFiles %}
+        {% if thresholds and thresholds.skippedByMinDuration.ratio >= 0.5 %}
+          <div class="notice warning" role="status">
+            {{ t('src_analysis.notice.many_skipped', ratio=((thresholds.skippedByMinDuration.ratio * 100) | round | int), seconds=(thresholds.minFileDurationSeconds | round | int)) }}
+          </div>
+        {% endif %}
+        {% if thresholds and thresholds.shorterThanWindow and thresholds.shorterThanWindow.ratio >= 0.5 %}
+          <div class="notice warning" role="status">
+            {{ t('src_analysis.notice.most_within_window', ratio=((thresholds.shorterThanWindow.ratio * 100) | round | int), seconds=(thresholds.analysisWindowSeconds | round | int)) }}
+          </div>
+        {% endif %}
+
+        <div class="split-layout">
+          <section class="card">
+            <div class="card-heading">
+              <div><p class="eyebrow">{{ t('src_analysis.duration_eyebrow') }}</p><h3>{{ t('src_analysis.duration_title') }}</h3></div>
+            </div>
+            <dl class="source-summary">
+              <div><dt>{{ t('src_analysis.stat.min') }}</dt><dd>{{ summary.duration.minSeconds | duration }}</dd></div>
+              <div><dt>{{ t('src_analysis.stat.median') }}</dt><dd>{{ summary.duration.percentiles.p50 | duration }}</dd></div>
+              <div><dt>{{ t('src_analysis.stat.mean') }}</dt><dd>{{ summary.duration.meanSeconds | duration }}</dd></div>
+              <div><dt>{{ t('src_analysis.stat.p90') }}</dt><dd>{{ summary.duration.percentiles.p90 | duration }}</dd></div>
+              <div><dt>{{ t('src_analysis.stat.max') }}</dt><dd>{{ summary.duration.maxSeconds | duration }}</dd></div>
+            </dl>
+            <div class="analysis-chart" data-histogram-chart hidden></div>
+            <script type="application/json" class="histogram-data">{{ duration_chart | tojson }}</script>
+            <div class="table-wrap">
+              <table>
+                <caption class="sr-only">{{ t('src_analysis.duration_chart_aria') }}</caption>
+                <thead><tr><th scope="col">{{ t('src_analysis.col.bucket') }}</th><th scope="col">{{ t('src_analysis.col.count') }}</th><th scope="col">{{ t('src_analysis.col.share') }}</th></tr></thead>
+                <tbody>
+                  {% for bucket in summary.duration.histogram %}
+                    <tr>
+                      <th scope="row">{{ duration_chart.labels[loop.index0] }}</th>
+                      <td>{{ bucket.count }}</td>
+                      <td>{{ '%.0f' | format(100.0 * bucket.count / summary.readableFiles) }}%</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-heading">
+              <div><p class="eyebrow">{{ t('src_analysis.size_eyebrow') }}</p><h3>{{ t('src_analysis.size_title') }}</h3></div>
+            </div>
+            <dl class="source-summary">
+              <div><dt>{{ t('src_analysis.stat.min') }}</dt><dd>{{ summary.size.minBytes | bytes }}</dd></div>
+              <div><dt>{{ t('src_analysis.stat.median') }}</dt><dd>{{ summary.size.percentiles.p50 | bytes }}</dd></div>
+              <div><dt>{{ t('src_analysis.stat.mean') }}</dt><dd>{{ summary.size.meanBytes | bytes }}</dd></div>
+              <div><dt>{{ t('src_analysis.stat.p90') }}</dt><dd>{{ summary.size.percentiles.p90 | bytes }}</dd></div>
+              <div><dt>{{ t('src_analysis.stat.max') }}</dt><dd>{{ summary.size.maxBytes | bytes }}</dd></div>
+            </dl>
+            <div class="analysis-chart" data-histogram-chart hidden></div>
+            <script type="application/json" class="histogram-data">{{ size_chart | tojson }}</script>
+            <div class="table-wrap">
+              <table>
+                <caption class="sr-only">{{ t('src_analysis.size_chart_aria') }}</caption>
+                <thead><tr><th scope="col">{{ t('src_analysis.col.bucket') }}</th><th scope="col">{{ t('src_analysis.col.count') }}</th><th scope="col">{{ t('src_analysis.col.share') }}</th></tr></thead>
+                <tbody>
+                  {% for bucket in summary.size.histogram %}
+                    <tr>
+                      <th scope="row">{{ size_chart.labels[loop.index0] }}</th>
+                      <td>{{ bucket.count }}</td>
+                      <td>{{ '%.0f' | format(100.0 * bucket.count / summary.readableFiles) }}%</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        {% if thresholds %}
+          <section class="card">
+            <div class="card-heading">
+              <div><p class="eyebrow">{{ t('src_analysis.cutoff_eyebrow') }}</p><h3>{{ t('src_analysis.cutoff_title') }}</h3></div>
+            </div>
+            <p class="muted">{{ t('src_analysis.cutoff_help') }}</p>
+            <div class="table-wrap">
+              <table>
+                <caption class="sr-only">{{ t('src_analysis.cutoff_title') }}</caption>
+                <thead><tr><th scope="col">{{ t('src_analysis.col.setting') }}</th><th scope="col">{{ t('src_analysis.col.value') }}</th><th scope="col">{{ t('src_analysis.col.effect') }}</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">{{ t('src_analysis.cutoff.min_duration') }}</th>
+                    <td>{{ thresholds.minFileDurationSeconds | duration }}</td>
+                    <td>{{ t('src_analysis.effect.skipped', count=thresholds.skippedByMinDuration.count, ratio=('%.0f' | format(100.0 * thresholds.skippedByMinDuration.ratio)) ) }}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">{{ t('src_analysis.cutoff.min_size') }}</th>
+                    <td>{{ thresholds.minFileSizeBytes | bytes }}</td>
+                    <td>{{ t('src_analysis.effect.skipped', count=thresholds.skippedByMinSize.count, ratio=('%.0f' | format(100.0 * thresholds.skippedByMinSize.ratio)) ) }}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">{{ t('src_analysis.cutoff.max_duration') }}</th>
+                    <td>{{ thresholds.maxDurationSeconds | duration }} · {{ thresholds.overDurationPolicy }}</td>
+                    <td>{{ t('src_analysis.effect.over_max', count=thresholds.overMaxDuration.count, ratio=('%.0f' | format(100.0 * thresholds.overMaxDuration.ratio)), policy=thresholds.overDurationPolicy) }}</td>
+                  </tr>
+                  {% if thresholds.shorterThanWindow %}
+                    <tr>
+                      <th scope="row">{{ t('src_analysis.cutoff.window') }}</th>
+                      <td>{{ thresholds.analysisWindowSeconds | duration }} · {{ thresholds.analysisWindowOrigin }}</td>
+                      <td>{{ t('src_analysis.effect.window', shorter=thresholds.shorterThanWindow.count, cropped=thresholds.croppedByWindow.count) }}</td>
+                    </tr>
+                  {% endif %}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        {% endif %}
+      {% else %}
+        <div class="notice warning">{{ t('src_analysis.no_files') }}</div>
+      {% endif %}
+    {% endif %}
+  </section>
+{% else %}
+  <div class="empty-state card"><h2>{{ t('src_analysis.empty.title') }}</h2><p>{{ t('src_analysis.empty.help') }}</p></div>
+{% endif %}
+{% endblock %}
