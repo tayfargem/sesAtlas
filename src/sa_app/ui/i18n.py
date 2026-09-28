@@ -281,6 +281,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "{count} dosya sınırın üzerinde (%{ratio}); politika: {policy}",
         "en": "{count} files over the limit ({ratio}%); policy: {policy}",
     },
+    "src_analysis.effect.over_max_inactive": {
+        "tr": "Kırpma penceresi etkinken uygulanmaz",
+        "en": "Not applied while a crop window is active",
+    },
     "src_analysis.effect.window": {
         "tr": "{shorter} dosya pencereden kısa (kırpma tüm kaydı kapsar), {cropped} dosya kırpılır",
         "en": (

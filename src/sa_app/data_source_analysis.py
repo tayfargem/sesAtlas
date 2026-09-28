@@ -72,9 +72,9 @@ def collect_recording_measures(
     Follows the registry's stats rules: only known audio suffixes count, and
     when ``speaker_pattern`` is set, first-level folders it does not match are
     excluded entirely. Headers are read with :func:`soundfile.info`; files whose
-    header cannot be read still count toward ``file_count`` (and
-    ``unreadable_files``) with their size, because a skip decision at
-    registration time sees them too.
+    header cannot be read count toward ``file_count`` and ``unreadable_files``
+    only, without a duration or size entry — registration rejects them at load
+    time, before any cut-off is consulted, so no skip decision sees them.
     """
     resolved = root.expanduser().resolve()
     if not resolved.is_dir():
@@ -178,10 +178,22 @@ def evaluate_registration_thresholds(
     (``EnrollmentConfig.effective_audio_config`` already folds the hard-filter
     floor and tail window into it), so the reported hit-rates are what an
     enrolment run over this source would skip, reject or crop.
+
+    The window logic mirrors :meth:`AudioPreprocessor.preprocess
+    <sa_core.audio.preprocessor.AudioPreprocessor.preprocess>` exactly: a window
+    crops only when it is positive, and while it is active it takes precedence
+    over the generic max-duration policy ("keep the last N seconds" must not
+    reject a long recording first). ``overMaxDuration`` is therefore ``None``
+    while a window is active — reporting a rejection that enrolment never
+    performs would be worse than reporting nothing.
     """
     durations = measures.durations
     sizes = measures.sizes
-    windowed = analysis_window_origin in {"head", "tail"} and analysis_window_seconds is not None
+    active_window = (
+        analysis_window_seconds
+        if analysis_window_origin in {"head", "tail"} and (analysis_window_seconds or 0.0) > 0
+        else None
+    )
     evaluation: dict[str, Any] = {
         "minFileDurationSeconds": min_file_duration_seconds,
         "skippedByMinDuration": _hit_rate(
@@ -193,17 +205,15 @@ def evaluate_registration_thresholds(
         ),
         "maxDurationSeconds": max_duration_seconds,
         "overDurationPolicy": over_duration_policy,
-        "overMaxDuration": _hit_rate(durations, lambda value: value > max_duration_seconds),
+        "overMaxDuration": None
+        if active_window is not None
+        else _hit_rate(durations, lambda value: value > max_duration_seconds),
         "analysisWindowOrigin": analysis_window_origin,
         "analysisWindowSeconds": analysis_window_seconds,
     }
-    if windowed and analysis_window_seconds is not None:
-        evaluation["shorterThanWindow"] = _hit_rate(
-            durations, lambda value: value <= analysis_window_seconds
-        )
-        evaluation["croppedByWindow"] = _hit_rate(
-            durations, lambda value: value > analysis_window_seconds
-        )
+    if active_window is not None:
+        evaluation["shorterThanWindow"] = _hit_rate(durations, lambda value: value <= active_window)
+        evaluation["croppedByWindow"] = _hit_rate(durations, lambda value: value > active_window)
     else:
         evaluation["shorterThanWindow"] = None
         evaluation["croppedByWindow"] = None

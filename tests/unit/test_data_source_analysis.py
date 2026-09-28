@@ -122,7 +122,9 @@ def test_threshold_evaluation_counts_skips_and_window_coverage():
 
     assert evaluation["skippedByMinDuration"] == {"count": 2, "ratio": 0.5}
     assert evaluation["skippedByMinSize"] == {"count": 1, "ratio": 0.25}
-    assert evaluation["overMaxDuration"] == {"count": 1, "ratio": 0.25}
+    # An active window takes precedence over the max-duration policy at
+    # enrolment, so no rejection/truncation count is applicable here.
+    assert evaluation["overMaxDuration"] is None
     assert evaluation["shorterThanWindow"] == {"count": 3, "ratio": 0.75}
     assert evaluation["croppedByWindow"] == {"count": 1, "ratio": 0.25}
 
@@ -143,6 +145,28 @@ def test_threshold_evaluation_without_window():
     assert evaluation["shorterThanWindow"] is None
     assert evaluation["croppedByWindow"] is None
     assert evaluation["skippedByMinDuration"] == {"count": 0, "ratio": 0.0}
+    # Without a window the max-duration policy is the one enrolment applies.
+    assert evaluation["overMaxDuration"] == {"count": 0, "ratio": 0.0}
+
+
+def test_threshold_evaluation_zero_second_window_is_inactive():
+    """A zero-second window crops nothing (``AudioPreprocessor._active_window``)."""
+    measures = RecordingMeasures(durations=[20.0, 60.0], sizes=[10, 100])
+
+    evaluation = evaluate_registration_thresholds(
+        measures,
+        min_file_duration_seconds=0.0,
+        min_file_size_bytes=0,
+        max_duration_seconds=25.0,
+        over_duration_policy="reject",
+        analysis_window_origin="tail",
+        analysis_window_seconds=0.0,
+    )
+
+    assert evaluation["shorterThanWindow"] is None
+    assert evaluation["croppedByWindow"] is None
+    # The max-duration policy applies because no window is active.
+    assert evaluation["overMaxDuration"] == {"count": 1, "ratio": 0.5}
 
 
 @pytest.fixture
@@ -189,6 +213,21 @@ def test_analysis_endpoint_applies_hard_filter_floor(demo_config, analysis_sourc
     assert thresholds["skippedByMinDuration"]["count"] == 2
     assert thresholds["shorterThanWindow"]["count"] == 1
     assert thresholds["croppedByWindow"]["count"] == 2
+    # The active tail window takes precedence over the 25 s max-duration
+    # policy, so the endpoint must not claim those files would be rejected.
+    assert thresholds["overMaxDuration"] is None
+
+
+def test_source_analysis_page_marks_max_duration_inactive_under_window(
+    demo_config, analysis_source
+):
+    """With hard filtering on, the window crop wins over the max-duration policy."""
+    demo_config.enrollment.hard_filtering = True
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get(f"/ui/source-analysis?source={analysis_source}")
+
+    assert page.status_code == 200
+    assert "Kırpma penceresi etkinken uygulanmaz" in page.text
 
 
 def test_analysis_endpoint_rejects_non_folder_sources(demo_config):
