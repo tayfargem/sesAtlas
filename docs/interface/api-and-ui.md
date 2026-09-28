@@ -109,7 +109,10 @@ kaybettirmez, sat yüksekliği 44px'tir.
   (`enrollment.effective_audio_config`: minimum süre/boyut, azami süre politikası,
   kuyruk/kafa kırpma penceresi) ile dağılımı karşılaştırır: kaç kayıt atlanır,
   reddedilir veya kırpılır, kayıtların ne kadarı kırpma penceresinden kısadır.
-  Kayıtların çoğu bir eşiğin altındaysa (≥%50) sayfa düzeyinde uyarı gösterilir; bu,
+  Kırpma penceresi etkinken azami süre politikası uygulanmaz (`AudioPreprocessor`
+  pencereyi önceliklendirir); uç nokta bu durumda `overMaxDuration` alanını `null`
+  verir ve kart bunu "uygulanmaz" olarak gösterir. Kayıtların çoğu bir eşiğin
+  altındaysa (≥%50) sayfa düzeyinde uyarı gösterilir; bu,
   örneğin çoğu kaydı bir dakikanın altındaki bir kaynakta 120 saniyelik katı filtre
   tabanının yanlış seçim olduğunu gösterir. Aynı veri `GET /v1/data-sources/{id}/analysis`
   ucundan JSON olarak da alınır.

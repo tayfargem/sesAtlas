@@ -143,7 +143,13 @@
                   <tr>
                     <th scope="row">{{ t('src_analysis.cutoff.max_duration') }}</th>
                     <td>{{ thresholds.maxDurationSeconds | duration }} · {{ thresholds.overDurationPolicy }}</td>
-                    <td>{{ t('src_analysis.effect.over_max', count=thresholds.overMaxDuration.count, ratio=('%.0f' | format(100.0 * thresholds.overMaxDuration.ratio)), policy=thresholds.overDurationPolicy) }}</td>
+                    <td>
+                      {% if thresholds.overMaxDuration %}
+                        {{ t('src_analysis.effect.over_max', count=thresholds.overMaxDuration.count, ratio=('%.0f' | format(100.0 * thresholds.overMaxDuration.ratio)), policy=thresholds.overDurationPolicy) }}
+                      {% else %}
+                        {{ t('src_analysis.effect.over_max_inactive') }}
+                      {% endif %}
+                    </td>
                   </tr>
                   {% if thresholds.shorterThanWindow %}
                     <tr>
