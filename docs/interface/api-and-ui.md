@@ -157,9 +157,12 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   kütüphanesi yüklenemese de görünür kalır (obey_UI kural 3).
   Eşleşme sonuçları her işlem için tek bir satır listesine normalize edilir
   (`speaker_results` filtresi): çok metrikli `identify` `results[]`, `process`
-  `speakers[]`, çıplak aday sonucu `candidates[]` zarfını döndürür. Böylece hem **kimlik
+  `speakers[]`, çıplak aday sonucu `candidates[]` zarfını, `verify` ise listediz düz
+  `{speakerId, decision, similarity, threshold}` zarfını döndürür ve tek satıra
+  katlanır. Böylece hem **kimlik
   göstergesi** hem de eşleşme tablosu yalnızca `process` ile sınırlı kalmaz; daha önce
-  `identify` sonucu arayüzde yalnızca ham JSON olarak görünüyordu. Göstergenin yayı
+  `identify` sonucu arayüzde yalnızca ham JSON olarak görünüyordu, `verify` kararı ise
+  yalnızca katlanmış ham JSON ayrıntısında kalıyordu. Göstergenin yayı
   `similarity_pct` ile -1..1 benzerlik ölçeğinden 0–100'e kırpılır ve **tamamen sunucuda**
   çizilir: yay dekoratiftir (`aria-hidden`), gerçek erişilebilir içerik kimlik, ham skor ve
   karar metinleridir; bu nedenle ne kütüphane ne de JavaScript gerektirir.

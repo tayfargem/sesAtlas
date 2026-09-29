@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.68.4] - 2026-09-29
+
+- fix: render verification decisions in the job result card. The verify operation returns a flat {speakerId, decision, similarity, threshold} envelope that the speaker_results filter did not recognize, so the identity gauge and match table were skipped and the ACCEPT/REJECT decision was only visible inside the collapsed raw JSON. The filter now folds that envelope into a single row, mirroring identify, process and bare-candidate results, with a regression test covering all four shapes.
+
 ## [0.68.3] - 2026-09-29
 
 - fix: keep the language switch return address intact. The header language links spliced the current page's raw path and query into their next parameter, so everything after the first ampersand was parsed as a sibling of the switch's own query and silently dropped on the redirect: switching language on a filtered page (a catalog search, or an analysis operation plus source) came back with the operator's state truncated. A page without a query also redirected to a dangling '?'. The return URL is now built without a dangling separator and percent-encoded where it is embedded, and a regression test follows the literal rendered link instead of building the request programmatically, which is how the old cookie tests missed this.
