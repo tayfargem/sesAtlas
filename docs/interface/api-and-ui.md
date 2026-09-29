@@ -62,7 +62,10 @@ taşıdığı için derin bağlantı kaynak değiştirince kaybolmaz.
 Kabuk iki sütunlu bir CSS grid'idir: `14.5rem` panel, kalanı içerik. `900px`
 altında tek sütuna düşer ve panel yatay kaydırılabilir bir şeride dönüşür; yatay
 sayfa taşması olmaz. Panel `sticky` olduğu için başlığı kaydırmak konumunu
-kaybettirmez, sat yüksekliği 44px'tir.
+kaybettirmez, sat yüksekliği 44px'tir. Pico'nun genel `nav` kuralları liste
+öğelerini ortalar ve bağlantıları negatif payla liste dışına taşır; `app.css`
+bunları panel içinde sıfırladığı için her satır aynı sol kenardan başlar ve
+simgeler ile etiketler tek bir sütun gibi hizada kalır.
 
 ### Birincil operatör akışı
 

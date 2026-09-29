@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.68.2] - 2026-09-29
+
+- fix: left-align every entry in the navigation panel. Pico's generic nav ul/li rules centred the panel rows and hung each link outside the list with negative margins, so every icon landed at a different x. Reset those defaults inside .side-nav and add a Playwright regression test that pins all row, icon and label edges to one column.
+
 ## [0.68.1] - 2026-09-28
 
 - fix: report source-analysis cut-offs exactly as enrolment applies them. The 0.68.0 evaluator compared each registration cut-off against the corpus in isolation, but AudioPreprocessor gives an active head/tail crop window precedence over the max-duration policy, so the page claimed files would be rejected for exceeding max_duration_seconds while enrolment actually cropped them to the window; overMaxDuration is now null while a window is active and the cut-off card shows an explicit not-applied note. A zero-second analysis window (allowed by AudioConfig) was also treated as an active crop even though the preprocessor ignores non-positive windows, and the collect_recording_measures docstring claimed unreadable files were recorded with their size although registration rejects them at load time before any cut-off; both now match the pipeline.

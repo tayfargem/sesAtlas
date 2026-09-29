@@ -151,6 +151,39 @@ def test_new_workspace_is_responsive_and_navigation_works(live_server: str) -> N
             browser.close()
 
 
+def test_side_panel_rows_share_one_left_edge(live_server: str) -> None:
+    """Every panel row starts at the same left edge, icon and label included.
+
+    Pico ships generic `nav ul` rules that centre the items and hang links
+    outside the list with negative margins. When the app.css reset regresses,
+    each row shrinks to its own label and the icons stop lining up.
+    """
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        context = browser.new_context(viewport={"width": 1280, "height": 900})
+        page = context.new_page()
+        try:
+            page.goto(live_server + "/ui/workspace", wait_until="load")
+            page.wait_for_selector(".side-nav a")
+            geometry = page.evaluate(
+                "() => [...document.querySelectorAll('.side-nav a')].map((row) => ({"
+                " row: Math.round(row.getBoundingClientRect().x),"
+                " icon: Math.round(row.querySelector('svg').getBoundingClientRect().x),"
+                " label: Math.round(row.querySelector('span').getBoundingClientRect().x)"
+                "}))"
+            )
+            assert geometry, "the shell has no panel rows"
+            for edge in ("row", "icon", "label"):
+                xs = {entry[edge] for entry in geometry}
+                assert len(xs) == 1, f"panel {edge} edges drift across rows: {geometry}"
+        finally:
+            context.close()
+            browser.close()
+
+
 def test_source_workflow_adds_source_and_loads_inventory(
     live_server: str, tone_factory, tmp_path
 ) -> None:

@@ -171,6 +171,25 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* Pico ships generic `nav ul` / `nav li` rules aimed at a horizontal bar: they
+   centre the items, pad the `li` and hang links outside the list with negative
+   margins. This panel is a vertical column where every row must start at the
+   same left edge, so reset those defaults here. The `.app-shell` prefix keeps
+   the specificity above Pico's `nav ul:first-of-type` negative-margin rule. */
+.app-shell .side-nav ul {
+  align-items: stretch;
+  margin-inline: 0;
+}
+
+.side-nav ul > li {
+  display: block;
+  padding: 0;
+}
+
+.side-nav ul > li > a {
+  margin: 0;
+}
+
 .job-strip {  display: flex;
   min-height: 2.75rem;
   align-items: center;
