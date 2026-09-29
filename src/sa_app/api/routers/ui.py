@@ -314,9 +314,10 @@ def _speaker_results(result: Any) -> list[dict[str, Any]]:
 
     The UI analyze flow produces different envelopes per operation:
     `identify` (multi-metric) returns `{results: [SpeakerResult, ...]}`,
-    `process` returns `{speakers: [SpeakerResult, ...]}`, and a plain
-    candidate result exposes `{candidates: [...]}`. The result card reads all
-    three so the identity gauge and the match table are not limited to `process`.
+    `process` returns `{speakers: [SpeakerResult, ...]}`, a plain candidate
+    result exposes `{candidates: [...]}`, and `verify` returns a flat
+    `{speakerId, decision, similarity, threshold}`. The result card reads all
+    four so the identity gauge and the match table are not limited to `process`.
     """
     if not isinstance(result, dict):
         return []
@@ -327,6 +328,23 @@ def _speaker_results(result: Any) -> list[dict[str, Any]]:
     candidates = result.get("candidates")
     if isinstance(candidates, list):
         return [{"candidates": [c for c in candidates if isinstance(c, dict)]}]
+    # `verify` returns its own flat envelope (speakerId/decision/similarity/
+    # threshold) with no list wrapper, so it needs folding into the same
+    # one-row shape the gauge and match table read. Without this the decision
+    # is left stranded in the raw JSON details.
+    if (
+        isinstance(result.get("speakerId"), str)
+        and "decision" in result
+        and result.get("similarity") is not None
+    ):
+        return [
+            {
+                "identity": result.get("speakerId"),
+                "similarity": result.get("similarity"),
+                "decision": result.get("decision"),
+                "metric": result.get("metric"),
+            }
+        ]
     return []
 
 

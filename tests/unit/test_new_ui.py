@@ -934,3 +934,42 @@ def test_busy_message_is_turkish_and_names_the_slot_holder(demo_config):
         assert "already running" not in message
     finally:
         app.state.job_manager.finish()
+
+
+def test_speaker_results_reads_every_operation_envelope():
+    """The result card renders the identity gauge and match table for any shape.
+
+    `verify` is the sneaky one: it returns a flat envelope with no list wrapper,
+    so it must fold into a single row. Without it the ACCEPT/REJECT decision is
+    only visible inside the collapsed raw-JSON details.
+    """
+    from sa_app.api.routers.ui import _speaker_results
+
+    verify = {
+        "speakerId": "alice",
+        "decision": "ACCEPT",
+        "similarity": 0.93,
+        "threshold": 0.7,
+        "metric": "cosine",
+        "scoreComponents": {"cosine": 0.93},
+    }
+    rows = _speaker_results(verify)
+    assert len(rows) == 1
+    assert rows[0]["identity"] == "alice"
+    assert rows[0]["similarity"] == 0.93
+    assert rows[0]["decision"] == "ACCEPT"
+
+    # identify (results[]), process (speakers[]) and bare candidates all work.
+    assert _speaker_results({"results": [{"identity": "a"}, {"identity": "b"}]}) == [
+        {"identity": "a"},
+        {"identity": "b"},
+    ]
+    assert _speaker_results({"speakers": [{"identity": "a"}]}) == [{"identity": "a"}]
+    assert _speaker_results({"candidates": [{"speakerId": "a"}]}) == [
+        {"candidates": [{"speakerId": "a"}]}
+    ]
+
+    # Non-shapes stay empty so the card renders no stray rows.
+    assert _speaker_results({}) == []
+    assert _speaker_results(None) == []
+    assert _speaker_results([]) == []
