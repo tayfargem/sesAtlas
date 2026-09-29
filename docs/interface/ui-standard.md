@@ -150,8 +150,12 @@ missing blob cannot surface a raw key.
 It sets the `sesatlas-lang` cookie (one year, `SameSite=Lax`) and 303-redirects back to the
 page the operator came from, so it works with JavaScript disabled (rules 1 and 2) and survives
 a reload without any client state. `next` is validated as a same-origin absolute path; an
-external or protocol-relative target is discarded in favour of `/ui/workspace`. With no cookie
-the locale falls back to the first supported tag in `Accept-Language`, then to Turkish.
+external or protocol-relative target is discarded in favour of `/ui/workspace`. The link embeds
+the current page's address percent-encoded, because a raw query string would otherwise have every
+parameter after the first `&` parsed as a sibling of the switch's own query and lost on the
+redirect; a page opened through a filtered link such as `?operation=verify&source=…` therefore
+returns to exactly that state. With no cookie the locale falls back to the first supported tag in
+`Accept-Language`, then to Turkish.
 
 **Keeping it honest.** `tests/unit/test_ui_i18n.py` walks the templates and `app.js` and fails
 if either references a key absent from the catalogue, if any key lacks a `tr` or `en` value,

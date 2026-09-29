@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
     <title>{% block title %}SesAtlas · {{ t('shell.nav.workspace') }}{% endblock %}</title>
-    <link rel="alternate" hreflang="tr" href="/ui/lang/tr?next={{ locale_switch_here }}">
-    <link rel="alternate" hreflang="en" href="/ui/lang/en?next={{ locale_switch_here }}">
+    <link rel="alternate" hreflang="tr" href="/ui/lang/tr?next={{ locale_switch_here | urlencode }}">
+    <link rel="alternate" hreflang="en" href="/ui/lang/en?next={{ locale_switch_here | urlencode }}">
     <link rel="preconnect" href="https://cdn.jsdelivr.net">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
     <link rel="stylesheet" href="{{ url_for('ui_assets', path='app.css') }}">
@@ -74,7 +74,7 @@
           {# A link, not a script: switching works with JavaScript disabled. #}
           <nav class="lang-switch" aria-label="{{ t('shell.lang_label') }}">
             {% for code in locale_codes %}
-              <a href="{{ url_for('set_locale', locale=code) }}?next={{ locale_switch_here }}"
+              <a href="{{ url_for('set_locale', locale=code) }}?next={{ locale_switch_here | urlencode }}"
                  hreflang="{{ code }}" lang="{{ code }}"
                  {% if locale == code %}aria-current="true"{% endif %}>{{ locale_labels[code] }}</a>
             {% endfor %}

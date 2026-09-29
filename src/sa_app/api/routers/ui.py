@@ -384,7 +384,10 @@ def _context(request: Request, active_page: str) -> dict[str, Any]:
         "source_warning": request.app.state.data_sources.warning,
         "locale": locale,
         "t": translator(locale),
-        "locale_switch_here": f"{request.url.path}?{request.url.query}",
+        # Return address for the language switch: path plus any query, with no
+        # dangling "?".  Templates percent-encode it where used as ``next``.
+        "locale_switch_here": request.url.path
+        + (("?" + request.url.query) if request.url.query else ""),
         "locale_codes": list(LOCALES),
         "locale_labels": dict(LOCALE_LABELS),
         "ui_strings": js_strings(locale),

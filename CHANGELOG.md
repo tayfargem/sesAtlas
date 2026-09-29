@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.68.3] - 2026-09-29
+
+- fix: keep the language switch return address intact. The header language links spliced the current page's raw path and query into their next parameter, so everything after the first ampersand was parsed as a sibling of the switch's own query and silently dropped on the redirect: switching language on a filtered page (a catalog search, or an analysis operation plus source) came back with the operator's state truncated. A page without a query also redirected to a dangling '?'. The return URL is now built without a dangling separator and percent-encoded where it is embedded, and a regression test follows the literal rendered link instead of building the request programmatically, which is how the old cookie tests missed this.
+
 ## [0.68.2] - 2026-09-29
 
 - fix: left-align every entry in the navigation panel. Pico's generic nav ul/li rules centred the panel rows and hung each link outside the list with negative margins, so every icon landed at a different x. Reset those defaults inside .side-nav and add a Playwright regression test that pins all row, icon and label edges to one column.

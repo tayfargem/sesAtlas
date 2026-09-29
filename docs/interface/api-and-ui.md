@@ -194,7 +194,10 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
 - `/ui/lang/{tr|en}?next=<yol>`: `sesatlas-lang` çerezini bir yıl (`SameSite=Lax`) ayarlar ve
   303 ile `next` adresine döner. Başlıktaki iki bağlantıdan çalışır; JavaScript gerekmez.
   `next` yalnızca aynı kökenli mutlak yol olarak kabul edilir; dış adres ve `//` ile
-  başlayan hedef yok sayılıp `/ui/workspace` kullanılır.
+  başlayan hedef yok sayılıp `/ui/workspace` kullanılır. Bağlantı, bulunulan sayfanın
+  adresini yüzde-kodlamalı taşır; ham bırakılırsa ilk `&` sonrası parametreler bağlantının
+  kendi sorgusuna sayılıp yolda kaybolacağından `?operation=verify&source=…` gibi filtreli
+  bir sayfa dil değişiminden sonra aynı durumda geri açılır.
 - Çerez yoksa `Accept-Language` başlığındaki ilk desteklenen etiket, o da yoksa Türkçe
   kullanılır.
 - Yalnızca sunum katmanı çevrilir: gezinme, başlıklar, form etiketleri, butonlar, tablo

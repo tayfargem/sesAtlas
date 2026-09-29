@@ -9,6 +9,7 @@ worth guarding mechanically:
    silently fall back and leave part of the page in the other language.
 """
 
+import html
 import re
 from importlib.resources import files
 from pathlib import Path
@@ -141,3 +142,44 @@ def test_locale_route_refuses_offsite_redirects() -> None:
             "/ui/lang/en", params={"next": "//example.com/evil"}, follow_redirects=False
         )
         assert protocol_relative.headers["location"] == "/ui/workspace"
+
+
+def _locale_switch_href(page: str, locale: str = "tr") -> str:
+    """The exact URL the browser requests when the operator clicks the switch."""
+    match = re.search(rf"""href="(/ui/lang/{locale}\?next=[^"]+)\"""", page)
+    assert match is not None, "language switch link missing from the shell"
+    return html.unescape(match.group(1))
+
+
+def test_locale_switch_link_preserves_every_query_parameter(demo_config) -> None:
+    """The return URL is embedded escaped, so nothing after the first `&` is lost.
+
+    The page's own query string is spliced into the link's ``?next=``.  Embedded
+    raw, every parameter after the first ``&`` is parsed as a sibling of the
+    link's query rather than part of the return address and dropped on redirect.
+    """
+    from fastapi.testclient import TestClient
+
+    from sa_app.api.app import create_app
+
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get("/ui/analyze", params={"operation": "verify", "source": "demo"})
+        assert page.status_code == 200
+
+        switched = client.get(_locale_switch_href(page.text), follow_redirects=False)
+        assert switched.status_code == 303
+        assert switched.headers["location"] == "/ui/analyze?operation=verify&source=demo"
+
+
+def test_locale_switch_link_has_no_dangling_separator(demo_config) -> None:
+    """A page without a query returns to the bare path, not to "path?"."""
+    from fastapi.testclient import TestClient
+
+    from sa_app.api.app import create_app
+
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get("/ui/workspace")
+        assert page.status_code == 200
+
+        switched = client.get(_locale_switch_href(page.text, "en"), follow_redirects=False)
+        assert switched.headers["location"] == "/ui/workspace"
