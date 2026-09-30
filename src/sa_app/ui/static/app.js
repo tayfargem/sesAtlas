@@ -215,7 +215,11 @@
           waveform.on("interaction", (time) => {
             audio.currentTime = time;
           });
-          audio.addEventListener("timeupdate", () => waveform.seekTo(audio.currentTime));
+          // Mirror the audible element's position onto the waveform. `timeupdate`
+          // hands us elapsed seconds, so use the absolute-time setter; `seekTo`
+          // takes a 0–1 progress fraction and would blow the progress overlay up
+          // to 100× the elapsed seconds (an overflowing width and clip-path).
+          audio.addEventListener("timeupdate", () => waveform.setTime(audio.currentTime));
         }
       })
       .catch(() => {
