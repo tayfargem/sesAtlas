@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.69.3] - 2026-09-30
+
+- fix: Sync the waveform cursor with absolute playback time. The job-result waveform wired the audio element's timeupdate to wavesurfer's seekTo(), which takes a 0-1 progress fraction, so elapsed seconds were fed as a ratio: on a 15 s clip at 4.8 s the playhead drew progress width and clip-path at 476% and the waveform's played portion was clipped out of view. Feed the absolute-time setter setTime() instead (verified mid-playback: 28.9% at 4.76 s). Record the seekTo/setTime unit contract and the Xorg CPU investigation in lessons-learned.
+
 ## [0.69.2] - 2026-09-30
 
 - fix: stop make run from discarding the saved GUI configuration. The run target unconditionally set SPEAKER_CONFIG=config/base.yaml, which made the loader ignore .gui-local.json - the file the admin screen's Save and apply writes - so every make-run launch silently reverted allowed_data_roots and hid registered sources. SPEAKER_CONFIG is now set only when CONFIG is passed explicitly on the command line; a plain make run prefers the saved GUI state like a direct uvicorn launch does.
