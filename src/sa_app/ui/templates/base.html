@@ -66,14 +66,16 @@
     {%- endmacro %}
     <div class="app-shell">
       {# The shell has no top bar. The left panel is the only chrome, so it carries
-         the brand, the language switch and the theme toggle beside every
-         destination. Keeping them in one column leaves the content column free and
-         makes the panel a complete landmark. #}
+         the brand, the live job/readiness status, the language switch and the theme
+         toggle beside every destination. Keeping them in one column leaves the
+         content column free and makes the panel a complete landmark. #}
       <aside class="sidebar">
         <a class="brand" href="/ui/workspace" aria-label="{{ t('shell.brand_label') }}">
           <img src="{{ url_for('project_logo') }}" alt="" width="36" height="36">
           <span>SesAtlas</span>
         </a>
+
+        {% include "partials/job_strip.html" %}
 
         {# Every destination is a visible link in one place. No disclosure menu: it hid
            pages, could overlay a table action, and cost a click. #}
@@ -110,8 +112,6 @@
           </button>
         </div>
       </aside>
-
-      {% include "partials/job_strip.html" %}
 
       <main id="main-content" class="page-shell">
         {% if notice or admin_notice %}

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.69.1] - 2026-09-30
+
+- fix: Move the job status strip into the left panel. The panel-only-chrome change left the live job/readiness bar in the content column, so the panel was not the only chrome after all. Render the strip under the brand inside the sidebar and restyle it as a compact wrapped tile that adapts to the light and dark palettes; the JavaScript updater still targets #job-strip, so live updates are unchanged. On narrow screens the status takes its own full-width row between the brand/controls row and the horizontally scrollable destinations. Update the shell test and the UI docs.
+
 ## [0.69.0] - 2026-09-30
 
 - feat: Make the left panel the shell's only chrome. Remove the top header and fold its brand, language switch and theme toggle into the left navigation panel, so the panel is the shell's single piece of chrome and the content column gets the full width. The shell grid now spans 'side' across every row and the panel is sticky and full height; below 900px it lies flat above the page, with the brand and the controls sharing the first row and the destinations becoming a horizontally scrollable strip. Update the shell unit test and the UI docs, and drop the now-unused dark-header token.

@@ -71,10 +71,10 @@ def test_panel_and_router_agree_on_the_inventory() -> None:
 
 
 def test_the_left_panel_is_the_shell_only_chrome(demo_config) -> None:
-    """There is no top bar: the brand and both controls live in the left panel.
+    """There is no top bar: the brand, status and both controls live in the panel.
 
-    The panel is the only chrome, so a shell that drops the header but leaves the
-    language switch or the theme toggle behind would strand them in no landmark.
+    The panel is the only chrome, so a shell that drops the header but leaves one
+    of these behind would strand it outside the panel's landmark.
     """
     with TestClient(create_app(demo_config)) as client:
         page = client.get("/ui/workspace").text
@@ -87,6 +87,7 @@ def test_the_left_panel_is_the_shell_only_chrome(demo_config) -> None:
     assert '<nav class="side-nav"' in panel
     assert 'class="lang-switch"' in panel
     assert 'id="theme-toggle"' in panel
+    assert 'id="job-strip"' in panel
 
 
 def test_every_panel_entry_has_an_icon(demo_config) -> None:
