@@ -47,13 +47,19 @@ bir birim/ölçek sözleşmesi vardır; yakın adlı iki erişimci (`seekTo` / `
 alabilir. Yalnız "hazır" anını değil, oynatma ortasındaki bir örneği de doğrula — hatalı birim
 genelde `>%100` genişlik gibi bariz bir taşmayla görünür.
 
-## Tarayıcı kompozitör CPU'su uygulama kodunda değil, ölçümde aranmalı
+## Yerel `<select>` penceresi X11 kompozitörünü kilitler
 
-"Kaynak sayfasında açılır listeden seçim yapınca Xorg %100'e çıkıyor ve sayfa yenilenene kadar
-inmiyor" belirtisi bir uygulama JS/CSS döngüsüne değil, tarayıcının X11 kompozitörüne işaret
-eder. Headless/Xvfb altında (varsayılan ve `--disable-gpu` yazılım rasterı) aynı eylem
-ölçüldüğünde ana iş parçacığı, rAF, kaydırma ve X sunucusu CPU'su ~0 kaldı; sayfada
-`@keyframes`, `requestAnimationFrame` döngüsü veya seçime bağlı JS yok. Kaynak boyutundan
-bağımsızlık veri taramasını, "yenilemeye kadar sürme" ise uygulama durumunu eler. Ders: Xorg
-CPU'sunu headless metriklerle "görememek" onarımsızlık değildir; `/proc/<pid>/stat` ile hangi
-katmanın (görüntüleyici mi, X mi) yandığını ölçüp hipotezi ona göre daralt.
+"Kaynak sayfasında açılır listeden seçim yapınca Xorg %100'e çıkıyor ve sayfa
+yenilenene/kapatılana kadar inmiyor" belirtisi bir uygulama JS/CSS döngüsüne değil, tarayıcının
+X11 kompozitörüne işaret eder. Belirleyici ipucu: **uygulama sunucusunu öldürmek döngüyü
+durdurmaz** — döngü sayfa içeriğinde değil, tarayıcının kendi prosesindedir. Neden: yerel bir
+`<select>` açıldığında Chromium, seçeneği listelemek için ayrı bir X11 override-redirect penceresi
+(üstüne binen açılır menü) oluşturur; bazı sürücü/kompozitör kombinasyonlarında bu pencere bir
+yeniden-çizim döngüsüne kilitlenir ve X sunucusunu tüketime zorlar. Headless/Xvfb altında
+(varsayılan ve `--disable-gpu` yazılım rasterı, yüksek DPI dahil) aynı eylem ölçüldüğünde CPU ~0
+kaldı; yani döngü sandbox'ta üretilemez. Kaynak boyutundan bağımsızlık ve "yenilemeye kadar
+sürme", hem veri taramasını hem uygulama durumunu eler. Çözüm: imleçli (pointer) aygıtlarda
+seçenek listesini sayfa içinde çizmek (`bindCustomSelects`), böylece o X11 penceresi hiç
+oluşmaz; dokunmatikte yerel kontrol kalır. Ders: bir OS-penceresi döngüsünü uygulama kodu
+"göremese" de uygulama, o pencereyi hiç açmayarak kök nedeni ortadan kaldırabilir; hangi
+katmanın (görüntüleyici mi, X mi) yandığını `/proc/<pid>/stat` ile ölçmek hipotezi buraya daralttı.

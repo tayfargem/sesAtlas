@@ -601,6 +601,171 @@
     });
   };
 
+  // A native <select> popup is a separate OS window on X11. A Chromium/X11
+  // compositor defect can latch that popup in a repaint loop that pins the X
+  // server at 100% CPU until the popup closes — and because the loop lives in
+  // the browser process, not the page, killing the app server does not stop it.
+  // The only lever we have is to never open the native popup on pointer devices:
+  // we render the option list in the page instead. The native element stays in
+  // the DOM — it still holds the value and label association and fires the same
+  // input/change events, so form submission, HTMX triggers and data-audio-picker
+  // behave exactly as before. Touch devices keep the native control.
+  let openSelect = null;
+  let openList = null;
+  let openHighlight = -1;
+  let selectGlobalsBound = false;
+
+  const closeSelectList = () => {
+    if (openList) openList.remove();
+    if (openSelect) openSelect.removeAttribute("aria-expanded");
+    openList = null;
+    openSelect = null;
+    openHighlight = -1;
+  };
+
+  const positionSelectList = (select, list) => {
+    const rect = select.getBoundingClientRect();
+    const gap = 4;
+    list.style.minWidth = `${rect.width}px`;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp = spaceBelow < list.offsetHeight + gap && rect.top > list.offsetHeight + gap;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - list.offsetWidth - 8));
+    list.style.left = `${left}px`;
+    list.style.top = openUp
+      ? `${Math.max(8, rect.top - list.offsetHeight - gap)}px`
+      : `${rect.bottom + gap}px`;
+  };
+
+  const highlightOption = (index) => {
+    if (!openList) return;
+    const items = Array.from(openList.children);
+    if (!items.length) return;
+    openHighlight = (index + items.length) % items.length;
+    items.forEach((item, i) => {
+      const on = i === openHighlight;
+      item.setAttribute("aria-selected", on ? "true" : "false");
+      item.classList.toggle("is-active", on);
+      if (on) item.scrollIntoView({ block: "nearest" });
+    });
+  };
+
+  const commitSelect = (select, index) => {
+    const option = select.options[index];
+    if (!option || option.disabled) return;
+    if (select.selectedIndex !== index) {
+      select.selectedIndex = index;
+      select.dispatchEvent(new Event("input", { bubbles: true }));
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    closeSelectList();
+    select.focus();
+  };
+
+  const openSelectList = (select) => {
+    if (openSelect === select) {
+      closeSelectList();
+      return;
+    }
+    closeSelectList();
+    const list = document.createElement("ul");
+    list.className = "select-listbox";
+    list.setAttribute("role", "listbox");
+    Array.from(select.options).forEach((option, i) => {
+      const item = document.createElement("li");
+      item.setAttribute("role", "option");
+      item.dataset.index = String(i);
+      item.textContent = option.textContent || option.value;
+      item.setAttribute("aria-selected", option.selected ? "true" : "false");
+      item.setAttribute("aria-disabled", option.disabled ? "true" : "false");
+      if (option.disabled) item.classList.add("is-disabled");
+      list.appendChild(item);
+    });
+    // Keep focus on the <select> while the pointer is over the list so the
+    // select's blur handler does not tear the list down before the click lands.
+    list.addEventListener("pointerdown", (event) => event.preventDefault());
+    list.addEventListener("pointermove", (event) => {
+      const item = event.target.closest("li[data-index]");
+      if (item && !item.classList.contains("is-disabled")) highlightOption(Number(item.dataset.index));
+    });
+    list.addEventListener("click", (event) => {
+      const item = event.target.closest("li[data-index]");
+      if (item) commitSelect(select, Number(item.dataset.index));
+    });
+    document.body.appendChild(list);
+    positionSelectList(select, list);
+    select.setAttribute("aria-expanded", "true");
+    openSelect = select;
+    openList = list;
+    highlightOption(select.selectedIndex >= 0 ? select.selectedIndex : 0);
+  };
+
+  const bindCustomSelects = () => {
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    if (!selectGlobalsBound) {
+      selectGlobalsBound = true;
+      document.addEventListener("pointerdown", (event) => {
+        if (!openList) return;
+        if (event.target === openSelect || (openSelect && openSelect.contains(event.target))) return;
+        if (openList.contains(event.target)) return;
+        closeSelectList();
+      }, true);
+      const dismiss = (event) => {
+        if (openList && event && openList.contains(event.target)) return; // scrolling the list itself
+        closeSelectList();
+      };
+      window.addEventListener("resize", dismiss, true);
+      window.addEventListener("scroll", dismiss, true);
+    }
+    document.querySelectorAll("select").forEach((select) => {
+      if (select.dataset.customSelect === "true") return;
+      if (select.multiple || select.size > 1 || select.disabled) return;
+      select.dataset.customSelect = "true";
+
+      select.addEventListener("pointerdown", (event) => {
+        if (event.pointerType === "touch") return; // keep the native control on touch
+        event.preventDefault();
+        select.focus();
+        openSelectList(select);
+      });
+
+      select.addEventListener("blur", () => {
+        window.setTimeout(() => {
+          if (openSelect === select && !select.contains(document.activeElement)) closeSelectList();
+        }, 0);
+      });
+
+      select.addEventListener("keydown", (event) => {
+        if (openSelect === select) {
+          if (event.key === "ArrowDown") { event.preventDefault(); highlightOption(openHighlight + 1); }
+          else if (event.key === "ArrowUp") { event.preventDefault(); highlightOption(openHighlight - 1); }
+          else if (event.key === "Home") { event.preventDefault(); highlightOption(0); }
+          else if (event.key === "End") { event.preventDefault(); highlightOption(openList.children.length - 1); }
+          else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); commitSelect(select, openHighlight); }
+          else if (event.key === "Escape") { event.preventDefault(); closeSelectList(); select.focus(); }
+          else if (event.key === "Tab") { closeSelectList(); }
+          else if (event.key.length === 1) {
+            const key = event.key.toLowerCase();
+            const count = select.options.length;
+            for (let step = 1; step <= count; step += 1) {
+              const idx = (openHighlight + step) % count;
+              const label = (select.options[idx].textContent || "").trim().toLowerCase();
+              if (label.startsWith(key) && !select.options[idx].disabled) { highlightOption(idx); break; }
+            }
+            event.preventDefault();
+          }
+          return;
+        }
+        // Closed: intercept only the keys that would open the native popup.
+        // Plain letters fall through to native type-ahead, which never opens a popup.
+        if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          select.focus();
+          openSelectList(select);
+        }
+      });
+    });
+  };
+
   document.addEventListener("htmx:beforeSwap", (event) => {
     const xhr = event.detail.xhr;
     if (!xhr || xhr.status < 400 || !xhr.responseText) return;
@@ -622,11 +787,13 @@
     initMedia();
     bindAudioPicker();
     bindSourcePicker();
+    bindCustomSelects();
   });
   document.addEventListener("htmx:afterSwap", () => {
     initMedia();
     bindAudioPicker();
     bindSourcePicker();
+    bindCustomSelects();
   });
 
   // Keep the global strip useful when a job is already running. The full job

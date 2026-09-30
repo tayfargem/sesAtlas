@@ -1488,6 +1488,47 @@ td small {
   padding: .35rem .65rem;
 }
 
+/* In-page option list shown instead of the native <select> popup on pointer
+   devices; see bindCustomSelects in app.js. Fixed positioning keeps it above
+   overflow containers (per-speaker tables, scroll panes). */
+.select-listbox {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  padding: .3rem;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  box-shadow: var(--shadow);
+  max-height: min(16rem, 60vh);
+  overflow-y: auto;
+  font-size: .95rem;
+  color: inherit;
+}
+
+.select-listbox li {
+  padding: .4rem .6rem;
+  border-radius: .4rem;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.select-listbox li.is-active {
+  background: var(--surface-muted);
+}
+
+.select-listbox li[aria-selected="true"] {
+  font-weight: 600;
+}
+
+.select-listbox li.is-disabled {
+  opacity: .5;
+  cursor: default;
+}
+
 .warning-badge {
   background: #fff1c7;
   color: #805b00;
