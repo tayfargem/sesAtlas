@@ -1,5 +1,13 @@
 PYTHON ?= python
 CONFIG ?= config/base.yaml
+# `make run` must not force SPEAKER_CONFIG: the loader prefers .gui-local.json
+# (what the admin screen's "Save and apply" writes) unless the variable is set,
+# and an unconditional assignment here would silently discard those saved
+# settings on every launch. An explicit CONFIG=... on the command line still
+# opts in; the ?= default above is for the other targets that read it.
+ifeq ($(origin CONFIG),command line)
+RUN_CONFIG = SPEAKER_CONFIG=$(CONFIG)
+endif
 BUMP ?= patch
 TYPE ?= fix
 DESCRIPTION ?= automated version bump
@@ -28,7 +36,7 @@ quality: test lint type-check
 version-bump:
 	$(PYTHON) scripts/bump_version.py bump $(BUMP) --type $(TYPE) --description "$(DESCRIPTION)" --details "$(DETAILS)"
 run:
-	SPEAKER_CONFIG=$(CONFIG) $(PYTHON) -m uvicorn sa_app.api.app:app --host 0.0.0.0 --port 8000
+	$(RUN_CONFIG) $(PYTHON) -m uvicorn sa_app.api.app:app --host 0.0.0.0 --port 8000
 run-demo:
 	SPEAKER_CONFIG=config/demo.yaml $(PYTHON) -m uvicorn sa_app.api.app:app --host 0.0.0.0 --port 8000
 benchmark:

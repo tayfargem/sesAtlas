@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.69.2] - 2026-09-30
+
+- fix: stop make run from discarding the saved GUI configuration. The run target unconditionally set SPEAKER_CONFIG=config/base.yaml, which made the loader ignore .gui-local.json - the file the admin screen's Save and apply writes - so every make-run launch silently reverted allowed_data_roots and hid registered sources. SPEAKER_CONFIG is now set only when CONFIG is passed explicitly on the command line; a plain make run prefers the saved GUI state like a direct uvicorn launch does.
+
 ## [0.69.1] - 2026-09-30
 
 - fix: Move the job status strip into the left panel. The panel-only-chrome change left the live job/readiness bar in the content column, so the panel was not the only chrome after all. Render the strip under the brand inside the sidebar and restyle it as a compact wrapped tile that adapts to the light and dark palettes; the JavaScript updater still targets #job-strip, so live updates are unchanged. On narrow screens the status takes its own full-width row between the brand/controls row and the horizontally scrollable destinations. Update the shell test and the UI docs.
