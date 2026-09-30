@@ -146,7 +146,7 @@ resolved catalogue from a `<script type="application/json" id="ui-strings">` blo
 the shell and the HTMX-swapped job partial inject, with a small Turkish fallback map so a
 missing blob cannot surface a raw key.
 
-**Switching.** The switch in the header is two plain links to `GET /ui/lang/{locale}?next=…`.
+**Switching.** The switch in the left panel is two plain links to `GET /ui/lang/{locale}?next=…`.
 It sets the `sesatlas-lang` cookie (one year, `SameSite=Lax`) and 303-redirects back to the
 page the operator came from, so it works with JavaScript disabled (rules 1 and 2) and survives
 a reload without any client state. `next` is validated as a same-origin absolute path; an
@@ -188,11 +188,12 @@ persisted choice.
   in [../plans/TODO.md](../plans/TODO.md) and [../plans/tts.md](../plans/tts.md), not here.
 - **Sidebar navigation — decided, shipped in `0.63.0`.** The condition this entry used to
   set ("revisit a sidebar only if destinations grow well past this set") has been met: the
-  panel carries nine entries, because Speech to text and Emotion are destinations in their
-  own right. The 0.61.0 top bar is replaced by a fixed-width left panel; the header keeps
-  the brand, the language switch and the theme toggle, so no destination is duplicated. The
-  shell is a two-column CSS grid and collapses to a horizontally scrollable strip below
-  900px, which keeps the one-column rule at narrow widths. The inventory lives in
+  panel carries ten entries, because Speech to text and Emotion are destinations in their
+  own right. The 0.61.0 top bar was replaced by a fixed-width left panel, and as of `0.69.0`
+  the panel is the shell's only chrome: the brand, the language switch and the theme toggle
+  moved into it and the top bar is gone. The shell is a two-column CSS grid and collapses to
+  one column below 900px, where the panel lies flat above the page with the destinations as a
+  horizontally scrollable strip. The inventory lives in
   `_NAV_ITEMS` in `api/routers/ui.py` rather than in the template, so an entry pointing at a
   route that no longer exists fails `tests/unit/test_ui_shell.py` instead of 404-ing an
   operator. The two operation entries deep-link into the analysis form with `?operation=`
@@ -231,11 +232,13 @@ delivered shares one contract with the API:
   The result card renders the payload richly — waveform, speaker timeline, identity
   gauge, match table, score chart, emotion timeline and click-to-seek transcript — with
   the raw JSON `<details>` kept as the no-JavaScript fallback.
-- The shell is denser and web-first: Pico's viewport-scaled root font is pinned to 100%, the
-  header exposes every destination directly, `.sr-only` is defined so captions and column
-  headers stay hidden, and a Jobs row action is a bordered control that links to the
-  `#job-panel` fragment so selecting a job is visibly acknowledged.
-- Since `0.63.0` the primary navigation is a left panel rather than a top bar (§6). It is
+- The shell is denser and web-first: Pico's viewport-scaled root font is pinned to 100%,
+  `.sr-only` is defined so captions and column headers stay hidden, and a Jobs row action is
+  a bordered control that links to the `#job-panel` fragment so selecting a job is visibly
+  acknowledged.
+- Since `0.63.0` the primary navigation is a left panel rather than a top bar (§6), and since
+  `0.69.0` that panel is the shell's only chrome: it carries the brand, the language switch and
+  the theme toggle as well as every destination, and there is no top bar. It is
   built from one router-side inventory, pairs an inline SVG with a visible label on every
   entry, marks the active entry with `aria-current`, keeps a 44px tap target, and becomes a
   horizontal strip below 900px. Speech to text and Emotion are reachable as panel entries

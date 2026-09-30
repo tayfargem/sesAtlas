@@ -23,7 +23,6 @@
   --dark-line: #294357;
   --dark-shadow: 0 12px 32px rgb(0 0 0 / 22%);
   --dark-body: linear-gradient(180deg, #102536 0, var(--pico-background-color, #111820) 28rem);
-  --dark-header: rgb(17 24 32 / 92%);
   --dark-nav-bg: #1b3a50;
   --dark-nav-fg: #b9e4ff;
   --dark-tile: #172532;
@@ -71,26 +70,8 @@ body {
   border: 0;
 }
 
-.site-header {
-  position: sticky;
-  z-index: 10;
-  top: 0;
-  border-bottom: 1px solid var(--line);
-  background: rgb(255 255 255 / 92%);
-  backdrop-filter: blur(12px);
-}
-
-.header-inner {
-  display: flex;
-  width: min(1180px, calc(100% - 2rem));
-  min-height: 4.25rem;
-  margin: 0 auto;
-  align-items: center;
-  gap: 1rem;
-}
-
 .brand {
-  display: inline-flex;
+  display: flex;
   flex: 0 0 auto;
   align-items: center;
   gap: .55rem;
@@ -105,31 +86,44 @@ body {
   object-fit: cover;
 }
 
-/* The shell is a two-column grid: a fixed-width panel on the left, the page
-   content on the right. The header spans both columns so the brand, the language
-   switch and the theme toggle keep their full-width position. */
+/* The shell is a two-column grid. The left panel spans every row and the page
+   content takes the rest, so the header this layout used to reserve at the top
+   is gone and the panel is the only chrome. */
 .app-shell {
   display: grid;
-  grid-template-columns: 14.5rem minmax(0, 1fr);
+  grid-template-columns: 15rem minmax(0, 1fr);
   grid-template-areas:
-    "header header"
-    "side   strip"
-    "side   main"
-    "side   footer";
+    "side strip"
+    "side main"
+    "side footer";
   align-items: start;
 }
 
-.site-header { grid-area: header; }
-.side-nav { grid-area: side; }
+.sidebar { grid-area: side; }
 .job-strip { grid-area: strip; }
 .page-shell { grid-area: main; }
 .site-footer { grid-area: footer; }
 
-.side-nav {
+/* The panel is sticky and full height, so the brand, the navigation and the
+   controls stay put while a long page scrolls beside them. A short viewport
+   scrolls the panel itself rather than clipping entries off the bottom. */
+.sidebar {
   position: sticky;
-  top: 4.25rem;
-  padding: 1rem .6rem;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  height: 100vh;
+  padding: 1rem .9rem;
+  overflow-y: auto;
   border-right: 1px solid var(--line);
+}
+
+/* The navigation takes the free space so the brand sits at the top and the
+   language switch and theme toggle settle on the bottom edge. */
+.side-nav {
+  flex: 1 1 auto;
+  padding: 0;
 }
 
 .side-nav ul {
@@ -188,6 +182,18 @@ body {
 
 .side-nav ul > li > a {
   margin: 0;
+}
+
+/* Brand and controls are the panel's top and bottom edges; the two controls
+   share the row so they stay reachable without widening the column. */
+.sidebar-tools {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--line);
 }
 
 .job-strip {  display: flex;
@@ -992,9 +998,9 @@ td small {
 
 .job-panel {
   margin-bottom: 1rem;
-  /* The header is sticky; leave room so the #job-panel fragment from a job
-     link does not scroll the panel under it. */
-  scroll-margin-top: 5rem;
+  /* Leave a little breathing room: the shell has no sticky top bar now, so the
+     #job-panel fragment a job link opens lands near the top edge. */
+  scroll-margin-top: 1rem;
 }
 
 .job-detail {
@@ -1613,10 +1619,6 @@ td small {
     background: var(--dark-body);
   }
 
-  :root:not([data-theme="light"]) .site-header {
-    background: var(--dark-header);
-  }
-
   :root:not([data-theme="light"]) .side-nav a:hover,
   :root:not([data-theme="light"]) .side-nav a[aria-current="page"],
   :root:not([data-theme="light"]) .lang-switch a:hover {
@@ -1679,10 +1681,6 @@ td small {
   background: var(--dark-body);
 }
 
-:root[data-theme="dark"] .site-header {
-  background: var(--dark-header);
-}
-
 :root[data-theme="dark"] .side-nav a:hover,
 :root[data-theme="dark"] .side-nav a[aria-current="page"],
 :root[data-theme="dark"] .lang-switch a:hover {
@@ -1730,25 +1728,44 @@ td small {
   background: var(--dark-notice-warning);
 }
 
-/* Below this width a 14.5rem panel would eat the page, so the shell collapses to
-   one column and the panel becomes a horizontally scrollable strip above the
-   content. The links stay plain anchors, so it still works with JS disabled. */
+/* Below this width a 15rem panel would eat the page, so the shell collapses to
+   one column and the panel lies flat above the page: brand and controls share
+   the first row and the destinations become a horizontally scrollable strip
+   underneath them. The links stay plain anchors, so it still works with JS
+   disabled. */
 @media (max-width: 900px) {
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      "header"
-      "strip"
       "side"
+      "strip"
       "main"
       "footer";
   }
 
-  .side-nav {
+  .sidebar {
     position: static;
+    height: auto;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: .4rem .6rem;
     padding: .5rem .75rem;
+    overflow: visible;
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+
+  .brand {
+    margin-right: auto;
+  }
+
+  .side-nav {
+    order: 3;
+    flex: 0 0 100%;
+    /* A flex item defaults to min-width: auto, so the row-wide navigation would
+       keep its content width and spill out of the panel. Zero lets the ul below
+       scroll instead. */
+    min-width: 0;
   }
 
   .side-nav ul {
@@ -1765,15 +1782,14 @@ td small {
   .side-nav a {
     white-space: nowrap;
   }
+
+  .sidebar-tools {
+    padding-top: 0;
+    border-top: 0;
+  }
 }
 
 @media (max-width: 800px) {
-  .header-inner {
-    flex-wrap: wrap;
-    gap: .35rem;
-    padding: .6rem 0;
-  }
-
   .dashboard-grid {
     grid-template-columns: 1fr;
   }
