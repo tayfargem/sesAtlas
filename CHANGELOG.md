@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.69.0] - 2026-09-30
+
+- feat: Make the left panel the shell's only chrome. Remove the top header and fold its brand, language switch and theme toggle into the left navigation panel, so the panel is the shell's single piece of chrome and the content column gets the full width. The shell grid now spans 'side' across every row and the panel is sticky and full height; below 900px it lies flat above the page, with the brand and the controls sharing the first row and the destinations becoming a horizontally scrollable strip. Update the shell unit test and the UI docs, and drop the now-unused dark-header token.
+
 ## [0.68.5] - 2026-09-30
 
 - fix: stack the data-source and source-analysis sections full width. Rename the two-column split-layout to a single-column stack-layout so the add-source form stacks above the inventory table and the duration histogram stacks above the size histogram, giving each full content width.

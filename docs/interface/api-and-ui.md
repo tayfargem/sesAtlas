@@ -246,8 +246,9 @@ yönlendirilir.
 
 ### Erişilebilirlik ve responsive davranış
 
-Yeni kabuk semantik `header`, `nav`, `main`, `footer` ve `aria-live` bölgeleri
-kullanır. Tüm form alanlarının etiketi vardır, hata mesajları `role=alert`, durum
+Yeni kabuk semantik `nav`, `main`, `footer` ve `aria-live` bölgeleri
+kullanır; marka, dil anahtarı ve tema düğmesi üst çubuk yerine sol paneldedir.
+Tüm form alanlarının etiketi vardır, hata mesajları `role=alert`, durum
 mesajları `role=status` ile sunulur. Odak görünür, dokunma hedefleri en az 44px'dir,
 mobil genişlikte yatay sayfa taşması yerine tek sütun düzeni uygulanır. HTMX
 başarısız olduğunda standart form gönderimi ve tam sayfa gezinmesi çalışır.
