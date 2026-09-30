@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.68.5] - 2026-09-30
+
+- fix: stack the data-source and source-analysis sections full width. Rename the two-column split-layout to a single-column stack-layout so the add-source form stacks above the inventory table and the duration histogram stacks above the size histogram, giving each full content width.
+
 ## [0.68.4] - 2026-09-29
 
 - fix: render verification decisions in the job result card. The verify operation returns a flat {speakerId, decision, similarity, threshold} envelope that the speaker_results filter did not recognize, so the identity gauge and match table were skipped and the ACCEPT/REJECT decision was only visible inside the collapsed raw JSON. The filter now folds that envelope into a single row, mirroring identify, process and bare-candidate results, with a regression test covering all four shapes.

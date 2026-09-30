@@ -434,13 +434,13 @@ small {
   gap: 1rem;
 }
 
-.split-layout {
+/* Sections that read as one column: each takes the full content width
+   instead of being pinned beside a neighbour. Used by the data source page
+   (add-source form above the inventory table) and the source analysis page
+   (duration histogram above the size histogram). */
+.stack-layout {
   display: grid;
-  /* The registered-sources table is the dense element and needs the wide
-     track; the add-source form is a short column beside it. */
-  grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr);
   gap: 1rem;
-  align-items: start;
 }
 
 .card {
@@ -1774,8 +1774,7 @@ td small {
     padding: .6rem 0;
   }
 
-  .dashboard-grid,
-  .split-layout {
+  .dashboard-grid {
     grid-template-columns: 1fr;
   }
 
