@@ -93,14 +93,12 @@ body {
   display: grid;
   grid-template-columns: 15rem minmax(0, 1fr);
   grid-template-areas:
-    "side strip"
     "side main"
     "side footer";
   align-items: start;
 }
 
 .sidebar { grid-area: side; }
-.job-strip { grid-area: strip; }
 .page-shell { grid-area: main; }
 .site-footer { grid-area: footer; }
 
@@ -196,31 +194,38 @@ body {
   border-top: 1px solid var(--line);
 }
 
-.job-strip {  display: flex;
-  min-height: 2.75rem;
+/* The live job/readiness status is panel chrome: under the brand it is a compact
+   wrapped tile rather than the full-width bar it was above the content. The
+   JavaScript updater only replaces its children, so the layout is free to differ
+   from the server-rendered markup. */
+.job-strip {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: .65rem;
-  padding: .4rem 1rem;
-  background: #163b5b;
-  color: #fff;
-  font-size: .86rem;
+  gap: .25rem .5rem;
+  padding: .5rem .6rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--surface-muted);
+  color: var(--pico-color, #182431);
+  font-size: .78rem;
 }
 
 .job-strip a {
   display: inline-flex;
   min-height: 2.75rem;
   align-items: center;
-  color: #fff;
+  color: var(--pico-primary, #1769aa);
   font-weight: 700;
 }
 
 .job-dot {
-  color: #73e2b0;
+  color: #12b76a;
 }
 
 .job-idle {
-  color: #c7d8e8;
+  color: var(--pico-muted-color, #52616d);
 }
 
 .job-slot-note {
@@ -1738,7 +1743,6 @@ td small {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "side"
-      "strip"
       "main"
       "footer";
   }
@@ -1756,11 +1760,25 @@ td small {
   }
 
   .brand {
+    order: 1;
     margin-right: auto;
   }
 
-  .side-nav {
+  .sidebar-tools {
+    order: 2;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  /* The status takes its own full-width row so it does not fight the brand and
+     the controls for the first line. */
+  .job-strip {
     order: 3;
+    flex-basis: 100%;
+  }
+
+  .side-nav {
+    order: 4;
     flex: 0 0 100%;
     /* A flex item defaults to min-width: auto, so the row-wide navigation would
        keep its content width and spill out of the panel. Zero lets the ul below
@@ -1781,11 +1799,6 @@ td small {
 
   .side-nav a {
     white-space: nowrap;
-  }
-
-  .sidebar-tools {
-    padding-top: 0;
-    border-top: 0;
   }
 }
 

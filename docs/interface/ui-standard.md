@@ -190,8 +190,9 @@ persisted choice.
   set ("revisit a sidebar only if destinations grow well past this set") has been met: the
   panel carries ten entries, because Speech to text and Emotion are destinations in their
   own right. The 0.61.0 top bar was replaced by a fixed-width left panel, and as of `0.69.0`
-  the panel is the shell's only chrome: the brand, the language switch and the theme toggle
-  moved into it and the top bar is gone. The shell is a two-column CSS grid and collapses to
+  the panel is the shell's only chrome: the brand, the live job/readiness status, the language
+  switch and the theme toggle moved into it and the top bar is gone. The shell is a two-column
+  CSS grid and collapses to
   one column below 900px, where the panel lies flat above the page with the destinations as a
   horizontally scrollable strip. The inventory lives in
   `_NAV_ITEMS` in `api/routers/ui.py` rather than in the template, so an entry pointing at a
@@ -237,8 +238,9 @@ delivered shares one contract with the API:
   a bordered control that links to the `#job-panel` fragment so selecting a job is visibly
   acknowledged.
 - Since `0.63.0` the primary navigation is a left panel rather than a top bar (§6), and since
-  `0.69.0` that panel is the shell's only chrome: it carries the brand, the language switch and
-  the theme toggle as well as every destination, and there is no top bar. It is
+  `0.69.0` that panel is the shell's only chrome: it carries the brand, the live
+  job/readiness status, the language switch and the theme toggle as well as every destination,
+  and there is no top bar. It is
   built from one router-side inventory, pairs an inline SVG with a visible label on every
   entry, marks the active entry with `aria-current`, keeps a 44px tap target, and becomes a
   horizontal strip below 900px. Speech to text and Emotion are reachable as panel entries
