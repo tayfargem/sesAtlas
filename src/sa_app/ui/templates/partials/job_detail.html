@@ -96,15 +96,15 @@
         <div class="table-wrap result-table">
           <table>
             <caption class="sr-only">{{ t('result.match_table_caption') }}</caption>
-            <thead><tr><th scope="col">{{ t('result.col.speaker') }}</th><th scope="col">{{ t('result.col.metric') }}</th><th scope="col">{{ t('result.col.decision') }}</th><th scope="col">{{ t('result.col.similarity') }}</th><th scope="col">{{ t('result.col.candidate') }}</th><th scope="col">{{ t('result.col.score') }}</th></tr></thead>
+            <thead><tr><th scope="col">{{ t('result.col.speaker') }}</th><th scope="col">{{ t('result.col.metric') }}</th><th scope="col">{{ t('result.col.decision') }}</th><th scope="col">{{ t('result.col.similarity') }}</th><th scope="col">{{ t('result.col.duration') }}</th><th scope="col">{{ t('result.col.candidate') }}</th><th scope="col">{{ t('result.col.score') }}</th></tr></thead>
             <tbody>
               {% for speaker in rows %}
                 {% if speaker.get('candidates') %}
                   {% for candidate in speaker.get('candidates') %}
-                    <tr><td>{{ speaker.get('identity') or speaker.get('speakerLabel', '—') }}</td><td>{{ speaker.get('metric', '—') }}</td><td>{{ speaker.get('decision', '—') }}</td><td>{{ speaker.get('similarity', '—') }}</td><td>{{ candidate.get('speakerId', '—') }}</td><td>{{ candidate.get('similarity', '—') }}</td></tr>
+                    <tr><td>{{ speaker.get('identity') or speaker.get('speakerLabel', '—') }}</td><td>{{ speaker.get('metric', '—') }}</td><td>{{ speaker.get('decision', '—') }}</td><td>{{ speaker.get('similarity', '—') }}</td><td>{{ speaker.get('speechDurationSeconds') | record_duration }}</td><td>{{ candidate.get('speakerId', '—') }}</td><td>{{ candidate.get('similarity', '—') }}</td></tr>
                   {% endfor %}
                 {% else %}
-                  <tr><td>{{ speaker.get('identity') or speaker.get('speakerLabel', '—') }}</td><td>{{ speaker.get('metric', '—') }}</td><td>{{ speaker.get('decision', '—') }}</td><td>{{ speaker.get('similarity', '—') }}</td><td>—</td><td>—</td></tr>
+                  <tr><td>{{ speaker.get('identity') or speaker.get('speakerLabel', '—') }}</td><td>{{ speaker.get('metric', '—') }}</td><td>{{ speaker.get('decision', '—') }}</td><td>{{ speaker.get('similarity', '—') }}</td><td>{{ speaker.get('speechDurationSeconds') | record_duration }}</td><td>—</td><td>—</td></tr>
                 {% endif %}
               {% endfor %}
             </tbody>

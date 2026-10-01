@@ -16,6 +16,7 @@ from urllib.parse import urlencode
 
 import numpy as np
 
+from sa_app.audio_duration import DurationProbe
 from sa_app.config.assembly import ApplicationConfig
 from sa_app.data_sources import DataSourceRegistry, folder_inventory
 from sa_app.orchestration.services import ApplicationServices
@@ -73,8 +74,12 @@ AUDIO_CHOICE_LIMIT = 1000
 
 
 def source_audio_choices(
-    registry: DataSourceRegistry, source_id: str, *, limit: int | None = None
-) -> tuple[list[dict[str, str]], int]:
+    registry: DataSourceRegistry,
+    source_id: str,
+    *,
+    limit: int | None = None,
+    probe: DurationProbe | None = None,
+) -> tuple[list[dict[str, Any]], int]:
     """Return safe, source-relative audio choices for a folder source.
 
     Only relative paths are returned to templates. The registry resolves each
@@ -87,15 +92,18 @@ def source_audio_choices(
     a source that has no other recordings.
 
     ``limit`` defaults to :data:`AUDIO_CHOICE_LIMIT`, read at call time so the
-    cap stays a single tunable value.
+    cap stays a single tunable value. ``probe`` adds a per-file duration to each
+    choice for pickers that show it; only the listed choices are probed, so the
+    cost follows the rendered list rather than the whole source.
     """
 
     effective_limit = AUDIO_CHOICE_LIMIT if limit is None else limit
     source = registry.get(source_id)
     if source["sourceType"] != "folder":
         return [], 0
-    inventory = folder_inventory(Path(source["path"]), registry.speaker_pattern(source_id))
-    choices: list[dict[str, str]] = []
+    root = Path(source["path"])
+    inventory = folder_inventory(root, registry.speaker_pattern(source_id))
+    choices: list[dict[str, Any]] = []
     total = 0
     for item in inventory:
         speaker_id = str(item.get("speakerId", ""))
@@ -108,6 +116,9 @@ def source_audio_choices(
                     "relativePath": str(relative_path),
                     "speakerId": speaker_id,
                     "fileName": Path(str(relative_path)).name,
+                    "durationSeconds": (
+                        probe.duration(root / str(relative_path)) if probe is not None else None
+                    ),
                 }
             )
     return choices, total

@@ -130,7 +130,7 @@
                   <li>
                     <a class="folder-link" href="{{ folder_href }}" hx-get="{{ folder_href }}">
                       <span class="folder-name">📁 {{ folder.name }}</span>
-                      <span class="folder-count">{{ folder.file_count }} {{ t('src.files') }}</span>
+                      <span class="folder-count">{{ folder.file_count }} {{ t('src.files') }} · {{ folder.duration_seconds | record_duration }}</span>
                     </a>
                   </li>
                 {% endfor %}

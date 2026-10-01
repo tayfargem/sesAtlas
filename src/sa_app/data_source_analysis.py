@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import soundfile as sf
 
+from sa_app.audio_duration import DurationProbe
 from sa_app.data_sources import AUDIO_SUFFIXES, resolve_speaker_id
 
 #: Half-open ``[from, to)`` duration buckets in seconds; ``None`` means no
@@ -102,6 +102,7 @@ def collect_recording_measures(
     speaker_pattern: re.Pattern[str] | None = None,
     *,
     subpath: str | None = None,
+    probe: DurationProbe | None = None,
 ) -> RecordingMeasures:
     """Probe every audio file under ``root`` (or one of its subfolders) and
     record duration and size.
@@ -114,9 +115,13 @@ def collect_recording_measures(
     ``unreadable_files`` only, without a duration or size entry — registration
     rejects them at load time, before any cut-off is consulted, so no skip
     decision sees them.
+
+    ``probe`` lets a caller that also lists these durations share one read per
+    file instead of probing the same tree twice.
     """
     resolved = root.expanduser().resolve()
     scan_root = _resolve_scan_root(resolved, subpath)
+    reader = probe or DurationProbe()
     measures = RecordingMeasures()
     for path in sorted(scan_root.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in AUDIO_SUFFIXES:
@@ -128,12 +133,11 @@ def collect_recording_measures(
         ):
             continue
         measures.file_count += 1
-        try:
-            info = sf.info(path)
-        except (RuntimeError, OSError):
+        duration = reader.duration(path)
+        if duration is None:
             measures.unreadable_files += 1
             continue
-        measures.durations.append(max(0.0, float(info.duration)))
+        measures.durations.append(duration)
         measures.sizes.append(path.stat().st_size)
     return measures
 
@@ -149,6 +153,10 @@ class Subfolder:
     #: Number of audio files in this folder's subtree (matching the speaker
     #: pattern when one is set), regardless of header readability.
     file_count: int
+    #: Total readable audio in this folder's subtree. ``None`` when no probe was
+    #: supplied, which keeps this a navigation aid for callers that do not pay
+    #: for a header read per file.
+    duration_seconds: float | None = None
 
 
 def list_subfolders(
@@ -156,13 +164,14 @@ def list_subfolders(
     speaker_pattern: re.Pattern[str] | None = None,
     *,
     subpath: str | None = None,
+    probe: DurationProbe | None = None,
 ) -> list[Subfolder]:
     """Immediate child folders of the scanned folder, with their file counts.
 
     Uses the same inclusion rules as :func:`collect_recording_measures`, so the
     drill-down list never offers a folder whose files the scan itself would
-    exclude. Counting walks each child's subtree once without probing headers —
-    the count is a navigation hint, not a readability verdict.
+    exclude. Counting walks each child's subtree once; ``probe`` reuses that same
+    walk to read each header for a duration rather than adding a second traversal.
     """
     resolved = root.expanduser().resolve()
     scan_root = _resolve_scan_root(resolved, subpath)
@@ -174,15 +183,21 @@ def list_subfolders(
             and resolve_speaker_id(relative.parts[0], speaker_pattern) is None
         ):
             continue
+        files = [
+            candidate
+            for candidate in entry.rglob("*")
+            if candidate.is_file() and candidate.suffix.lower() in AUDIO_SUFFIXES
+        ]
+        duration_seconds = None
+        if probe is not None:
+            total, _unreadable = probe.total(files)
+            duration_seconds = total
         folders.append(
             Subfolder(
                 name=entry.name,
                 path=relative.as_posix(),
-                file_count=sum(
-                    1
-                    for candidate in entry.rglob("*")
-                    if candidate.is_file() and candidate.suffix.lower() in AUDIO_SUFFIXES
-                ),
+                file_count=len(files),
+                duration_seconds=duration_seconds,
             )
         )
     return folders

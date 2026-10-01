@@ -45,6 +45,7 @@ from sa_app.api.workflows import (
     safe_ui_result,
     source_audio_choices,
 )
+from sa_app.audio_duration import DurationProbe
 from sa_app.benchmark import list_benchmark_runs, load_benchmark_run
 from sa_app.config import save_local_config
 from sa_app.config.assembly import ApplicationConfig
@@ -443,7 +444,21 @@ def _similarity_pct(value: Any) -> float:
     return max(0.0, min(100.0, (score + 1.0) / 2.0 * 100.0))
 
 
+@pass_context
+def _record_duration(context: Any, value: Any) -> str:
+    """Render a record's length, or an em dash when it could not be read.
+
+    ``_duration`` maps ``None`` to zero, which is right for a stored total that is
+    genuinely absent but wrong for a file whose header would not parse: an
+    unreadable recording must not read as "0 s".
+    """
+    if value is None:
+        return "—"
+    return _duration(context, value)
+
+
 templates.env.filters["duration"] = _duration
+templates.env.filters["record_duration"] = _record_duration
 templates.env.filters["bytes"] = _bytes
 templates.env.filters["timestamp"] = _timestamp
 templates.env.filters["utterances"] = _utterances
@@ -729,7 +744,9 @@ def _sources_page(request: Request, *, error: str | None = None, status_code: in
     )
 
 
-def _source_inventory(request: Request, source: dict[str, Any]) -> list[dict[str, Any]]:
+def _source_inventory(
+    request: Request, source: dict[str, Any], *, probe: DurationProbe | None = None
+) -> list[dict[str, Any]]:
     """Load the same lightweight inventory used by the JSON source view."""
 
     state = request.app.state.service_state
@@ -738,7 +755,7 @@ def _source_inventory(request: Request, source: dict[str, Any]) -> list[dict[str
     if not source.get("managed", True):
         return []
     ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
-    return request.app.state.data_sources.inventory(str(source["id"]))
+    return request.app.state.data_sources.inventory(str(source["id"]), probe=probe)
 
 
 def _query_flag(request: Request, name: str) -> bool:
@@ -778,6 +795,8 @@ def _catalog_page(
     try:
         with state.lease() as runtime:
             stats = runtime.repository.list_speaker_model_stats()
+            # Stored in the database, so this column costs no file access.
+            speech_seconds = runtime.repository.speech_duration_by_speaker()
             for row in runtime.repository.list_speakers(include_inactive=include_inactive):
                 external_id = str(row["external_id"])
                 models = [
@@ -796,6 +815,7 @@ def _catalog_page(
                         "speakerType": row["speaker_type"] or "UNSPECIFIED",
                         "active": bool(row["active"]),
                         "profileCount": int(row["profile_count"] or 0),
+                        "speechDurationSeconds": speech_seconds.get(external_id, 0.0),
                         "configMismatch": False,
                         "models": models,
                     }
@@ -1247,7 +1267,7 @@ def _enroll_page(
     inventory_error: str | None = None
     if source is not None:
         try:
-            inventory = _source_inventory(request, source)
+            inventory = _source_inventory(request, source, probe=DurationProbe())
         except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
             inventory_error = str(exc)
     return _render(
@@ -1458,7 +1478,7 @@ def _analyze_page(
     if source is not None:
         try:
             files, file_total = source_audio_choices(
-                request.app.state.data_sources, str(source["id"])
+                request.app.state.data_sources, str(source["id"]), probe=DurationProbe()
             )
         except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
             inventory_error = str(exc)
@@ -1647,7 +1667,10 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
                 else None
             )
             root = Path(source["path"])
-            measures = collect_recording_measures(root, pattern, subpath=subpath)
+            # One probe for the scan and the subfolder list: both walk the same
+            # tree, so sharing it means each header is read once, not twice.
+            probe = DurationProbe()
+            measures = collect_recording_measures(root, pattern, subpath=subpath, probe=probe)
             summary = summarize_recording_distributions(measures)
             effective = state.config.enrollment.effective_audio_config(state.config.audio)
             thresholds = evaluate_registration_thresholds(
@@ -1659,7 +1682,7 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
                 analysis_window_origin=effective.analysis_window_origin,
                 analysis_window_seconds=effective.analysis_window_seconds,
             )
-            subfolder_scan = list_subfolders(root, pattern, subpath=subpath)
+            subfolder_scan = list_subfolders(root, pattern, subpath=subpath, probe=probe)
             subfolder_total = len(subfolder_scan)
             requested_page = request.query_params.get("page", "1").strip()
             try:
@@ -1892,7 +1915,7 @@ def source_inventory_partial(request: Request, source_id: str):
             items = database_inventory(state.config.paths.database.expanduser())
         elif source.get("managed", True):
             ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
-            items = request.app.state.data_sources.inventory(source_id)
+            items = request.app.state.data_sources.inventory(source_id, probe=DurationProbe())
         else:
             items = []
     except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:

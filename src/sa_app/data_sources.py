@@ -17,6 +17,7 @@ import numpy as np
 import soundfile as sf
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from sa_app.audio_duration import DurationProbe
 from sa_app.record_filters import RecordFilters
 
 AUDIO_SUFFIXES = {".aif", ".aiff", ".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"}
@@ -359,11 +360,18 @@ def inspect_source(
 def folder_inventory(
     root: Path,
     speaker_pattern: re.Pattern[str] | None = None,
+    *,
+    probe: DurationProbe | None = None,
 ) -> list[dict[str, Any]]:
     """Return deterministic speaker/audio inventory using first-level folders as identities.
 
     When ``speaker_pattern`` is given, the identity is the pattern's first capture group
     and folders that do not match are excluded entirely.
+
+    ``probe`` is optional because duration costs a header read per file: callers that
+    only need paths (batch processing, execution-time resolution) pass nothing and get
+    ``durationSeconds`` of ``None``. Pages that list records to an operator pass a probe
+    so the list can show how much audio each identity holds.
     """
     resolved = root.resolve()
     if not resolved.is_dir():
@@ -381,7 +389,7 @@ def folder_inventory(
                 continue
             speaker_id = extracted
         grouped.setdefault(speaker_id, []).append(path)
-    return [
+    inventory = [
         {
             "speakerId": speaker_id,
             "fileCount": len(files),
@@ -389,6 +397,13 @@ def folder_inventory(
         }
         for speaker_id, files in sorted(grouped.items())
     ]
+    if probe is not None:
+        # Only present when probed, so a caller that never asked for durations keeps
+        # the exact shape it had before.
+        for item, (_, files) in zip(inventory, sorted(grouped.items()), strict=True):
+            total, _unreadable = probe.total(files)
+            item["durationSeconds"] = total
+    return inventory
 
 
 def database_inventory(path: Path) -> list[dict[str, Any]]:
@@ -584,11 +599,15 @@ class DataSourceRegistry:
             raise KeyError(source_id)
         return source
 
-    def inventory(self, source_id: str) -> list_type[dict[str, Any]]:
+    def inventory(
+        self, source_id: str, *, probe: DurationProbe | None = None
+    ) -> list_type[dict[str, Any]]:
         source = self.get(source_id)
         path = Path(source["path"])
         if source["sourceType"] == "folder":
-            return folder_inventory(path, compile_speaker_pattern(source.get("speakerIdPattern")))
+            return folder_inventory(
+                path, compile_speaker_pattern(source.get("speakerIdPattern")), probe=probe
+            )
         return database_inventory(path)
 
     def speaker_pattern(self, source_id: str) -> re.Pattern[str] | None:

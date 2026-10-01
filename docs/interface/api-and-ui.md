@@ -339,6 +339,23 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
 - Ayarlar alanı iki alt sekmedir. **Servis ayarları** (`/ui/admin/settings`) sık kullanılan
   dokuz anahtarı düzenler; **gelişmiş ayarlar** (`/ui/admin/settings/advanced`) ise şemanın
   tamamını düzenler. Alt sekmeler düz bağlantılardır, JavaScript gerekmez.
+- **Kayıt süresi her kayıt listesinde görünür.** Süre iki ayrı kaynaktan gelir ve
+  arayüz hangisinin geçerli olduğunu ayırt etmez:
+  - **Diskten okunur (ses dosyası olan kayıtlar)**: analiz ekranındaki dosya seçici, kayıt
+    ekranındaki konuşmacı listesi, kaynak başına envanter parçası ve kaynak analizi
+    alt klasör listesi. `soundfile.info` yalnızca **başlık** okur, ses çözmez; değer her
+    istekte günceldir ve saklanmaz. `DurationProbe` istek boyunca önbelleğe alır, bu yüzden
+    aynı ağacı iki kez gezen bir sayfa (kaynak analizi taraması ve alt klasör listesi) dosya
+    başına tek başlık okuması yapar. Bu süzgeç isteğe bağlıdır: süre istenmeyen çağıranlar
+    (yol çözümleme, toplu iş) dosya başına başlık okumaz.
+  - **Veritabanından okunur (kayıt sırasında saklanan konuşmacılar)**: katalog konuşmacı
+    tablosunun süre sütunu, `speaker_references.speech_duration_seconds` toplamıdır. Kayıt
+    sırasında saklanan sesin kendisi tutulmadığı için (bkz. `store_reference_audio`) bu,
+    katalogun bildirebileceği tek uzunluktur; tüm modellerin toplamıdır.
+
+  Okunamayan bir dosya **sıfır saniye olarak değil "—" olarak** gösterilir: başlığı
+  çözülemeyen bir kayıt, uzunluğu sıfır olan bir kayıt değildir. Toplamlar hesaplanırken
+  okunamayan dosya sayısı ayrı tutulur, böylece eksik bir toplam eksiksiz gibi bildirilmez.
 - Uygulama sayfayı yeniden yüklemez: HTMX etkinse ilgili form bölgesi sonuç bildirimi ve
   geçerli değerlerle **yerinde değişir**; gelişmiş bölge yol özet kartını da içerir çünkü
   şema o yolları değiştirebilir. Reddedilen başvuru yazılan değerleri geri yansıtır,

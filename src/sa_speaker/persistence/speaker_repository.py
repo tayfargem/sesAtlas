@@ -581,6 +581,24 @@ class SpeakerRepository:
             )
         return stats
 
+    def speech_duration_by_speaker(self, *, active_only: bool = False) -> dict[str, float]:
+        """Total enrolled speech seconds per speaker, for the catalog's record lists.
+
+        Summed over every embedding model, so a speaker enrolled twice shows the
+        audio it actually holds rather than one model's share. This is a stored
+        figure: the enrollment audio itself is not kept, so this cannot be probed
+        from disk the way a source's files can.
+        """
+        clause = "WHERE s.active=1" if active_only else ""
+        rows = self.db.connection.execute(
+            f"""SELECT s.external_id, COALESCE(SUM(r.speech_duration_seconds), 0)
+                FROM speakers s
+                LEFT JOIN speaker_references r ON r.speaker_id=s.id
+                {clause}
+                GROUP BY s.id"""  # noqa: S608 - clause is a fixed literal, no input
+        ).fetchall()
+        return {str(row[0]): float(row[1]) for row in rows}
+
     def set_speakers_active(self, external_ids: Sequence[str], active: bool) -> list[str]:
         """Soft-delete or restore many speakers in one transaction.
 

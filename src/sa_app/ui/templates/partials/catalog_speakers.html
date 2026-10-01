@@ -30,7 +30,7 @@
     <div class="table-wrap">
       <table>
         <caption class="sr-only">{{ t('cat.table_caption') }}</caption>
-        <thead><tr><th scope="col"><span class="sr-only">{{ t('cat.select') }}</span></th><th scope="col">{{ t('result.col.speaker') }}</th><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('cat.models') }}</th><th scope="col">{{ t('cat.actions') }}</th></tr></thead>
+        <thead><tr><th scope="col"><span class="sr-only">{{ t('cat.select') }}</span></th><th scope="col">{{ t('result.col.speaker') }}</th><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('cat.models') }}</th><th scope="col">{{ t('enr.stat_duration') }}</th><th scope="col">{{ t('cat.actions') }}</th></tr></thead>
         <tbody>
           {% for speaker in speakers %}
             <tr>
@@ -47,6 +47,9 @@
               <td>
                 {% for model in speaker.models %}<span class="badge">{{ model.modelKey }} · {{ model.referenceCount }} ref</span>{% else %}<span class="muted">{{ t('cat.no_profile') }}</span>{% endfor %}
               </td>
+              {# Summed over every model from the database: the enrolled audio itself
+                 is not kept, so this is the only length the catalog can report. #}
+              <td>{{ speaker.speechDurationSeconds | record_duration }}</td>
               <td>
                 <details class="row-actions">
                   <summary>{{ t('cat.edit') }}</summary>
