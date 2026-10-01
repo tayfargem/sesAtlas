@@ -301,12 +301,26 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
     yanında açılır liste bulunur. Ses, `enrollment.store_reference_audio` açıkken kaydedilir;
     kapalıysa ya da dosya yoksa satır oynatıcı sunmaz, "ses kaydedilmemiş" der. Birleştirme
     sonrası yutulan konuşmacının satırı silindiği için saklı sesi artık sunulmaz.
+  - **Benzerlik süzgeci**: "En az benzerlik" alanı `minScore` GET parametresiyle satırları
+    gerçekten gizler — yalnızca onay kutularını temizlemez. **Otomatik** değeri
+    `duplicate_score_threshold` (0.95), yani dedüktörün kendi "birleştirilebilir" dediği
+    eşiğidir: varsayılan görünüm yalnızca o eşiğin üstündeki kümeleri gösterir, zayıf
+    öneriler tek tıkla incelenebilir ama geri alınamaz bir toplu birleştirmeye önceden
+    işaretlenmiş gelmez. Değer 0–1 aralığına kırpılır; sayı olmayan bir `minScore` sessizce
+    otomatik değere düşer. Süzgeç bir GET formudur, birleştirmeyi asla göndermez ve
+    birleştirme formunun dışındadır (HTML iç içe form'a izin vermez).
   - **Toplu seçim**: her satırda onay kutusu vardır ve "Seçilenleri birleştir" işaretlenen
-    çiftleri tek adımda birleştirir. Birbirine bağlı satırlar (A~B ile B~C gibi) tek bir
-    gruba toplanır, çünkü birleştirme yıkıcıdır: bir konuşmacı yutulduğunda silinir, bu
-    yüzden ikinci birleştirme silinmiş kimliğe düşerdi. Her grupta en çok referansı olan
-    konuşmacı korunur (eşitlikte sözlüksel sıra) — dedüktörün kanonik kuralıyla aynı.
-    Ayrıca "Tüm adayları birleştir" tüm grupları tek düğmeyle birleştirir.
+    çiftleri tek adımda birleştirir. "Tümünü seç" / "Seçimi kaldır" yalnızca süzgecin
+    bıraktığı satırlar üzerinde çalışır, böylece önce daraltıp sonra o küme içinden
+    toplu seçmek mümkündür; seçim sayacı canlı olarak güncellenir. Birbirine bağlı
+    satırlar (A~B ile B~C gibi) tek bir gruba toplanır, çünkü birleştirme yıkıcıdır: bir
+    konuşmacı yutulduğunda silinir, bu yüzden ikinci birleştirme silinmiş kimliğe
+    düşerdi. Her grupta en çok referansı olan konuşmacı korunur (eşitlikte sözlüksel sıra) —
+    dedüktörün kanonik kuralıyla aynı. Ayrıca "Tüm adayları birleştir" tüm grupları tek
+    düğmeyle birleştirir.
+
+  Süzgeç eşiğin üstünde hiç eşleşme bırakırsa kart "bu benzerlik değerinin üzerinde
+  eşleşme yok" der ve otomatik değere dönüş yolu sunar — katalogu temiz diye bildirmez.
 
   Birleştirme sonrası referanslar taşınır, birebir yinelenen ses atılır, centroid'ler ve
   aktif referans seti yeniden hesaplanır ve arama indeksi bir kez yeniden kurulur. Denetim

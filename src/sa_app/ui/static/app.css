@@ -1728,6 +1728,38 @@ a.pagination-link:hover {
   padding: 0 1.25rem 1.25rem;
 }
 
+/* The score filter and the select tools sit above the table, not inside the merge
+   form: one form cannot nest in another, and the filter must not post a merge. */
+.duplicate-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1.25rem 1rem;
+}
+
+.duplicate-filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  align-items: center;
+  margin: 0;
+}
+
+.duplicate-filter-form input[type="number"] {
+  width: 6rem;
+  margin: 0;
+  padding: .3rem .5rem;
+}
+
+.duplicate-selection-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  align-items: center;
+}
+
 .duplicate-merge-actions small {
   color: var(--pico-muted-color, #52616d);
 }

@@ -623,6 +623,37 @@
     });
   };
 
+  const bindDuplicateSelection = () => {
+    // The score filter is a GET form, so it only decides which boxes start ticked.
+    // These buttons work on whatever rows that filter left visible, which is the
+    // whole point of narrowing first and then picking within that set.
+    const boxes = () => Array.from(document.querySelectorAll('#duplicate-merge-form input[name="pair"]'));
+    const counter = document.getElementById("duplicate-selection-count");
+    const refreshCount = () => {
+      if (!counter) return;
+      const total = boxes().length;
+      const selected = boxes().filter((box) => box.checked).length;
+      // The template ships the pattern with {selected}/{total} already filled in,
+      // so the count never hard-codes a language here.
+      counter.textContent = (counter.dataset.pattern || "{selected}/{total}")
+        .replace("{selected}", String(selected))
+        .replace("{total}", String(total));
+    };
+    document.querySelectorAll("[data-duplicate-select]").forEach((button) => {
+      if (!(button instanceof HTMLButtonElement) || button.dataset.bound === "true") return;
+      button.dataset.bound = "true";
+      button.addEventListener("click", () => {
+        const on = button.dataset.duplicateSelect === "all";
+        boxes().forEach((box) => {
+          box.checked = on;
+        });
+        refreshCount();
+      });
+    });
+    boxes().forEach((box) => box.addEventListener("change", refreshCount));
+    refreshCount();
+  };
+
   const bindSourcePicker = () => {
     document.querySelectorAll("[data-source-select]").forEach((button) => {
       if (!(button instanceof HTMLButtonElement) || button.dataset.bound === "true") return;
@@ -845,6 +876,7 @@
     initMedia();
     bindAudioPicker();
     bindReferencePlayer();
+    bindDuplicateSelection();
     bindSourcePicker();
     bindCustomSelects();
   });
@@ -852,6 +884,7 @@
     initMedia();
     bindAudioPicker();
     bindReferencePlayer();
+    bindDuplicateSelection();
     bindSourcePicker();
     bindCustomSelects();
   });

@@ -79,6 +79,102 @@ def test_the_report_lists_each_match_compactly_with_a_checkbox(duplicated_catalo
     assert 'name="pair"' not in card.split("<tbody>")[0], "the header carries no match"
 
 
+def test_the_score_filter_starts_from_the_duplicate_threshold(duplicated_catalog) -> None:
+    """Auto = the threshold the detector itself calls safe, so strong rows start ticked."""
+    card = _duplicates_card(duplicated_catalog.get("/ui/catalog?duplicates=1").text)
+
+    assert 'name="minScore"' in card
+    assert 'value="0.95"' in card, "auto is not the duplicate threshold"
+    assert re.search(r'name="pair" value="DUP_A\|DUP_B"[^>]*checked', card), (
+        "an auto-mergeable match starts unticked"
+    )
+
+
+def test_the_default_filter_hides_weaker_matches_until_the_bar_is_lowered(
+    demo_config, tone_factory
+) -> None:
+    """Auto shows only what the detector would auto-merge; suggestions need a lower bar.
+
+    The filter removes rows rather than merely unticking them, which is what makes
+    select-all mean "everything I am looking at".
+    """
+    demo_config.speaker_management.suggestion_score_threshold = 0.1
+    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config.enrollment.min_total_speech_seconds = 0.1
+    with TestClient(create_app(demo_config)) as client:
+        for speaker_id, frequency in (("A", 300), ("C", 990)):
+            wav = tone_factory(f"{speaker_id}.wav", frequency, duration=1.0)
+            response = client.post(
+                "/v1/enrollment",
+                data={"speaker_id": speaker_id},
+                files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+            )
+            assert response.status_code == 200, response.text
+
+        report = client.get("/v1/speakers/duplicates").json()
+        advisory = [
+            pair
+            for pair in report["suggestions"]
+            if {pair["sourceId"], pair["targetId"]} == {"A", "C"}
+        ]
+        assert advisory, "the fixture no longer produces an advisory pair to filter"
+        assert advisory[0]["score"] < report["duplicateThreshold"]
+
+        auto = _duplicates_card(client.get("/ui/catalog?duplicates=1").text)
+        assert 'name="pair" value="A|C"' not in auto, (
+            "a below-threshold suggestion is listed at the default filter"
+        )
+        assert "Bu benzerlik değerinin üzerinde eşleşme yok." in auto
+        # Nothing to select, so the bulk tools and the merge form are not offered.
+        assert 'data-duplicate-select' not in auto
+        assert 'id="duplicate-merge-form"' not in auto
+
+        lowered = _duplicates_card(client.get("/ui/catalog?duplicates=1&minScore=0").text)
+        assert 'name="pair" value="A|C"' in lowered, "a lower bar does not reveal the pair"
+        assert re.search(r'name="pair" value="A\|C"[^>]*checked', lowered), (
+            "a revealed match is not pre-selected"
+        )
+
+
+def test_matching_rows_appear_while_weaker_ones_stay_filtered(demo_config, tone_factory) -> None:
+    """A mixed catalog shows the strong pair and counts the one it is holding back."""
+    demo_config.speaker_management.suggestion_score_threshold = 0.1
+    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config.enrollment.min_total_speech_seconds = 0.1
+    with TestClient(create_app(demo_config)) as client:
+        for speaker_id, frequency in (("A", 300), ("B", 300), ("C", 990)):
+            wav = tone_factory(f"{speaker_id}.wav", frequency, duration=1.0)
+            response = client.post(
+                "/v1/enrollment",
+                data={"speaker_id": speaker_id},
+                files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+            )
+            assert response.status_code == 200, response.text
+
+        card = _duplicates_card(client.get("/ui/catalog?duplicates=1").text)
+        assert 'name="pair" value="A|B"' in card, "the cluster is missing at its own threshold"
+        assert 'name="pair" value="A|C"' not in card
+        assert "eşleşmenin" in card or "Showing" in card, "the held-back rows are not counted"
+
+
+def test_the_score_filter_is_clamped_and_survives_a_bad_value(duplicated_catalog) -> None:
+    for raw, expected in (("5", "1.0"), ("-2", "0.0"), ("nonsense", "0.95")):
+        card = _duplicates_card(
+            duplicated_catalog.get(f"/ui/catalog?duplicates=1&minScore={raw}").text
+        )
+        assert f'value="{expected}"' in card, raw
+
+
+def test_select_all_and_deselect_all_are_offered(duplicated_catalog) -> None:
+    card = _duplicates_card(duplicated_catalog.get("/ui/catalog?duplicates=1").text)
+
+    assert 'data-duplicate-select="all"' in card
+    assert 'data-duplicate-select="none"' in card
+    # They must not be inside the merge form: a filter or a bulk toggle is not part
+    # of the merge payload, and HTML forbids a nested form for the filter.
+    assert card.count("<form") == card.count("</form>")
+
+
 def test_merging_the_selected_match_absorbs_the_other_speaker(duplicated_catalog) -> None:
     merged = duplicated_catalog.post(
         "/ui/catalog/duplicates/merge-selected",

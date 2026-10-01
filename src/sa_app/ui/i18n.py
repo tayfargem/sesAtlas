@@ -57,6 +57,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "common.refresh": {"tr": "Yenile", "en": "Refresh"},
     "common.refreshing": {"tr": "Yenileniyor…", "en": "Refreshing…"},
     "common.save": {"tr": "Kaydet", "en": "Save"},
+    "common.apply": {"tr": "Uygula", "en": "Apply"},
     "common.cancel": {"tr": "Vazgeç", "en": "Cancel"},
     "common.delete": {"tr": "Sil", "en": "Delete"},
     "common.back": {"tr": "Geri", "en": "Back"},
@@ -643,6 +644,26 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "cat.dup.kind.suggestion": {"tr": "öneri", "en": "suggestion"},
     "cat.dup.select_match": {"tr": "eşleşmeyi seç:", "en": "select match"},
+    "cat.dup.min_score": {"tr": "En az benzerlik", "en": "Minimum similarity"},
+    "cat.dup.min_score_hint": {
+        "tr": "Bu değerin üzerindeki eşleşmeler seçilir.",
+        "en": "Matches scoring at or above this value are selected.",
+    },
+    "cat.dup.min_score_auto": {"tr": "Otomatik", "en": "Auto"},
+    "cat.dup.select_all": {"tr": "Tümünü seç", "en": "Select all"},
+    "cat.dup.deselect_all": {"tr": "Seçimi kaldır", "en": "Deselect all"},
+    "cat.dup.selection_count": {
+        "tr": "{selected}/{total} eşleşme seçildi",
+        "en": "{selected} of {total} matches selected",
+    },
+    "cat.dup.shown_of_total": {
+        "tr": "{total} eşleşmenin {shown} tanesi gösteriliyor.",
+        "en": "Showing {shown} of {total} matches.",
+    },
+    "cat.dup.no_matches_above": {
+        "tr": "Bu benzerlik değerinin üzerinde eşleşme yok.",
+        "en": "No match scores at or above this similarity.",
+    },
     "cat.dup.merge_selected": {"tr": "Seçilenleri birleştir", "en": "Merge selected"},
     "cat.dup.merge_selected_hint": {
         "tr": "İşaretlenen eşleşmeler birbirine bağlıysa tek adımda birlikte birleştirilir; "

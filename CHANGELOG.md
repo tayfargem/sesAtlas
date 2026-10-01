@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.81.0] - 2026-10-01
+
+- feat: Score filter and select-all tools for the duplicate match table. The catalog duplicate report gains a minimum-similarity filter that actually removes rows rather than only unticking them, so select-all and deselect-all mean within what is currently shown. Auto is the duplicate threshold, so the default view is only the matches the detector itself would auto-merge and weaker suggestions stay one click away instead of pre-ticked into an irreversible bulk merge. The filter is a GET form outside the merge form, is clamped to 0-1, and falls back to auto on a non-numeric value.
+
 ## [0.80.2] - 2026-10-01
 
 - fix: Keep non-dedicated stereo enrollable and skip short files instead of failing a GSM run. Crosstalk recordings enrolled as {phone}_mono with a None channel index so AudioPreprocessor.streams merges correlated channels instead of the channel-sides mode dropping them; split registration logs and steps over a file the preprocessor rejects rather than failing the batch.
