@@ -604,6 +604,23 @@
     });
   };
 
+  const bindReferencePlayer = () => {
+    // Each retained-recording select sits in the same row as its own player, so a
+    // change swaps that player's source. Without JavaScript the first recording is
+    // already in the player's src, so the row still plays.
+    document.querySelectorAll("select[data-reference-player]").forEach((select) => {
+      if (select.dataset.bound === "true") return;
+      const audio = select.parentElement?.querySelector("audio");
+      if (!audio) return;
+      select.dataset.bound = "true";
+      select.addEventListener("change", () => {
+        if (!select.value) return;
+        audio.src = select.dataset.urlTemplate.replace("%s", select.value);
+        audio.load();
+      });
+    });
+  };
+
   const bindSourcePicker = () => {
     document.querySelectorAll("[data-source-select]").forEach((button) => {
       if (!(button instanceof HTMLButtonElement) || button.dataset.bound === "true") return;
@@ -825,12 +842,14 @@
   document.addEventListener("DOMContentLoaded", () => {
     initMedia();
     bindAudioPicker();
+    bindReferencePlayer();
     bindSourcePicker();
     bindCustomSelects();
   });
   document.addEventListener("htmx:afterSwap", () => {
     initMedia();
     bindAudioPicker();
+    bindReferencePlayer();
     bindSourcePicker();
     bindCustomSelects();
   });

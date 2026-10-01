@@ -54,9 +54,36 @@
 
 {#
   The duplicate cross-check queries every speaker against the whole catalog, so it
-  runs only when asked. The button keeps the page's own filters, and the merge
-  forms post back to a run so the report the operator acted on is still on screen.
+  runs only when asked. One compact row per similarity edge, whatever threshold
+  produced it, because the operator judges a match the same way either way: tick
+  it, or listen to both sides first. The player is the retained enrolment audio;
+  when it was not stored the row says so instead of offering a dead control.
 #}
+{% macro match_speaker(speaker_id, speaker_name, reference_count, audio_names) -%}
+  <div class="duplicate-speaker">
+    <span class="duplicate-speaker-name">{{ speaker_name }}</span>
+    <small>{{ speaker_id }} · {{ reference_count }} {{ t('cat.dup.refs') }}</small>
+    {% if audio_names %}
+      {% set speaker_url = '/ui/catalog/speakers/' ~ speaker_id | urlencode ~ '/reference-audio/' %}
+      <audio class="audio-preview duplicate-player" controls preload="none"
+             aria-label="{{ t('cat.dup.listen') }} {{ speaker_name }}"
+             src="{{ speaker_url }}{{ audio_names[0] | urlencode }}">{{ t('result.audio_unsupported') }}</audio>
+      {% if audio_names | length > 1 %}
+        <label class="sr-only" for="recording-{{ speaker_id | urlencode }}">{{ t('cat.dup.recording') }}</label>
+        <select id="recording-{{ speaker_id | urlencode }}" class="duplicate-recording-select"
+                data-reference-player
+                data-url-template="{{ speaker_url }}{{ '%s' }}"
+                aria-label="{{ t('cat.dup.recording') }} {{ speaker_name }}">
+          {% for name in audio_names %}
+            <option value="{{ name | urlencode }}"{% if loop.first %} selected{% endif %}>{{ name }}</option>
+          {% endfor %}
+        </select>
+      {% endif %}
+    {% else %}
+      <small class="muted">{{ t('cat.dup.audio_missing') }}</small>
+    {% endif %}
+  </div>
+{%- endmacro %}
 <section id="duplicates" class="card">
   <div class="card-heading">
     <div><p class="eyebrow">{{ t('cat.dup.title') }}</p><h2>{{ t('cat.dup.title') }}</h2><p class="lede">{{ t('cat.dup.lede') }}</p></div>
@@ -73,52 +100,44 @@
   {% elif not duplicates.get('enabled') %}
     <p class="muted catalog-note">{{ t('cat.dup.disabled') }}</p>
   {% else %}
-    {% set clusters = duplicates.get('autoMergeCandidates', []) %}
-    {% set pairs = duplicates.get('suggestions', []) %}
+    {% set audio = duplicates.get('audio', {}) %}
     <p class="muted catalog-note">{{ t('cat.check.duplicates') }} · {{ duplicates.get('catalogSize', 0) }}</p>
-    {% if clusters %}
-      <h3>{{ t('cat.dup.clusters') }}</h3>
-      <ul class="issue-list">
-        {% for cluster in clusters %}
-          <li class="issue issue-warn">
-            <strong>{{ t('cat.dup.merge_into') }} {{ cluster.canonicalName }}</strong>
-            <span>
-              {{ cluster.get('memberNames', cluster.memberIds) | join(', ') }}
-              · {{ cluster.memberIds | length }} {{ t('cat.dup.member') }}
-              · {{ t('cat.dup.score') }} {{ cluster.componentScore | round(3) }}
-              · {{ cluster.canonicalId }}: {{ cluster.referenceCounts.get(cluster.canonicalId, 0) }} {{ t('cat.dup.refs') }}
-            </span>
-            <ul class="duplicate-scores">
-              {% for pair in cluster.scores %}
-                <li>{{ pair.sourceName }} ↔ {{ pair.targetName }}: {{ pair.score | round(3) }}</li>
+    {% if matches %}
+      <form id="duplicate-merge-form" method="post" action="/ui/catalog/duplicates/merge-selected">
+        <div class="table-wrap">
+          <table class="duplicate-matches">
+            <caption class="sr-only">{{ t('cat.dup.matches') }}</caption>
+            <thead><tr>
+              <th scope="col"><span class="sr-only">{{ t('cat.dup.select_match') }}</span></th>
+              <th scope="col">{{ t('cat.dup.matches') }}</th>
+              <th scope="col">{{ t('cat.dup.score') }}</th>
+              <th scope="col">{{ t('cat.dup.kind') }}</th>
+            </tr></thead>
+            <tbody>
+              {% for match in matches %}
+                <tr>
+                  <td>
+                    <input type="checkbox" name="pair" value="{{ match.key }}" form="duplicate-merge-form"
+                           aria-label="{{ t('cat.dup.select_match') }} {{ match.sourceName }} ↔ {{ match.targetName }}">
+                  </td>
+                  <td class="duplicate-pair">
+                    {{ match_speaker(match.sourceId, match.sourceName, match.sourceRefs, audio.get(match.sourceId)) }}
+                    <span aria-hidden="true">↔</span>
+                    {{ match_speaker(match.targetId, match.targetName, match.targetRefs, audio.get(match.targetId)) }}
+                  </td>
+                  <td>{{ match.score | round(3) }}</td>
+                  <td><span class="badge {{ 'warning-badge' if match.kind == 'cluster' else '' }}">{{ t('cat.dup.kind.cluster') if match.kind == 'cluster' else t('cat.dup.kind.suggestion') }}</span></td>
+                </tr>
               {% endfor %}
-            </ul>
-            <form method="post" action="/ui/catalog/duplicates/merge-cluster" class="compact-form">
-              <input type="hidden" name="canonical_id" value="{{ cluster.canonicalId }}">
-              {% for member in cluster.memberIds %}<input type="hidden" name="member_ids" value="{{ member }}">{% endfor %}
-              <button class="button danger compact-button" type="submit">{{ t('cat.dup.merge_into') }} {{ cluster.canonicalName }}</button>
-            </form>
-          </li>
-        {% endfor %}
-      </ul>
-    {% endif %}
-    {% if pairs %}
-      <h3>{{ t('cat.dup.suggestions') }}</h3>
-      <ul class="issue-list">
-        {% for pair in pairs %}
-          <li class="issue issue-info">
-            <strong>{{ pair.sourceName }} ↔ {{ pair.targetName }}</strong>
-            <span>{{ t('cat.dup.score') }} {{ pair.score | round(3) }}</span>
-            <form method="post" action="/ui/catalog/duplicates/merge-pair" class="compact-form">
-              <input type="hidden" name="canonical_id" value="{{ pair.canonicalId }}">
-              <input type="hidden" name="duplicate_id" value="{{ pair.sourceId if pair.sourceId != pair.canonicalId else pair.targetId }}">
-              <button class="button secondary compact-button" type="submit">{{ t('cat.dup.merge') }} → {{ pair.canonicalName }}</button>
-            </form>
-          </li>
-        {% endfor %}
-      </ul>
-    {% endif %}
-    {% if not clusters and not pairs %}
+            </tbody>
+          </table>
+        </div>
+        <div class="duplicate-merge-actions">
+          <button class="button danger" type="submit">{{ t('cat.dup.merge_selected') }}</button>
+          <small class="muted">{{ t('cat.dup.merge_selected_hint') }}</small>
+        </div>
+      </form>
+    {% else %}
       <p class="muted catalog-note">{{ t('cat.dup.no_duplicates') }}</p>
     {% endif %}
   {% endif %}

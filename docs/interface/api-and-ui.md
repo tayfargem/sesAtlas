@@ -236,13 +236,21 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
 - `/ui/catalog?duplicates=1`: katalogdaki **yinelenen konuşmacı denetimi**. Denetim her
   konuşmacı imzasını katalogla karşılaştırdığı için (her kişi `dedup_top_k` aday sorgusu)
   varsayılan sayfa çiziminde çalışmaz; operatör "Yinelenenleri denetle" düğmesiyle
-  istediğinde çalışır. Sonuç iki listeye ayrılır:
-  - **Otomatik birleştirme adayları** (`duplicate_score_threshold` üzerindeki bağlantılı
-    bileşenler): kanonik kişi, üyeleri, bileşen skoru ve çift bazlı benzerlikler
-    listelenir; her grup kendi kanonik kimliğine birleştirilebilir, ayrıca tüm adaylar tek
-    düğmeyle birleştirilebilir.
-  - **Benzer imzalı çiftler** (`suggestion_score_threshold`–`duplicate_score_threshold`
-    aralığı): yalnızca öneridir; operatör yönü seçerek tek bir birleştirme yapar.
+  istediğinde çalışır. Sonuç, eşiği ne olursa olsun tek bir sıkı tabloda gelir: her benzerlik
+  çifti bir satır, benzerlik skoru ve iki tarafın konuşmacı kimliği, adı ve referans sayısıyla.
+  Eşikler yalnızca "tür" rozetini ayırır (`otomatik birleştirilebilir` / `öneri`).
+  - **Dinleyerek karar**: her satırın iki tarafında o konuşmacının **kayıt sırasında saklanan
+    referans sesi** çalınır (`/ui/catalog/speakers/{id}/reference-audio/{dosya}`), böylece
+    operatör eşleşmeyi kulakla doğrular. Bir konuşmacının birden çok saklanmış kaydı varsa
+    yanında açılır liste bulunur. Ses, `enrollment.store_reference_audio` açıkken kaydedilir;
+    kapalıysa ya da dosya yoksa satır oynatıcı sunmaz, "ses kaydedilmemiş" der. Birleştirme
+    sonrası yutulan konuşmacının satırı silindiği için saklı sesi artık sunulmaz.
+  - **Toplu seçim**: her satırda onay kutusu vardır ve "Seçilenleri birleştir" işaretlenen
+    çiftleri tek adımda birleştirir. Birbirine bağlı satırlar (A~B ile B~C gibi) tek bir
+    gruba toplanır, çünkü birleştirme yıkıcıdır: bir konuşmacı yutulduğunda silinir, bu
+    yüzden ikinci birleştirme silinmiş kimliğe düşerdi. Her grupta en çok referansı olan
+    konuşmacı korunur (eşitlikte sözlüksel sıra) — dedüktörün kanonik kuralıyla aynı.
+    Ayrıca "Tüm adayları birleştir" tüm grupları tek düğmeyle birleştirir.
 
   Birleştirme sonrası referanslar taşınır, birebir yinelenen ses atılır, centroid'ler ve
   aktif referans seti yeniden hesaplanır ve arama indeksi bir kez yeniden kurulur. Denetim
