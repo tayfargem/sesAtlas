@@ -17,6 +17,8 @@ import numpy as np
 import soundfile as sf
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from sa_app.record_filters import RecordFilters
+
 AUDIO_SUFFIXES = {".aif", ".aiff", ".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"}
 REGISTRY_SCHEMA_VERSION = 1
 FOLDER_LAYOUTS = ("flat", "gsm")
@@ -36,6 +38,7 @@ class DataSourceRecord(BaseModel):
     stats: dict[str, Any]
     speakerIdPattern: str | None = None
     folderLayout: str | None = None
+    recordFilters: RecordFilters | None = None
 
 
 class DataSourceCatalog(BaseModel):
@@ -428,7 +431,8 @@ CREATE TABLE IF NOT EXISTS data_sources (
     updated_at TEXT NOT NULL,
     stats TEXT NOT NULL,
     speaker_id_pattern TEXT,
-    folder_layout TEXT
+    folder_layout TEXT,
+    record_filters TEXT
 );
 """
 
@@ -443,6 +447,12 @@ def _is_sqlite(path: Path) -> bool:
         return False
 
 
+def _filters_column(source: dict[str, Any]) -> str | None:
+    """Serialise a source's ``recordFilters`` for storage, or ``None`` when absent."""
+    filters = source.get("recordFilters")
+    return json.dumps(filters, ensure_ascii=False) if filters is not None else None
+
+
 def _row_to_source(row: sqlite3.Row) -> dict[str, Any]:
     return {
         "id": row["id"],
@@ -454,6 +464,9 @@ def _row_to_source(row: sqlite3.Row) -> dict[str, Any]:
         "stats": json.loads(row["stats"]),
         "speakerIdPattern": row["speaker_id_pattern"],
         "folderLayout": row["folder_layout"],
+        "recordFilters": (
+            json.loads(row["record_filters"]) if row["record_filters"] else None
+        ),
     }
 
 
@@ -468,6 +481,7 @@ def _source_to_row(source: dict[str, Any]) -> tuple[Any, ...]:
         json.dumps(source.get("stats") or {}, ensure_ascii=False),
         source.get("speakerIdPattern"),
         source.get("folderLayout"),
+        _filters_column(source),
     )
 
 
@@ -495,6 +509,11 @@ class DataSourceRegistry:
             connection.execute("PRAGMA journal_mode = WAL")
             connection.execute("PRAGMA busy_timeout = 5000")
             connection.executescript(_REGISTRY_SCHEMA)
+            # Databases created before the record-filter quick set get the
+            # column added in place; PRAGMA table_info is the idempotent check.
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(data_sources)")}
+            if "record_filters" not in columns:
+                connection.execute("ALTER TABLE data_sources ADD COLUMN record_filters TEXT")
             for record in legacy_records:
                 self._insert(connection, record)
             if not in_place_legacy and path.suffix != ".json":
@@ -518,8 +537,8 @@ class DataSourceRegistry:
         connection.execute(
             """INSERT INTO data_sources
                (id, name, path, source_type, enabled, updated_at, stats,
-                speaker_id_pattern, folder_layout)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                speaker_id_pattern, folder_layout, record_filters)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             _source_to_row(source),
         )
 
@@ -627,6 +646,7 @@ class DataSourceRegistry:
                 "updatedAt": _now(),
                 "speakerIdPattern": speaker_id_pattern if compiled is not None else None,
                 "folderLayout": layout,
+                "recordFilters": None,
                 **inspected,
             }
             try:
@@ -710,7 +730,8 @@ class DataSourceRegistry:
                     connection.execute(
                         """UPDATE data_sources SET
                            name = ?, path = ?, source_type = ?, enabled = ?, updated_at = ?,
-                           stats = ?, speaker_id_pattern = ?, folder_layout = ?
+                           stats = ?, speaker_id_pattern = ?, folder_layout = ?,
+                           record_filters = ?
                            WHERE id = ?""",
                         (
                             source["name"],
@@ -721,6 +742,7 @@ class DataSourceRegistry:
                             json.dumps(source.get("stats") or {}, ensure_ascii=False),
                             source.get("speakerIdPattern"),
                             source.get("folderLayout"),
+                            _filters_column(source),
                             source_id,
                         ),
                     )
@@ -735,5 +757,23 @@ class DataSourceRegistry:
             connection = self._ensure_connection()
             with connection:
                 cursor = connection.execute("DELETE FROM data_sources WHERE id = ?", (source_id,))
+            if cursor.rowcount == 0:
+                raise KeyError(source_id)
+
+    def set_record_filters(self, source_id: str, filters: RecordFilters | None) -> None:
+        """Store (or clear) the enrollment record-filter quick set of a source.
+
+        A ``None`` set clears any saved filters, so the source follows the
+        global audio configuration again.
+        """
+        payload = filters.model_dump(mode="json") if filters is not None else None
+        stored = json.dumps(payload, ensure_ascii=False) if payload is not None else None
+        with self._lock:
+            connection = self._ensure_connection()
+            with connection:
+                cursor = connection.execute(
+                    "UPDATE data_sources SET record_filters = ?, updated_at = ? WHERE id = ?",
+                    (stored, _now(), source_id),
+                )
             if cursor.rowcount == 0:
                 raise KeyError(source_id)

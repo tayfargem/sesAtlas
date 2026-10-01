@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.72.0] - 2026-10-01
+
+- feat: Per-source record-filter quick set with live preview on the enroll screen. Each managed folder source can save a quick set of record-filter knobs (minimum duration, head/tail crop window, maximum duration, minimum file size and the over-duration policy) that replaces the base audio configuration for enrollment runs of that source; blank fields keep following the global audio configuration and the standard effective_audio_config folds still apply on top. The set persists on the data-source registry record (recordFilters column, idempotent migration) and is honored by both the UI and the JSON enroll endpoint through a run-scoped EnrollmentService.with_audio_config clone that shares the live service graph. The enroll screen pre-fills the form, saves or clears it via POST /ui/enroll/filters (PRG) and shows the predicted per-cut-off effect while editing via the POST /ui/partials/enroll/filter-preview HTMX partial.
+
 ## [0.71.0] - 2026-10-01
 
 - feat: Compact paginated subfolder list with stats above the browser. Move the recording length/size distribution card above the subfolder browser, and render the subfolder list as a compact multi-column grid with server-side pagination (36 per page, source/path-preserving pager, clamped pages).

@@ -429,3 +429,87 @@ def test_registry_update_changes_folder_layout_and_refreshes_stats(tmp_path, ton
     assert updated["stats"]["phoneCount"] == 2
     with pytest.raises(ValueError, match="folderLayout"):
         registry.update(source["id"], folder_layout="bogus")
+
+
+def test_registry_saves_clears_and_preserves_record_filters(tmp_path, tone_factory):
+    from sa_app.record_filters import RecordFilters
+
+    root = tmp_path / "dataset"
+    root.mkdir()
+    tone_factory("source.wav", 300).replace(root / "sample.wav")
+    registry = DataSourceRegistry(tmp_path / "sources.json")
+    source = registry.add("Dataset", root, "folder")
+    assert source["recordFilters"] is None
+
+    registry.set_record_filters(
+        source["id"], RecordFilters(minDurationSeconds=2.0, cropOrigin="tail")
+    )
+
+    stored = registry.get(source["id"])
+    assert stored["recordFilters"] == {
+        "minDurationSeconds": 2.0,
+        "minSizeBytes": None,
+        "maxDurationSeconds": None,
+        "overDurationPolicy": None,
+        "cropOrigin": "tail",
+        "cropSeconds": None,
+    }
+    # A later update (e.g. a rename) keeps the quick set.
+    registry.update(source["id"], name="Renamed")
+    assert registry.get(source["id"])["recordFilters"]["minDurationSeconds"] == 2.0
+
+    registry.set_record_filters(source["id"], None)
+    assert registry.get(source["id"])["recordFilters"] is None
+    with pytest.raises(KeyError):
+        registry.set_record_filters("missing", None)
+
+
+def test_registry_migrates_a_database_without_record_filters_column(tmp_path):
+    import sqlite3
+
+    from sa_app.record_filters import RecordFilters
+
+    path = tmp_path / "sources.db"
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        """
+        CREATE TABLE data_sources (
+            id TEXT PRIMARY KEY NOT NULL,
+            name TEXT NOT NULL,
+            path TEXT NOT NULL UNIQUE,
+            source_type TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL,
+            stats TEXT NOT NULL,
+            speaker_id_pattern TEXT,
+            folder_layout TEXT
+        );
+        """
+    )
+    connection.execute(
+        """INSERT INTO data_sources
+           (id, name, path, source_type, enabled, updated_at, stats,
+            speaker_id_pattern, folder_layout)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            "legacy",
+            "Legacy",
+            "/tmp/legacy",
+            "folder",
+            1,
+            "2026-01-01T00:00:00+00:00",
+            "{}",
+            None,
+            "flat",
+        ),
+    )
+    connection.commit()
+    connection.close()
+
+    registry = DataSourceRegistry(path)
+    legacy = registry.get("legacy")
+    assert legacy["id"] == "legacy"
+    assert legacy["recordFilters"] is None
+
+    registry.set_record_filters("legacy", RecordFilters(minDurationSeconds=3.0))
+    assert registry.get("legacy")["recordFilters"]["minDurationSeconds"] == 3.0

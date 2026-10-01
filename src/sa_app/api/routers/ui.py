@@ -54,6 +54,7 @@ from sa_app.data_source_analysis import (
     summarize_recording_distributions,
 )
 from sa_app.data_sources import database_inventory
+from sa_app.record_filters import RecordFilters, filters_from_record
 from sa_app.ui.advanced_settings import advanced_field_groups, merge_advanced_form
 from sa_app.ui.i18n import (
     LOCALE_COOKIE,
@@ -424,6 +425,13 @@ _ADMIN_NOTICES = {
     "benchmarks_restored": "notice.benchmark_restored",
 }
 
+#: Notices the enroll page reports after a PRG redirect.
+_ENROLL_NOTICES = {
+    "queued": "notice.enroll_queued",
+    "filters_saved": "notice.filters_saved",
+    "filters_reset": "notice.filters_reset",
+}
+
 #: What the advanced settings form can be asked to do, mapped to the notice its
 #: redirect reports. Keeping both in one place means the router cannot apply a
 #: configuration for an unknown button.
@@ -454,6 +462,12 @@ def _admin_notice(request: Request) -> str:
     """Localized notice of an admin screen, read from the redirect's query."""
     notice = request.query_params.get("notice", "")
     return _msg(request, _ADMIN_NOTICES[notice]) if notice in _ADMIN_NOTICES else ""
+
+
+def _enroll_notice(request: Request) -> str:
+    """Localized notice of the enroll screen, read from the redirect's query."""
+    key = _ENROLL_NOTICES.get(request.query_params.get("notice", ""), "")
+    return _msg(request, key) if key else ""
 
 
 def _config_error(exc: Exception) -> str:
@@ -859,6 +873,59 @@ def _advanced_settings_page(
     )
 
 
+def _record_filter_values(
+    source: dict[str, Any] | None, config: ApplicationConfig
+) -> RecordFilters | None:
+    """Form values for the record-filter quick set of a managed folder source.
+
+    A saved set pre-fills the form; a source without one starts from the global
+    ``audio`` values so the operator sees what a run would do today. Returns
+    ``None`` for sources the quick set does not apply to.
+    """
+    if (
+        source is None
+        or source.get("sourceType") != "folder"
+        or not source.get("managed", True)
+    ):
+        return None
+    return filters_from_record(source) or RecordFilters.from_audio_config(config.audio)
+
+
+def _record_filters_from_form(form: Any) -> RecordFilters | None:
+    """Build the quick set from the enroll form, or ``None`` when nothing is set.
+
+    Blank fields stay ``None`` and follow the global audio configuration. A
+    non-numeric number field raises ``ValueError``; pydantic enforces the
+    remaining bounds.
+    """
+
+    def optional_float(key: str) -> float | None:
+        raw = str(form.get(key, "")).strip()
+        if not raw:
+            return None
+        return float(raw)
+
+    raw_size = str(form.get("min_size_mib", "")).strip()
+    min_size_bytes: int | None = None
+    if raw_size:
+        min_size_bytes = int(round(float(raw_size) * 1024 * 1024))
+    over_policy = str(form.get("over_policy", "")).strip() or None
+    if over_policy is not None and over_policy not in {"reject", "truncate"}:
+        raise ValueError(f"Unsupported over-duration policy: {over_policy}")
+    crop_origin = str(form.get("crop_origin", "")).strip() or None
+    if crop_origin is not None and crop_origin not in {"full", "head", "tail"}:
+        raise ValueError(f"Unsupported crop origin: {crop_origin}")
+    filters = RecordFilters(
+        minDurationSeconds=optional_float("min_duration"),
+        minSizeBytes=min_size_bytes,
+        maxDurationSeconds=optional_float("max_duration"),
+        overDurationPolicy=over_policy,
+        cropOrigin=crop_origin,
+        cropSeconds=optional_float("crop_seconds"),
+    )
+    return filters if filters.model_dump(exclude_none=True) else None
+
+
 def _enroll_page(
     request: Request,
     *,
@@ -892,9 +959,8 @@ def _enroll_page(
             "inventory": inventory,
             "error": error or inventory_error,
             "unusable_notice": _unusable_source_notice(request, sources, source_id, source),
-            "notice": _msg(request, "notice.enroll_queued")
-            if request.query_params.get("notice") == "queued"
-            else "",
+            "filter_values": _record_filter_values(source, state.config),
+            "notice": _enroll_notice(request),
         },
         status_code=status_code,
     )
@@ -1900,6 +1966,120 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
         )
     background_tasks.add_task(_run_ui_enrollment, request.app, source_id, payload, handle)
     return RedirectResponse(f"/ui/jobs?job={handle.job_id}&notice=queued", status_code=303)
+
+
+@router.post("/ui/enroll/filters", include_in_schema=False)
+async def save_enrollment_filters_ui(request: Request):
+    """Save or clear the record-filter quick set of a managed folder source.
+
+    The quick set lives on the registry record, so enrollment runs started from
+    either the UI or the JSON API inherit it; the redirect follows the PRG
+    pattern the other mutating screens use.
+    """
+    form = await request.form()
+    source_id = str(form.get("source_id", "")).strip()
+    state = request.app.state.service_state
+    sources = available_data_sources(request.app.state.data_sources, state.config)
+    source = next((item for item in sources if str(item.get("id")) == source_id), None)
+    if (
+        source is None
+        or source.get("sourceType") != "folder"
+        or not source.get("managed", True)
+        or not source.get("enabled", True)
+    ):
+        return _enroll_page(
+            request,
+            source_id=source_id,
+            error=_msg(request, "error.enroll_unsupported"),
+            status_code=422,
+        )
+    if str(form.get("reset", "")).strip() == "1":
+        request.app.state.data_sources.set_record_filters(source_id, None)
+        return RedirectResponse(
+            f"/ui/enroll?source={source_id}&notice=filters_reset", status_code=303
+        )
+    try:
+        filters = _record_filters_from_form(form)
+    except ValueError:
+        return _enroll_page(
+            request,
+            source_id=source_id,
+            error=_msg(request, "error.filters_invalid"),
+            status_code=422,
+        )
+    except ValidationError as exc:
+        return _enroll_page(
+            request, source_id=source_id, error=_config_error(exc), status_code=422
+        )
+    try:
+        request.app.state.data_sources.set_record_filters(source_id, filters)
+    except KeyError:
+        return _enroll_page(
+            request,
+            source_id=source_id,
+            error=_msg(request, "error.enroll_unsupported"),
+            status_code=422,
+        )
+    return RedirectResponse(
+        f"/ui/enroll?source={source_id}&notice=filters_saved", status_code=303
+    )
+
+
+@router.post("/ui/partials/enroll/filter-preview", include_in_schema=False)
+async def enroll_filter_preview_partial(request: Request):
+    """HTMX fragment predicting the effect of the quick set currently in the form.
+
+    Computed like the JSON analysis endpoint — filters over the global audio
+    configuration, then the enrollment folds on top — so the numbers match what
+    a run started with these filters would do.
+    """
+    form = await request.form()
+    source_id = str(form.get("source_id", "")).strip()
+    state = request.app.state.service_state
+    config = state.config
+    sources = available_data_sources(request.app.state.data_sources, config)
+    source = next((item for item in sources if str(item.get("id")) == source_id), None)
+    if (
+        source is None
+        or source.get("sourceType") != "folder"
+        or not source.get("managed", True)
+        or not source.get("enabled", True)
+    ):
+        return _partial(
+            request,
+            "partials/enroll_filter_preview.html",
+            {"error": _msg(request, "enr.filters.preview_unavailable")},
+        )
+    try:
+        filters = _record_filters_from_form(form) or RecordFilters()
+        effective = config.enrollment.effective_audio_config(filters.apply_to(config.audio))
+        ensure_allowed_data_path(source["path"], config.api.allowed_data_roots)
+        measures = collect_recording_measures(
+            Path(source["path"]), request.app.state.data_sources.speaker_pattern(source_id)
+        )
+        evaluation = evaluate_registration_thresholds(
+            measures,
+            min_file_duration_seconds=effective.min_file_duration_seconds,
+            min_file_size_bytes=effective.min_file_size_bytes,
+            max_duration_seconds=effective.max_duration_seconds,
+            over_duration_policy=effective.over_duration_policy,
+            analysis_window_origin=effective.analysis_window_origin,
+            analysis_window_seconds=effective.analysis_window_seconds,
+        )
+    except (
+        TypeError,
+        ValueError,
+        KeyError,
+        OSError,
+        sqlite3.DatabaseError,
+        ValidationError,
+    ) as exc:
+        return _partial(request, "partials/enroll_filter_preview.html", {"error": str(exc)})
+    return _partial(
+        request,
+        "partials/enroll_filter_preview.html",
+        {"evaluation": evaluation, "readable": len(measures.durations)},
+    )
 
 
 @router.post("/ui/analyze", response_class=HTMLResponse, include_in_schema=False)

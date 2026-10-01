@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from sa_core.audio import AudioPreprocessor, load_audio
+from sa_core.config.models import AudioConfig
 from sa_core.diarization.base import SpeakerDiarizer
 from sa_core.diarization.postprocess import intersect_diarization, resolve_overlaps
 from sa_core.exceptions import (
@@ -101,6 +102,38 @@ class EnrollmentService:
         self.app_config = app_config
         self.extraction_config = extract_extraction_config(app_config) if app_config else {}
         self.config_fingerprint = compute_fingerprint(self.extraction_config)
+
+    def with_audio_config(
+        self, audio: AudioConfig, settings: SpeakerSettings | None = None
+    ) -> "EnrollmentService":
+        """Return a run-scoped clone whose preprocessors honor ``audio``.
+
+        The clone shares this service's VAD, embedder, repository, search
+        backend and stores; only the audio contract is replaced and both
+        preprocessors are rebuilt exactly as ``create_speaker_engine`` builds
+        them, so an enrollment run can apply per-source record filters without
+        touching the live service graph. Pass ``settings`` — the application
+        configuration carrying the same ``audio`` — so the extraction
+        fingerprint stays truthful; without it the clone keeps this service's
+        settings for fingerprinting.
+        """
+        return EnrollmentService(
+            self.config,
+            AudioPreprocessor(self.config.effective_audio_config(audio)),
+            self.vad,
+            self.embedder,
+            self.repository,
+            self.search,
+            self.audio_store,
+            self.embedding_config,
+            settings if settings is not None else self.app_config,
+            diarizer=self.diarizer,
+            registration_preprocessor=(
+                AudioPreprocessor(self.config.registration_audio_config(audio))
+                if self.config.register_recordings_split
+                else None
+            ),
+        )
 
     def _stream(self, audio, channel_index: int | None) -> AudioStream:
         if channel_index is not None:

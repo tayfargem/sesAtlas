@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 import sa_speaker.enrollment.service as service_module
+from sa_core.audio import AudioPreprocessor
 from sa_core.exceptions import (
     AudioSkippedError,
     EnrollmentValidationError,
@@ -16,7 +17,11 @@ from sa_core.types import (
     SpeechSegment,
 )
 from sa_core.vad.base import VoiceActivityDetector
-from sa_speaker.config import EnrollmentConfig
+from sa_speaker.config import (
+    EnrollmentConfig,
+    compute_fingerprint,
+    extract_extraction_config,
+)
 from sa_speaker.enrollment.service import EnrollmentService
 from sa_speaker.types import SpeakerProfile
 
@@ -378,3 +383,68 @@ def test_enrollment_all_records_skipped_raises(tmp_path, monkeypatch):
         service.enroll("CUSTOMER_001", [bad])
 
     repository.upsert_profile.assert_not_called()
+
+
+def test_with_audio_config_shares_graph_and_rebuilds_preprocessors(demo_config, tmp_path):
+    audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
+    stream = AudioStream("mono", audio.samples[0], 16000)
+    service, repository, search = _build_service(
+        tmp_path, _enrollment_config(), [stream], [SpeechSegment(0.0, 0.1)]
+    )
+
+    new_audio = demo_config.audio.model_copy(
+        update={"min_file_duration_seconds": 6.0, "analysis_window_origin": "tail"}
+    )
+    settings = demo_config.model_copy(update={"audio": new_audio})
+    clone = service.with_audio_config(new_audio, settings)
+
+    # Heavy components are shared, not rebuilt.
+    assert clone.vad is service.vad
+    assert clone.embedder is service.embedder
+    assert clone.repository is repository
+    assert clone.search is search
+    assert clone.audio_store == service.audio_store
+    assert clone.config is service.config
+    # The audio contract is replaced and the fingerprint follows the settings.
+    assert isinstance(clone.preprocessor, AudioPreprocessor)
+    assert clone.preprocessor.config.min_file_duration_seconds == 6.0
+    assert clone.preprocessor.config.analysis_window_origin == "tail"
+    assert clone.registration_preprocessor is None
+    assert clone.app_config is settings
+    assert clone.config_fingerprint == compute_fingerprint(
+        extract_extraction_config(settings)
+    )
+
+
+def test_with_audio_config_rebuilds_registration_preprocessor_when_split_enabled(
+    demo_config, tmp_path
+):
+    audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
+    stream = AudioStream("mono", audio.samples[0], 16000)
+    config = _enrollment_config()
+    config.register_recordings_split = True
+    service, _, _ = _build_service(tmp_path, config, [stream], [SpeechSegment(0.0, 0.1)])
+
+    clone = service.with_audio_config(demo_config.audio)
+
+    assert isinstance(clone.registration_preprocessor, AudioPreprocessor)
+    assert clone.registration_preprocessor.config.analysis_window_origin == "tail"
+
+
+def test_with_audio_config_keeps_hard_filter_fold_precedence(demo_config, tmp_path):
+    audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
+    stream = AudioStream("mono", audio.samples[0], 16000)
+    config = _enrollment_config()
+    config.hard_filtering = True
+    config.hard_filter_min_seconds = 9.0
+    config.hard_filter_tail_seconds = 4.0
+    service, _, _ = _build_service(tmp_path, config, [stream], [SpeechSegment(0.0, 0.1)])
+
+    # A quick set below the global floor must not weaken the hard filter.
+    new_audio = demo_config.audio.model_copy(update={"min_file_duration_seconds": 1.0})
+    clone = service.with_audio_config(new_audio)
+
+    effective = clone.preprocessor.config
+    assert effective.min_file_duration_seconds == 9.0
+    assert effective.analysis_window_origin == "tail"
+    assert effective.analysis_window_seconds == 4.0

@@ -1,0 +1,47 @@
+<div class="filter-preview" aria-live="polite">
+  {% if error %}
+    <p class="muted">{{ error }}</p>
+  {% elif evaluation %}
+    <p class="eyebrow">{{ t('enr.filters.preview_title') }}</p>
+    <p class="muted small">{{ t('enr.filters.preview_scanned', count=readable) }}</p>
+    <table>
+      <caption class="sr-only">{{ t('enr.filters.preview_title') }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{{ t('src_analysis.col.setting') }}</th>
+          <th scope="col">{{ t('src_analysis.col.effect') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">{{ t('enr.filters.min_duration') }}</th>
+          <td>{{ t('src_analysis.effect.skipped', count=evaluation.skippedByMinDuration.count, ratio=('%.0f' | format(100.0 * evaluation.skippedByMinDuration.ratio)) ) }}</td>
+        </tr>
+        <tr>
+          <th scope="row">{{ t('enr.filters.min_size') }}</th>
+          <td>{{ t('src_analysis.effect.skipped', count=evaluation.skippedByMinSize.count, ratio=('%.0f' | format(100.0 * evaluation.skippedByMinSize.ratio)) ) }}</td>
+        </tr>
+        <tr>
+          <th scope="row">{{ t('enr.filters.max_duration') }}</th>
+          <td>
+            {% if evaluation.overMaxDuration is none %}
+              {{ t('src_analysis.effect.over_max_inactive') }}
+            {% else %}
+              {{ t('src_analysis.effect.over_max', count=evaluation.overMaxDuration.count, ratio=('%.0f' | format(100.0 * evaluation.overMaxDuration.ratio)), policy=evaluation.overDurationPolicy) }}
+            {% endif %}
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">{{ t('src_analysis.cutoff.window') }}</th>
+          <td>
+            {% if evaluation.croppedByWindow is none %}
+              <span class="muted">{{ t('enr.filters.preview_no_window') }}</span>
+            {% else %}
+              {{ t('src_analysis.effect.window', shorter=evaluation.shorterThanWindow.count, cropped=evaluation.croppedByWindow.count) }}
+            {% endif %}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  {% endif %}
+</div>

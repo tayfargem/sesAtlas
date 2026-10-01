@@ -247,6 +247,16 @@ alt klasörler enrollment dışı bırakılıp uyarı listesinde gösterilir.
 `POST /v1/data-sources/{id}/enroll` (seçim telefona göredir) ve
 `POST /v1/data-sources` / `PATCH /v1/data-sources/{id}` gövdesindeki `folderLayout` alanı.
 
+Her klasör kaynağı ayrıca bir **kayıt filtresi hızlı takımı** taşıyabilir
+(`recordFilters` kayıt alanı: `minDurationSeconds`, `minSizeBytes`,
+`maxDurationSeconds`, `overDurationPolicy`, `cropOrigin`, `cropSeconds`). Boş
+alanlar genel `audio` yapılandırmasını izler; kaydedilen değerler kaynak kaydında
+saklanır ve o kaynaktan başlatılan her `enroll` koşusuna uygulanır. Takım, taban
+`audio` değerlerinin yerine geçer; standart enrollment kıvrımları
+(`effective_audio_config`'in katı filtre tabanı ve zorunlu kuyruk penceresi)
+yine üstte önceliğini korur. `/ui/enroll` ekranı bu takımı düzenler (`POST
+/ui/enroll/filters`) ve form değerlerinin net etkisini canlı önizler.
+
 Uzun çağrı kayıtları için `audio.over_duration_policy: truncate` önerilir; aksi halde sınırı aşan
 dosyalar `ERROR` sayılır. Bir GSM numarasının tek bir kanalı çok sayıda uzun çağrı
 içerdiğinde `enrollment.max_total_speech_seconds` (varsayılan 180 sn) üst sınıra ulaşılır.
