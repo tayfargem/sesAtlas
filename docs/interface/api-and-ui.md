@@ -268,6 +268,21 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   ile yerel ses süresine dayanır, isteğe bağlı kütüphane gerektirmez.
 - `/ui/catalog`: konuşmacı kataloğu, arama/filtreleme, referans işlemleri ve
   bütünlük/coherence özetini sunar.
+  **Arama yazdıkça filtreler.** Araç çubuğu hâlâ düz bir GET formudur, yani
+  JavaScript yoksa "Filtrele" (ya da Enter) aynı filtrelenmiş sayfayı verir; HTMX
+  etkinkse aynı alanlar `#catalog-speakers-region` bölgesini değiştirir. Yazma
+  `input delay:300ms` ile kısılır, Enter ve "Pasif kayıtları göster" anında
+  tetikler; kısaltma yoksa her tuş bir sunucu sorgusu olurdu. HTMX isteği
+  `speakersOnly=1` taşır ve **yalnız konuşmacı tablosunu** döndürür: bütünlük kartı
+  ve yinelenen kayıt denetimi tuş başına yeniden çizilmez, denetim ise her konuşmacıyı
+  tüm katalogla karşılaştırdığı için ekranı donduran asıl maliyettir. Bu bayrak
+  olmazsa uç nokta tüm sayfayı döndürür ve bölgenin içine ikinci bir sayfa yuvası
+  gelir. Bölge `partials/catalog_speakers.html` parçasıdır; `catalog.html` onu
+  `{% include %}` ile kendi içine alır, böylece arama sonucu ile sayfanın ürettiği
+  işaretleme aynıdır. Başlık, filtre varken toplamı da bildirir (`1 / 60
+  konuşmacı`) — yalnız eşleşen satırı saymak, katalogun kendisi kadar büyük
+  görünürdü. Eşleşme bulunmayan bir arama boş katalogtan ayrı bir yanıt verir
+  (`cat.nomatch.*`).
 - `/ui/catalog?duplicates=1`: katalogdaki **yinelenen konuşmacı denetimi**. Denetim her
   konuşmacı imzasını katalogla karşılaştırdığı için (her kişi `dedup_top_k` aday sorgusu)
   varsayılan sayfa çiziminde çalışmaz; operatör "Yinelenenleri denetle" düğmesiyle
@@ -321,6 +336,15 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   bir sayfa dil değişiminden sonra aynı durumda geri açılır.
 - Çerez yoksa `Accept-Language` başlığındaki ilk desteklenen etiket, o da yoksa Türkçe
   kullanılır.
+- Tema seçimi **ilk boyamadan önce** uygulanır. `app.js` `defer` ile yüklendiği için
+  ayrıştırma bittikten sonra çalışır; o ana kadar `<html>` üzerinde `data-theme`
+  olmaz ve koyu palet `@media (prefers-color-scheme: dark)` ile devreye girer. Yani
+  işletim sistemi koyu, saklanan seçim açık olduğunda her sayfa yenilemede önce
+  koyu boyanıp sonra açığa dönüyordu. `base.html` içinde, stillerden sonra ve
+  **defer olmayan** kısa bir betik `localStorage`'daki tek anahtarı okuyup
+  `data-theme` ayar; anahtar `app.js` içindeki `THEME_KEY` ile aynıdır ve ikisi
+  birlikte değişmelidir. Depolama erişimi kapalı bir tarayıcıda öznitelik hiç
+  ayarlanmaz ve medya sorgusu her zamanki gibi geçerlidir.
 - Yalnızca sunum katmanı çevrilir: gezinme, başlıklar, form etiketleri, butonlar, tablo
   başlıkları, durum/boş durum metinleri, hata ve başarı bildirimleri ile `aria-label`,
   `title` ve `alt` metinleri. API yolları, alan adları, yapılandırma anahtarları ve

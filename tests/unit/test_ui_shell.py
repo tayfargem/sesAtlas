@@ -351,6 +351,180 @@ def test_an_enrolled_speaker_becomes_a_verify_choice(demo_config, tmp_path) -> N
         assert accepted.text.strip().startswith('<div id="analysis-job-region"')
 
 
+def test_the_stored_theme_is_applied_before_the_first_paint(demo_config) -> None:
+    """The stored choice is set inline, not from the deferred app.js.
+
+    ``app.js`` is deferred, so it runs after parsing. Until then ``<html>`` carries
+    no ``data-theme`` and the dark media query decides: on an OS set to dark with a
+    stored light choice the page painted dark and then corrected itself, which is
+    the "it becomes black, then white again" flash. A regression here means the
+    inline snippet in ``base.html`` was dropped or its key no longer matches
+    ``THEME_KEY`` in ``app.js``.
+    """
+    from importlib.resources import files
+
+    base = files("sa_app.ui.templates").joinpath("base.html").read_text(encoding="utf-8")
+    inline = re.search(r"<script>(?P<body>.*?)</script>", base, re.S | re.I)
+    assert inline, "base.html has no inline theme script"
+    body = inline.group("body")
+    # Not deferred: a deferred snippet runs after parsing, which is the bug.
+    assert "defer" not in body.lower(), "the pre-paint theme snippet must not be deferred"
+    key = re.search(r'getItem\("([^"]+)"\)', body)
+    assert key, "the inline snippet does not read a stored theme"
+    assert key.group(1) in app_js_theme_key(), (
+        f"base.html reads {key.group(1)!r} but app.js uses a different key"
+    )
+    assert "documentElement" in body and "dataset.theme" in body, (
+        "the inline snippet does not set data-theme on <html>"
+    )
+
+
+#: The localStorage key app.js reads, so the template and the script cannot drift.
+_JS_THEME_KEY = re.compile(r'THEME_KEY\s*=\s*"([^"]+)"')
+
+
+def app_js_theme_key() -> str:
+    """The key app.js stores the theme under."""
+    from importlib.resources import files
+
+    source = files("sa_app.ui").joinpath("static/app.js").read_text(encoding="utf-8")
+    found = _JS_THEME_KEY.search(source)
+    assert found, "app.js no longer defines THEME_KEY"
+    return found.group(1)
+
+
+def test_catalog_search_filters_without_pressing_enter(demo_config, tmp_path) -> None:
+    """Typing filters the table; Enter is no longer required.
+
+    The toolbar is still a plain GET form so the no-JS path is unchanged, and the
+    HTMX request carries ``speakersOnly`` so only the table comes back. Without
+    that flag the route returns the whole page and the swap nests a second copy of
+    the page inside the region, duplicating every id on it.
+    """
+    root = tmp_path / "recordings" / "alice"
+    root.mkdir(parents=True)
+    sample_rate = 16000
+    time_axis = np.arange(sample_rate, dtype=np.float32) / sample_rate
+    tone = (0.2 * np.sin(2 * np.pi * 220 * time_axis)).astype(np.float32)
+    sf.write(root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Search", "path": str(root.parent), "sourceType": "folder"},
+        )
+        assert added.status_code == 200
+        source = added.json()["source"]["id"]
+        client.post("/ui/enroll", data={"source_id": source, "selection": "all"})
+
+        page = client.get("/ui/catalog").text
+        assert 'hx-get="/ui/catalog"' in page
+        assert 'hx-target="#catalog-speakers-region"' in page
+        # The debounce is the frozen-screen guard: without it every keystroke
+        # re-queries the server.
+        assert "delay:300ms" in page
+        assert 'hx-vals=\'{"speakersOnly": "1"}\'' in page, (
+            "the HTMX search does not request the table alone"
+        )
+        # The no-JS form is still a GET to the page, not to the partial.
+        assert 'action="/ui/catalog" class="catalog-toolbar"' in page
+        assert 'id="catalog-speakers-region"' in page
+
+        partial = client.get("/ui/catalog?q=alice&speakersOnly=1")
+        assert partial.status_code == 200
+        assert 'id="catalog-speakers-region"' in partial.text
+        # The region alone, not the page around it.
+        assert "integrity" not in partial.text
+        assert "alice" in partial.text
+
+
+def test_a_search_that_matches_nothing_does_not_look_like_an_empty_catalog(
+    demo_config, tmp_path
+) -> None:
+    """No match and no speakers are different answers, so they read differently."""
+    root = tmp_path / "recordings" / "alice"
+    root.mkdir(parents=True)
+    sample_rate = 16000
+    time_axis = np.arange(sample_rate, dtype=np.float32) / sample_rate
+    tone = (0.2 * np.sin(2 * np.pi * 220 * time_axis)).astype(np.float32)
+    sf.write(root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        # With nothing enrolled at all the catalog really is empty.
+        empty = client.get("/ui/catalog?speakersOnly=1").text
+        assert translate("cat.empty.title", "tr") in empty
+
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Search", "path": str(root.parent), "sourceType": "folder"},
+        )
+        assert added.status_code == 200
+        source = added.json()["source"]["id"]
+        client.post("/ui/enroll", data={"source_id": source, "selection": "all"})
+
+        # A populated catalog filtered to nothing must not claim to be empty.
+        miss = client.get("/ui/catalog?q=nobody&speakersOnly=1").text
+        assert translate("cat.nomatch.title", "tr", query="nobody") in miss
+        assert translate("cat.empty.title", "tr") not in miss
+
+
+def test_the_speaker_heading_reports_the_catalog_size_behind_a_filter(
+    demo_config, tmp_path
+) -> None:
+    """A filtered table says how many of the catalog it is showing.
+
+    "1 speaker" reads as the whole catalog; only the region knows the difference
+    between the rows it matched and the rows the catalog holds.
+    """
+    root = tmp_path / "recordings"
+    sample_rate = 16000
+    time_axis = np.arange(sample_rate, dtype=np.float32) / sample_rate
+    tone = (0.2 * np.sin(2 * np.pi * 220 * time_axis)).astype(np.float32)
+    for name in ("alice", "bob"):
+        (root / name).mkdir(parents=True)
+        sf.write(root / name / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Search", "path": str(root), "sourceType": "folder"},
+        )
+        assert added.status_code == 200
+        source = added.json()["source"]["id"]
+        client.post("/ui/enroll", data={"source_id": source, "selection": "all"})
+
+        unfiltered = client.get("/ui/catalog?speakersOnly=1").text
+        assert "2 konuşmacı" in unfiltered
+        assert "2 / 2" not in unfiltered, "an unfiltered table has nothing to compare against"
+
+        filtered = client.get("/ui/catalog?q=alice&speakersOnly=1").text
+        assert re.search(r"1\s*/\s*2", filtered), (
+            "a filtered table does not report the catalog size"
+        )
+
+
+def test_the_swapped_table_is_the_same_markup_the_page_includes(demo_config, tmp_path) -> None:
+    """One partial, two callers, so a search result cannot drift from the page.
+
+    The region is included by ``catalog.html`` and returned on its own for the
+    live search. Two copies of this markup would be the first place a filter or a
+    confirm went missing on one path only.
+    """
+    from importlib.resources import files
+
+    catalog = files("sa_app.ui.templates").joinpath("catalog.html").read_text(encoding="utf-8")
+    assert '{% include "partials/catalog_speakers.html" %}' in catalog
+    # The table itself must not be duplicated into the page any more.
+    assert catalog.count('id="bulk-speakers-form"') == 0, (
+        "the speaker table was copied back into catalog.html"
+    )
+    region = files("sa_app.ui.templates").joinpath("partials/catalog_speakers.html").read_text(
+        encoding="utf-8"
+    )
+    assert 'id="catalog-speakers-region"' in region
+    assert 'id="bulk-speakers-form"' in region
+
+
 def test_a_stale_verify_speaker_is_rejected_rather_than_run(demo_config, tmp_path) -> None:
     """The page may sit open while the catalog changes underneath it.
 
