@@ -715,6 +715,48 @@ def test_catalog_and_admin_views_render_and_manage_speaker(demo_config, tmp_path
         assert applied.status_code == 303
 
 
+def test_admin_runtime_settings_swaps_region_without_full_reload(demo_config, tmp_path):
+    """An HTMX apply swaps the settings region with the notice and the live values."""
+    with TestClient(create_app(demo_config)) as client:
+        applied = client.post(
+            "/ui/admin/settings",
+            data={
+                "app_device": "cpu",
+                "embedding_provider": "fake",
+                "embedding_model": "deterministic",
+                "search_backend": "numpy",
+                "search_metric": "cosine",
+                "inference_executor": "inline",
+                "max_upload_bytes": str(demo_config.api.max_upload_bytes),
+                "allowed_data_roots": str(tmp_path),
+            },
+            headers={"HX-Request": "true"},
+        )
+        assert applied.status_code == 200
+        assert 'id="admin-settings-region"' in applied.text
+        assert "Çalışma zamanı ayarları uygulandı" in applied.text
+        assert 'value="cpu"' in applied.text
+
+        # A rejected apply echoes the typed values back instead of reverting them.
+        rejected = client.post(
+            "/ui/admin/settings",
+            data={
+                "app_device": "cuda:7",
+                "embedding_provider": "fake",
+                "embedding_model": "deterministic",
+                "search_backend": "numpy",
+                "search_metric": "cosine",
+                "inference_executor": "inline",
+                "max_upload_bytes": "not-a-number",
+                "allowed_data_roots": str(tmp_path),
+            },
+            headers={"HX-Request": "true"},
+        )
+        assert rejected.status_code == 422
+        assert 'id="admin-settings-region"' in rejected.text
+        assert 'value="cuda:7"' in rejected.text
+
+
 def test_transcript_utterances_group_adjacent_segments():
     """Adjacent segments merge into one utterance; a long silence starts a new one."""
     from sa_app.api.routers.ui import _utterances
@@ -1086,3 +1128,62 @@ def test_enroll_filter_quick_set_is_not_offered_for_database_sources(demo_config
         assert page.status_code == 200
         assert "Kayıt filtreleri" not in page.text
         assert "/ui/enroll/filters" not in page.text
+
+
+def test_enroll_filter_quick_set_swaps_region_without_full_reload(
+    demo_config, tmp_path, tone_factory
+):
+    """An HTMX save/reset swaps only the filter region and keeps the outcome notice."""
+    source_root = tmp_path / "source"
+    speaker = source_root / "alice"
+    speaker.mkdir(parents=True)
+    tone_factory("sample.wav", 220.0, duration=2.0).replace(speaker / "sample.wav")
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "UI recordings", "path": str(source_root), "sourceType": "folder"},
+        )
+        source_id = added.json()["source"]["id"]
+
+        saved = client.post(
+            "/ui/enroll/filters",
+            data={"source_id": source_id, "min_duration": "3.0", "crop_origin": "tail"},
+            headers={"HX-Request": "true"},
+        )
+        assert saved.status_code == 200
+        # The partial is the region root, not a whole page.
+        assert 'id="enroll-filters-region"' in saved.text
+        assert "Kayıt filtreleri kaydedildi" in saved.text
+        assert 'value="3.0"' in saved.text
+
+        stored = next(
+            item
+            for item in client.get("/v1/data-sources").json()["sources"]
+            if item["id"] == source_id
+        )
+        assert stored["recordFilters"]["minDurationSeconds"] == 3.0
+
+        invalid = client.post(
+            "/ui/enroll/filters",
+            data={"source_id": source_id, "min_duration": "abc"},
+            headers={"HX-Request": "true"},
+        )
+        assert invalid.status_code == 422
+        assert 'id="enroll-filters-region"' in invalid.text
+        assert "geçerli sayısal değer" in invalid.text
+
+        reset = client.post(
+            "/ui/enroll/filters",
+            data={"source_id": source_id, "reset": "1"},
+            headers={"HX-Request": "true"},
+        )
+        assert reset.status_code == 200
+        assert 'id="enroll-filters-region"' in reset.text
+        assert "Kaynak genel ses ayarını izliyor" in reset.text
+        stored = next(
+            item
+            for item in client.get("/v1/data-sources").json()["sources"]
+            if item["id"] == source_id
+        )
+        assert stored["recordFilters"] is None

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.73.0] - 2026-10-01
+
+- feat: No-reload saves for enroll record filters, admin settings and source-analysis drill-down. The three screens that reloaded the whole page on every save or navigation now swap only their region with HTMX, while the no-JavaScript PRG/redirect fallbacks stay unchanged. The enroll record-filter quick set, both admin settings screens (runtime and whole-schema advanced, the latter carrying the paths summary card with it since the schema can change those paths), and the source-analysis subfolder, breadcrumb and pagination drill-down all re-render in place. A rejected submission echoes the typed values back instead of silently reverting, and a successful one reflects the persisted state, re-read from the registry or the service tree.
+
 ## [0.72.0] - 2026-10-01
 
 - feat: Per-source record-filter quick set with live preview on the enroll screen. Each managed folder source can save a quick set of record-filter knobs (minimum duration, head/tail crop window, maximum duration, minimum file size and the over-duration policy) that replaces the base audio configuration for enrollment runs of that source; blank fields keep following the global audio configuration and the standard effective_audio_config folds still apply on top. The set persists on the data-source registry record (recordFilters column, idempotent migration) and is honored by both the UI and the JSON enroll endpoint through a run-scoped EnrollmentService.with_audio_config clone that shares the live service graph. The enroll screen pre-fills the form, saves or clears it via POST /ui/enroll/filters (PRG) and shows the predicted per-cut-off effect while editing via the POST /ui/partials/enroll/filter-preview HTMX partial.

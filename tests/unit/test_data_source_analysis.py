@@ -395,6 +395,38 @@ def test_source_analysis_page_drills_into_subfolder(demo_config, tmp_path):
         assert "path=alice" in deep.text
 
 
+def test_source_analysis_subfolder_navigation_swaps_region_without_reload(
+    demo_config, tmp_path
+):
+    """An HTMX drill-down swaps only the region below the source picker."""
+    root = tmp_path / "corpus"
+    (root / "alice").mkdir(parents=True)
+    write_tone(root / "alice" / "inside.wav", 30.0)
+    write_tone(root / "outside.wav", 15.0)
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Corpus", "path": str(root), "sourceType": "folder"},
+        )
+        source_id = added.json()["source"]["id"]
+
+        # The full page marks the swap region and its links stay plain links.
+        overview = client.get(f"/ui/source-analysis?source={source_id}")
+        assert 'id="analysis-region"' in overview.text
+        assert 'hx-get="/ui/source-analysis?' in overview.text
+
+        partial = client.get(
+            f"/ui/source-analysis?source={source_id}&path=alice",
+            headers={"HX-Request": "true"},
+        )
+        assert partial.status_code == 200
+        assert 'id="analysis-region"' in partial.text
+        assert "<html" not in partial.text
+        assert '<dt>Dosya</dt><dd>1</dd>' in partial.text
+        # The source picker above the region is not part of the swap.
+        assert 'name="source"' not in partial.text
+
+
 def test_source_analysis_page_rejects_parent_traversal(demo_config, analysis_source):
     with TestClient(create_app(demo_config)) as client:
         page = client.get(f"/ui/source-analysis?source={analysis_source}&path=../outside")

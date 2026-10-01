@@ -794,6 +794,70 @@ def _system_snapshot(request: Request) -> tuple[dict[str, Any], str | None]:
         return {}, str(exc)
 
 
+def _runtime_settings_values(config: ApplicationConfig) -> dict[str, Any]:
+    """The runtime-settings form values for the currently active configuration."""
+    return {
+        "app_device": config.app.device,
+        "embedding_provider": config.embedding.provider,
+        "embedding_model": config.embedding.model,
+        "search_backend": config.search.backend,
+        "search_metric": config.search.metric,
+        "max_upload_bytes": config.api.max_upload_bytes,
+        "allow_local_file_dialog": config.api.allow_local_file_dialog,
+        "inference_executor": config.api.inference_executor,
+        "allowed_data_roots": "\n".join(str(item) for item in config.api.allowed_data_roots),
+    }
+
+
+def _admin_settings_form_values(form: Any) -> dict[str, Any]:
+    """The runtime-settings form as submitted, to echo back after a rejection.
+
+    A rejected apply re-renders the form with what the administrator typed, so a
+    typo in one field does not silently revert the other eight.
+    """
+    return {
+        "app_device": str(form.get("app_device", "")),
+        "embedding_provider": str(form.get("embedding_provider", "")),
+        "embedding_model": str(form.get("embedding_model", "")),
+        "search_backend": str(form.get("search_backend", "numpy")),
+        "search_metric": str(form.get("search_metric", "cosine")),
+        "max_upload_bytes": str(form.get("max_upload_bytes", "")),
+        "allow_local_file_dialog": str(form.get("allow_local_file_dialog", "")).lower()
+        in {"1", "true", "yes", "on"},
+        "inference_executor": str(form.get("inference_executor", "subprocess")),
+        "allowed_data_roots": str(form.get("allowed_data_roots", "")),
+    }
+
+
+def _admin_settings_region(
+    request: Request,
+    *,
+    notice: str = "",
+    error: str | None = None,
+    values: dict[str, Any] | None = None,
+    status_code: int = 200,
+):
+    """Render the runtime-settings region for an HTMX swap.
+
+    Without ``values`` the form reflects the active configuration, so a swap
+    right after an apply shows what is actually live rather than what the form
+    sent (an empty roots field, for example, falls back to ``data``).
+    """
+    state = request.app.state.service_state
+    return _partial(
+        request,
+        "partials/admin_settings_form.html",
+        {
+            "settings_values": values
+            if values is not None
+            else _runtime_settings_values(state.config),
+            "form_notice": notice,
+            "form_error": error,
+        },
+        status_code=status_code,
+    )
+
+
 def _admin_page(
     request: Request,
     section: str,
@@ -821,20 +885,20 @@ def _admin_page(
         context["system_status"] = system
         context["error"] = error or system_error
     elif section == "settings":
-        context["settings_values"] = {
-            "app_device": state.config.app.device,
-            "embedding_provider": state.config.embedding.provider,
-            "embedding_model": state.config.embedding.model,
-            "search_backend": state.config.search.backend,
-            "search_metric": state.config.search.metric,
-            "max_upload_bytes": state.config.api.max_upload_bytes,
-            "allow_local_file_dialog": state.config.api.allow_local_file_dialog,
-            "inference_executor": state.config.api.inference_executor,
-            "allowed_data_roots": "\n".join(
-                str(item) for item in state.config.api.allowed_data_roots
-            ),
-        }
+        context["settings_values"] = _runtime_settings_values(state.config)
     return _render(request, "admin.html", context=context, status_code=status_code)
+
+
+def _advanced_form_groups(request: Request, dumped: dict[str, Any]) -> list[dict[str, Any]]:
+    """Translate the whole-schema field groups for the advanced settings form."""
+    return [
+        {
+            "key": group.key,
+            "title": _msg(request, f"adm.group.{group.key}"),
+            "fields": group.fields,
+        }
+        for group in advanced_field_groups(dumped)
+    ]
 
 
 def _advanced_settings_page(
@@ -860,14 +924,36 @@ def _advanced_settings_page(
             "admin_section": "advanced",
             "admin_notice": _admin_notice(request),
             "error": error,
-            "advanced_groups": [
-                {
-                    "key": group.key,
-                    "title": _msg(request, f"adm.group.{group.key}"),
-                    "fields": group.fields,
-                }
-                for group in advanced_field_groups(dumped)
-            ],
+            "advanced_groups": _advanced_form_groups(request, dumped),
+        },
+        status_code=status_code,
+    )
+
+
+def _admin_advanced_region(
+    request: Request,
+    *,
+    notice: str = "",
+    error: str | None = None,
+    values: dict[str, Any] | None = None,
+    status_code: int = 200,
+):
+    """Render the advanced-settings region for an HTMX swap.
+
+    Same value contract as `_advanced_settings_page`: a rejection echoes the
+    typed values back, a success reflects the applied configuration. The paths
+    summary travels with the region because the advanced schema can change it.
+    """
+    state = request.app.state.service_state
+    dumped = state.config.model_dump(mode="json") if values is None else values
+    return _partial(
+        request,
+        "partials/admin_advanced_form.html",
+        {
+            "config": state.config,
+            "advanced_groups": _advanced_form_groups(request, dumped),
+            "form_notice": notice,
+            "form_error": error,
         },
         status_code=status_code,
     )
@@ -924,6 +1010,35 @@ def _record_filters_from_form(form: Any) -> RecordFilters | None:
         cropSeconds=optional_float("crop_seconds"),
     )
     return filters if filters.model_dump(exclude_none=True) else None
+
+
+def _enroll_filters_region(
+    request: Request,
+    source_id: str,
+    *,
+    notice: str = "",
+    error: str | None = None,
+    status_code: int = 200,
+):
+    """Render the record-filter region for an HTMX swap.
+
+    The quick set is re-read from the registry, so a swap right after a save or
+    reset reflects what is actually persisted rather than what the form sent.
+    """
+    state = request.app.state.service_state
+    sources = available_data_sources(request.app.state.data_sources, state.config)
+    source = next((item for item in sources if str(item.get("id")) == source_id), None)
+    return _partial(
+        request,
+        "partials/enroll_filter_form.html",
+        {
+            "selected_source": source,
+            "filter_values": _record_filter_values(source, state.config),
+            "filter_notice": notice,
+            "filter_error": error,
+        },
+        status_code=status_code,
+    )
 
 
 def _enroll_page(
@@ -1378,28 +1493,36 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
             ],
             "default": "duration",
         }
-    return _render(
-        request,
-        "source_analysis.html",
-        context={
-            # The template stem uses an underscore while the panel key is hyphenated.
-            "active_page": "source-analysis",
-            "selected_source": source,
-            "summary": summary,
-            "thresholds": thresholds,
-            "duration_chart": duration_chart,
-            "size_chart": size_chart,
-            "combined_chart": combined_chart,
-            "subfolders": subfolders,
-            "subfolder_total": subfolder_total,
-            "folder_pager": folder_pager,
-            "breadcrumbs": breadcrumbs,
-            "folder_only_notice": folder_only_notice,
-            "error": analysis_error,
-            "unusable_notice": _unusable_source_notice(request, sources, None, source),
-        },
-        status_code=status_code,
-    )
+    unusable_notice = _unusable_source_notice(request, sources, None, source)
+    context = {
+        # The template stem uses an underscore while the panel key is hyphenated.
+        "active_page": "source-analysis",
+        "selected_source": source,
+        "summary": summary,
+        "thresholds": thresholds,
+        "duration_chart": duration_chart,
+        "size_chart": size_chart,
+        "combined_chart": combined_chart,
+        "subfolders": subfolders,
+        "subfolder_total": subfolder_total,
+        "folder_pager": folder_pager,
+        "breadcrumbs": breadcrumbs,
+        "folder_only_notice": folder_only_notice,
+        "error": analysis_error,
+        "unusable_notice": unusable_notice,
+    }
+    if request.headers.get("HX-Request"):
+        # Drill-down navigation from a subfolder, breadcrumb, or pagination link:
+        # only the region below the source picker swaps, so the picker keeps its
+        # selection and the page never reloads. The scan notices repeat here
+        # because the full-page notices live outside the swapped region.
+        return _partial(
+            request,
+            "partials/source_analysis_content.html",
+            {**context, "region_error": analysis_error, "region_unusable_notice": unusable_notice},
+            status_code=status_code,
+        )
+    return _render(request, "source_analysis.html", context=context, status_code=status_code)
 
 
 @router.get("/ui/source-analysis", response_class=HTMLResponse, include_in_schema=False)
@@ -1786,8 +1909,25 @@ def delete_catalog_reference(request: Request, speaker_id: str, reference_id: in
 
 @router.post("/ui/admin/settings", include_in_schema=False)
 async def apply_admin_settings(request: Request):
+    """Apply the runtime settings in place, without a full page reload when HTMX.
+
+    The settings region swaps back with the outcome notice and the values as they
+    are now; without JavaScript the redirect follows the PRG pattern.
+    """
     form = await request.form()
+    hx_request = bool(request.headers.get("HX-Request"))
     state = request.app.state.service_state
+
+    def fail(message: str, status_code: int = 422) -> Any:
+        if hx_request:
+            return _admin_settings_region(
+                request,
+                error=message,
+                values=_admin_settings_form_values(form),
+                status_code=status_code,
+            )
+        return _admin_page(request, "settings", error=message, status_code=status_code)
+
     candidate = state.config.model_copy(deep=True)
     try:
         if "app_device" in form:
@@ -1818,9 +1958,11 @@ async def apply_admin_settings(request: Request):
         validated = ApplicationConfig.model_validate(candidate.model_dump(mode="json"))
         state.apply(validated)
     except (TypeError, ValueError, ValidationError, OSError) as exc:
-        return _admin_page(request, "settings", error=str(exc), status_code=422)
+        return fail(str(exc))
     except Exception as exc:
-        return _admin_page(request, "settings", error=str(exc), status_code=503)
+        return fail(str(exc), status_code=503)
+    if hx_request:
+        return _admin_settings_region(request, notice=_msg(request, "notice.runtime_applied"))
     return RedirectResponse("/ui/admin/settings?notice=applied", status_code=303)
 
 
@@ -1831,34 +1973,44 @@ async def apply_admin_advanced_settings(request: Request):
     Validation always runs first and the typed values survive a rejection, so a
     single wrong number in one section does not cost the rest of the form. Applying
     rebuilds the service tree (models reload), which is why "validate" exists as a
-    separate action.
+    separate action. With HTMX the region swaps back in place with the outcome
+    notice; without JavaScript the redirect follows the PRG pattern.
     """
     form = await request.form()
     state = request.app.state.service_state
+    hx_request = bool(request.headers.get("HX-Request"))
     action = str(form.get("action", "apply")).strip() or "apply"
-    if action not in _ADVANCED_ACTIONS:
+
+    def fail(message: str, *, status_code: int = 422, values: dict[str, Any] | None = None) -> Any:
+        if hx_request:
+            return _admin_advanced_region(
+                request, error=message, values=values, status_code=status_code
+            )
         return _advanced_settings_page(
-            request, error=_msg(request, "error.unknown_settings_action"), status_code=422
+            request, error=message, values=values, status_code=status_code
         )
+
+    if action not in _ADVANCED_ACTIONS:
+        return fail(_msg(request, "error.unknown_settings_action"))
     try:
         merged = merge_advanced_form(state.config, form)
     except (TypeError, ValueError) as exc:
-        return _advanced_settings_page(request, error=_config_error(exc), status_code=422)
+        return fail(_config_error(exc))
     try:
         candidate = ApplicationConfig.model_validate(merged)
     except ValidationError as exc:
-        return _advanced_settings_page(
-            request, error=_config_error(exc), status_code=422, values=merged
-        )
+        return fail(_config_error(exc), values=merged)
     if action != "validate":
         try:
             state.apply(candidate)
             if action == "save":
                 save_local_config(candidate)
         except Exception as exc:
-            return _advanced_settings_page(
-                request, error=_config_error(exc), status_code=503, values=merged
-            )
+            return fail(_config_error(exc), status_code=503, values=merged)
+    if hx_request:
+        return _admin_advanced_region(
+            request, notice=_msg(request, f"notice.{_ADVANCED_ACTIONS[action]}")
+        )
     return RedirectResponse(
         f"/ui/admin/settings/advanced?notice={_ADVANCED_ACTIONS[action]}", status_code=303
     )
@@ -1973,52 +2125,51 @@ async def save_enrollment_filters_ui(request: Request):
     """Save or clear the record-filter quick set of a managed folder source.
 
     The quick set lives on the registry record, so enrollment runs started from
-    either the UI or the JSON API inherit it; the redirect follows the PRG
-    pattern the other mutating screens use.
+    either the UI or the JSON API inherit it. With HTMX the region swaps back
+    in place with the outcome notice; without JavaScript the redirect follows
+    the PRG pattern the other mutating screens use.
     """
     form = await request.form()
     source_id = str(form.get("source_id", "")).strip()
+    hx_request = bool(request.headers.get("HX-Request"))
     state = request.app.state.service_state
     sources = available_data_sources(request.app.state.data_sources, state.config)
     source = next((item for item in sources if str(item.get("id")) == source_id), None)
+
+    def fail(message: str) -> Any:
+        if hx_request:
+            return _enroll_filters_region(request, source_id, error=message, status_code=422)
+        return _enroll_page(request, source_id=source_id, error=message, status_code=422)
+
     if (
         source is None
         or source.get("sourceType") != "folder"
         or not source.get("managed", True)
         or not source.get("enabled", True)
     ):
-        return _enroll_page(
-            request,
-            source_id=source_id,
-            error=_msg(request, "error.enroll_unsupported"),
-            status_code=422,
-        )
+        return fail(_msg(request, "error.enroll_unsupported"))
     if str(form.get("reset", "")).strip() == "1":
         request.app.state.data_sources.set_record_filters(source_id, None)
+        if hx_request:
+            return _enroll_filters_region(
+                request, source_id, notice=_msg(request, "notice.filters_reset")
+            )
         return RedirectResponse(
             f"/ui/enroll?source={source_id}&notice=filters_reset", status_code=303
         )
     try:
         filters = _record_filters_from_form(form)
     except ValueError:
-        return _enroll_page(
-            request,
-            source_id=source_id,
-            error=_msg(request, "error.filters_invalid"),
-            status_code=422,
-        )
+        return fail(_msg(request, "error.filters_invalid"))
     except ValidationError as exc:
-        return _enroll_page(
-            request, source_id=source_id, error=_config_error(exc), status_code=422
-        )
+        return fail(_config_error(exc))
     try:
         request.app.state.data_sources.set_record_filters(source_id, filters)
     except KeyError:
-        return _enroll_page(
-            request,
-            source_id=source_id,
-            error=_msg(request, "error.enroll_unsupported"),
-            status_code=422,
+        return fail(_msg(request, "error.enroll_unsupported"))
+    if hx_request:
+        return _enroll_filters_region(
+            request, source_id, notice=_msg(request, "notice.filters_saved")
         )
     return RedirectResponse(
         f"/ui/enroll?source={source_id}&notice=filters_saved", status_code=303
