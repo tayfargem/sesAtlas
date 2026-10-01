@@ -464,9 +464,7 @@ def _row_to_source(row: sqlite3.Row) -> dict[str, Any]:
         "stats": json.loads(row["stats"]),
         "speakerIdPattern": row["speaker_id_pattern"],
         "folderLayout": row["folder_layout"],
-        "recordFilters": (
-            json.loads(row["record_filters"]) if row["record_filters"] else None
-        ),
+        "recordFilters": (json.loads(row["record_filters"]) if row["record_filters"] else None),
     }
 
 

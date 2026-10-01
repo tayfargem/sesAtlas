@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.76.0] - 2026-10-01
+
+- feat: Keep the operator on the analyze page when a process run starts. Starting an analysis operation no longer navigates to /ui/jobs. Over HTMX the form posts into a new #analysis-job-region on the same page and the job card swaps in there, streaming itself to a terminal result, so the chosen file, operation, metric and speaker ID survive the run and the next one starts without re-selecting them. A rejected submission swaps the same region at its 422/409 status so the error is read next to the form that caused it. Without JavaScript the classic PRG still applies, redirecting back to /ui/analyze with ?job= so the card renders there too.
+
 ## [0.75.0] - 2026-10-01
 
 - feat: Catalog duplicate cross-check and merge actions in the operator UI. The duplicate-speaker detection that already existed behind /v1/speakers/duplicates is now reachable from the catalog page: an on-demand cross-check lists auto-merge clusters with per-pair similarities and advisory signature pairs, and per-cluster, per-pair and merge-all actions absorb speakers, drop identical audio and re-select active references. Adds a Benchmark entry to the left panel.

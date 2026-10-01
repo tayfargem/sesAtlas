@@ -1,0 +1,17 @@
+{# Result region of the analyze page.
+
+   The start form posts into this region, so a queued run lands under the form
+   instead of navigating to /ui/jobs: one operation is usually a step in a series
+   on the same recording, and the card then streams itself to a terminal result
+   here, leaving the operator free to queue the next run straight away. Included
+   by the page, where it starts empty, and returned on its own after a submit.
+
+   `analysis_error` is set only on a swapped rejection. A full page carries the
+   same message through `base.html` instead, so the two paths never show it
+   twice. #}
+<div id="analysis-job-region">
+  {% if analysis_error %}
+    <div class="notice error" role="alert">{{ analysis_error }}</div>
+  {% endif %}
+  {% if job %}{% include "partials/job_detail.html" %}{% endif %}
+</div>

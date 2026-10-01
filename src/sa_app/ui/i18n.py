@@ -516,8 +516,14 @@ CATALOG: dict[str, dict[str, str]] = {
     "ana.start": {"tr": "Analizi başlat", "en": "Start analysis"},
     "ana.back_enroll_short": {"tr": "Kayda dön", "en": "Back to registration"},
     "ana.background_note": {
-        "tr": "İş arka planda çalışır; ilerleme ve sonuç",
-        "en": "The job runs in the background; progress and result are stored on the",
+        "tr": (
+            "İş arka planda çalışır; ilerleme ve sonuç aşağıda görünür,"
+            " İşler sayfasında saklanır."
+        ),
+        "en": (
+            "The job runs in the background; progress and result appear below"
+            " and stay on the Jobs page."
+        ),
     },
     "ana.preview": {"tr": "Dosya önizleme:", "en": "File preview:"},
     "ana.preview_help": {

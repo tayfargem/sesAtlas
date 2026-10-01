@@ -43,7 +43,10 @@
     </dl>
 
     {% if analysis_files %}
-      <form method="post" action="/ui/analyze" class="stack-form workflow-form">
+      {# Posts into the result region below, so a run starts without a page
+         load and the chosen file, operation, metric and speaker survive it. #}
+      <form method="post" action="/ui/analyze" class="stack-form workflow-form"
+            hx-post="/ui/analyze" hx-target="#analysis-job-region" hx-swap="outerHTML">
         <input type="hidden" name="source_id" value="{{ selected_source.id }}">
         <label for="analysis-file">{{ t('ana.file') }}</label>
         <select id="analysis-file" name="relative_path" data-audio-picker required>
@@ -87,12 +90,14 @@
           <button class="button primary" type="submit">{{ t('ana.start') }}</button>
           <a class="button secondary" href="/ui/enroll?source={{ selected_source.id }}">{{ t('ana.back_enroll_short') }}</a>
         </div>
-        <p class="form-status">{{ t('ana.background_note') }} <a href="/ui/jobs">{{ t('shell.nav.jobs') }}</a>.</p>
+        <p class="form-status">{{ t('ana.background_note') }}</p>
       </form>
       <div class="notice">
         <strong>{{ t('ana.preview') }}</strong> {{ t('ana.preview_help') }}
         <audio class="audio-preview" controls preload="none" data-source-id="{{ selected_source.id }}" src="/v1/data-sources/{{ selected_source.id }}/audio?path={{ analysis_files[0].relativePath | urlencode }}"></audio>
       </div>
+      {# After the preview, which points the listener at the player below it. #}
+      {% include "partials/analysis_job.html" %}
     {% else %}
       <div class="notice warning">{{ t('ana.no_files') }}</div>
     {% endif %}
