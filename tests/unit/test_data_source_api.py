@@ -207,3 +207,37 @@ def test_enroll_from_named_gsm_source_enrolls_customer_only(demo_config, tmp_pat
     assert payload["status"] == "COMPLETED"
     assert payload["enrolledCount"] == 1
     assert {item["speakerId"] for item in payload["items"]} == {"05550001122_customer"}
+
+
+def test_enroll_from_flat_source_honors_saved_record_filters(demo_config, tmp_path, tone_factory):
+    from sa_app.record_filters import RecordFilters
+
+    root = tmp_path / "flat"
+    (root / "ali").mkdir(parents=True)
+    tone_factory("short.wav", 440.0, duration=0.2).replace(root / "ali" / "short.wav")
+    tone_factory("long.wav", 440.0, duration=8.0).replace(root / "ali" / "long.wav")
+    client = make_client(demo_config)
+    added = client.post(
+        "/v1/data-sources",
+        json={"name": "Flat", "path": str(root), "sourceType": "folder", "folderLayout": "flat"},
+    )
+    source_id = added.json()["source"]["id"]
+
+    # Without a quick set both recordings enroll for the single speaker.
+    baseline = client.post(f"/v1/data-sources/{source_id}/enroll", json={"selection": "all"})
+    assert baseline.status_code == 200
+    assert baseline.json()["status"] == "COMPLETED"
+    assert baseline.json()["enrolledCount"] == 1
+    assert baseline.json()["items"][0]["fileCount"] == 2
+
+    # A saved quick set replaces the base audio, so the short file is skipped.
+    client.app.state.data_sources.set_record_filters(
+        source_id, RecordFilters(minDurationSeconds=5.0)
+    )
+
+    filtered = client.post(f"/v1/data-sources/{source_id}/enroll", json={"selection": "all"})
+    assert filtered.status_code == 200
+    result = filtered.json()
+    assert result["status"] == "COMPLETED"
+    assert result["items"][0]["fileCount"] == 1
+    assert any("short.wav" in warning for warning in result["items"][0]["warnings"])

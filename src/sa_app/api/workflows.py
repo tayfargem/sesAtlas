@@ -19,6 +19,7 @@ import numpy as np
 from sa_app.config.assembly import ApplicationConfig
 from sa_app.data_sources import DataSourceRegistry, folder_inventory
 from sa_app.orchestration.services import ApplicationServices
+from sa_app.record_filters import run_enrollment_overrides
 from sa_speaker.enrollment import (
     enroll_batch,
     entries_from_directory,
@@ -108,11 +109,19 @@ def enroll_data_source(
     The function is the single implementation used by the JSON source-enroll
     endpoint and by the UI's background submission. It updates ``handle`` at
     the same phase boundaries as the existing batch services and returns a
-    JSON-safe result suitable for a durable job snapshot.
+    JSON-safe result suitable for a durable job snapshot. A record-filter quick
+    set saved on the source is honored by the run-scoped enrollment clone built
+    from it, so the JSON API and the UI inherit per-source filters alike.
     """
 
     source = registry.get(source_id)
     ensure_allowed_data_path(source["path"], config.api.allowed_data_roots)
+
+    enrollment = runtime.enrollment
+    overrides = run_enrollment_overrides(config, source)
+    if overrides is not None:
+        settings, base_audio = overrides
+        enrollment = enrollment.with_audio_config(base_audio, settings)
 
     if source["sourceType"] == "folder" and source.get("folderLayout") == "gsm":
         enrollment_config = config.enrollment
@@ -120,7 +129,7 @@ def enroll_data_source(
             selected_phones = _selected_gsm_phones(payload, Path(source["path"]))
             reports = register_gsm_recordings_split(
                 Path(source["path"]),
-                runtime.enrollment,
+                enrollment,
                 selected_phones=selected_phones or None,
                 progress_cb=lambda done, total, current: _checkpoint_update(
                     handle, done, total, current
@@ -130,8 +139,8 @@ def enroll_data_source(
 
         phones, _warnings = gsm_inventory(
             Path(source["path"]),
-            preprocessor=runtime.enrollment.preprocessor,
-            vad=runtime.enrollment.vad,
+            preprocessor=enrollment.preprocessor,
+            vad=enrollment.vad,
             use_channel_sides=enrollment_config.gsm_use_channel_sides,
             extract_roles=enrollment_config.gsm_extract_roles,
             max_correlation=enrollment_config.gsm_max_correlation,
@@ -142,8 +151,8 @@ def enroll_data_source(
         entries = filter_entries_by_phones(
             entries_from_gsm_directory(
                 Path(source["path"]),
-                preprocessor=runtime.enrollment.preprocessor,
-                vad=runtime.enrollment.vad,
+                preprocessor=enrollment.preprocessor,
+                vad=enrollment.vad,
                 use_channel_sides=enrollment_config.gsm_use_channel_sides,
                 extract_roles=enrollment_config.gsm_extract_roles,
                 max_correlation=enrollment_config.gsm_max_correlation,
@@ -158,7 +167,7 @@ def enroll_data_source(
         handle.update(done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll")
         return serialize(
             enroll_batch(
-                runtime.enrollment,
+                enrollment,
                 entries,
                 source["path"],
                 progress_cb=lambda done, total, current: _checkpoint_update(
@@ -185,7 +194,7 @@ def enroll_data_source(
         handle.update(done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll")
         return serialize(
             enroll_batch(
-                runtime.enrollment,
+                enrollment,
                 entries,
                 source["path"],
                 progress_cb=lambda done, total, current: _checkpoint_update(
@@ -234,7 +243,7 @@ def enroll_data_source(
                 handle.advance(current=speaker_id)
     finally:
         connection.close()
-    runtime.enrollment.rebuild_search_index()
+    enrollment.rebuild_search_index()
     enrolled = sum(item["status"] == "ENROLLED" for item in imported)
     return {
         "status": "COMPLETED" if enrolled == len(imported) else "PARTIAL",

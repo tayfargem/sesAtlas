@@ -670,6 +670,26 @@ a.button.secondary:hover {
   gap: .75rem;
 }
 
+/* Live prediction of the quick set's effect, swapped in by HTMX. */
+.filter-preview {
+  padding: .75rem 0 0;
+  border-top: 1px solid var(--pico-muted-border-color, #d1e0ea);
+  font-size: .85rem;
+}
+
+.filter-preview .eyebrow {
+  margin-bottom: .25rem;
+}
+
+.filter-preview table {
+  margin-top: .5rem;
+  font-size: .82rem;
+}
+
+.filter-preview .muted.small {
+  font-size: .78rem;
+}
+
 .form-status {
   margin: 0;
   color: var(--pico-muted-color, #52616d);

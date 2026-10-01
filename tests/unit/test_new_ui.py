@@ -973,3 +973,116 @@ def test_speaker_results_reads_every_operation_envelope():
     assert _speaker_results({}) == []
     assert _speaker_results(None) == []
     assert _speaker_results([]) == []
+
+
+def test_enroll_record_filter_quick_set_saves_previews_and_resets(
+    demo_config, tmp_path, tone_factory
+):
+    source_root = tmp_path / "recordings"
+    speaker = source_root / "alice"
+    speaker.mkdir(parents=True)
+    tone_factory("sample.wav", 220.0, duration=2.0).replace(speaker / "sample.wav")
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "UI recordings", "path": str(source_root), "sourceType": "folder"},
+        )
+        source_id = added.json()["source"]["id"]
+
+        page = client.get(f"/ui/enroll?source={source_id}")
+        assert page.status_code == 200
+        assert "Kayıt filtreleri" in page.text
+        assert 'name="min_duration"' in page.text
+        assert 'hx-post="/ui/partials/enroll/filter-preview"' in page.text
+
+        saved = client.post(
+            "/ui/enroll/filters",
+            data={
+                "source_id": source_id,
+                "min_duration": "3.0",
+                "min_size_mib": "",
+                "max_duration": "",
+                "over_policy": "",
+                "crop_origin": "tail",
+                "crop_seconds": "4.0",
+            },
+            follow_redirects=False,
+        )
+        assert saved.status_code == 303
+        assert saved.headers["location"] == (
+            f"/ui/enroll?source={source_id}&notice=filters_saved"
+        )
+
+        stored = next(
+            item
+            for item in client.get("/v1/data-sources").json()["sources"]
+            if item["id"] == source_id
+        )
+        assert stored["recordFilters"] == {
+            "minDurationSeconds": 3.0,
+            "minSizeBytes": None,
+            "maxDurationSeconds": None,
+            "overDurationPolicy": None,
+            "cropOrigin": "tail",
+            "cropSeconds": 4.0,
+        }
+
+        prefilled = client.get(f"/ui/enroll?source={source_id}")
+        assert 'name="min_duration"' in prefilled.text and 'value="3.0"' in prefilled.text
+
+        preview = client.post(
+            "/ui/partials/enroll/filter-preview",
+            data={"source_id": source_id, "min_duration": "3.0"},
+            headers={"HX-Request": "true"},
+        )
+        assert preview.status_code == 200
+        assert "Beklenen etki" in preview.text
+
+        invalid = client.post(
+            "/ui/enroll/filters",
+            data={"source_id": source_id, "min_duration": "abc"},
+            follow_redirects=False,
+        )
+        assert invalid.status_code == 422
+        assert "geçerli sayısal değer" in invalid.text
+
+        reset = client.post(
+            "/ui/enroll/filters",
+            data={"source_id": source_id, "reset": "1"},
+            follow_redirects=False,
+        )
+        assert reset.status_code == 303
+        assert f"/ui/enroll?source={source_id}&notice=filters_reset" == reset.headers["location"]
+        stored = next(
+            item
+            for item in client.get("/v1/data-sources").json()["sources"]
+            if item["id"] == source_id
+        )
+        assert stored["recordFilters"] is None
+
+
+def test_enroll_filter_quick_set_is_not_offered_for_database_sources(demo_config, tmp_path):
+    import sqlite3
+
+    database = tmp_path / "records.db"
+    connection = sqlite3.connect(database)
+    connection.execute(
+        "CREATE TABLE enrollment_profiles (id TEXT PRIMARY KEY, speaker_id TEXT)"
+    )
+    connection.commit()
+    connection.close()
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "DB", "path": str(database), "sourceType": "database"},
+        )
+        assert added.status_code == 200
+        source_id = added.json()["source"]["id"]
+
+        page = client.get(f"/ui/enroll?source={source_id}")
+
+        assert page.status_code == 200
+        assert "Kayıt filtreleri" not in page.text
+        assert "/ui/enroll/filters" not in page.text

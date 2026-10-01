@@ -98,7 +98,18 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   kullanır.
 - `/ui/enroll?source=<id>`: kaynak envanterinden tüm, ilk N veya seçili
   konuşmacıları arka planda kaydeder; GSM kaynaklarında rol/kanal ve split
-  kayıt modlarını destekler.
+  kayıt modlarını destekler. Yönetilen **klasör** kaynaklarında sayfa ayrıca
+  kaynağa özel bir **kayıt filtresi hızlı takımı** sunar (asgari süre, asgari
+  dosya boyutu, azami süre, süre aşımı politikası ve baş/son kırpma penceresi).
+  Boş bırakılan alanlar genel `audio` yapılandırmasını izler; kaydedilen değerler
+  kaynağın kayıt kaydında saklanır ve o kaynaktan başlatılan kayıt koşularına
+  uygulanır (standart `enrollment.effective_audio_config` kıvrımları — katı filtre
+  tabanı ve zorunlu kuyruk penceresi — yine üstte geçerlidir). Kart, form
+  değerlerinin o koşuda ne yapacağını **canlı bir önizleme** ile gösterir; önizleme
+  `POST /ui/partials/enroll/filter-preview` parçasından gelir ve kayıt eşikleri
+  kartındaki etki satırlarını yeniden kullanır. Kaydetme/sıfırlama `POST
+  /ui/enroll/filters` uç noktasına PRG yönlendirmesi yapar; hızlı takım kayıt
+  kaydında durduğu için `/v1/data-sources/{id}/enroll` JSON koşusu da onu devralır.
 - `/ui/analyze?source=<id>`: kaynak içinden göreli bir ses dosyası seçerek
   `identify`, `verify`, `process`, `emotion` veya `transcribe` işlemini başlatır.
   İşlem seçimi bir `<select>` değil, her kartında işlemin adı ve tek satırlık

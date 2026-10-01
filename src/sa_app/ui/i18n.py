@@ -425,6 +425,48 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Registration cannot start without a source context.",
     },
 
+    # --- enrolment record filters (per-source quick set) ---------------------
+    "enr.filters.title": {"tr": "Kayıt filtreleri", "en": "Record filters"},
+    "enr.filters.help": {
+        "tr": (
+            "Bu kaynak için hızlı filtreler; boş bırakılan alanlar genel ses "
+            "yapılandırmasını izler. Yalnızca kaydedilen değerler kayıt "
+            "işlemlerine uygulanır."
+        ),
+        "en": (
+            "A quick set for this source; blank fields follow the global audio "
+            "configuration. Only saved values are applied to registration runs."
+        ),
+    },
+    "enr.filters.min_duration": {"tr": "Asgari süre", "en": "Minimum duration"},
+    "enr.filters.min_size": {"tr": "Asgari dosya boyutu", "en": "Minimum file size"},
+    "enr.filters.max_duration": {"tr": "Azami süre", "en": "Maximum duration"},
+    "enr.filters.over_policy": {"tr": "Süre aşımlarında", "en": "Over-duration policy"},
+    "enr.filters.unit_seconds": {"tr": "saniye", "en": "seconds"},
+    "enr.filters.inherit": {"tr": "Geneli izle", "en": "Follow global"},
+    "enr.filters.policy_reject": {"tr": "Kaydı atla", "en": "Skip the recording"},
+    "enr.filters.policy_truncate": {"tr": "Sınırda kes", "en": "Truncate at the limit"},
+    "enr.filters.crop_origin": {"tr": "Kırpma başlangıcı", "en": "Crop origin"},
+    "enr.filters.crop_full": {"tr": "Kırpmadan tümü", "en": "Full, no crop"},
+    "enr.filters.crop_head": {"tr": "Baştan al", "en": "From the head"},
+    "enr.filters.crop_tail": {"tr": "Sondan al", "en": "From the tail"},
+    "enr.filters.crop_seconds": {"tr": "Kırpma penceresi", "en": "Crop window"},
+    "enr.filters.save": {"tr": "Filtreleri kaydet", "en": "Save filters"},
+    "enr.filters.reset": {"tr": "Sıfırla", "en": "Reset filters"},
+    "enr.filters.preview_title": {"tr": "Beklenen etki", "en": "Predicted effect"},
+    "enr.filters.preview_scanned": {
+        "tr": "{count} okunabilir kayıt tarandı.",
+        "en": "{count} readable recordings scanned.",
+    },
+    "enr.filters.preview_no_window": {
+        "tr": "Kırpma penceresi kapalı",
+        "en": "No crop window is active",
+    },
+    "enr.filters.preview_unavailable": {
+        "tr": "Bu kaynak için önizleme hesaplanamıyor.",
+        "en": "Preview is not available for this source.",
+    },
+
     # --- analysis ----------------------------------------------------------
     "ana.title": {"tr": "Ses analizi", "en": "Audio analysis"},
     "ana.lede": {
@@ -685,6 +727,14 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Kayıt işi başlatıldı; ilerlemeyi İşler sayfasından izleyebilirsiniz.",
         "en": "The registration job has started; track it on the Jobs page.",
     },
+    "notice.filters_saved": {
+        "tr": "Kayıt filtreleri kaydedildi.",
+        "en": "Record filters saved.",
+    },
+    "notice.filters_reset": {
+        "tr": "Kaynak genel ses ayarını izliyor.",
+        "en": "The source follows the global audio configuration.",
+    },
     "notice.analysis_queued": {
         "tr": "Analiz işi başlatıldı; ilerlemeyi İşler sayfasından izleyebilirsiniz.",
         "en": "The analysis job has started; track it on the Jobs page.",
@@ -735,6 +785,10 @@ CATALOG: dict[str, dict[str, str]] = {
     "error.enroll_unsupported": {
         "tr": "Bu kaynak türünde kayıt başlatılamaz.",
         "en": "Registration cannot start for this source type.",
+    },
+    "error.filters_invalid": {
+        "tr": "Filtre alanlarına geçerli sayısal değerler girin.",
+        "en": "Enter valid numeric values in the filter fields.",
     },
     "error.pick_source_and_file": {
         "tr": "Kaynak ve ses dosyası seçin.",
