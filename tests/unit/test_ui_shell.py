@@ -518,8 +518,10 @@ def test_the_swapped_table_is_the_same_markup_the_page_includes(demo_config, tmp
     assert catalog.count('id="bulk-speakers-form"') == 0, (
         "the speaker table was copied back into catalog.html"
     )
-    region = files("sa_app.ui.templates").joinpath("partials/catalog_speakers.html").read_text(
-        encoding="utf-8"
+    region = (
+        files("sa_app.ui.templates")
+        .joinpath("partials/catalog_speakers.html")
+        .read_text(encoding="utf-8")
     )
     assert 'id="catalog-speakers-region"' in region
     assert 'id="bulk-speakers-form"' in region

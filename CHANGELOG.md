@@ -2,6 +2,14 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.80.2] - 2026-10-01
+
+- fix: Keep non-dedicated stereo enrollable and skip short files instead of failing a GSM run. Crosstalk recordings enrolled as {phone}_mono with a None channel index so AudioPreprocessor.streams merges correlated channels instead of the channel-sides mode dropping them; split registration logs and steps over a file the preprocessor rejects rather than failing the batch.
+
+## [0.80.2] - 2026-10-01
+
+- fix: Keep non-dedicated stereo recordings enrollable and stop a single short call from abandoning a GSM run. Crosstalk files were being thrown away: the channel-sides mode enrolled only `VALID` recordings, so a folder whose channels are not dedicated to two speakers produced no enrollable speaker at all and raised "produced no enrollable channel speakers". Correlated channels carry one conversation, so there is no side to separate; they now enroll as `{phone}_mono` with a `None` channel index and `AudioPreprocessor.streams` merges them to mono, the same decision the preprocessor already makes for correlated channels elsewhere. The report still labels them `CROSSTALK`, so the CSV and inventory keep showing what was found. Separately, split registration turned the preprocessor's per-file duration and size floors into a fatal error: `enroll_recording` re-raises a skip as `EnrollmentValidationError`, and `register_gsm_recordings_split` let it escape, so one 16.960s call under a 111s floor killed the whole batch. A rejected or speechless recording is now logged, returned as an empty warning-only result and stepped over, so the remaining calls in the folder still register.
+
 ## [0.80.1] - 2026-10-01
 
 - fix: Stop the filter preview from deleting the record-filter quick set. The live preview is a nested hx-post inside the quick-set form, and htmx hands a nested element its ancestor's hx-target. 0.73.0 gave the form hx-target=#enroll-filters-region so a save could swap the card back, so the preview's own innerHTML swap was applied to the region instead of its own box: about fifty milliseconds after load it replaced the region's contents, removing the card, its six inputs and the save/reset buttons and leaving only the preview table. The server response always contained the card, which is why the HTML-level test kept passing while the screen showed nothing. The preview now targets itself with hx-target=this. A browser test asserts the card, the inputs and the save button are still present after the preview has landed, and a template audit confirms no other nested hx-post inherits a form's hx-target.

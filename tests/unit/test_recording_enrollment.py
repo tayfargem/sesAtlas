@@ -7,6 +7,7 @@ registration helper.
 """
 
 import re
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -14,7 +15,7 @@ import pytest
 
 import sa_speaker.enrollment.service as service_module
 from sa_core.config.models import AudioConfig
-from sa_core.exceptions import EnrollmentValidationError
+from sa_core.exceptions import AudioSkippedError, EnrollmentValidationError
 from sa_core.types import (
     AudioData,
     AudioStream,
@@ -343,6 +344,52 @@ def test_register_gsm_recordings_split_honors_phone_selection(tmp_path, monkeypa
     reports = register_gsm_recordings_split(root, service, selected_phones={"05559112233"})
 
     assert [report.recording_id for report in reports] == ["05559112233_call1"]
+
+
+def test_register_gsm_recordings_split_skips_too_short_recordings(tmp_path, monkeypatch):
+    """A file the preprocessor rejects is reported and stepped over, not fatal.
+
+    The duration floor is a per-file rule; one 17s call in a folder of normal
+    calls must not abandon the whole registration run.
+    """
+    root = tmp_path / "gsm"
+    phone = root / "05559112233"
+    phone.mkdir(parents=True)
+    (phone / "call1.wav").write_bytes(b"call-one")
+    (phone / "call2.wav").write_bytes(b"call-two")
+    service, audio, _ = _build(tmp_path, diarizer=_two_persona_diarizer())
+    monkeypatch.setattr(
+        service_module,
+        "load_audio",
+        lambda path: AudioData(audio.samples, audio.sample_rate, Path(path)),
+    )
+
+    def preprocess(value, **kwargs):
+        if value.source.name == "call1.wav":
+            raise AudioSkippedError(
+                "Audio duration 16.960s is below the minimum 111.000s", code="TOO_SHORT"
+            )
+        return value
+
+    service.preprocessor.preprocess.side_effect = preprocess
+
+    reports = register_gsm_recordings_split(root, service)
+
+    assert [report.recording_id for report in reports] == [
+        "05559112233_call1",
+        "05559112233_call2",
+    ]
+    skipped, enrolled = reports
+    assert skipped.personas == []
+    assert skipped.detected_speaker_count == 0
+    assert skipped.total_speech_seconds == 0.0
+    assert "below the minimum" in skipped.warnings[0]
+    # The run continued: the next call was still registered.
+    assert [item.speaker_id for item in enrolled.personas] == [
+        "05559112233_call2_s1",
+        "05559112233_call2_s2",
+    ]
+    assert all(item.status == "ENROLLED" for item in enrolled.personas)
 
 
 def test_registration_audio_config_tail_and_full():

@@ -94,7 +94,7 @@ def test_distinct_channels_are_valid_and_default_to_left_customer(tmp_path, prep
     assert report.valid_recordings == 1
 
 
-def test_identical_channels_flagged_as_crosstalk_and_excluded(tmp_path, preprocessor):
+def test_identical_channels_flagged_as_crosstalk_and_merged_to_mono(tmp_path, preprocessor):
     directory = tmp_path / "05559112233"
     directory.mkdir()
     time = np.arange(SAMPLE_RATE // 2, dtype=np.float32) / SAMPLE_RATE
@@ -107,10 +107,38 @@ def test_identical_channels_flagged_as_crosstalk_and_excluded(tmp_path, preproce
     assert recording.status == "CROSSTALK"
     assert recording.is_crosstalk
     assert "correlation" in (recording.note or "")
-    with pytest.raises(EnrollmentValidationError, match="no enrollable"):
-        entries_from_gsm_directory(
-            tmp_path, preprocessor=preprocessor, vad=PassThroughVad(), use_channel_sides=True
-        )
+    # Correlated channels cannot be split into two speakers, so the recording is
+    # not dropped: it enrolls as one mono-merged speaker of the phone folder.
+    entries = entries_from_gsm_directory(
+        tmp_path, preprocessor=preprocessor, vad=PassThroughVad(), use_channel_sides=True
+    )
+
+    assert [entry.speaker_id for entry in entries] == ["05559112233_mono"]
+    assert entries[0].files == [(directory / "call.wav").resolve()]
+    assert entries[0].channel_indexes == [None]
+
+
+def test_crosstalk_recordings_join_the_mono_entry_of_their_phone_folder(tmp_path, preprocessor):
+    directory = tmp_path / "05559112233"
+    directory.mkdir()
+    time = np.arange(SAMPLE_RATE // 2, dtype=np.float32) / SAMPLE_RATE
+    tone = (0.4 * np.sin(2 * np.pi * 300.0 * time)).astype(np.float32)
+    sf.write(directory / "a.wav", np.column_stack((tone, tone)), SAMPLE_RATE)
+    sf.write(directory / "b.wav", np.column_stack((tone, tone)), SAMPLE_RATE)
+    write_call(directory / "split.wav", left_amplitude=0.8, right_amplitude=0.02)
+
+    entries = entries_from_gsm_directory(
+        tmp_path, preprocessor=preprocessor, vad=PassThroughVad(), use_channel_sides=True
+    )
+
+    by_id = {entry.speaker_id: entry for entry in entries}
+    assert by_id["05559112233_mono"].files == [
+        (directory / "a.wav").resolve(),
+        (directory / "b.wav").resolve(),
+    ]
+    assert by_id["05559112233_mono"].channel_indexes == [None, None]
+    assert "05559112233_left_customer" in by_id
+    assert by_id["05559112233_left_customer"].channel_indexes == [0]
 
 
 def test_majority_vote_assigns_customer_role_per_folder(tmp_path, preprocessor):

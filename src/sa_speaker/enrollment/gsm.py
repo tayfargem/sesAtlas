@@ -10,6 +10,7 @@ enroll each side as its own speaker through the regular batch pipeline.
 """
 
 import csv
+import logging
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,8 @@ from sa_speaker.types import (
 
 from .batch import AUDIO_EXTENSIONS, BatchEnrollmentEntry
 from .service import EnrollmentService
+
+logger = logging.getLogger("sa_speaker.enrollment")
 
 # Filename direction terms that select which stereo channel carries the customer.
 GSM_CUSTOMER_TERM = "gelen"  # left (ch 0) = customer, right (ch 1) = call center
@@ -318,8 +321,11 @@ def entries_from_gsm_directory(
 
     When ``use_channel_sides=True``, the legacy stereo analysis runs instead:
     each valid recording's left/right channel becomes ``{phone}_left_{role}`` /
-    ``{phone}_right_{role}`` after a folder-wide majority vote. ``analysis_output``
-    writes the underlying report as CSV in either mode.
+    ``{phone}_right_{role}`` after a folder-wide majority vote. Crosstalk
+    recordings (both channels carry the same conversation, so there is no side to
+    separate) are enrolled as ``{phone}_mono`` with no channel index, which lets
+    the preprocessor merge them to mono. ``analysis_output`` writes the
+    underlying report as CSV in either mode.
     """
     if use_channel_sides:
         report = analyze_gsm_folder(
@@ -332,27 +338,41 @@ def entries_from_gsm_directory(
         if analysis_output is not None:
             write_gsm_csv_report(report, analysis_output)
         grouped: dict[str, BatchEnrollmentEntry] = {}
+
+        def entry_for(speaker_id: str) -> BatchEnrollmentEntry:
+            entry = grouped.get(speaker_id)
+            if entry is None:
+                entry = BatchEnrollmentEntry(
+                    speaker_id=speaker_id,
+                    files=[],
+                    display_name=speaker_id,
+                )
+                grouped[speaker_id] = entry
+            return entry
+
         for phone in report.phones:
             roles = {
                 0: customer_label if phone.assigned_left_role == "customer" else cc_label,
                 1: cc_label if phone.assigned_left_role == "customer" else customer_label,
             }
             for recording in phone.recordings:
-                if recording.status != "VALID":
-                    continue
-                for channel_index, role in roles.items():
-                    side = "left" if channel_index == 0 else "right"
-                    speaker_id = f"{phone.phone_number}_{side}_{role}"
-                    entry = grouped.get(speaker_id)
-                    if entry is None:
-                        entry = BatchEnrollmentEntry(
-                            speaker_id=speaker_id,
-                            files=[],
-                            display_name=speaker_id,
+                if recording.status == "VALID":
+                    for channel_index, role in roles.items():
+                        side = "left" if channel_index == 0 else "right"
+                        entry = entry_for(f"{phone.phone_number}_{side}_{role}")
+                        entry.files.append(recording.file_path)
+                        entry.channel_indexes.append(channel_index)
+                        entry.recording_ids.append(
+                            f"{phone.phone_number}/{recording.file_path.name}"
                         )
-                        grouped[speaker_id] = entry
+                elif recording.is_crosstalk:
+                    # Both channels carry the same conversation, so neither side is
+                    # a speaker of its own. A None channel index leaves the merge
+                    # to AudioPreprocessor.streams, which collapses correlated
+                    # channels to one mono stream.
+                    entry = entry_for(f"{phone.phone_number}_mono")
                     entry.files.append(recording.file_path)
-                    entry.channel_indexes.append(channel_index)
+                    entry.channel_indexes.append(None)
                     entry.recording_ids.append(f"{phone.phone_number}/{recording.file_path.name}")
         entries = list(grouped.values())
         if not entries:
@@ -655,6 +675,10 @@ def register_gsm_recordings_split(
     come from diarization instead of channel geometry. Persona ids are derived
     deterministically per recording (``544111_s1``, ``544111_s2`` ...).
     ``selected_phones`` restricts the phone-number subdirectories to process.
+
+    A recording the preprocessor rejects (too short, too small) or that holds no
+    usable speech is reported as an empty, warning-only result and the run
+    continues with the next file: one bad call must not abandon the batch.
     """
     source = _require_gsm_root(root)
     directories = sorted(item for item in source.iterdir() if item.is_dir())
@@ -671,7 +695,26 @@ def register_gsm_recordings_split(
         if progress_cb is not None:
             progress_cb(index, len(files), path.name)
         recording_id = f"{path.parent.name}_{path.stem}"
-        reports.append(service.enroll_recording(recording_id, path, rebuild_index=False))
+        try:
+            reports.append(service.enroll_recording(recording_id, path, rebuild_index=False))
+        except EnrollmentValidationError as exc:
+            logger.warning(
+                "gsm_split_skip recording=%s file=%s reason=%s",
+                recording_id,
+                path.name,
+                exc,
+            )
+            reports.append(
+                RecordingEnrollmentResult(
+                    recording_id=recording_id,
+                    source_path=str(path),
+                    detected_speaker_count=0,
+                    split_applied=False,
+                    personas=[],
+                    total_speech_seconds=0.0,
+                    warnings=[str(exc)],
+                )
+            )
     if rebuild_index and reports:
         service.rebuild_search_index()
     return reports
