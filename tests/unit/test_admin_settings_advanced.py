@@ -242,3 +242,34 @@ def test_advanced_page_follows_the_locale_cookie(demo_config) -> None:
     assert translate("adm.advanced", "en") in page.text
     assert translate("adm.advanced", "tr") not in page.text
     assert translate("adm.advanced_validate", "en") in page.text
+
+
+def test_advanced_form_swaps_region_without_full_reload(demo_config) -> None:
+    """An HTMX validate swaps the region and shows the notice, with no redirect."""
+    with TestClient(create_app(demo_config)) as client:
+        response = client.post(
+            "/ui/admin/settings/advanced",
+            data={**_browser_form(demo_config), "action": "validate", "search.top_k": "9"},
+            headers={"HX-Request": "true"},
+        )
+
+    assert response.status_code == 200
+    assert 'id="admin-advanced-region"' in response.text
+    assert translate("notice.advanced_validated", "tr") in response.text
+    # It is a partial, not a whole document.
+    assert "<html" not in response.text
+
+
+def test_rejected_advanced_form_swaps_region_and_keeps_typed_values(demo_config) -> None:
+    with TestClient(create_app(demo_config)) as client:
+        response = client.post(
+            "/ui/admin/settings/advanced",
+            data={**_browser_form(demo_config), "action": "apply", "search.top_k": "0"},
+            headers={"HX-Request": "true"},
+        )
+
+    assert response.status_code == 422
+    assert 'id="admin-advanced-region"' in response.text
+    assert 'id="search-top_k" name="search.top_k" type="number" step="1" min="1" value="0"' in (
+        response.text
+    )

@@ -91,57 +91,7 @@
   </section>
 
   {% if filter_values %}
-    <section class="card narrow-card">
-      <h2>{{ t('enr.filters.title') }}</h2>
-      <form method="post" action="/ui/enroll/filters" class="stack-form">
-        <input type="hidden" name="source_id" value="{{ selected_source.id }}">
-        <p class="muted">{{ t('enr.filters.help') }}</p>
-        <div class="form-grid">
-          <div>
-            <label for="f-min-duration">{{ t('enr.filters.min_duration') }} <small>{{ t('enr.filters.unit_seconds') }}</small></label>
-            <input id="f-min-duration" name="min_duration" type="number" min="0" step="0.1" inputmode="decimal" value="{{ '' if filter_values.minDurationSeconds is none else filter_values.minDurationSeconds }}">
-          </div>
-          <div>
-            <label for="f-min-size">{{ t('enr.filters.min_size') }} <small>MB</small></label>
-            <input id="f-min-size" name="min_size_mib" type="number" min="0" step="0.1" inputmode="decimal" value="{{ '' if filter_values.minSizeBytes is none else (filter_values.minSizeBytes / 1048576) | round(2) }}">
-          </div>
-          <div>
-            <label for="f-max-duration">{{ t('enr.filters.max_duration') }} <small>{{ t('enr.filters.unit_seconds') }}</small></label>
-            <input id="f-max-duration" name="max_duration" type="number" min="0.1" step="0.1" inputmode="decimal" value="{{ '' if filter_values.maxDurationSeconds is none else filter_values.maxDurationSeconds }}">
-          </div>
-          <div>
-            <label for="f-over-policy">{{ t('enr.filters.over_policy') }}</label>
-            <select id="f-over-policy" name="over_policy">
-              <option value="">{{ t('enr.filters.inherit') }}</option>
-              <option value="reject" {% if filter_values.overDurationPolicy == 'reject' %}selected{% endif %}>{{ t('enr.filters.policy_reject') }}</option>
-              <option value="truncate" {% if filter_values.overDurationPolicy == 'truncate' %}selected{% endif %}>{{ t('enr.filters.policy_truncate') }}</option>
-            </select>
-          </div>
-          <div>
-            <label for="f-crop-origin">{{ t('enr.filters.crop_origin') }}</label>
-            <select id="f-crop-origin" name="crop_origin">
-              <option value="">{{ t('enr.filters.inherit') }}</option>
-              <option value="full" {% if filter_values.cropOrigin == 'full' %}selected{% endif %}>{{ t('enr.filters.crop_full') }}</option>
-              <option value="head" {% if filter_values.cropOrigin == 'head' %}selected{% endif %}>{{ t('enr.filters.crop_head') }}</option>
-              <option value="tail" {% if filter_values.cropOrigin == 'tail' %}selected{% endif %}>{{ t('enr.filters.crop_tail') }}</option>
-            </select>
-          </div>
-          <div>
-            <label for="f-crop-seconds">{{ t('enr.filters.crop_seconds') }} <small>{{ t('enr.filters.unit_seconds') }}</small></label>
-            <input id="f-crop-seconds" name="crop_seconds" type="number" min="0" step="0.1" inputmode="decimal" value="{{ '' if filter_values.cropSeconds is none else filter_values.cropSeconds }}">
-          </div>
-        </div>
-        <div class="button-row">
-          <button class="button primary" type="submit">{{ t('enr.filters.save') }}</button>
-          <button class="button secondary" type="submit" name="reset" value="1">{{ t('enr.filters.reset') }}</button>
-        </div>
-        <div id="filter-preview"
-             hx-post="/ui/partials/enroll/filter-preview"
-             hx-trigger="load, input delay:400ms from:closest form, change from:closest form"
-             hx-include="closest form"
-             hx-swap="innerHTML"></div>
-      </form>
-    </section>
+    {% include "partials/enroll_filter_form.html" %}
   {% endif %}
 {% else %}
   <div class="empty-state card"><h2>{{ t('enr.empty.title') }}</h2><p>{{ t('enr.empty.help') }}</p></div>

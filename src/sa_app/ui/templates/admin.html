@@ -25,26 +25,7 @@
 {% endif %}
 
 {% if admin_section == 'settings' %}
-  <section class="card narrow-card">
-    <div class="card-heading"><div><p class="eyebrow">{{ t('adm.runtime') }}</p><h2>{{ t('adm.service_settings') }}</h2></div></div>
-    <form method="post" action="/ui/admin/settings" class="stack-form">
-      <div class="form-grid">
-        <div><label for="app-device">{{ t('adm.app_device') }}</label><input id="app-device" name="app_device" value="{{ settings_values.app_device }}"></div>
-        <div><label for="embedding-provider">{{ t('adm.embedding_provider') }}</label><input id="embedding-provider" name="embedding_provider" value="{{ settings_values.embedding_provider }}"></div>
-        <div><label for="embedding-model">{{ t('adm.embedding_model') }}</label><input id="embedding-model" name="embedding_model" value="{{ settings_values.embedding_model }}"></div>
-        <div><label for="search-backend">{{ t('adm.search_backend') }}</label><select id="search-backend" name="search_backend"><option value="numpy" {% if settings_values.search_backend == 'numpy' %}selected{% endif %}>NumPy</option><option value="faiss" {% if settings_values.search_backend == 'faiss' %}selected{% endif %}>FAISS</option></select></div>
-        <div><label for="search-metric">{{ t('adm.search_metric') }}</label><select id="search-metric" name="search_metric"><option value="cosine" {% if settings_values.search_metric == 'cosine' %}selected{% endif %}>Cosine</option><option value="l2" {% if settings_values.search_metric == 'l2' %}selected{% endif %}>L2</option><option value="hamming" {% if settings_values.search_metric == 'hamming' %}selected{% endif %}>Hamming</option><option value="hybrid" {% if settings_values.search_metric == 'hybrid' %}selected{% endif %}>Hybrid</option></select></div>
-        <div><label for="inference-executor">{{ t('adm.inference_executor') }}</label><select id="inference-executor" name="inference_executor"><option value="subprocess" {% if settings_values.inference_executor == 'subprocess' %}selected{% endif %}>{{ t('adm.executor_subprocess') }}</option><option value="inline" {% if settings_values.inference_executor == 'inline' %}selected{% endif %}>{{ t('adm.executor_inline') }}</option></select></div>
-      </div>
-      <label for="max-upload-bytes">{{ t('adm.max_upload') }}</label>
-      <input id="max-upload-bytes" name="max_upload_bytes" type="number" min="1" value="{{ settings_values.max_upload_bytes }}">
-      <label class="choice"><input type="checkbox" name="allow_local_file_dialog" value="1" {% if settings_values.allow_local_file_dialog %}checked{% endif %}> {{ t('adm.allow_local_dialog') }}</label>
-      <label for="allowed-roots">{{ t('adm.allowed_roots') }} <small>{{ t('adm.allowed_roots_help') }}</small></label>
-      <textarea id="allowed-roots" name="allowed_data_roots" rows="3">{{ settings_values.allowed_data_roots }}</textarea>
-      <div class="button-row"><button class="button primary" type="submit">{{ t('adm.apply_runtime') }}</button><a class="button secondary" href="/ui/admin/settings">{{ t('common.cancel') }}</a></div>
-      <p class="form-status">{{ t('adm.rebuild_note') }}</p>
-    </form>
-  </section>
+  {% include "partials/admin_settings_form.html" %}
   <section class="card config-summary-card">
     <div class="card-heading"><div><p class="eyebrow">{{ t('adm.active_config') }}</p><h2>{{ t('adm.summary') }}</h2></div></div>
     <dl class="source-summary">
@@ -55,56 +36,7 @@
     </dl>
   </section>
 {% elif admin_section == 'advanced' %}
-  <section class="card">
-    <div class="card-heading"><div><p class="eyebrow">{{ t('adm.runtime') }}</p><h2>{{ t('adm.advanced_title') }}</h2></div></div>
-    <form method="post" action="/ui/admin/settings/advanced" class="stack-form">
-      <p class="form-status">{{ t('adm.advanced_hint') }}</p>
-      {# The schema is ~180 keys wide, so each section is a native disclosure: it
-         collapses without JavaScript and the first one stays open. #}
-      {% for group in advanced_groups %}
-        <details class="advanced-group" {% if loop.first %}open{% endif %}>
-          <summary>{{ group.title }}</summary>
-          <div class="form-grid">
-            {% for field in group.fields %}
-              <div class="advanced-field">
-                {% if field.kind == 'checkbox' %}
-                  <label class="choice" for="{{ field.element_id }}"><input type="checkbox" id="{{ field.element_id }}" name="{{ field.path }}" value="1" {% if field.checked %}checked{% endif %}><span>{{ field.path }}{% if field.help %}<small>{{ field.help }}</small>{% endif %}</span></label>
-                {% else %}
-                  <label for="{{ field.element_id }}">{{ field.path }}</label>
-                  {% if field.help %}<small>{{ field.help }}</small>{% endif %}
-                  {% if field.kind == 'select' %}
-                    <select id="{{ field.element_id }}" name="{{ field.path }}">{% for option in field.options %}<option value="{{ option }}" {% if option == field.value %}selected{% endif %}>{{ option }}</option>{% endfor %}</select>
-                  {% elif field.kind == 'number' %}
-                    <input id="{{ field.element_id }}" name="{{ field.path }}" type="number" step="{{ field.step }}"{% if field.minimum is not none %} min="{{ field.minimum }}"{% endif %}{% if field.maximum is not none %} max="{{ field.maximum }}"{% endif %} value="{{ field.value }}">
-                  {% elif field.kind == 'list' %}
-                    <input id="{{ field.element_id }}" name="{{ field.path }}" type="text" placeholder="{{ t('adm.advanced_list_hint') }}" value="{{ field.value }}">
-                  {% else %}
-                    <input id="{{ field.element_id }}" name="{{ field.path }}" type="text" value="{{ field.value }}">
-                  {% endif %}
-                {% endif %}
-              </div>
-            {% endfor %}
-          </div>
-        </details>
-      {% endfor %}
-      <div class="button-row">
-        <button class="button secondary" type="submit" name="action" value="validate">{{ t('adm.advanced_validate') }}</button>
-        <button class="button primary" type="submit" name="action" value="apply">{{ t('adm.apply_runtime') }}</button>
-        <button class="button secondary" type="submit" name="action" value="save">{{ t('adm.advanced_save') }}</button>
-        <a class="button secondary" href="/ui/admin/settings">{{ t('common.cancel') }}</a>
-      </div>
-      <p class="form-status">{{ t('adm.advanced_note') }}</p>
-    </form>
-  </section>
-  <section class="card config-summary-card">
-    <div class="card-heading"><div><p class="eyebrow">{{ t('adm.active_config') }}</p><h2>{{ t('adm.summary') }}</h2></div></div>
-    <dl class="source-summary">
-      <div><dt>{{ t('adm.database') }}</dt><dd>{{ config.paths.database }}</dd></div>
-      <div><dt>{{ t('adm.index') }}</dt><dd>{{ config.paths.index }}</dd></div>
-      <div><dt>{{ t('adm.data_sources') }}</dt><dd>{{ config.paths.data_sources }}</dd></div>
-      <div><dt>{{ t('adm.models_dir') }}</dt><dd>{{ config.paths.models }}</dd></div>
-    </dl>
-  </section>
+  {% include "partials/admin_advanced_form.html" %}
 {% elif admin_section == 'benchmarks' %}
   <section class="card">
     <div class="card-heading"><div><p class="eyebrow">{{ t('adm.history') }}</p><h2>{{ t('adm.benchmark_runs') }}</h2></div><a class="button secondary" href="/v1/benchmarks">{{ t('adm.json_api') }}</a></div>

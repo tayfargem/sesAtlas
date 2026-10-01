@@ -108,8 +108,11 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   değerlerinin o koşuda ne yapacağını **canlı bir önizleme** ile gösterir; önizleme
   `POST /ui/partials/enroll/filter-preview` parçasından gelir ve kayıt eşikleri
   kartındaki etki satırlarını yeniden kullanır. Kaydetme/sıfırlama `POST
-  /ui/enroll/filters` uç noktasına PRG yönlendirmesi yapar; hızlı takım kayıt
-  kaydında durduğu için `/v1/data-sources/{id}/enroll` JSON koşusu da onu devralır.
+  /ui/enroll/filters` ucuna gider: HTMX etkinse filtre bölgesi sonuç bildirimiyle
+  **yerinde değişir** (sayfa yeniden yüklenmez; bölge kayıt kaydındaki gerçek
+  değerlerle geri çizilir), JavaScript yoksa klasik PRG yönlendirmesi geçerlidir.
+  Hızlı takım kayıt kaydında durduğu için `/v1/data-sources/{id}/enroll` JSON
+  koşusu da onu devralır.
 - `/ui/analyze?source=<id>`: kaynak içinden göreli bir ses dosyası seçerek
   `identify`, `verify`, `process`, `emotion` veya `transcribe` işlemini başlatır.
   İşlem seçimi bir `<select>` değil, her kartında işlemin adı ve tek satırlık
@@ -132,7 +135,10 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   yayılacak kadar uzunsa (sayfa başına 36) alt kısımda `&page=` bağlantıları taşıyan
   sayfalama çubuğu çıkar; sayfa/toplam sayı mevcut `source` ve `path` kapsamını
   korur, klasör veya kırıntı bağlantısı sayfayı başa döndürür ve geçersiz sayfa
-  istekleri en yakın gerçek sayfaya sabitlenir. **Kayıt
+  istekleri en yakın gerçek sayfaya sabitlenir. Klasör, kırıntı ve sayfalama
+  bağlantıları HTMX etkinken kaynak seçicinin **altındaki bölgeyi yalnızca yerinde
+  değiştirir** (adres çubuğu `hx-push-url` ile ilerler); JavaScript yoksa aynı
+  bağlantılar normal tam sayfa gezinmesidir. **Kayıt
   eşikleri** kartı, geçerli kayıt yapılandırması
   (`enrollment.effective_audio_config`: minimum süre/boyut, azami süre politikası,
   kuyruk/kafa kırpma penceresi) ile dağılımı karşılaştırır: kaç kayıt atlanır,
@@ -216,6 +222,11 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
 - Ayarlar alanı iki alt sekmedir. **Servis ayarları** (`/ui/admin/settings`) sık kullanılan
   dokuz anahtarı düzenler; **gelişmiş ayarlar** (`/ui/admin/settings/advanced`) ise şemanın
   tamamını düzenler. Alt sekmeler düz bağlantılardır, JavaScript gerekmez.
+- Uygulama sayfayı yeniden yüklemez: HTMX etkinse ilgili form bölgesi sonuç bildirimi ve
+  geçerli değerlerle **yerinde değişir**; gelişmiş bölge yol özet kartını da içerir çünkü
+  şema o yolları değiştirebilir. Reddedilen başvuru yazılan değerleri geri yansıtır,
+  başarılı başvuru yapılandırmadaki gerçek değerleri gösterir. JavaScript yoksa her iki
+  ekran da PRG yönlendirmesiyle çalışmaya devam eder.
 
 ### Arayüz dili
 
