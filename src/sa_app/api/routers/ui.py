@@ -13,8 +13,8 @@ import csv
 import io
 import json
 import sqlite3
-from contextlib import suppress
 from dataclasses import dataclass
+from hashlib import sha256
 from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Any
@@ -35,6 +35,7 @@ from pydantic import ValidationError
 from sa_app import __version__
 from sa_app.api.helpers import ensure_allowed_data_path
 from sa_app.api.jobs import JobBusyError
+from sa_app.api.playback import audio_media_type
 from sa_app.api.serializers import serialize, serialize_reference
 from sa_app.api.source_inventory import available_data_sources, directory_entries
 from sa_app.api.workflows import (
@@ -54,7 +55,7 @@ from sa_app.data_source_analysis import (
     normalize_subpath,
     summarize_recording_distributions,
 )
-from sa_app.data_sources import database_inventory
+from sa_app.data_sources import AUDIO_SUFFIXES, database_inventory
 from sa_app.record_filters import RecordFilters, filters_from_record
 from sa_app.ui.advanced_settings import advanced_field_groups, merge_advanced_form
 from sa_app.ui.i18n import (
@@ -726,6 +727,7 @@ def _catalog_page(request: Request, *, error: str | None = None, status_code: in
     references: list[dict[str, Any]] = []
     coherence: dict[str, Any] | None = None
     duplicates: dict[str, Any] | None = None
+    matches: list[dict[str, Any]] = []
     page_error = error
     try:
         with state.lease() as runtime:
@@ -770,19 +772,47 @@ def _catalog_page(request: Request, *, error: str | None = None, status_code: in
                     model_key=runtime.embedder.model_key,
                     checks={"duplicates"},
                 )["checks"]["duplicates"]
+                # The table and the merge decision must count references the same
+                # way, so both read the current model's profiles rather than the
+                # per-model totals the speaker rows carry.
+                ref_counts = {
+                    profile.speaker_id: int(profile.reference_count)
+                    for profile in runtime.repository.list_profiles(runtime.embedder.model_key)
+                }
                 names = {item["speakerId"]: item["displayName"] for item in all_speakers}
+
+                def add_match(pair: dict[str, Any], kind: str) -> None:
+                    source_id = str(pair["sourceId"])
+                    target_id = str(pair["targetId"])
+                    matches.append(
+                        {
+                            "key": f"{source_id}|{target_id}",
+                            "sourceId": source_id,
+                            "targetId": target_id,
+                            "sourceName": names.get(source_id, source_id),
+                            "targetName": names.get(target_id, target_id),
+                            "sourceRefs": ref_counts.get(source_id, 0),
+                            "targetRefs": ref_counts.get(target_id, 0),
+                            "score": float(pair["score"]),
+                            "kind": kind,
+                        }
+                    )
+
                 for cluster in duplicates["autoMergeCandidates"]:
-                    for member in cluster["memberIds"]:
-                        cluster.setdefault("memberNames", []).append(names.get(member, member))
-                    canonical = cluster["canonicalId"]
-                    cluster["canonicalName"] = names.get(canonical, canonical)
                     for pair in cluster["scores"]:
-                        pair["sourceName"] = names.get(pair["sourceId"], pair["sourceId"])
-                        pair["targetName"] = names.get(pair["targetId"], pair["targetId"])
+                        add_match(pair, "cluster")
                 for pair in duplicates["suggestions"]:
-                    pair["sourceName"] = names.get(pair["sourceId"], pair["sourceId"])
-                    pair["targetName"] = names.get(pair["targetId"], pair["targetId"])
-                    pair["canonicalName"] = names.get(pair["canonicalId"], pair["canonicalId"])
+                    add_match(pair, "suggestion")
+                matches.sort(key=lambda item: (-item["score"], item["sourceId"]))
+                duplicates["matches"] = matches
+                # Retained enrolment audio is what lets an operator judge a match by
+                # ear; it only exists when store_reference_audio was on at enrolment.
+                involved = {
+                    speaker_id
+                    for match in matches
+                    for speaker_id in (match["sourceId"], match["targetId"])
+                }
+                duplicates["audio"] = _retained_reference_audio(state.config, involved)
             if selected_id:
                 selected_speaker = next(
                     (item for item in all_speakers if item["speakerId"] == selected_id),
@@ -829,6 +859,7 @@ def _catalog_page(request: Request, *, error: str | None = None, status_code: in
             "coherence": coherence,
             "duplicates_checked": duplicates_checked,
             "duplicates": duplicates,
+            "matches": matches,
             "notice": _msg(request, notices[request.query_params["notice"]])
             if request.query_params.get("notice", "") in notices
             else "",
@@ -1977,6 +2008,67 @@ async def bulk_catalog_speakers(request: Request):
     return RedirectResponse(f"/ui/catalog?includeInactive=1&notice={notice}", status_code=303)
 
 
+def _reference_audio_folder(config: Any, speaker_id: str) -> Path:
+    """Where a speaker's retained enrolment audio lives.
+
+    The layout is the enrolment service's: one folder per speaker, hashed so the
+    id cannot become a path, and one subfolder per embedding model.
+    """
+    digest = sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
+    return config.paths.enrollment.expanduser().resolve() / digest
+
+
+def _retained_reference_audio(config: Any, speaker_ids: set[str]) -> dict[str, list[str]]:
+    """Retained recording file names per speaker, for the listen-and-judge control.
+
+    Only speakers whose folder actually holds audio appear, so the template can
+    say "not retained" rather than offering a player that cannot play.
+    """
+    found: dict[str, list[str]] = {}
+    for speaker_id in sorted(speaker_ids):
+        folder = _reference_audio_folder(config, speaker_id)
+        if not folder.is_dir():
+            continue
+        names = sorted(
+            item.name
+            for item in folder.rglob("*")
+            if item.is_file() and item.suffix.lower() in AUDIO_SUFFIXES
+        )
+        if names:
+            found[speaker_id] = names
+    return found
+
+
+def _resolve_reference_audio(config: Any, speaker_id: str, filename: str) -> Path | None:
+    """Resolve one retained recording, or ``None`` when it is not one.
+
+    The file name is a single stored component, and the resolved path must stay
+    inside that speaker's own folder: a name may not reach another speaker's
+    audio or a parent directory.
+    """
+    if not filename or "/" in filename or "\\" in filename or filename in {".", ".."}:
+        return None
+    folder = _reference_audio_folder(config, speaker_id)
+    if Path(filename).suffix.lower() not in AUDIO_SUFFIXES:
+        return None
+    matches = [item for item in folder.glob(f"*/{filename}") if item.is_file()]
+    if len(matches) != 1:
+        return None
+    resolved = matches[0].resolve()
+    if not resolved.is_relative_to(folder):
+        return None
+    return resolved
+
+
+def _union_root(groups: dict[str, set[str]], speaker_id: str) -> str:
+    """Find or create the component a speaker belongs to, keyed by its first member."""
+    for root, members in groups.items():
+        if speaker_id in members:
+            return root
+    groups[speaker_id] = {speaker_id}
+    return speaker_id
+
+
 def _merge_selection_weights(runtime: Any) -> tuple[int, float, float]:
     """The selection arguments both merge paths share, read from one place."""
     enrollment = runtime.enrollment.config
@@ -1992,81 +2084,108 @@ def _merge_redirect() -> RedirectResponse:
     return RedirectResponse("/ui/catalog?duplicates=1&notice=merged", status_code=303)
 
 
-@router.post("/ui/catalog/duplicates/merge-pair", include_in_schema=False)
-def merge_duplicate_pair(
-    request: Request,
-    canonical_id: Annotated[str, Form()],
-    duplicate_id: Annotated[str, Form()],
-):
-    """Absorb one speaker into another from a suggested-signature pair."""
-    if not canonical_id or not duplicate_id:
-        return _catalog_page(
-            request,
-            error=_msg(request, "error.pick_operation_and_speakers"),
-            status_code=422,
-        )
-    if canonical_id == duplicate_id:
-        return _catalog_page(
-            request,
-            error=_msg(request, "error.merge_same_speaker"),
-            status_code=422,
-        )
+@router.get("/ui/catalog/speakers/{speaker_id}/reference-audio/{filename}")
+def catalog_reference_audio(request: Request, speaker_id: str, filename: str):
+    """Stream one retained enrolment recording for the catalog's listen control.
+
+    The speaker must still be in the catalog: a merge removes the row it absorbed,
+    and the orphaned audio left on disk is no longer that speaker's to play.
+    """
+    state = request.app.state.service_state
     try:
-        with request.app.state.service_state.lease() as runtime:
-            summary = runtime.repository.merge_speakers(duplicate_id, canonical_id)
-            limit, quality, diversity = _merge_selection_weights(runtime)
-            for model_key in summary["model_keys"]:
-                with suppress(SpeakerNotFoundError):
-                    runtime.repository.select_active_references(
-                        canonical_id,
-                        model_key,
-                        limit=limit,
-                        quality_weight=quality,
-                        diversity_weight=diversity,
-                    )
-            runtime.enrollment.rebuild_search_index()
-    except SpeakerNotFoundError as exc:
-        return _catalog_page(request, error=str(exc), status_code=404)
-    except ValueError as exc:
-        return _catalog_page(request, error=str(exc), status_code=422)
-    return _merge_redirect()
+        with state.lease() as runtime:
+            known = {
+                str(row["external_id"])
+                for row in runtime.repository.list_speakers(include_inactive=True)
+            }
+    except Exception as exc:  # noqa: BLE001 - reported as a page-level failure
+        return HTMLResponse(str(exc), status_code=404)
+    if speaker_id not in known:
+        return HTMLResponse(
+            _msg(request, "error.unknown_speaker", names=speaker_id), status_code=404
+        )
+    resolved = _resolve_reference_audio(state.config, speaker_id, filename)
+    if resolved is None:
+        return HTMLResponse(_msg(request, "error.reference_audio_missing"), status_code=404)
+    return FileResponse(
+        resolved,
+        media_type=audio_media_type(resolved.suffix),
+        headers={"Accept-Ranges": "bytes"},
+    )
 
 
-@router.post("/ui/catalog/duplicates/merge-cluster", include_in_schema=False)
-async def merge_duplicate_cluster(request: Request):
-    """Absorb every member of one auto-merge cluster into its canonical speaker."""
+@router.post("/ui/catalog/duplicates/merge-selected", include_in_schema=False)
+async def merge_selected_duplicates(request: Request):
+    """Merge the ticked matches, grouping the ones that share a speaker.
+
+    Each ticked row is one similarity edge. Overlapping rows are collected into a
+    component and merged once, because merging is destructive: absorbing one
+    speaker deletes it, so merging A into B and then C into B would fail on the
+    second step. The surviving speaker of each component is the one with the most
+    references, which is the same rule the detector uses to name a canonical.
+    """
     form = await request.form()
     state = request.app.state.service_state
-    # Whether the operator may merge from this report at all is settled before the
-    # payload is judged, so a disabled configuration reports that rather than
-    # complaining about the ids it could not have used.
     if not state.config.speaker_management.dedup_enabled or not state.config.search.enabled:
         return _catalog_page(
             request, error=_msg(request, "error.duplicates_disabled"), status_code=409
         )
-    canonical_id = str(form.get("canonical_id", "")).strip()
-    member_ids = [str(item) for item in form.getlist("member_ids") if str(item).strip()]
-    duplicates = [item for item in member_ids if item != canonical_id]
-    if not canonical_id or not duplicates:
+    edges = [
+        str(item).split("|", 1)
+        for item in form.getlist("pair")
+        if str(item).count("|") == 1
+    ]
+    if not edges:
         return _catalog_page(
             request,
-            error=_msg(request, "error.pick_operation_and_speakers"),
+            error=_msg(request, "error.pick_a_duplicate_match"),
             status_code=422,
         )
     try:
         with state.lease() as runtime:
-            limit, quality, diversity = _merge_selection_weights(runtime)
-            merge_cluster(
-                runtime.repository,
-                DuplicateCluster(
-                    members=[canonical_id, *duplicates],
-                    canonical_id=canonical_id,
-                    component_score=0.0,
-                ),
-                max_active_references=limit,
-                quality_weight=quality,
-                diversity_weight=diversity,
+            known = {
+                str(row["external_id"])
+                for row in runtime.repository.list_speakers(include_inactive=True)
+            }
+            missing = sorted(
+                {speaker for edge in edges for speaker in edge if speaker not in known}
             )
+            if missing:
+                return _catalog_page(
+                    request,
+                    error=_msg(request, "error.unknown_speaker", names=", ".join(missing)),
+                    status_code=404,
+                )
+            reference_counts = {
+                profile.speaker_id: int(profile.reference_count)
+                for profile in runtime.repository.list_profiles(runtime.embedder.model_key)
+            }
+            groups: dict[str, set[str]] = {}
+            for first, second in edges:
+                root = _union_root(groups, first)
+                other = _union_root(groups, second)
+                if root != other:
+                    groups[root].update(groups.pop(other))
+            limit, quality, diversity = _merge_selection_weights(runtime)
+            for members in groups.values():
+                ordered = sorted(
+                    members,
+                    key=lambda speaker_id: (
+                        -reference_counts.get(speaker_id, 0),
+                        speaker_id,
+                    ),
+                )
+                merge_cluster(
+                    runtime.repository,
+                    DuplicateCluster(
+                        members=ordered,
+                        canonical_id=ordered[0],
+                        component_score=0.0,
+                    ),
+                    max_active_references=limit,
+                    quality_weight=quality,
+                    diversity_weight=diversity,
+                )
             runtime.enrollment.rebuild_search_index()
     except SpeakerNotFoundError as exc:
         return _catalog_page(request, error=str(exc), status_code=404)

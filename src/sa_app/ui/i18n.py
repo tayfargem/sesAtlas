@@ -574,17 +574,12 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Compares every speaker signature against the catalog, lists near-identical "
         "records and offers to merge them into one.",
     },
-    "cat.dup.clusters": {"tr": "Otomatik birleştirme adayları", "en": "Auto-merge candidates"},
-    "cat.dup.suggestions": {"tr": "Benzer imzalı çiftler", "en": "Similar signature pairs"},
-    "cat.dup.merge_into": {"tr": "Şuraya birleştir:", "en": "Merge into:"},
-    "cat.dup.merge": {"tr": "Birleştir", "en": "Merge"},
     "cat.dup.auto_merge_all": {
         "tr": "Tüm adayları birleştir",
         "en": "Merge all candidates",
     },
     "cat.dup.score": {"tr": "Benzerlik", "en": "Similarity"},
     "cat.dup.refs": {"tr": "referans", "en": "refs"},
-    "cat.dup.member": {"tr": "üye", "en": "members"},
     "cat.dup.no_duplicates": {
         "tr": "Birbirine benzeyen iki farklı konuşmacı bulunamadı.",
         "en": "No two different speakers were found to be similar.",
@@ -592,6 +587,28 @@ CATALOG: dict[str, dict[str, str]] = {
     "cat.dup.disabled": {
         "tr": "Yinelenen denetimi devre dışı; yinelenen denetimi yapılandırmada etkinleştirin.",
         "en": "Duplicate detection is disabled; enable it in the configuration.",
+    },
+    "cat.dup.matches": {"tr": "Benzer imzalı eşleşmeler", "en": "Similar-signature matches"},
+    "cat.dup.kind": {"tr": "Tür", "en": "Kind"},
+    "cat.dup.kind.cluster": {
+        "tr": "otomatik birleştirilebilir",
+        "en": "auto-mergeable",
+    },
+    "cat.dup.kind.suggestion": {"tr": "öneri", "en": "suggestion"},
+    "cat.dup.select_match": {"tr": "eşleşmeyi seç:", "en": "select match"},
+    "cat.dup.merge_selected": {"tr": "Seçilenleri birleştir", "en": "Merge selected"},
+    "cat.dup.merge_selected_hint": {
+        "tr": "İşaretlenen eşleşmeler birbirine bağlıysa tek adımda birlikte birleştirilir; "
+        "her grupta en çok referansı olan konuşmacı korunur.",
+        "en": "Ticked matches that share a speaker are merged together in one step; each "
+        "group keeps the speaker with the most references.",
+    },
+    "cat.dup.listen": {"tr": "Kaydı dinle", "en": "Listen to the recording"},
+    "cat.dup.recording": {"tr": "Kayıt", "en": "Recording"},
+    "cat.dup.audio_retained": {"tr": "dinlenebilir", "en": "playable"},
+    "cat.dup.audio_missing": {
+        "tr": "ses kaydedilmemiş",
+        "en": "audio not retained",
     },
     "cat.dup.idle": {
         "tr": "Denetim henüz çalıştırılmadı.",
@@ -807,6 +824,14 @@ CATALOG: dict[str, dict[str, str]] = {
     "error.merge_same_speaker": {
         "tr": "Bir konuşmacı kendisiyle birleştirilemez.",
         "en": "A speaker cannot be merged into itself.",
+    },
+    "error.pick_a_duplicate_match": {
+        "tr": "Birleştirmek için en az bir eşleşme işaretleyin.",
+        "en": "Tick at least one match to merge.",
+    },
+    "error.reference_audio_missing": {
+        "tr": "Bu konuşmacıya ait kayıtlı ses bulunamadı.",
+        "en": "No retained audio was found for this speaker.",
     },
     "error.duplicates_disabled": {
         "tr": "Yinelenen denetimi devre dışı; yinelenen denetimi yapılandırmada etkinleştirin.",

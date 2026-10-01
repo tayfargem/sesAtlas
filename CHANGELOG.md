@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.77.0] - 2026-10-01
+
+- feat: Compact duplicate-match table with checkbox merge and retained-audio playback. The catalog duplicate report is now one compact row per similarity edge with a checkbox, so several matches merge in one action; ticked matches that share a speaker are grouped and merged once, keeping the speaker with the most references. Each side of a row plays that speaker's retained enrolment audio with a recording picker, so a match can be judged by ear; when audio was not retained the row says so instead of offering a dead control.
+
 ## [0.76.0] - 2026-10-01
 
 - feat: Keep the operator on the analyze page when a process run starts. Starting an analysis operation no longer navigates to /ui/jobs. Over HTMX the form posts into a new #analysis-job-region on the same page and the job card swaps in there, streaming itself to a terminal result, so the chosen file, operation, metric and speaker ID survive the run and the next one starts without re-selecting them. A rejected submission swaps the same region at its 422/409 status so the error is read next to the form that caused it. Without JavaScript the classic PRG still applies, redirecting back to /ui/analyze with ?job= so the card renders there too.

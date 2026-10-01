@@ -1665,16 +1665,56 @@ a.pagination-link:hover {
   border-left-color: #c44d4d;
 }
 
-/* The per-pair scores inside a duplicate cluster: the evidence for the merge,
-   indented under the cluster it justifies rather than repeated as a flat list. */
-.duplicate-scores {
+/* One row per similarity edge: both speakers side by side with their own player,
+   so a match can be listened to and judged in one glance. */
+.duplicate-matches td {
+  vertical-align: top;
+}
+
+.duplicate-pair {
+  display: grid;
+  gap: .35rem;
+}
+
+.duplicate-speaker {
   display: grid;
   gap: .15rem;
-  margin: .1rem 0 0;
-  padding-left: .9rem;
-  list-style: none;
+  justify-items: start;
+}
+
+.duplicate-speaker-name {
+  font-weight: 600;
+}
+
+.duplicate-speaker small {
   color: var(--pico-muted-color, #52616d);
-  font-size: .8rem;
+  font-size: .75rem;
+}
+
+.duplicate-player {
+  width: 100%;
+  min-width: 16rem;
+  margin: 0;
+}
+
+.duplicate-recording-select {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: .2rem .5rem;
+  font-size: .75rem;
+}
+
+.duplicate-merge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  align-items: center;
+  padding: 0 1.25rem 1.25rem;
+}
+
+.duplicate-merge-actions small {
+  color: var(--pico-muted-color, #52616d);
 }
 
 .row-actions summary {
