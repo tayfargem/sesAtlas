@@ -57,8 +57,16 @@
           <button class="button primary" type="submit">{{ t('enr.filters.save') }}</button>
           <button class="button secondary" type="submit" name="reset" value="1">{{ t('enr.filters.reset') }}</button>
         </div>
+        {# hx-target is stated here and not left to inheritance. This div sits
+           inside the form above, which targets the whole region so a save can
+           swap the card back; htmx hands a nested element its ancestor's
+           hx-target, and the innerHTML below then replaced the *region* rather
+           than this box, which deleted the card, its inputs and the save buttons
+           a moment after the page loaded. Targeting itself keeps the preview
+           inside the box that owns it. #}
         <div id="filter-preview"
              hx-post="/ui/partials/enroll/filter-preview"
+             hx-target="this"
              hx-trigger="load, input delay:400ms from:closest form, change from:closest form"
              hx-include="closest form"
              hx-swap="innerHTML"></div>
