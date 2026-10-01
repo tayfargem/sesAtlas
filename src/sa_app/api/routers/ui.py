@@ -772,6 +772,8 @@ def _catalog_page(
     coherence: dict[str, Any] | None = None
     duplicates: dict[str, Any] | None = None
     matches: list[dict[str, Any]] = []
+    min_score = 0.0
+    match_total = 0
     page_error = error
     try:
         with state.lease() as runtime:
@@ -857,6 +859,23 @@ def _catalog_page(
                     for speaker_id in (match["sourceId"], match["targetId"])
                 }
                 duplicates["audio"] = _retained_reference_audio(state.config, involved)
+                # The filter's "auto" value is the threshold at which the detector
+                # itself considers a merge safe, so the default view is the matches it
+                # would have auto-merged and the weaker suggestions stay out until the
+                # operator lowers the bar to review them.
+                default_score = state.config.speaker_management.duplicate_score_threshold
+                requested = request.query_params.get("minScore", "").strip()
+                try:
+                    min_score = float(requested) if requested else default_score
+                except ValueError:
+                    min_score = default_score
+                min_score = min(1.0, max(0.0, min_score))
+                match_total = len(matches)
+                # The filter really removes rows, which is what lets select-all and
+                # deselect-all mean "within what I am looking at".
+                matches = [match for match in matches if match["score"] >= min_score]
+                for match in matches:
+                    match["selected"] = True
             if selected_id:
                 selected_speaker = next(
                     (item for item in all_speakers if item["speakerId"] == selected_id),
@@ -922,6 +941,8 @@ def _catalog_page(
             "duplicates_checked": duplicates_checked,
             "duplicates": duplicates,
             "matches": matches,
+            "min_score": min_score,
+            "match_total": match_total,
             "notice": _msg(request, notices[request.query_params["notice"]])
             if request.query_params.get("notice", "") in notices
             else "",

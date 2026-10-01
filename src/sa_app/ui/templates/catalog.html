@@ -119,6 +119,37 @@
   {% else %}
     {% set audio = duplicates.get('audio', {}) %}
     <p class="muted catalog-note">{{ t('cat.check.duplicates') }} · {{ duplicates.get('catalogSize', 0) }}</p>
+    {#
+      The score filter really removes rows rather than merely unticking them, which is
+      what lets select-all and deselect-all mean "within what I am looking at". It is a
+      GET form so it never submits a merge, and it sits outside the merge form because
+      HTML forbids nesting one form in another. "auto" is the duplicate threshold: the
+      matches the detector itself would auto-merge, with the weaker suggestions one
+      click away rather than pre-ticked into an irreversible bulk merge.
+    #}
+    <div class="duplicate-filter">
+      <form method="get" action="/ui/catalog" class="duplicate-filter-form">
+        <input type="hidden" name="duplicates" value="1">
+        <label for="duplicate-min-score">{{ t('cat.dup.min_score') }}</label>
+        <input id="duplicate-min-score" name="minScore" type="number" step="0.01" min="0" max="1"
+               value="{{ min_score | round(2) }}"
+               aria-describedby="duplicate-min-score-hint">
+        <button class="button secondary compact-button" type="submit">{{ t('common.apply') }}</button>
+        <a class="button secondary compact-button" href="/ui/catalog?duplicates=1">{{ t('cat.dup.min_score_auto') }}</a>
+        <small id="duplicate-min-score-hint" class="muted">{{ t('cat.dup.min_score_hint') }}</small>
+      </form>
+      {% if matches %}
+        <div class="duplicate-selection-tools">
+          <button class="button secondary compact-button" type="button" data-duplicate-select="all">{{ t('cat.dup.select_all') }}</button>
+          <button class="button secondary compact-button" type="button" data-duplicate-select="none">{{ t('cat.dup.deselect_all') }}</button>
+          <small id="duplicate-selection-count" class="muted" aria-live="polite"
+                 data-pattern="{{ t('cat.dup.selection_count', selected='{selected}', total='{total}') }}">{{ t('cat.dup.selection_count', selected=matches | selectattr('selected') | list | length, total=matches | length) }}</small>
+        </div>
+      {% endif %}
+      {% if match_total > matches | length %}
+        <small class="muted">{{ t('cat.dup.shown_of_total', shown=matches | length, total=match_total) }}</small>
+      {% endif %}
+    </div>
     {% if matches %}
       <form id="duplicate-merge-form" method="post" action="/ui/catalog/duplicates/merge-selected"
             hx-confirm="{{ t('cat.dup.merge_selected_confirm') }}">
@@ -136,6 +167,7 @@
                 <tr>
                   <td>
                     <input type="checkbox" name="pair" value="{{ match.key }}" form="duplicate-merge-form"
+                           {% if match.selected %}checked{% endif %}
                            aria-label="{{ t('cat.dup.select_match') }} {{ match.sourceName }} ↔ {{ match.targetName }}">
                   </td>
                   <td class="duplicate-pair">
@@ -155,6 +187,11 @@
           <small class="muted">{{ t('cat.dup.merge_selected_hint') }}</small>
         </div>
       </form>
+    {% elif match_total %}
+      {# The report found matches but the filter is above all of them: say so and
+         offer the way back, rather than claiming the catalog is clean. #}
+      <p class="muted catalog-note">{{ t('cat.dup.no_matches_above') }}</p>
+      <p class="muted catalog-note"><a href="/ui/catalog?duplicates=1">{{ t('cat.dup.min_score_auto') }}</a></p>
     {% else %}
       <p class="muted catalog-note">{{ t('cat.dup.no_duplicates') }}</p>
     {% endif %}
