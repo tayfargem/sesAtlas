@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.78.0] - 2026-10-01
+
+- feat: Offer only the analysis controls each operation actually reads. Metric is now offered to verify and process only: identify evaluates all four metrics unconditionally and emotion/transcribe never score an embedding, so the control promised an effect those runs do not have. Verification picks its reference speaker from a select over enrolled catalog speakers instead of free text, since verify loads a profile for the active model and only an enrolled id can work; a stale id from a page left open is rejected as a form error. The operation-to-field map lives in ANALYSIS_OPERATION_FIELDS, and the router drops fields the chosen operation ignores because hidden controls still submit.
+
 ## [0.77.0] - 2026-10-01
 
 - feat: Compact duplicate-match table with checkbox merge and retained-audio playback. The catalog duplicate report is now one compact row per similarity edge with a checkbox, so several matches merge in one action; ticked matches that share a speaker are grouped and merged once, keeping the speaker with the most references. Each side of a row plays that speaker's retained enrolment audio with a recording picker, so a match can be judged by ear; when audio was not retained the row says so instead of offering a dead control.

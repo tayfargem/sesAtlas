@@ -74,7 +74,10 @@
             {% endfor %}
           </div>
         </fieldset>
-        <div>
+        {# Only these operations read the metric; identify always evaluates all
+           four and emotion/transcribe never score embeddings, so the control is
+           hidden for them rather than left promising an effect. #}
+        <div class="operation-field" data-op="verify process">
           <label for="analysis-metric">{{ t('ana.metric') }}</label>
           <select id="analysis-metric" name="metric">
             <option value="">{{ t('ana.metric_auto') }}</option>
@@ -84,8 +87,21 @@
             <option value="hybrid">Hybrid</option>
           </select>
         </div>
-        <label for="analysis-speaker">{{ t('ana.verify_speaker') }} <small>{{ t('ana.verify_speaker_help') }}</small></label>
-        <input id="analysis-speaker" name="speaker_id" type="text" autocomplete="off">
+        {# Verification is the only operation that needs a reference speaker, and
+           it can only be run against an enrolled one, so the choice is a select
+           over the catalog instead of a free-text id. #}
+        <div class="operation-field" data-op="verify">
+          <label for="analysis-speaker">{{ t('ana.verify_speaker') }}</label>
+          <select id="analysis-speaker" name="speaker_id">
+            <option value="">{{ t('ana.verify_speaker_pick') }}</option>
+            {% for speaker in analysis_speakers %}
+              <option value="{{ speaker.speakerId }}">{{ speaker.speakerId }} · {{ speaker.displayName }}</option>
+            {% endfor %}
+          </select>
+          {% if not analysis_speakers %}
+            <small class="muted">{{ t('ana.verify_no_speakers') }}</small>
+          {% endif %}
+        </div>
         <div class="button-row">
           <button class="button primary" type="submit">{{ t('ana.start') }}</button>
           <a class="button secondary" href="/ui/enroll?source={{ selected_source.id }}">{{ t('ana.back_enroll_short') }}</a>

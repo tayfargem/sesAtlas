@@ -14,6 +14,12 @@ fully implements that task (``identify`` => the four-metric table). Batch
 endpoints run the cheaper single-metric ``identify`` unless ``all_metrics`` is
 requested; the legacy single-file data-source endpoint
 (``POST /v1/data-sources/{id}/process``) always returns the full table.
+
+``ANALYSIS_OPERATION_FIELDS`` records which optional inputs each operation
+actually reads, so a form can offer a control only where it changes the result.
+``identify`` maps to ``identify_metrics``, which evaluates the four metrics
+unconditionally and never reads ``metric``; ``emotion`` and ``transcribe`` are a
+classifier and an ASR decoder and never read it either.
 """
 
 from __future__ import annotations
@@ -35,6 +41,22 @@ ANALYSIS_OPERATIONS: dict[str, str] = {
 }
 
 ANALYSIS_METRICS: tuple[Any, ...] = (None, "cosine", "l2", "hamming", "hybrid")
+
+#: Optional inputs each operation reads. Anything absent here is ignored by
+#: :func:`sa_app.api.inference_worker.run_operation`, so offering the control
+#: would promise an effect the run does not have.
+ANALYSIS_OPERATION_FIELDS: dict[str, tuple[str, ...]] = {
+    "identify": (),
+    "verify": ("metric", "speaker_id"),
+    "process": ("metric",),
+    "emotion": (),
+    "transcribe": (),
+}
+
+
+def operation_reads_field(operation: str, field: str) -> bool:
+    """Whether ``operation`` passes ``field`` on to the worker."""
+    return field in ANALYSIS_OPERATION_FIELDS.get(operation, ())
 
 
 def batch_worker_operation(operation: str, all_metrics: bool) -> str:

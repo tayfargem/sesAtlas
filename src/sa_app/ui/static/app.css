@@ -984,6 +984,26 @@ td small {
   }
 }
 
+/* Operation-dependent fields. Same default as .scope-field: every control stays
+   visible where :has() is unsupported, so an old engine keeps a working form.
+   `data-op` lists the operations that read the control, space-separated, and
+   mirrors ANALYSIS_OPERATION_FIELDS. */
+.operation-field {
+  display: grid;
+  gap: .85rem;
+}
+
+@supports selector(:has(*)) {
+  .workflow-form .operation-field {
+    display: none;
+  }
+
+  .workflow-form:has(input[name="operation"][value="verify"]:checked) .operation-field[data-op~="verify"],
+  .workflow-form:has(input[name="operation"][value="process"]:checked) .operation-field[data-op~="process"] {
+    display: grid;
+  }
+}
+
 .choice {
   display: flex;
   align-items: start;

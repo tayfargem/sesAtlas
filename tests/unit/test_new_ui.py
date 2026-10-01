@@ -641,7 +641,7 @@ def test_analysis_starts_in_place_under_htmx(demo_config, tmp_path):
         )
         assert rejected.status_code == 422
         assert rejected.text.strip().startswith('<div id="analysis-job-region"')
-        assert "konuşmacı kimliği zorunludur" in rejected.text
+        assert "konuşmacı seçmelisiniz" in rejected.text
         assert '<div class="notice error" role="alert">' in rejected.text
 
 
