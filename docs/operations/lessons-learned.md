@@ -63,3 +63,30 @@ seçenek listesini sayfa içinde çizmek (`bindCustomSelects`), böylece o X11 p
 oluşmaz; dokunmatikte yerel kontrol kalır. Ders: bir OS-penceresi döngüsünü uygulama kodu
 "göremese" de uygulama, o pencereyi hiç açmayarak kök nedeni ortadan kaldırabilir; hangi
 katmanın (görüntüleyici mi, X mi) yandığını `/proc/<pid>/stat` ile ölçmek hipotezi buraya daralttı.
+
+## Sonsuz döngü denetimi: statik süpürme + enstrümantasyon birlikte yürür
+
+"Sonsuz döngü var mı" sorusu iki yarımkanıtın birleşimiyle yanıtlanır. (1) **Statik süpürme**:
+JS'te `while`/`for(;;)`/`setInterval`/`requestAnimationFrame`, CSS'te `@keyframes`/`will-change`,
+Python'da tüm `while` blokları ve `sleep`/`Event`/`Condition` kullanımları listelenir. Bu
+uygulamada önyüzde toplam **tek** `setInterval` (5 sn'lik iş şeridi yoklaması) ve hiçbir
+`while`/rAF/animasyon yoktu; arka uçtaki her `while` ya yapısına göre sonlanıyordu (bölme
+döngüleri kova sayısını artırır, union-find kök bağlar, kuyruk boşaltma `maxsize=1` ile sınırlı)
+ya da bir senkronizasyon ilkelinde **bloklayarak** bekliyordu — `Condition.wait(timeout=…)`
+meşgul bekleme değildir, kilidi bırakıp uyur. İleri-adımlı pencere döngüleri
+(`window_bounds`, `emotion_windows`) yalnız Pydantic'in `gt=0` doğrulaması sayesinde sonlanır:
+**istemci tarafından verilen bir değer bu tür bir döngüye asla ulaşmamalı.** (2) **Çalışma
+zamanı enstrümantasyonu**: sayfa betiklerinden önce `setTimeout`/`setInterval`/`requestAnimationFrame`
+yamalanır ve `PerformanceObserver('longtask')` bağlanır; sonra her sayfa için boştayken ölçüm
+alınır (hedef: 0 rAF/s, 0 uzun görev, sabit DOM/heap), `htmx:afterSwap` fırtınası tetiklenir
+(zamanlayıcı **çarpışmamalı** — 5 yeniden başlatma sonrası da tam olarak 1 aralık) ve açılır
+listeler aç/kapa vurulur. Ölçüm sayaçlarını sayfa yüklendikten sonra yeniden takmak biriken
+sayıları sıfırlar; enstrümantasyon `add_init_script` ile bir kez kurulmalı.
+
+Denetimin somut bulgusu: açıkken `<select>` HTMX tarafından takas edilirse sayfa içi seçenek
+listesi sahipsiz kalır (sahibine dış tıklama gelene kadar ekranda asılı). Akışların zaten
+kullandığı `htmx:beforeCleanupElement` kancasına kapanış eklemek kök çözümdür — DOM'dan
+ayrılan her şey için temizlik aynı yerde toplanır. Ayrıca yerel `<select>` yerine geçen
+ARIA combobox deseninde odak `select` üzerinde kalır; ekran okuyucunun vurgulanan seçeneği
+duyurabilmesi için seçeneklere `id` verip odaklı elemanda `aria-activedescendant`'ı takip
+etmek gerekir (yerel denetim bunu kendiliğinden yapar, yedeği asla yapmaz).
