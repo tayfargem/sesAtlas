@@ -118,6 +118,16 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   İşlem seçimi bir `<select>` değil, her kartında işlemin adı ve tek satırlık
   açıklaması bulunan **radyo kartları**dır (native `fieldset`/`radio`; seçilen kart
   kardeş seçicilerle vurgulanır, radyo girdisi erişilebilirlik ağacında kalır).
+  Bir işlem genelde aynı kayıt üzerinde sıralı bir adımın parçası olduğundan koşu
+  `/ui/jobs` sayfasına yönlendirmez: HTMX ile form `#analysis-job-region` bölgesine
+  gönderir, bölge kendi kendini değiştirir (`hx-swap="outerHTML"`) ve sayfa
+  yenilenmez; seçilen dosya, işlem, metrik ve konuşmacı kimliği formda kalır, yani
+  sonraki koşu için yeniden seçilmez. İş kartı kendi akışını (`data-job-stream`,
+  terminal durumda `/ui/partials/jobs/{id}`) bölge içinde tamamlar.
+  Reddedilen gönderimler de aynı bölgeyi 422/409 ile değiştirir, bu yüzden hata
+  formun yanında okunur ve form kaybolmaz. JavaScript yoksa klasik PRG geçerlidir:
+  303 ile yine bu sayfaya, `?job=<id>&notice=queued` ile dönülür; `job` sorgusu
+  iş kartını bu sayfada da gösterir, `operation` seçimi korur.
 - `/ui/source-analysis?source=<id>`: klasör kaynağındaki kayıtların **süre ve boyut
   dağılımını** ölçer (dosya başına yalnızca başlık okuma, kod çözme yok). Süre ve
   boyut artık **tek bir histogram kartında** sunulur; kart üzerindeki düğme grafiği

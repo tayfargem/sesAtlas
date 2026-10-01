@@ -411,9 +411,7 @@ def test_with_audio_config_shares_graph_and_rebuilds_preprocessors(demo_config, 
     assert clone.preprocessor.config.analysis_window_origin == "tail"
     assert clone.registration_preprocessor is None
     assert clone.app_config is settings
-    assert clone.config_fingerprint == compute_fingerprint(
-        extract_extraction_config(settings)
-    )
+    assert clone.config_fingerprint == compute_fingerprint(extract_extraction_config(settings))
 
 
 def test_with_audio_config_rebuilds_registration_preprocessor_when_split_enabled(

@@ -181,8 +181,7 @@ def list_subfolders(
                 file_count=sum(
                     1
                     for candidate in entry.rglob("*")
-                    if candidate.is_file()
-                    and candidate.suffix.lower() in AUDIO_SUFFIXES
+                    if candidate.is_file() and candidate.suffix.lower() in AUDIO_SUFFIXES
                 ),
             )
         )

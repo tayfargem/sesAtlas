@@ -264,7 +264,5 @@ def enroll_batch(
         # the files the run walked, including the ones a failed entry rejected.
         total_files=sum(len(entry.files) for entry in entries),
         new_count=sum(item.status == "ENROLLED" and item.is_new for item in items),
-        existing_count=sum(
-            item.status == "ENROLLED" and not item.is_new for item in items
-        ),
+        existing_count=sum(item.status == "ENROLLED" and not item.is_new for item in items),
     )

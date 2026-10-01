@@ -1032,6 +1032,14 @@ td small {
   overflow: hidden;
 }
 
+/* On the analyze page the job card renders inside the source card, right under
+   the form that started the run. Give it the card's inner margin so the result
+   reads as part of that card instead of a second card butted against it; an
+   empty region keeps no margin at all. */
+#analysis-job-region .job-detail {
+  margin: 1.25rem;
+}
+
 .job-detail-body {
   padding: 0 1.25rem 1.25rem;
 }

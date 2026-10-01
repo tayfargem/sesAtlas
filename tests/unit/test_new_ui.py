@@ -547,7 +547,21 @@ def test_source_registration_and_analysis_submit_durable_ui_jobs(demo_config, tm
             follow_redirects=False,
         )
         assert analysis.status_code == 303
-        job_id = parse_qs(urlparse(analysis.headers["location"]).query)["job"][0]
+        # Without JavaScript the run still redirects, but back to this page so
+        # the result lands under the form the operator just used instead of
+        # sending them to the jobs page.
+        location = analysis.headers["location"]
+        assert location.startswith("/ui/analyze?")
+        redirected = parse_qs(urlparse(location).query)
+        assert redirected["source"] == [source_id]
+        assert redirected["operation"] == ["process"]
+        job_id = redirected["job"][0]
+
+        inline = client.get(location)
+        assert inline.status_code == 200
+        assert 'id="analysis-job-region"' in inline.text
+        assert "waveform" in inline.text
+
         job_page = client.get(f"/ui/jobs?job={job_id}")
         assert job_page.status_code == 200
         assert "audioUrl" in job_page.text
@@ -566,6 +580,69 @@ def test_source_registration_and_analysis_submit_durable_ui_jobs(demo_config, tm
         with client.stream("GET", f"/ui/jobs/{job_id}/events") as events:
             event_text = "".join(events.iter_text())
         assert "event: job" in event_text
+
+
+def test_analysis_starts_in_place_under_htmx(demo_config, tmp_path):
+    """A run started with HTMX swaps the result region instead of navigating.
+
+    One operation is usually a step in a series on the same recording, so the
+    form that started it must stay put with its file, operation and metric
+    intact; only the result region is replaced.
+    """
+    source_root = tmp_path / "recordings"
+    speaker_root = source_root / "alice"
+    speaker_root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate * 2, dtype=np.float32) / sample_rate
+    tone = (0.25 * np.sin(2 * np.pi * 220 * time)).astype(np.float32)
+    sf.write(speaker_root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "UI recordings", "path": str(source_root), "sourceType": "folder"},
+        )
+        assert added.status_code == 200
+        source_id = added.json()["source"]["id"]
+
+        page = client.get(f"/ui/analyze?source={source_id}")
+        assert 'id="analysis-job-region"' in page.text
+        assert 'hx-post="/ui/analyze"' in page.text
+        assert 'hx-target="#analysis-job-region"' in page.text
+
+        started = client.post(
+            "/ui/analyze",
+            headers={"HX-Request": "true"},
+            data={
+                "source_id": source_id,
+                "relative_path": "alice/sample.wav",
+                "operation": "process",
+            },
+            follow_redirects=False,
+        )
+        assert started.status_code == 200
+        # The region root comes back on its own, so the form around it is never
+        # re-rendered and keeps the operator's choices.
+        assert started.text.strip().startswith('<div id="analysis-job-region"')
+        assert "job-detail-" in started.text
+        # Still queued, so the card is rendered streaming rather than terminal.
+        assert "data-job-stream=" in started.text
+
+        # A rejection swaps the same region at the failing status, so the error
+        # is read next to the form that caused it.
+        rejected = client.post(
+            "/ui/analyze",
+            headers={"HX-Request": "true"},
+            data={
+                "source_id": source_id,
+                "relative_path": "alice/sample.wav",
+                "operation": "verify",
+            },
+        )
+        assert rejected.status_code == 422
+        assert rejected.text.strip().startswith('<div id="analysis-job-region"')
+        assert "konuşmacı kimliği zorunludur" in rejected.text
+        assert '<div class="notice error" role="alert">' in rejected.text
 
 
 def test_enroll_and_analyze_explain_a_source_that_is_not_usable(demo_config, tmp_path):
@@ -1114,9 +1191,7 @@ def test_enroll_record_filter_quick_set_saves_previews_and_resets(
             follow_redirects=False,
         )
         assert saved.status_code == 303
-        assert saved.headers["location"] == (
-            f"/ui/enroll?source={source_id}&notice=filters_saved"
-        )
+        assert saved.headers["location"] == (f"/ui/enroll?source={source_id}&notice=filters_saved")
 
         stored = next(
             item
@@ -1171,9 +1246,7 @@ def test_enroll_filter_quick_set_is_not_offered_for_database_sources(demo_config
 
     database = tmp_path / "records.db"
     connection = sqlite3.connect(database)
-    connection.execute(
-        "CREATE TABLE enrollment_profiles (id TEXT PRIMARY KEY, speaker_id TEXT)"
-    )
+    connection.execute("CREATE TABLE enrollment_profiles (id TEXT PRIMARY KEY, speaker_id TEXT)")
     connection.commit()
     connection.close()
 

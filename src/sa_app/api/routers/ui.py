@@ -1042,11 +1042,7 @@ def _record_filter_values(
     ``audio`` values so the operator sees what a run would do today. Returns
     ``None`` for sources the quick set does not apply to.
     """
-    if (
-        source is None
-        or source.get("sourceType") != "folder"
-        or not source.get("managed", True)
-    ):
+    if source is None or source.get("sourceType") != "folder" or not source.get("managed", True):
         return None
     return filters_from_record(source) or RecordFilters.from_audio_config(config.audio)
 
@@ -1237,6 +1233,20 @@ def _queue_ui_job(
     )
 
 
+def _stored_job(request: Request, job_id: str) -> dict[str, Any] | None:
+    """The stored job with this id, falling back to the running one.
+
+    The store holds every job a run has written, but a job that was only just
+    queued lives in the manager until it persists, so the active snapshot is
+    consulted before giving up.
+    """
+    job = request.app.state.job_store.get(job_id)
+    if job is None:
+        active = request.app.state.job_manager.snapshot()
+        job = active if active and active.get("jobId") == job_id else None
+    return job
+
+
 def _source_list_context(request: Request) -> dict[str, Any]:
     return {
         "request": request,
@@ -1307,6 +1317,7 @@ def _analyze_page(
     request: Request,
     *,
     source_id: str | None = None,
+    job_id: str | None = None,
     error: str | None = None,
     status_code: int = 200,
 ) -> Any:
@@ -1337,6 +1348,10 @@ def _analyze_page(
             "analysis_files": files,
             "analysis_operation": operation,
             "analysis_operations": _ANALYSIS_OPERATIONS,
+            # The job the operator last started, so the result renders on this
+            # page instead of sending them to /ui/jobs: running one operation is
+            # usually a step in a series on the same recording.
+            "job": _stored_job(request, job_id) if job_id else None,
             "error": error or inventory_error,
             "unusable_notice": _unusable_source_notice(request, sources, source_id, source),
             "notice": _msg(request, "notice.analysis_queued")
@@ -1349,7 +1364,7 @@ def _analyze_page(
 
 @router.get("/ui/analyze", response_class=HTMLResponse, include_in_schema=False)
 def analyze_ui(request: Request):
-    return _analyze_page(request)
+    return _analyze_page(request, job_id=request.query_params.get("job"))
 
 
 def _seconds_label(value: float, t: Any) -> str:
@@ -1396,9 +1411,7 @@ def _histogram_chart_payload(
 ANALYSIS_FOLDERS_PER_PAGE = 36
 
 
-def _folder_pagination(
-    source_id: str, subpath: str, page: int, total_count: int
-) -> dict[str, Any]:
+def _folder_pagination(source_id: str, subpath: str, page: int, total_count: int) -> dict[str, Any]:
     """Pager state for the subfolder list: a clamped page plus page links.
 
     Links carry the current ``source`` and ``path`` so paging never loses the
@@ -1419,9 +1432,7 @@ def _folder_pagination(
     if total_pages <= 7:
         window = list(range(1, total_pages + 1))
     else:
-        wanted = sorted(
-            {1, total_pages, *range(max(1, page - 2), min(total_pages, page + 2) + 1)}
-        )
+        wanted = sorted({1, total_pages, *range(max(1, page - 2), min(total_pages, page + 2) + 1)})
         window = []
         previous = 0
         for value in wanted:
@@ -1452,9 +1463,7 @@ def _folder_pagination(
     }
 
 
-def _analysis_breadcrumbs(
-    root_label: str, source_id: str, subpath: str
-) -> list[dict[str, str]]:
+def _analysis_breadcrumbs(root_label: str, source_id: str, subpath: str) -> list[dict[str, str]]:
     """Breadcrumb trail from the whole source down to the scanned subfolder."""
     crumbs = [{"name": root_label, "path": ""}]
     accumulated: list[str] = []
@@ -2381,9 +2390,7 @@ async def save_enrollment_filters_ui(request: Request):
         return _enroll_filters_region(
             request, source_id, notice=_msg(request, "notice.filters_saved")
         )
-    return RedirectResponse(
-        f"/ui/enroll?source={source_id}&notice=filters_saved", status_code=303
-    )
+    return RedirectResponse(f"/ui/enroll?source={source_id}&notice=filters_saved", status_code=303)
 
 
 @router.post("/ui/partials/enroll/filter-preview", include_in_schema=False)
@@ -2451,39 +2458,40 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
     operation = str(form.get("operation", "identify")).strip() or "identify"
     metric = str(form.get("metric", "")).strip() or None
     speaker_id = str(form.get("speaker_id", "")).strip() or None
+    hx_request = bool(request.headers.get("HX-Request"))
+
+    def fail(message: str, status_code: int) -> Any:
+        """Reject the run, in place for HTMX and as a full page otherwise.
+
+        An HTMX rejection swaps the result region rather than the page, so it is
+        read next to the form that caused it and the operator keeps the file and
+        parameters they had already chosen to retry with.
+        """
+        if hx_request:
+            return _partial(
+                request,
+                "partials/analysis_job.html",
+                {"analysis_error": message},
+                status_code=status_code,
+            )
+        return _analyze_page(request, source_id=source_id, error=message, status_code=status_code)
+
     if not source_id or not relative_path:
-        return _analyze_page(
-            request,
-            source_id=source_id,
-            error=_msg(request, "error.pick_source_and_file"),
-            status_code=422,
-        )
+        return fail(_msg(request, "error.pick_source_and_file"), 422)
     state = request.app.state.service_state
     sources = available_data_sources(request.app.state.data_sources, state.config)
     source = next((item for item in sources if str(item.get("id")) == source_id), None)
     if source is None or not source.get("managed", True) or not source.get("enabled", True):
-        return _analyze_page(
-            request,
-            source_id=source_id,
-            error=_msg(request, "error.analyze_unsupported"),
-            status_code=422,
-        )
+        return fail(_msg(request, "error.analyze_unsupported"), 422)
     if operation not in {"identify", "verify", "process", "emotion", "transcribe"}:
-        return _analyze_page(
-            request, source_id=source_id, error="Desteklenmeyen analiz işlemi.", status_code=422
-        )
+        return fail("Desteklenmeyen analiz işlemi.", 422)
     if operation == "verify" and not speaker_id:
-        return _analyze_page(
-            request,
-            source_id=source_id,
-            error=_msg(request, "error.verify_needs_speaker"),
-            status_code=422,
-        )
+        return fail(_msg(request, "error.verify_needs_speaker"), 422)
     try:
         ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
         request.app.state.data_sources.resolve_audio(source_id, relative_path)
     except (KeyError, OSError, ValueError) as exc:
-        return _analyze_page(request, source_id=source_id, error=str(exc), status_code=422)
+        return fail(str(exc), 422)
     try:
         handle = _queue_ui_job(
             request,
@@ -2494,9 +2502,7 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
             controllable=False,
         )
     except JobBusyError:
-        return _analyze_page(
-            request, source_id=source_id, error=_busy_message(request), status_code=409
-        )
+        return fail(_busy_message(request), 409)
     payload = {
         "operation": operation,
         "metric": metric,
@@ -2510,7 +2516,17 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
         payload,
         handle,
     )
-    return RedirectResponse(f"/ui/jobs?job={handle.job_id}&notice=queued", status_code=303)
+    if hx_request:
+        # The card lands in the result region under the form and streams itself
+        # to a terminal result there, so the screen stays put.
+        return _partial(request, "partials/analysis_job.html", {"job": handle.snapshot()})
+    # No JavaScript: fall back to the redirect, but to this page rather than
+    # /ui/jobs. The job card renders inline here too, and `operation` keeps the
+    # picker on the operation that was just run.
+    return RedirectResponse(
+        f"/ui/analyze?source={source_id}&operation={operation}&job={handle.job_id}&notice=queued",
+        status_code=303,
+    )
 
 
 @router.get("/ui/jobs/{job_id}/export.csv", include_in_schema=False)
@@ -2571,10 +2587,7 @@ def export_job_csv(request: Request, job_id: str):
 
 @router.get("/ui/partials/jobs/{job_id}", include_in_schema=False)
 def job_partial(request: Request, job_id: str):
-    job = request.app.state.job_store.get(job_id)
-    if job is None:
-        active = request.app.state.job_manager.snapshot()
-        job = active if active and active.get("jobId") == job_id else None
+    job = _stored_job(request, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job was not found")
     return _partial(

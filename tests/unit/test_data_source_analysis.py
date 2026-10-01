@@ -377,27 +377,25 @@ def test_source_analysis_page_drills_into_subfolder(demo_config, tmp_path):
         source_id = added.json()["source"]["id"]
 
         overview = client.get(f"/ui/source-analysis?source={source_id}")
-        assert '<dt>Dosya</dt><dd>3</dd>' in overview.text
+        assert "<dt>Dosya</dt><dd>3</dd>" in overview.text
         # Both first-level folders are listed as drill-down links.
-        assert 'path=bob' in overview.text
-        assert 'path=alice' in overview.text
+        assert "path=bob" in overview.text
+        assert "path=alice" in overview.text
 
         level_one = client.get(f"/ui/source-analysis?source={source_id}&path=alice")
-        assert '<dt>Dosya</dt><dd>2</dd>' in level_one.text
+        assert "<dt>Dosya</dt><dd>2</dd>" in level_one.text
         # The child folder is offered as a root-relative drill-down link.
         assert "📁 deep" in level_one.text
         assert "path=alice%2Fdeep" in level_one.text
 
         deep = client.get(f"/ui/source-analysis?source={source_id}&path=alice/deep")
-        assert '<dt>Dosya</dt><dd>1</dd>' in deep.text
+        assert "<dt>Dosya</dt><dd>1</dd>" in deep.text
         # Breadcrumb trail links back up to the parent folder.
         assert "Corpus" in deep.text
         assert "path=alice" in deep.text
 
 
-def test_source_analysis_subfolder_navigation_swaps_region_without_reload(
-    demo_config, tmp_path
-):
+def test_source_analysis_subfolder_navigation_swaps_region_without_reload(demo_config, tmp_path):
     """An HTMX drill-down swaps only the region below the source picker."""
     root = tmp_path / "corpus"
     (root / "alice").mkdir(parents=True)
@@ -422,7 +420,7 @@ def test_source_analysis_subfolder_navigation_swaps_region_without_reload(
         assert partial.status_code == 200
         assert 'id="analysis-region"' in partial.text
         assert "<html" not in partial.text
-        assert '<dt>Dosya</dt><dd>1</dd>' in partial.text
+        assert "<dt>Dosya</dt><dd>1</dd>" in partial.text
         # The source picker above the region is not part of the swap.
         assert 'name="source"' not in partial.text
 
@@ -435,9 +433,7 @@ def test_source_analysis_page_rejects_parent_traversal(demo_config, analysis_sou
     assert "Subfolder path must stay within the data source" in page.text
 
 
-def test_source_analysis_page_puts_distribution_above_folder_browser(
-    demo_config, analysis_source
-):
+def test_source_analysis_page_puts_distribution_above_folder_browser(demo_config, analysis_source):
     """The recording stats belong above the folder browser, not below it."""
     with TestClient(create_app(demo_config)) as client:
         page = client.get(f"/ui/source-analysis?source={analysis_source}")
@@ -478,9 +474,7 @@ def test_source_analysis_page_paginates_subfolder_list(demo_config, tmp_path):
         assert "📁 speaker_00" in malformed.text
 
 
-def test_source_analysis_page_hides_pager_for_short_folder_list(
-    demo_config, analysis_source
-):
+def test_source_analysis_page_hides_pager_for_short_folder_list(demo_config, analysis_source):
     with TestClient(create_app(demo_config)) as client:
         page = client.get(f"/ui/source-analysis?source={analysis_source}")
 
