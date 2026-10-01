@@ -614,10 +614,14 @@
   let openList = null;
   let openHighlight = -1;
   let selectGlobalsBound = false;
+  let listboxSeq = 0;
 
   const closeSelectList = () => {
     if (openList) openList.remove();
-    if (openSelect) openSelect.removeAttribute("aria-expanded");
+    if (openSelect) {
+      openSelect.removeAttribute("aria-expanded");
+      openSelect.removeAttribute("aria-activedescendant");
+    }
     openList = null;
     openSelect = null;
     openHighlight = -1;
@@ -645,7 +649,10 @@
       const on = i === openHighlight;
       item.setAttribute("aria-selected", on ? "true" : "false");
       item.classList.toggle("is-active", on);
-      if (on) item.scrollIntoView({ block: "nearest" });
+      if (on) {
+        item.scrollIntoView({ block: "nearest" });
+        if (openSelect && item.id) openSelect.setAttribute("aria-activedescendant", item.id);
+      }
     });
   };
 
@@ -670,9 +677,11 @@
     const list = document.createElement("ul");
     list.className = "select-listbox";
     list.setAttribute("role", "listbox");
+    const base = `sa-listbox-${++listboxSeq}`;
     Array.from(select.options).forEach((option, i) => {
       const item = document.createElement("li");
       item.setAttribute("role", "option");
+      item.id = `${base}-${i}`;
       item.dataset.index = String(i);
       item.textContent = option.textContent || option.value;
       item.setAttribute("aria-selected", option.selected ? "true" : "false");
@@ -776,8 +785,15 @@
   });
 
   // Never leak a stream when HTMX swaps the card away or the page navigates.
+  // Drop a stale in-page option list for the same reason: if the <select> that
+  // opened it is removed underneath, the overlay would outlive its owner and
+  // linger on screen until an unrelated outside click.
   document.addEventListener("htmx:beforeCleanupElement", (event) => {
-    closeStreamsFor(event.detail?.elt);
+    const element = event.detail?.elt;
+    if (openList && element && (element === openSelect || (openSelect && element.contains(openSelect)))) {
+      closeSelectList();
+    }
+    closeStreamsFor(element);
   });
   window.addEventListener("pagehide", () => {
     openStreams.forEach((source) => source.close());

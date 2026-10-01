@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.69.5] - 2026-10-01
+
+- fix: Close the in-page option list when its select is swapped out. On an HTMX swap the open .select-listbox overlay outlived its <select> and lingered until an unrelated outside click; htmx:beforeCleanupElement now drops it alongside the media streams. Options carry ids and the focused select tracks aria-activedescendant so keyboard navigation is announced like the native control. Verified by a runtime loop audit over every /ui page: one interval that never stacks across repeated afterSwap re-inits, zero idle requestAnimationFrame frames and long tasks, flat DOM and heap.
+
 ## [0.69.4] - 2026-09-30
 
 - fix: Stop native select popups from hanging the X11 compositor. Opening a native <select> popup makes Chromium spawn a separate X11 override-redirect window to draw the option list. On some driver/compositor combinations that window latches in a repaint loop that pins the Xorg server at 100% CPU until the popup closes - and because the loop lives in the browser process, not the page, restarting the app server does not clear it. We cannot fix Chromium's popup, but the app can stop opening it: on pointer devices (hover:hover and pointer:fine) bindCustomSelects renders the option list in-page so no OS popup window is ever created; touch devices keep the native control. The native <select> stays in the DOM holding the value, label association and firing the same input/change events, so form submission, HTMX triggers and data-audio-picker are unchanged.
