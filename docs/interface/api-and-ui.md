@@ -156,7 +156,16 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   aynı HTMX parça ucundan çizilir (parça JavaScript içinde yeniden uygulanmaz). Akış açılamaz
   ya da koparsa kart otomatik olarak 1 saniyelik HTMX yoklamasına döner, böylece itme kanalı
   olmadığında ilerleme donmaz. JavaScript kapalıyken kartta **Durumu yenile** bağlantısı
-  bulunur, yani ilerleme için JavaScript zorunlu değildir.
+  bulunur, yani ilerleme için JavaScript zorunlu değildir. Terminal duruma geçen
+  bir işin kartında ilerleme çubuğunun hemen altında **sonuç özeti** yer alır:
+  kayıt koşularında işlenen aday ses kaydı, yeni konuşmacı, mevcut kataloğa eklenen
+  konuşmacı ve atlanan konuşmacı sayıları; tek dosyalık `process`/`identify`
+  koşularında ise bulunan konuşmacı ile bunların katalogla eşleşen/bilinmeyen
+  dağılımı. Böylece sonuç yalnızca açılır ham JSON içinde kalmaz. Özet
+  `BatchEnrollmentResult` toplamlarından (`totalFiles`, `newCount`,
+  `existingCount`) veya `ProcessingResult.speakers[]` kimliklerinden türetilir;
+  toplanacak bir sayısı olmayan sonuç biçimlerinde (`verify`, `emotion`,
+  `transcribe`) hiç gösterilmez.
 
 - **Tema anahtarı:** başlıkta 44 px'lik bir düğme bulunur ve `aria-pressed` ile koyu temanın
   etkin olup olmadığını bildirir; etiket düğmenin sıradaki eylemini ("Koyu temaya geç" /

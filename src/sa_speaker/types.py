@@ -90,6 +90,11 @@ class BatchEnrollmentItemResult:
     speech_duration_seconds: float | None = None
     error: str | None = None
     warnings: list[str] = field(default_factory=list)
+    # Whether the catalog held no profile for this speaker before the run, i.e.
+    # the run created it rather than adding references to an existing one. The
+    # result summary counts the two separately because "95 new" and "95 updated"
+    # are different outcomes even though both are successes.
+    is_new: bool = False
 
 
 @dataclass(slots=True)
@@ -100,6 +105,12 @@ class BatchEnrollmentResult:
     enrolled_count: int
     failed_count: int
     items: list[BatchEnrollmentItemResult]
+    # Aggregates the operator reads at a glance, so the summary does not have to
+    # re-derive them from `items`. `total_files` counts the audio files the run
+    # considered (a "candidate record" is a file, not a speaker).
+    total_files: int = 0
+    new_count: int = 0
+    existing_count: int = 0
 
 
 @dataclass(slots=True)

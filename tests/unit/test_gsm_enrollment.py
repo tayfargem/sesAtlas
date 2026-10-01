@@ -308,6 +308,9 @@ class _GsmEnrollmentStub:
         self.preprocessor = AudioPreprocessor(AudioConfig(target_sample_rate=SAMPLE_RATE))
         self.vad = PassThroughVad()
 
+    def has_profile(self, speaker_id: str) -> bool:
+        return False
+
     def enroll(
         self,
         speaker_id: str,

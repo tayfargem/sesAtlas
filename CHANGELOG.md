@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.74.0] - 2026-10-01
+
+- feat: Show a process-result summary under the job progress bar. Terminal job cards now render outcome counters between the progress bar and the detail: enrollment runs report processed candidate audio files, new speakers, speakers added to the existing catalog and skipped speakers, while single-file process/identify runs report detected speakers split into matched and unknown. New-vs-existing comes from EnrollmentService.has_profile(), asked before each enroll because a successful enroll always leaves a profile behind, and the run aggregates total_files/new_count/existing_count on BatchEnrollmentResult.
+
 ## [0.73.0] - 2026-10-01
 
 - feat: No-reload saves for enroll record filters, admin settings and source-analysis drill-down. The three screens that reloaded the whole page on every save or navigation now swap only their region with HTMX, while the no-JavaScript PRG/redirect fallbacks stay unchanged. The enroll record-filter quick set, both admin settings screens (runtime and whole-schema advanced, the latter carrying the paths summary card with it since the schema can change those paths), and the source-analysis subfolder, breadcrumb and pagination drill-down all re-render in place. A rejected submission echoes the typed values back instead of silently reverting, and a successful one reflects the persisted state, re-read from the registry or the service tree.

@@ -909,6 +909,23 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Preparing the result; this card updates when the job finishes.",
     },
 
+    # --- result summary (below the progress bar) ---------------------------
+    "result.summary": {"tr": "İş özeti", "en": "Job summary"},
+    "result.summary.files": {"tr": "Aday kayıt", "en": "Candidate records"},
+    "result.summary.new_speakers": {
+        "tr": "yeni konuşmacı",
+        "en": "new speakers",
+    },
+    "result.summary.updated_speakers": {
+        "tr": "mevcut kataloğa eklendi",
+        "en": "added to the existing catalog",
+    },
+    "result.summary.skipped": {"tr": "atlandı", "en": "skipped"},
+    "result.summary.speakers": {"tr": "konuşmacı", "en": "speakers"},
+    "result.summary.matched": {"tr": "eşleşti", "en": "matched"},
+    "result.summary.unknown": {"tr": "bilinmiyor", "en": "unknown"},
+    "result.summary.processed": {"tr": "işlendi", "en": "processed"},
+
     # --- result card: media, speakers, match -------------------------------
     "result.waveform": {"tr": "Ses dalgası", "en": "Waveform"},
     "result.audio_unsupported": {
