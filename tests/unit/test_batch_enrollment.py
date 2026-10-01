@@ -97,6 +97,9 @@ def test_csv_rejects_one_audio_path_assigned_to_multiple_speakers(tmp_path):
 
 def test_batch_continues_after_expected_speaker_failure(tmp_path):
     class EnrollmentStub:
+        def has_profile(self, speaker_id):
+            return False
+
         def enroll(
             self,
             speaker_id,
@@ -150,6 +153,44 @@ def test_batch_continues_after_expected_speaker_failure(tmp_path):
     ]
 
 
+def test_batch_separates_new_speakers_from_catalog_updates(tmp_path):
+    """The summary needs new-vs-existing, which only the pre-enroll state knows.
+
+    A successful enroll always leaves a profile behind, so asking afterwards
+    would report every speaker as an update. The batch therefore asks the
+    service first, and counts the audio files rather than the speakers for the
+    "candidate records" total.
+    """
+    asked: list[str] = []
+
+    class EnrollmentStub:
+        def has_profile(self, speaker_id):
+            asked.append(speaker_id)
+            return speaker_id == "CUSTOMER_002"
+
+        def enroll(self, speaker_id, files, display_name, **kwargs):
+            return EnrollmentResult(
+                speaker_id=speaker_id,
+                reference_count=len(files),
+                speech_duration_seconds=25.0,
+                embedding_model="test_model",
+                dimension=2,
+            )
+
+    entries = [
+        BatchEnrollmentEntry("CUSTOMER_001", [tmp_path / "a.wav", tmp_path / "b.wav"]),
+        BatchEnrollmentEntry("CUSTOMER_002", [tmp_path / "c.wav"]),
+    ]
+
+    result = enroll_batch(EnrollmentStub(), entries, tmp_path)
+
+    assert asked == ["CUSTOMER_001", "CUSTOMER_002"]
+    assert [item.is_new for item in result.items] == [True, False]
+    assert result.new_count == 1
+    assert result.existing_count == 1
+    assert result.total_files == 3
+
+
 def test_batch_cli_writes_json_report(tmp_path, monkeypatch):
     cli_module = importlib.import_module("sa_app.cli.main")
     source = tmp_path / "speakers" / "CUSTOMER_001"
@@ -158,6 +199,9 @@ def test_batch_cli_writes_json_report(tmp_path, monkeypatch):
     output = tmp_path / "batch-report.json"
 
     class EnrollmentStub:
+        def has_profile(self, speaker_id):
+            return False
+
         def enroll(
             self,
             speaker_id,
@@ -249,6 +293,9 @@ def test_external_mapping_rejects_non_numeric_channel_index(tmp_path):
 
 def test_batch_does_not_swallow_internal_type_errors(tmp_path):
     class BrokenStub:
+        def has_profile(self, speaker_id):
+            return False
+
         def enroll(self, speaker_id, files, display_name, **kwargs):
             raise TypeError("boom: internal API mismatch")
 

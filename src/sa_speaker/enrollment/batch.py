@@ -212,6 +212,9 @@ def enroll_batch(
     for index, entry in enumerate(entries, start=1):
         if progress_cb is not None:
             progress_cb(index - 1, total, entry.speaker_id)
+        # Asked before the enrollment, because a successful enroll always leaves
+        # a profile behind and would then look like an update of an existing one.
+        is_new = not service.has_profile(entry.speaker_id)
         try:
             result = service.enroll(
                 entry.speaker_id,
@@ -229,6 +232,7 @@ def enroll_batch(
                     file_count=result.reference_count,
                     speech_duration_seconds=result.speech_duration_seconds,
                     warnings=result.warnings,
+                    is_new=is_new,
                 )
             )
         except SpeakerRecognitionError as exc:
@@ -256,4 +260,11 @@ def enroll_batch(
         enrolled_count=enrolled_count,
         failed_count=failed_count,
         items=items,
+        # A candidate record is an audio file, not a speaker: every entry carries
+        # the files the run walked, including the ones a failed entry rejected.
+        total_files=sum(len(entry.files) for entry in entries),
+        new_count=sum(item.status == "ENROLLED" and item.is_new for item in items),
+        existing_count=sum(
+            item.status == "ENROLLED" and not item.is_new for item in items
+        ),
     )

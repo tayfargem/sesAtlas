@@ -15,6 +15,7 @@ from sa_core.exceptions import (
     AudioSkippedError,
     EnrollmentValidationError,
     InvalidAudioError,
+    SpeakerNotFoundError,
     SpeakerRecognitionError,
 )
 from sa_core.types import (
@@ -324,6 +325,20 @@ class EnrollmentService:
         activity_score = min(1.0, activity_ratio / self.config.activity_saturation_ratio)
         quality = 0.50 * duration_score + 0.30 * clipping_score + 0.20 * activity_score
         return float(quality), activity_ratio, clipping_ratio
+
+    def has_profile(self, speaker_id: str) -> bool:
+        """Whether the catalog already holds an active profile for this speaker.
+
+        A batch run asks this before enrolling so its result can separate a
+        newly created speaker from one whose references were extended. Only the
+        active profile for the *current* model counts: a profile left behind by
+        another embedding model is not a speaker the operator can already match.
+        """
+        try:
+            self.repository.get_profile(speaker_id, self.embedder.model_key)
+        except SpeakerNotFoundError:
+            return False
+        return True
 
     def rebuild_search_index(self) -> None:
         if self.config.aggregation == "sub_center":

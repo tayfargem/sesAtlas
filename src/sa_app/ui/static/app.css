@@ -1045,6 +1045,34 @@ td small {
   margin-top: .8rem;
 }
 
+/* Outcome counters under the progress bar. Same card-per-count treatment as
+   .source-summary, but inside the already-padded job body, so the margin is
+   trimmed and the columns collapse earlier on narrow screens. */
+.result-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: .6rem;
+  margin: .9rem 0 .2rem;
+}
+
+.result-summary > div {
+  min-width: 0;
+  padding: .6rem .7rem;
+  border-radius: .7rem;
+  background: var(--surface-muted);
+}
+
+.result-summary dt {
+  color: var(--pico-muted-color, #52616d);
+  font-size: .74rem;
+}
+
+.result-summary dd {
+  margin: .2rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 750;
+}
+
 .result-json {
   max-height: 28rem;
   margin: .6rem 0 0;

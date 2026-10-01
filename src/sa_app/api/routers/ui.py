@@ -351,6 +351,46 @@ def _speaker_results(result: Any) -> list[dict[str, Any]]:
     return []
 
 
+def _result_summary(result: Any) -> list[dict[str, Any]]:
+    """A one-glance outcome line for a finished job, whatever shape it returned.
+
+    Two families reach the job card and they answer different questions:
+
+    * An **enrollment** run over a managed source serialises `BatchEnrollmentResult`
+      (`totalFiles`/`newCount`/`existingCount`/`failedCount`). It reports how many
+      candidate *audio files* it processed and whether each speaker was created or
+      extended, which is the outcome an operator enrolling a catalog actually wants.
+    * A **process/identify** run serialises `ProcessingResult` (`speakers[]`). A
+      "candidate record" there is a detected speaker, so the line counts speakers
+      and splits them into matched (an identity was returned) and unknown.
+
+    Anything else (verify, emotion, transcript) has no meaningful aggregate here,
+    so an empty list hides the block rather than printing a misleading zero.
+    """
+    if not isinstance(result, dict):
+        return []
+    if "totalFiles" in result or "newCount" in result:
+        return [
+            {"label": "result.summary.files", "value": int(result.get("totalFiles") or 0)},
+            {"label": "result.summary.new_speakers", "value": int(result.get("newCount") or 0)},
+            {
+                "label": "result.summary.updated_speakers",
+                "value": int(result.get("existingCount") or 0),
+            },
+            {"label": "result.summary.skipped", "value": int(result.get("failedCount") or 0)},
+        ]
+    rows = result.get("speakers")
+    if isinstance(rows, list) and rows:
+        speakers = [row for row in rows if isinstance(row, dict)]
+        matched = sum(1 for row in speakers if row.get("identity"))
+        return [
+            {"label": "result.summary.speakers", "value": len(speakers)},
+            {"label": "result.summary.matched", "value": matched},
+            {"label": "result.summary.unknown", "value": len(speakers) - matched},
+        ]
+    return []
+
+
 def _similarity_pct(value: Any) -> float:
     """Map a similarity score onto a 0–100 gauge sweep.
 
@@ -375,6 +415,7 @@ templates.env.filters["emotion_windows"] = _emotion_windows
 templates.env.filters["emotion_overall"] = _emotion_overall
 templates.env.filters["similarity_pct"] = _similarity_pct
 templates.env.filters["speaker_results"] = _speaker_results
+templates.env.filters["result_summary"] = _result_summary
 
 
 def _selected_source(request: Request, sources: list[dict[str, Any]]) -> dict[str, Any] | None:

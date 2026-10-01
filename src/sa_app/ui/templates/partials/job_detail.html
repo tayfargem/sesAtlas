@@ -19,6 +19,18 @@
       <progress value="{{ job.get('done', 0) }}" max="{{ job.get('total') }}">{{ job.get('done', 0) }} / {{ job.get('total') }}</progress>
       <p class="muted">{{ job.get('done', 0) }} / {{ job.get('total') }} · {{ job.get('percent', 0) }}%</p>
     {% endif %}
+    {# Outcome counters, under the progress bar and above the detail: a finished
+       run otherwise only shows its raw JSON, so "what came of it" needs a scan
+       the operator does not have to decode. The filter returns one shape for
+       enrollment and process results and an empty list otherwise. #}
+    {% set summary = job.get('result') | result_summary %}
+    {% if summary %}
+      <dl class="result-summary" aria-label="{{ t('result.summary') }}">
+        {% for item in summary %}
+          <div><dt>{{ t(item.label) }}</dt><dd>{{ item.value }}</dd></div>
+        {% endfor %}
+      </dl>
+    {% endif %}
     {% if job.get('error') %}
       <div class="notice error" role="alert">{{ job.get('error') }}</div>
     {% endif %}

@@ -528,6 +528,14 @@ def test_source_registration_and_analysis_submit_durable_ui_jobs(demo_config, tm
         assert "completed" in job_page.text
         assert "İş sonucu" in job_page.text
         assert 'hx-trigger="load delay:1s"' not in job_page.text
+        # The summary under the progress bar counts the one audio file and the
+        # one speaker the run created, instead of leaving the operator to read
+        # the counts out of the raw JSON below.
+        summary = re.search(r'<dl class="result-summary".*?</dl>', job_page.text, re.S)
+        assert summary is not None
+        assert "Aday kayıt" in summary.group(0)
+        assert re.search(r"Aday kayıt</dt>\s*<dd>1</dd>", summary.group(0))
+        assert re.search(r"yeni konuşmacı</dt>\s*<dd>1</dd>", summary.group(0))
 
         analysis = client.post(
             "/ui/analyze",
@@ -544,6 +552,11 @@ def test_source_registration_and_analysis_submit_durable_ui_jobs(demo_config, tm
         assert job_page.status_code == 200
         assert "audioUrl" in job_page.text
         assert "waveform" in job_page.text
+        # A single-file analysis reports speakers split by whether the catalog
+        # recognised them, which is the question the operation actually answers.
+        assert re.search(r"konuşmacı</dt>\s*<dd>\d+</dd>", job_page.text)
+        assert re.search(r"eşleşti</dt>\s*<dd>\d+</dd>", job_page.text)
+        assert re.search(r"bilinmiyor</dt>\s*<dd>\d+</dd>", job_page.text)
 
         export = client.get(f"/ui/jobs/{job_id}/export.csv")
         assert export.status_code == 200
@@ -1015,6 +1028,55 @@ def test_speaker_results_reads_every_operation_envelope():
     assert _speaker_results({}) == []
     assert _speaker_results(None) == []
     assert _speaker_results([]) == []
+
+
+def test_result_summary_reads_enrollment_and_analysis_envelopes():
+    """The summary line counts both envelopes and hides everything else.
+
+    Enrollment and single-file analysis answer different questions, so they get
+    different counters; a shape with no aggregate would otherwise print a zero
+    that reads like an outcome.
+    """
+    from sa_app.api.routers.ui import _result_summary
+
+    enrolled = _result_summary(
+        {
+            "source": "/tmp/recordings",
+            "status": "PARTIAL",
+            "totalSpeakers": 3,
+            "enrolledCount": 2,
+            "failedCount": 1,
+            "items": [],
+            "totalFiles": 11,
+            "newCount": 1,
+            "existingCount": 1,
+        }
+    )
+    assert enrolled == [
+        {"label": "result.summary.files", "value": 11},
+        {"label": "result.summary.new_speakers", "value": 1},
+        {"label": "result.summary.updated_speakers", "value": 1},
+        {"label": "result.summary.skipped", "value": 1},
+    ]
+
+    # An analysis split: detected speakers, then matched vs unknown identities.
+    analysed = _result_summary(
+        {
+            "file": "alice/a.wav",
+            "speakers": [{"identity": "alice"}, {"identity": None}],
+        }
+    )
+    assert analysed == [
+        {"label": "result.summary.speakers", "value": 2},
+        {"label": "result.summary.matched", "value": 1},
+        {"label": "result.summary.unknown", "value": 1},
+    ]
+
+    # Shapes with nothing to count stay empty so the block is not rendered.
+    assert _result_summary({"speakerId": "alice", "decision": "ACCEPT"}) == []
+    assert _result_summary({"speakers": []}) == []
+    assert _result_summary({"transcript": "..."}) == []
+    assert _result_summary(None) == []
 
 
 def test_enroll_record_filter_quick_set_saves_previews_and_resets(
