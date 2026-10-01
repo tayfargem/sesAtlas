@@ -57,67 +57,99 @@
           </div>
         {% endif %}
 
-        <div class="stack-layout">
-          <section class="card">
-            <div class="card-heading">
-              <div><p class="eyebrow">{{ t('src_analysis.duration_eyebrow') }}</p><h3>{{ t('src_analysis.duration_title') }}</h3></div>
-            </div>
-            <dl class="source-summary">
-              <div><dt>{{ t('src_analysis.stat.min') }}</dt><dd>{{ summary.duration.minSeconds | duration }}</dd></div>
-              <div><dt>{{ t('src_analysis.stat.median') }}</dt><dd>{{ summary.duration.percentiles.p50 | duration }}</dd></div>
-              <div><dt>{{ t('src_analysis.stat.mean') }}</dt><dd>{{ summary.duration.meanSeconds | duration }}</dd></div>
-              <div><dt>{{ t('src_analysis.stat.p90') }}</dt><dd>{{ summary.duration.percentiles.p90 | duration }}</dd></div>
-              <div><dt>{{ t('src_analysis.stat.max') }}</dt><dd>{{ summary.duration.maxSeconds | duration }}</dd></div>
-            </dl>
-            <div class="analysis-chart" data-histogram-chart hidden></div>
-            <script type="application/json" class="histogram-data">{{ duration_chart | tojson }}</script>
-            <div class="table-wrap">
-              <table>
-                <caption class="sr-only">{{ t('src_analysis.duration_chart_aria') }}</caption>
-                <thead><tr><th scope="col">{{ t('src_analysis.col.bucket') }}</th><th scope="col">{{ t('src_analysis.col.count') }}</th><th scope="col">{{ t('src_analysis.col.share') }}</th></tr></thead>
-                <tbody>
-                  {% for bucket in summary.duration.histogram %}
-                    <tr>
-                      <th scope="row">{{ duration_chart.labels[loop.index0] }}</th>
-                      <td>{{ bucket.count }}</td>
-                      <td>{{ '%.0f' | format(100.0 * bucket.count / summary.readableFiles) }}%</td>
-                    </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          </section>
+        <section class="card">
+          <div class="card-heading">
+            <div><p class="eyebrow">{{ t('src_analysis.folders_eyebrow') }}</p><h3>{{ t('src_analysis.folders_title') }}</h3></div>
+          </div>
+          <nav class="breadcrumbs" aria-label="{{ t('src_analysis.breadcrumb_aria') }}">
+            {% for crumb in breadcrumbs %}
+              {% if loop.last %}
+                <span class="breadcrumb-current" aria-current="page">{{ crumb.name }}</span>
+              {% else %}
+                <a href="{{ crumb.href }}">{{ crumb.name }}</a>
+                <span class="breadcrumb-separator" aria-hidden="true">/</span>
+              {% endif %}
+            {% endfor %}
+          </nav>
+          {% if subfolders %}
+            <ul class="folder-list">
+              {% for folder in subfolders %}
+                <li>
+                  <a class="folder-link" href="/ui/source-analysis?{{ {'source': selected_source.id, 'path': folder.path}|urlencode }}">
+                    <span class="folder-name">📁 {{ folder.name }}</span>
+                    <span class="folder-count">{{ folder.file_count }} {{ t('src.files') }}</span>
+                  </a>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="muted folder-empty">{{ t('src_analysis.no_subfolders') }}</p>
+          {% endif %}
+        </section>
 
-          <section class="card">
-            <div class="card-heading">
-              <div><p class="eyebrow">{{ t('src_analysis.size_eyebrow') }}</p><h3>{{ t('src_analysis.size_title') }}</h3></div>
+        <section class="card">
+          <div class="card-heading">
+            <div><p class="eyebrow">{{ t('src_analysis.duration_eyebrow') }}</p><h3>{{ t('src_analysis.distributions_title') }}</h3></div>
+          </div>
+          <div class="histogram-viewer" data-histogram-panel>
+            <div class="chart-toggle" aria-label="{{ t('src_analysis.distributions_title') }}">
+              <button type="button" class="chart-toggle-button is-active" aria-pressed="true" data-histogram-select="duration">{{ t('src_analysis.duration_title') }}</button>
+              <button type="button" class="chart-toggle-button" aria-pressed="false" data-histogram-select="size">{{ t('src_analysis.size_title') }}</button>
             </div>
-            <dl class="source-summary">
-              <div><dt>{{ t('src_analysis.stat.min') }}</dt><dd>{{ summary.size.minBytes | bytes }}</dd></div>
-              <div><dt>{{ t('src_analysis.stat.median') }}</dt><dd>{{ summary.size.percentiles.p50 | bytes }}</dd></div>
-              <div><dt>{{ t('src_analysis.stat.mean') }}</dt><dd>{{ summary.size.meanBytes | bytes }}</dd></div>
-              <div><dt>{{ t('src_analysis.stat.p90') }}</dt><dd>{{ summary.size.percentiles.p90 | bytes }}</dd></div>
-              <div><dt>{{ t('src_analysis.stat.max') }}</dt><dd>{{ summary.size.maxBytes | bytes }}</dd></div>
-            </dl>
             <div class="analysis-chart" data-histogram-chart hidden></div>
-            <script type="application/json" class="histogram-data">{{ size_chart | tojson }}</script>
-            <div class="table-wrap">
-              <table>
-                <caption class="sr-only">{{ t('src_analysis.size_chart_aria') }}</caption>
-                <thead><tr><th scope="col">{{ t('src_analysis.col.bucket') }}</th><th scope="col">{{ t('src_analysis.col.count') }}</th><th scope="col">{{ t('src_analysis.col.share') }}</th></tr></thead>
-                <tbody>
-                  {% for bucket in summary.size.histogram %}
-                    <tr>
-                      <th scope="row">{{ size_chart.labels[loop.index0] }}</th>
-                      <td>{{ bucket.count }}</td>
-                      <td>{{ '%.0f' | format(100.0 * bucket.count / summary.readableFiles) }}%</td>
-                    </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
+            <script type="application/json" class="histogram-data">{{ combined_chart | tojson }}</script>
+
+            <div data-histogram-view="duration">
+              <dl class="source-summary">
+                <div><dt>{{ t('src_analysis.stat.min') }}</dt><dd>{{ summary.duration.minSeconds | duration }}</dd></div>
+                <div><dt>{{ t('src_analysis.stat.median') }}</dt><dd>{{ summary.duration.percentiles.p50 | duration }}</dd></div>
+                <div><dt>{{ t('src_analysis.stat.mean') }}</dt><dd>{{ summary.duration.meanSeconds | duration }}</dd></div>
+                <div><dt>{{ t('src_analysis.stat.p90') }}</dt><dd>{{ summary.duration.percentiles.p90 | duration }}</dd></div>
+                <div><dt>{{ t('src_analysis.stat.max') }}</dt><dd>{{ summary.duration.maxSeconds | duration }}</dd></div>
+              </dl>
+              <div class="table-wrap">
+                <table>
+                  <caption class="sr-only">{{ t('src_analysis.duration_chart_aria') }}</caption>
+                  <thead><tr><th scope="col">{{ t('src_analysis.col.bucket') }}</th><th scope="col">{{ t('src_analysis.col.count') }}</th><th scope="col">{{ t('src_analysis.col.share') }}</th></tr></thead>
+                  <tbody>
+                    {% for bucket in summary.duration.histogram %}
+                      <tr>
+                        <th scope="row">{{ duration_chart.labels[loop.index0] }}</th>
+                        <td>{{ bucket.count }}</td>
+                        <td>{{ '%.0f' | format(100.0 * bucket.count / summary.readableFiles) }}%</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </section>
-        </div>
+
+            <div data-histogram-view="size">
+              <dl class="source-summary">
+                <div><dt>{{ t('src_analysis.stat.min') }}</dt><dd>{{ summary.size.minBytes | bytes }}</dd></div>
+                <div><dt>{{ t('src_analysis.stat.median') }}</dt><dd>{{ summary.size.percentiles.p50 | bytes }}</dd></div>
+                <div><dt>{{ t('src_analysis.stat.mean') }}</dt><dd>{{ summary.size.meanBytes | bytes }}</dd></div>
+                <div><dt>{{ t('src_analysis.stat.p90') }}</dt><dd>{{ summary.size.percentiles.p90 | bytes }}</dd></div>
+                <div><dt>{{ t('src_analysis.stat.max') }}</dt><dd>{{ summary.size.maxBytes | bytes }}</dd></div>
+              </dl>
+              <div class="table-wrap">
+                <table>
+                  <caption class="sr-only">{{ t('src_analysis.size_chart_aria') }}</caption>
+                  <thead><tr><th scope="col">{{ t('src_analysis.col.bucket') }}</th><th scope="col">{{ t('src_analysis.col.count') }}</th><th scope="col">{{ t('src_analysis.col.share') }}</th></tr></thead>
+                  <tbody>
+                    {% for bucket in summary.size.histogram %}
+                      <tr>
+                        <th scope="row">{{ size_chart.labels[loop.index0] }}</th>
+                        <td>{{ bucket.count }}</td>
+                        <td>{{ '%.0f' | format(100.0 * bucket.count / summary.readableFiles) }}%</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
 
         {% if thresholds %}
           <section class="card">

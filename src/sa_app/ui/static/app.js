@@ -296,10 +296,12 @@
       });
   };
 
-  // Histograms on the source-analysis page. The payload (labels, counts,
-  // localized titles) is baked server-side next to the chart box, so this
-  // enhancement needs no catalogue keys of its own; the adjacent table is the
-  // textual fallback when the CDN is unreachable.
+  // Histogram on the source-analysis page. One chart box serves both metrics:
+  // the payload carries a `series` array (duration, size) with localized labels,
+  // so toggling swaps the data in place instead of loading a second chart. The
+  // payload is baked server-side next to the chart box, so this enhancement
+  // needs no catalogue keys of its own; the adjacent tables are the textual
+  // fallback when the CDN is unreachable (both stay visible until this runs).
   const initHistogramChart = (element) => {
     if (element.dataset.enhanced === "true") return;
     const payloadElement = element.parentElement?.querySelector("script.histogram-data");
@@ -310,9 +312,8 @@
     } catch (_) {
       return;
     }
-    const labels = Array.isArray(payload?.labels) ? payload.labels : [];
-    const counts = Array.isArray(payload?.counts) ? payload.counts : [];
-    if (!labels.length || labels.length !== counts.length) return;
+    const series = Array.isArray(payload?.series) ? payload.series : [];
+    if (!series.length) return;
     element.dataset.enhanced = "true";
     loadScript(CDN.chart)
       .then(() => {
@@ -320,19 +321,18 @@
         const canvas = document.createElement("canvas");
         canvas.height = 220;
         canvas.setAttribute("role", "img");
-        canvas.setAttribute("aria-label", payload.title || "");
-        element.replaceChildren(canvas);
-        // The box is server-rendered hidden so an empty or failed chart does
-        // not leave a bordered placeholder; only a painted chart reveals it.
-        element.hidden = false;
-        new window.Chart(canvas, {
+        const panel = element.closest("[data-histogram-panel]");
+        const buttons = panel ? Array.from(panel.querySelectorAll("[data-histogram-select]")) : [];
+        const initial =
+          series.find((item) => item.key === payload?.default) || series[0];
+        const chart = new window.Chart(canvas, {
           type: "bar",
           data: {
-            labels,
+            labels: initial.labels,
             datasets: [
               {
-                label: payload.countLabel || "",
-                data: counts,
+                label: initial.countLabel || "",
+                data: initial.counts,
                 backgroundColor: "#62a9d4",
                 borderRadius: 4,
               },
@@ -344,9 +344,32 @@
             scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
           },
         });
+        const show = (key) => {
+          const active = series.find((item) => item.key === key) || initial;
+          canvas.setAttribute("aria-label", active.title || "");
+          chart.data.labels = active.labels;
+          chart.data.datasets[0].data = active.counts;
+          chart.data.datasets[0].label = active.countLabel || "";
+          chart.update();
+          if (!panel) return;
+          panel.querySelectorAll("[data-histogram-view]").forEach((view) => {
+            view.hidden = view.dataset.histogramView !== active.key;
+          });
+          buttons.forEach((button) => {
+            const on = button.dataset.histogramSelect === active.key;
+            button.classList.toggle("is-active", on);
+            button.setAttribute("aria-pressed", on ? "true" : "false");
+          });
+        };
+        buttons.forEach((button) => {
+          button.addEventListener("click", () => show(button.dataset.histogramSelect));
+        });
+        element.replaceChildren(canvas);
+        element.hidden = false;
+        show(initial.key);
       })
       .catch(() => {
-        // The table adjacent to the chart is the textual fallback.
+        // The tables adjacent to the chart are the textual fallback.
       });
   };
 

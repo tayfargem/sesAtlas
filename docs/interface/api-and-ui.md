@@ -106,9 +106,16 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   kardeş seçicilerle vurgulanır, radyo girdisi erişilebilirlik ağacında kalır).
 - `/ui/source-analysis?source=<id>`: klasör kaynağındaki kayıtların **süre ve boyut
   dağılımını** ölçer (dosya başına yalnızca başlık okuma, kod çözme yok). Süre ve
-  boyut için ayrı kartlar; her kartta istatistikler (en kısa, medyan, ortalama, %90,
+  boyut artık **tek bir histogram kartında** sunulur; kart üzerindeki düğme grafiği
+  iki metrik arasında değiştirir ve iki veri dizisi tek bir sunucu tarafı yük
+  içinde taşınır. Her metrik için istatistikler (en kısa, medyan, ortalama, %90,
   en uzun), tembel yüklenen Chart.js çubuk grafiği ve JavaScript olmadan da okunan
-  tablo düşüşü bulunur. **Kayıt eşikleri** kartı, geçerli kayıt yapılandırması
+  tablo düşüşü bulunur (etkinleştirme çalışmazsa iki tablo da görünür kalır).
+  `&path=<alt-klasör>` verildiğinde tarama yalnızca o alt klasöre kapsanır: sayfa
+  kökten geçerli klasöre inen bir **kırıntı yolu** ve tıklanabilir **alt klasör
+  listesi** (her biri dosya sayısıyla) gösterir; bir klasöre tıklamak yalnızca o
+  alt ağacı yeniden tarar ve `..` içeren kaçış denemeleri reddedilir. **Kayıt
+  eşikleri** kartı, geçerli kayıt yapılandırması
   (`enrollment.effective_audio_config`: minimum süre/boyut, azami süre politikası,
   kuyruk/kafa kırpma penceresi) ile dağılımı karşılaştırır: kaç kayıt atlanır,
   reddedilir veya kırpılır, kayıtların ne kadarı kırpma penceresinden kısadır.
@@ -117,7 +124,7 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   verir ve kart bunu "uygulanmaz" olarak gösterir. Kayıtların çoğu bir eşiğin
   altındaysa (≥%50) sayfa düzeyinde uyarı gösterilir; bu,
   örneğin çoğu kaydı bir dakikanın altındaki bir kaynakta 120 saniyelik katı filtre
-  tabanının yanlış seçim olduğunu gösterir. Aynı veri `GET /v1/data-sources/{id}/analysis`
+  tabanının yanlış seçim olduğunu gösterir. Aynı toplam veri `GET /v1/data-sources/{id}/analysis`
   ucundan JSON olarak da alınır.
 - `/ui/jobs`: kalıcı iş geçmişi, terminal sonuçları, ilerleme kontrolleri ve CSV
   dışa aktarımını sunar. Çalışan kartlar SSE akışı (`/ui/jobs/{jobId}/events`) üzerinden

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.70.0] - 2026-10-01
+
+- feat: Merge source-analysis histograms with subfolder drill-down. Show record length and file size in a single histogram: the duration and size distributions now share one chart box and a Duration/Size toggle, with both data series baked server-side so each keeps its own units and table fallback. Add folder drill-down: collect_recording_measures/list_subfolders accept a root-relative subpath, the page rescans only the clicked subtree (path traversal rejected), and a breadcrumb trail plus clickable subfolder list with file counts lets an operator walk the corpus folder by folder.
+
 ## [0.69.5] - 2026-10-01
 
 - fix: Close the in-page option list when its select is swapped out. On an HTMX swap the open .select-listbox overlay outlived its <select> and lingered until an unrelated outside click; htmx:beforeCleanupElement now drops it alongside the media streams. Options carry ids and the focused select tracks aria-activedescendant so keyboard navigation is announced like the native control. Verified by a runtime loop audit over every /ui page: one interval that never stacks across repeated afterSwap re-inits, zero idle requestAnimationFrame frames and long tasks, flat DOM and heap.

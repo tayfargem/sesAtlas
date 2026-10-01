@@ -234,6 +234,20 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Kayıt boyutu dağılımı",
         "en": "Recording size distribution",
     },
+    "src_analysis.distributions_title": {
+        "tr": "Kayıt süreleri ve boyutları",
+        "en": "Recording length and size",
+    },
+    "src_analysis.folders_eyebrow": {"tr": "Klasörler", "en": "Folders"},
+    "src_analysis.folders_title": {"tr": "Alt klasörlere göz at", "en": "Browse subfolders"},
+    "src_analysis.breadcrumb_aria": {
+        "tr": "Geçerli klasör yolu",
+        "en": "Current folder path",
+    },
+    "src_analysis.no_subfolders": {
+        "tr": "Bu klasörde alt klasör yok; dağılım bu klasörün kendisini gösterir.",
+        "en": "This folder has no subfolders; the distribution covers this folder itself.",
+    },
     "src_analysis.stat.min": {"tr": "En kısa", "en": "Shortest"},
     "src_analysis.stat.median": {"tr": "Medyan", "en": "Median"},
     "src_analysis.stat.mean": {"tr": "Ortalama", "en": "Mean"},
