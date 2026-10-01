@@ -522,7 +522,19 @@ def test_source_registration_and_analysis_submit_durable_ui_jobs(demo_config, tm
             follow_redirects=False,
         )
         assert enrollment.status_code == 303
-        job_id = parse_qs(urlparse(enrollment.headers["location"]).query)["job"][0]
+        # Without JavaScript the run still redirects, but back to this page so the
+        # result lands under the form that started it, the same way the analyze
+        # step does.
+        enroll_location = enrollment.headers["location"]
+        assert enroll_location.startswith("/ui/enroll?")
+        enroll_query = parse_qs(urlparse(enroll_location).query)
+        assert enroll_query["source"] == [source_id]
+        job_id = enroll_query["job"][0]
+
+        enroll_page = client.get(enroll_location)
+        assert 'id="enroll-job-region"' in enroll_page.text
+        assert "İş sonucu" in enroll_page.text
+
         job_page = client.get(f"/ui/jobs?job={job_id}")
         assert job_page.status_code == 200
         assert "completed" in job_page.text
@@ -642,6 +654,59 @@ def test_analysis_starts_in_place_under_htmx(demo_config, tmp_path):
         assert rejected.status_code == 422
         assert rejected.text.strip().startswith('<div id="analysis-job-region"')
         assert "konuşmacı seçmelisiniz" in rejected.text
+        assert '<div class="notice error" role="alert">' in rejected.text
+
+
+def test_enrollment_starts_in_place_under_htmx(demo_config, tmp_path):
+    """A registration started with HTMX swaps the result region, not the page.
+
+    Enrollment is one step of a series on the same source, so the form that
+    started it must stay put with its scope and filters intact; only the result
+    region is replaced, and the card then streams to its terminal result there.
+    """
+    source_root = tmp_path / "recordings"
+    speaker_root = source_root / "alice"
+    speaker_root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate * 2, dtype=np.float32) / sample_rate
+    tone = (0.25 * np.sin(2 * np.pi * 220 * time)).astype(np.float32)
+    sf.write(speaker_root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "UI recordings", "path": str(source_root), "sourceType": "folder"},
+        )
+        assert added.status_code == 200
+        source_id = added.json()["source"]["id"]
+
+        page = client.get(f"/ui/enroll?source={source_id}")
+        assert 'hx-post="/ui/enroll"' in page.text
+        assert 'hx-target="#enroll-job-region"' in page.text
+        assert 'id="enroll-job-region"' in page.text
+
+        started = client.post(
+            "/ui/enroll",
+            headers={"HX-Request": "true"},
+            data={"source_id": source_id, "selection": "all"},
+        )
+        assert started.status_code == 200
+        # The region root comes back on its own, so the form around it is never
+        # re-rendered and keeps the operator's choices.
+        assert started.text.strip().startswith('<div id="enroll-job-region"')
+        assert "job-detail-" in started.text
+        assert "data-job-stream=" in started.text
+
+        # A rejection swaps the same region at the failing status, so the error
+        # is read next to the form that caused it.
+        rejected = client.post(
+            "/ui/enroll",
+            headers={"HX-Request": "true"},
+            data={"source_id": source_id, "selection": "selected"},
+        )
+        assert rejected.status_code == 422
+        assert rejected.text.strip().startswith('<div id="enroll-job-region"')
+        assert "En az bir konuşmacı seçin" in rejected.text
         assert '<div class="notice error" role="alert">' in rejected.text
 
 

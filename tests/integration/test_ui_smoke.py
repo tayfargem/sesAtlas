@@ -306,10 +306,9 @@ def test_operator_registration_and_analysis_workflow(
             page.goto(f"{live_server}/ui/enroll?source={source_id}", wait_until="load")
             page.locator("input[name='selection'][value='all']").check()
             page.get_by_role("button", name="Kaydı başlat").click()
-            page.wait_for_url("**/ui/jobs?job=*")
-            page.wait_for_function(
-                "() => document.querySelector('.job-detail .status')"
-                "?.textContent.trim() === 'completed'"
+            _wait_for_job_in_place(page)
+            assert page.url.endswith(f"/ui/enroll?source={source_id}"), (
+                "the registration navigated away from the page that started it"
             )
 
             page.goto(f"{live_server}/ui/analyze?source={source_id}", wait_until="load")
@@ -321,12 +320,10 @@ def test_operator_registration_and_analysis_workflow(
             )
             page.locator('label[for="op-process"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
-            page.wait_for_url("**/ui/jobs?job=*")
-            page.wait_for_function(
-                "() => document.querySelector('.job-detail .status')"
-                "?.textContent.trim() === 'completed'"
-            )
-            assert page.locator("audio.audio-preview").count() == 1
+            _wait_for_job_in_place(page)
+            # The run stayed on this page, so the file preview and the result's
+            # replay are both on screen; both are native elements.
+            assert page.locator("audio.audio-preview").count() == 2
         finally:
             browser.close()
 
@@ -370,14 +367,13 @@ def test_process_result_draws_speaker_regions_on_the_waveform(
             page.locator("#analysis-file").select_option("alice/two.wav")
             page.locator('label[for="op-process"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
-            page.wait_for_url("**/ui/jobs?job=*")
-            page.wait_for_function(
-                "() => document.querySelector('.job-detail .status')"
-                "?.textContent.trim() === 'completed'"
-            )
+            _wait_for_job_in_place(page)
 
-            # Server-rendered fallbacks exist regardless of the enhancement.
-            assert page.locator("audio.audio-preview").count() == 1
+            # Server-rendered fallbacks exist regardless of the enhancement. The run
+            # stayed on this page, so the file preview and the result's replay are
+            # both on screen; both are native elements.
+            assert page.locator("#analysis-job-region audio.audio-preview").count() == 1
+            assert page.locator("audio.audio-preview").count() == 2
             assert page.locator(".result-table table").count() == 1
             expected = page.evaluate(
                 "() => {const p=JSON.parse(document.querySelector"
@@ -459,14 +455,12 @@ def test_speaker_timeline_survives_missing_optional_libraries(
             page.locator("#analysis-file").select_option("alice/one.wav")
             page.locator('label[for="op-process"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
-            page.wait_for_url("**/ui/jobs?job=*")
-            page.wait_for_function(
-                "() => document.querySelector('.job-detail .status')"
-                "?.textContent.trim() === 'completed'"
-            )
+            _wait_for_job_in_place(page)
             page.wait_for_selector(".speaker-timeline:not([hidden]) .speaker-segment")
-            # Native fallbacks are all still present and usable.
-            assert page.locator("audio.audio-preview").count() == 1
+            # Native fallbacks are all still present and usable. The run stayed on
+            # this page, so the file preview is on screen alongside the result's
+            # own player.
+            assert page.locator("audio.audio-preview").count() == 2
             assert page.locator(".result-table table").count() == 1
             assert page.locator(".speaker-segment").count() >= 1
             # The optional waveform may hide itself; that must not break anything.
@@ -509,11 +503,7 @@ def test_transcript_renders_utterances_and_seeks_on_click(
             page.locator("#analysis-file").select_option("alice/one.wav")
             page.locator('label[for="op-transcribe"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
-            page.wait_for_url("**/ui/jobs?job=*")
-            page.wait_for_function(
-                "() => document.querySelector('.job-detail .status')"
-                "?.textContent.trim() === 'completed'"
-            )
+            _wait_for_job_in_place(page)
 
             # The first two segments merge; the third starts a new utterance.
             jumps = page.locator(".transcript-jump")
@@ -525,9 +515,11 @@ def test_transcript_renders_utterances_and_seeks_on_click(
             assert jumps.nth(0).evaluate("n => n.tagName") == "BUTTON"
 
             # Clicking the second utterance moves the player to its start time.
+            # Scoped to the result region: the run stayed on this page, so the
+            # form's file preview is also an `audio.audio-preview` and comes first.
             jumps.nth(1).click()
             page.wait_for_function(
-                "() => {const a=document.querySelector('audio.audio-preview');"
+                "() => {const a=document.querySelector('#analysis-job-region audio');"
                 "return a && Math.abs(a.currentTime - 1.7) < 0.05;}"
             )
         finally:
@@ -568,11 +560,7 @@ def test_emotion_result_renders_sentiment_strip_and_window_list(
             page.locator("#analysis-file").select_option("alice/one.wav")
             page.locator('label[for="op-emotion"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
-            page.wait_for_url("**/ui/jobs?job=*")
-            page.wait_for_function(
-                "() => document.querySelector('.job-detail .status')"
-                "?.textContent.trim() === 'completed'"
-            )
+            _wait_for_job_in_place(page)
 
             expected = page.evaluate(
                 "() => {const p=JSON.parse(document.querySelector"
@@ -635,12 +623,13 @@ def test_identity_gauge_is_server_rendered_without_javascript(
             source_id = created.json()["source"]["id"]
 
             # Register a speaker so an identity decision can be produced.
-            # With JavaScript off there is no HTMX polling, so a no-JS operator
-            # reloads the job page; the test does the same.
+            # With JavaScript off there is no HTMX polling, so the submit falls
+            # back to a redirect back to this page; there is no live card to
+            # wait on, so the test refreshes like a no-JS operator would.
             page.goto(f"{live_server}/ui/enroll?source={source_id}", wait_until="load")
             page.locator("input[name='selection'][value='all']").check()
             page.get_by_role("button", name="Kaydı başlat").click()
-            page.wait_for_url("**/ui/jobs?job=*")
+            page.wait_for_url(f"**/ui/enroll?source={source_id}&job=*")
             _reload_until_job_completes(page)
             # Identify needs someone to match against, so prove the enrolment stuck.
             registered = page.request.get(f"{live_server}/v1/speakers").json()
@@ -650,7 +639,7 @@ def test_identity_gauge_is_server_rendered_without_javascript(
             page.locator("#analysis-file").select_option("alice/two.wav")
             page.locator('label[for="op-identify"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
-            page.wait_for_url("**/ui/jobs?job=*")
+            page.wait_for_url("**/ui/analyze?*job=*")
             _reload_until_job_completes(page)
 
             gauge = page.locator(".identity-gauge")
@@ -669,7 +658,7 @@ def test_identity_gauge_is_server_rendered_without_javascript(
 
 
 def _reload_until_job_completes(page: Any, attempts: int = 20) -> None:
-    """Reload the job page until it reports a terminal state.
+    """Reload the page until the job card in place reports a terminal state.
 
     Used by the JavaScript-disabled test: with no HTMX there is no live polling,
     so the operator (and this helper) refresh to see the finished result.
@@ -685,6 +674,22 @@ def _reload_until_job_completes(page: Any, attempts: int = 20) -> None:
         page.reload(wait_until="load")
         time.sleep(0.25)
     raise AssertionError("job did not reach a terminal state")
+
+
+def _wait_for_job_in_place(page: Any) -> None:
+    """Wait for the run's card to finish where it was started.
+
+    A run no longer navigates to /ui/jobs: the card is swapped into the page's own
+    result region and streams itself there, so there is no URL to wait for. The
+    form around it must still be there afterwards, which is the point of the swap.
+    """
+    page.wait_for_selector("#enroll-job-region .job-detail, #analysis-job-region .job-detail")
+    page.wait_for_function(
+        "() => document.querySelector('.job-detail .status')?.textContent.trim() === 'completed'"
+    )
+    assert page.locator("form[hx-post='/ui/analyze'], form[hx-post='/ui/enroll']").count() == 1, (
+        "the form that started the run was replaced instead of the result region"
+    )
 
 
 def test_job_progress_uses_sse_and_renders_the_final_card(
@@ -731,13 +736,18 @@ def test_job_progress_uses_sse_and_renders_the_final_card(
             page.goto(f"{live_server}/ui/analyze?source={source_id}", wait_until="load")
             page.locator("#analysis-file").select_option("alice/one.wav")
             page.locator('label[for="op-process"]').click()
-            page.get_by_role("button", name="Analizi başlat").click()
-            page.wait_for_url("**/ui/jobs?job=*")
+            with page.expect_response(
+                lambda r: r.request.method == "POST" and r.url.endswith("/ui/analyze")
+            ) as queued:
+                page.get_by_role("button", name="Analizi başlat").click()
 
-            # The running card is wired to the stream, not to a 1s poll.
-            card = page.locator("[data-job-stream]")
-            assert card.count() == 1
-            assert not card.get_attribute("hx-trigger")
+            # Asserted on the swapped-in markup rather than the live DOM: this job
+            # finishes in milliseconds, so the streaming card can be replaced before
+            # a browser assertion observes it. What matters is what was swapped in.
+            card_html = queued.value.text()
+            assert "data-job-stream=" in card_html, "the queued card is not stream-wired"
+            # Streamed, not polled on a timer.
+            assert "load delay:1s" not in card_html
 
             page.wait_for_function(
                 "() => document.querySelector('.job-detail .status')"
@@ -792,8 +802,9 @@ def test_job_progress_falls_back_to_polling_when_sse_is_unavailable(
             page.locator("#analysis-file").select_option("alice/one.wav")
             page.locator('label[for="op-process"]').click()
             page.get_by_role("button", name="Analizi başlat").click()
-            page.wait_for_url("**/ui/jobs?job=*")
 
+            # The stream is blocked, so the card must still reach its terminal
+            # state through the polling fallback.
             page.wait_for_function(
                 "() => document.querySelector('.job-detail .status')"
                 "?.textContent.trim() === 'completed'",

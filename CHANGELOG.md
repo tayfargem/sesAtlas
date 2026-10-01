@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.79.0] - 2026-10-01
+
+- feat: Close the remaining operator-flow gaps: in-place enrollment, ordered filters, confirmed catalog actions, visible picker cap. Enrollment now starts in place like analysis: the form posts into a job region and the card streams its terminal result there, with the same region partial shared by both pages and a redirect back to this page as the no-JS fallback. The record-filter quick set moves above the enrollment form, since it decides which recordings the run picks up and was rendered below the button that starts it. Every irreversible catalog action now asks first - both duplicate merges, speaker delete, reference delete and bulk delete - while restore stays one click; bulk is split into two buttons so only the destructive one confirms. source_audio_choices reports the source's total file count alongside the capped choice list and the analyze picker says when it is only partly listed, instead of a short list that looks like the whole source. The browser smoke tests were asserting a redirect to /ui/jobs that 0.76.0 had already removed.
+
 ## [0.78.0] - 2026-10-01
 
 - feat: Offer only the analysis controls each operation actually reads. Metric is now offered to verify and process only: identify evaluates all four metrics unconditionally and emotion/transcribe never score an embedding, so the control promised an effect those runs do not have. Verification picks its reference speaker from a select over enrolled catalog speakers instead of free text, since verify loads a profile for the active model and only an enrolled id can work; a stale id from a page left open is rejected as a form error. The operation-to-field map lives in ANALYSIS_OPERATION_FIELDS, and the router drops fields the chosen operation ignores because hidden controls still submit.

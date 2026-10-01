@@ -28,6 +28,12 @@
   </form>
 </section>
 
+{# The quick set decides which recordings reach the form below it, so it is read
+   and adjusted first rather than after the button that uses it. #}
+{% if selected_source and filter_values %}
+  {% include "partials/enroll_filter_form.html" %}
+{% endif %}
+
 {% if selected_source %}
   <section class="card source-context-card">
     <div class="card-heading">
@@ -43,7 +49,10 @@
     {% if selected_source.managed is defined and not selected_source.managed %}
       <div class="notice warning">{{ t('enr.unsupported_source') }}</div>
     {% elif inventory %}
-      <form method="post" action="/ui/enroll" class="stack-form workflow-form">
+      {# Posts into the result region below, so a run starts without a page load
+         and the chosen scope and filters survive it. #}
+      <form method="post" action="/ui/enroll" class="stack-form workflow-form"
+            hx-post="/ui/enroll" hx-target="#enroll-job-region" hx-swap="outerHTML">
         <input type="hidden" name="source_id" value="{{ selected_source.id }}">
         <fieldset>
           <legend>{{ t('enr.scope') }}</legend>
@@ -82,17 +91,15 @@
           <button class="button primary" type="submit">{{ t('enr.start') }}</button>
           <a class="button secondary" href="/ui/analyze?source={{ selected_source.id }}">{{ t('enr.to_analysis') }}</a>
         </div>
-        <p class="form-status">{{ t('enr.background_note') }}
-        <a href="/ui/jobs">{{ t('shell.nav.jobs') }}</a> {{ t('enr.background_note_tail') }}</p>
+        <p class="form-status">{{ t('enr.background_note') }}</p>
       </form>
     {% else %}
       <div class="notice warning">{{ t('enr.no_speakers') }}</div>
     {% endif %}
+    {# The job card renders here and streams itself to a terminal result, so the
+       operator can queue the next run from this page without navigating away. #}
+    {% include "partials/job_region.html" %}
   </section>
-
-  {% if filter_values %}
-    {% include "partials/enroll_filter_form.html" %}
-  {% endif %}
 {% else %}
   <div class="empty-state card"><h2>{{ t('enr.empty.title') }}</h2><p>{{ t('enr.empty.help') }}</p></div>
 {% endif %}

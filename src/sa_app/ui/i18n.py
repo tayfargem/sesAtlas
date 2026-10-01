@@ -409,12 +409,14 @@ CATALOG: dict[str, dict[str, str]] = {
     "enr.start": {"tr": "Kaydı başlat", "en": "Start registration"},
     "enr.to_analysis": {"tr": "Analize geç", "en": "Go to analysis"},
     "enr.background_note": {
-        "tr": "İş arka planda çalışır ve",
-        "en": "The job runs in the background and is tracked permanently on the",
-    },
-    "enr.background_note_tail": {
-        "tr": "sayfasında kalıcı olarak izlenir.",
-        "en": "page.",
+        "tr": (
+            "İş arka planda çalışır; ilerleme ve sonuç aşağıda görünür,"
+            " İşler sayfasında saklanır."
+        ),
+        "en": (
+            "The job runs in the background; progress and result appear below"
+            " and are kept on the Jobs page."
+        ),
     },
     "enr.no_speakers": {
         "tr": "Bu kaynakta kaydedilebilir konuşmacı bulunamadı.",
@@ -480,6 +482,10 @@ CATALOG: dict[str, dict[str, str]] = {
     "ana.back_enroll": {"tr": "Kayıt adımına dön", "en": "Back to the registration step"},
     "ana.file": {"tr": "Ses dosyası", "en": "Audio file"},
     "ana.pick_file": {"tr": "Dosya seçin", "en": "Choose a file"},
+    "ana.first_files": {
+        "tr": "İlk {shown} dosya listeleniyor; kaynakta {total} ses dosyası var.",
+        "en": "Showing the first {shown} files; the source holds {total} audio files.",
+    },
     "ana.operation": {"tr": "İşlem", "en": "Operation"},
     "ana.op.identify": {"tr": "Kimlik tespiti", "en": "Identification"},
     "ana.op.verify": {"tr": "Doğrulama", "en": "Verification"},
@@ -581,6 +587,38 @@ CATALOG: dict[str, dict[str, str]] = {
     "cat.dup.auto_merge_all": {
         "tr": "Tüm adayları birleştir",
         "en": "Merge all candidates",
+    },
+    "cat.dup.auto_merge_all_confirm": {
+        "tr": (
+            "Tüm aday konuşmacı çiftleri birleştirilecek. Bu geri alınamaz:"
+            " ses kayıtları taşınır ve ayrı konuşmacılar katalogdan silinir."
+        ),
+        "en": (
+            "Every candidate speaker pair will be merged. This cannot be undone:"
+            " audio is moved and separate speakers are removed from the catalog."
+        ),
+    },
+    "cat.dup.merge_selected_confirm": {
+        "tr": (
+            "Seçilen çiftler birleştirilecek. Bu geri alınamaz:"
+            " ses kayıtları taşınır ve ayrı konuşmacılar katalogdan silinir."
+        ),
+        "en": (
+            "The selected pairs will be merged. This cannot be undone:"
+            " audio is moved and separate speakers are removed from the catalog."
+        ),
+    },
+    "cat.delete_confirm": {
+        "tr": "{speaker} konuşmacısını silmek istediğinize emin misiniz?",
+        "en": "Are you sure you want to delete {speaker}?",
+    },
+    "cat.delete_reference_confirm": {
+        "tr": "Bu referans kaydı silmek istediğinize emin misiniz?",
+        "en": "Are you sure you want to delete this reference recording?",
+    },
+    "cat.bulk_delete_confirm": {
+        "tr": "Seçilen konuşmacıları silmek istediğinize emin misiniz?",
+        "en": "Are you sure you want to delete the selected speakers?",
     },
     "cat.dup.score": {"tr": "Benzerlik", "en": "Similarity"},
     "cat.dup.refs": {"tr": "referans", "en": "refs"},
@@ -784,8 +822,8 @@ CATALOG: dict[str, dict[str, str]] = {
     "notice.speaker_restored": {"tr": "Konuşmacı geri alındı.", "en": "Speaker restored."},
     "notice.speakers_merged": {"tr": "Konuşmacılar birleştirildi.", "en": "Speakers merged."},
     "notice.enroll_queued": {
-        "tr": "Kayıt işi başlatıldı; ilerlemeyi İşler sayfasından izleyebilirsiniz.",
-        "en": "The registration job has started; track it on the Jobs page.",
+        "tr": "Kayıt işi başlatıldı; ilerleme ve sonuç aşağıda görünür.",
+        "en": "The registration job has started; progress and result appear below.",
     },
     "notice.filters_saved": {
         "tr": "Kayıt filtreleri kaydedildi.",
