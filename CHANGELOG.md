@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.82.0] - 2026-10-01
+
+- feat: Show record duration in every list that lists records. Duration now appears in the analyze file picker, the enrol speaker list, the per-source inventory partial, the source-analysis subfolder list, the catalog speaker table, analysis result rows and job rows. File-level lists probe the audio header on demand through a request-scoped memo, so the source-analysis scan and its subfolder list read each header once; the catalog speaker total is a stored database aggregate because the enrolled audio is not retained. An unreadable file reads as an em dash rather than zero seconds.
+
 ## [0.81.0] - 2026-10-01
 
 - feat: Score filter and select-all tools for the duplicate match table. The catalog duplicate report gains a minimum-similarity filter that actually removes rows rather than only unticking them, so select-all and deselect-all mean within what is currently shown. Auto is the duplicate threshold, so the default view is only the matches the detector itself would auto-merge and weaker suggestions stay one click away instead of pre-ticked into an irreversible bulk merge. The filter is a GET form outside the merge form, is clamped to 0-1, and falls back to auto on a non-numeric value.

@@ -354,6 +354,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "jobs.table_caption": {"tr": "Son işler", "en": "Recent jobs"},
     "jobs.col.phase": {"tr": "Aşama", "en": "Phase"},
     "jobs.col.progress": {"tr": "İlerleme", "en": "Progress"},
+    "jobs.col.elapsed": {"tr": "Geçen süre", "en": "Elapsed"},
     "jobs.col.updated": {"tr": "Güncelleme", "en": "Updated"},
     "jobs.open": {"tr": "Aç", "en": "Open"},
     "jobs.view": {"tr": "Görüntüle", "en": "View"},
@@ -1092,6 +1093,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "result.col.decision": {"tr": "Karar", "en": "Decision"},
     "result.col.similarity": {"tr": "Benzerlik", "en": "Similarity"},
     "result.col.candidate": {"tr": "Aday", "en": "Candidate"},
+    "result.col.duration": {"tr": "Süre", "en": "Duration"},
     "result.col.score": {"tr": "Skor", "en": "Score"},
     "result.dash": {"tr": "—", "en": "—"},
     "result.gauge.raw": {

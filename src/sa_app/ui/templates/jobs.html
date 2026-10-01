@@ -21,7 +21,7 @@
     <div class="table-wrap">
       <table>
         <caption class="sr-only">{{ t('jobs.table_caption') }}</caption>
-        <thead><tr><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('jobs.col.phase') }}</th><th scope="col">{{ t('jobs.col.progress') }}</th><th scope="col">{{ t('jobs.col.updated') }}</th><th scope="col"><span class="sr-only">{{ t('jobs.open') }}</span></th></tr></thead>
+        <thead><tr><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('jobs.col.phase') }}</th><th scope="col">{{ t('jobs.col.progress') }}</th><th scope="col">{{ t('jobs.col.elapsed') }}</th><th scope="col">{{ t('jobs.col.updated') }}</th><th scope="col"><span class="sr-only">{{ t('jobs.open') }}</span></th></tr></thead>
         <tbody>
           {% for job in jobs %}
             <tr>
@@ -29,6 +29,7 @@
               <td><span class="status status-{{ job.get('state', 'unknown') }}">{{ job.get('state', 'unknown') }}</span></td>
               <td>{{ job.get('phase', '—') }}</td>
               <td>{% if job.get('total') %}{{ job.get('done', 0) }} / {{ job.get('total') }}{% else %}—{% endif %}</td>
+              <td>{{ job.get('elapsedSeconds') | record_duration }}</td>
               <td><time>{{ job.get('updatedAt', '—') }}</time></td>
               <td><a class="row-action" href="/ui/jobs?job={{ job.get('jobId', '') }}#job-panel">{{ t('jobs.view') }}</a></td>
             </tr>

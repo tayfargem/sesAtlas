@@ -126,7 +126,7 @@ def test_the_default_filter_hides_weaker_matches_until_the_bar_is_lowered(
         )
         assert "Bu benzerlik değerinin üzerinde eşleşme yok." in auto
         # Nothing to select, so the bulk tools and the merge form are not offered.
-        assert 'data-duplicate-select' not in auto
+        assert "data-duplicate-select" not in auto
         assert 'id="duplicate-merge-form"' not in auto
 
         lowered = _duplicates_card(client.get("/ui/catalog?duplicates=1&minScore=0").text)

@@ -52,7 +52,7 @@
         <select id="analysis-file" name="relative_path" data-audio-picker required>
           <option value="">{{ t('ana.pick_file') }}</option>
           {% for file in analysis_files %}
-            <option value="{{ file.relativePath }}" {% if loop.first %}selected{% endif %}>{{ file.relativePath }}{% if file.speakerId %} · {{ file.speakerId }}{% endif %}</option>
+            <option value="{{ file.relativePath }}" {% if loop.first %}selected{% endif %}>{{ file.relativePath }}{% if file.speakerId %} · {{ file.speakerId }}{% endif %} · {{ file.durationSeconds | record_duration }}</option>
           {% endfor %}
         </select>
         {# A native select cannot be searched, so a large source is offered in

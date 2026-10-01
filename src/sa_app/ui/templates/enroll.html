@@ -71,7 +71,7 @@
             {% for item in inventory[:200] %}
               <label class="choice">
                 <input type="checkbox" name="speaker_ids" value="{{ item.speakerId }}">
-                <span><strong>{{ item.speakerId }}</strong>{% if item.get('displayName') %}<small>{{ item.get('displayName') }}</small>{% endif %}</span>
+                <span><strong>{{ item.speakerId }}</strong>{% if item.get('displayName') %}<small>{{ item.get('displayName') }}</small>{% endif %}<small>{{ item.fileCount }} {{ t('src.files') }} · {{ item.durationSeconds | record_duration }}</small></span>
               </label>
             {% endfor %}
           </div>
