@@ -1135,6 +1135,68 @@ def _histogram_chart_payload(
     }
 
 
+#: Subfolders per page on the source-analysis drill-down. The list renders as
+#: a compact multi-column grid, so one page holds a few columns' worth of slim
+#: rows; a longer corpus gets pager controls instead of an endless wall.
+ANALYSIS_FOLDERS_PER_PAGE = 36
+
+
+def _folder_pagination(
+    source_id: str, subpath: str, page: int, total_count: int
+) -> dict[str, Any]:
+    """Pager state for the subfolder list: a clamped page plus page links.
+
+    Links carry the current ``source`` and ``path`` so paging never loses the
+    drill-down scope. The numbered window always keeps the first and last page
+    reachable and collapses a gap to an ellipsis, and an out-of-range request
+    clamps to the nearest real page instead of showing an empty list.
+    """
+    total_pages = max(1, -(-total_count // ANALYSIS_FOLDERS_PER_PAGE))
+    page = min(max(1, page), total_pages)
+
+    def href(target: int) -> str:
+        query: dict[str, Any] = {"source": source_id, "path": subpath}
+        if target > 1:
+            query["page"] = target
+        return f"/ui/source-analysis?{urlencode(query)}"
+
+    window: list[int | None]
+    if total_pages <= 7:
+        window = list(range(1, total_pages + 1))
+    else:
+        wanted = sorted(
+            {1, total_pages, *range(max(1, page - 2), min(total_pages, page + 2) + 1)}
+        )
+        window = []
+        previous = 0
+        for value in wanted:
+            if previous and value - previous > 1:
+                window.append(None)
+            window.append(value)
+            previous = value
+    entries = [
+        {"kind": "ellipsis"}
+        if value is None
+        else {
+            "kind": "page",
+            "label": str(value),
+            "href": href(value),
+            "current": value == page,
+        }
+        for value in window
+    ]
+    return {
+        "page": page,
+        "totalPages": total_pages,
+        "totalCount": total_count,
+        "prevHref": href(page - 1) if page > 1 else "",
+        "nextHref": href(page + 1) if page < total_pages else "",
+        # Named "entries", not "items": Jinja would resolve dict ``items`` to
+        # the built-in method instead of the key.
+        "entries": entries,
+    }
+
+
 def _analysis_breadcrumbs(
     root_label: str, source_id: str, subpath: str
 ) -> list[dict[str, str]]:
@@ -1170,6 +1232,8 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
     analysis_error: str | None = None
     subfolders: list[Any] = []
     breadcrumbs: list[dict[str, str]] = []
+    folder_pager: dict[str, Any] | None = None
+    subfolder_total = 0
     subpath = ""
     if source is not None and source.get("sourceType") not in {"folder", "library"}:
         folder_only_notice = True
@@ -1204,7 +1268,18 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
                 analysis_window_origin=effective.analysis_window_origin,
                 analysis_window_seconds=effective.analysis_window_seconds,
             )
-            subfolders = list_subfolders(root, pattern, subpath=subpath)
+            subfolder_scan = list_subfolders(root, pattern, subpath=subpath)
+            subfolder_total = len(subfolder_scan)
+            requested_page = request.query_params.get("page", "1").strip()
+            try:
+                requested_page_number = int(requested_page)
+            except ValueError:
+                requested_page_number = 1
+            folder_pager = _folder_pagination(
+                str(source["id"]), subpath, requested_page_number, subfolder_total
+            )
+            start = (folder_pager["page"] - 1) * ANALYSIS_FOLDERS_PER_PAGE
+            subfolders = subfolder_scan[start : start + ANALYSIS_FOLDERS_PER_PAGE]
             breadcrumbs = _analysis_breadcrumbs(
                 str(source.get("name") or source["path"]), str(source["id"]), subpath
             )
@@ -1250,6 +1325,8 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
             "size_chart": size_chart,
             "combined_chart": combined_chart,
             "subfolders": subfolders,
+            "subfolder_total": subfolder_total,
+            "folder_pager": folder_pager,
             "breadcrumbs": breadcrumbs,
             "folder_only_notice": folder_only_notice,
             "error": analysis_error,

@@ -111,10 +111,17 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   içinde taşınır. Her metrik için istatistikler (en kısa, medyan, ortalama, %90,
   en uzun), tembel yüklenen Chart.js çubuk grafiği ve JavaScript olmadan da okunan
   tablo düşüşü bulunur (etkinleştirme çalışmazsa iki tablo da görünür kalır).
+  Dağılım kartı, alt klasör gezinme kartının **üstünde** durur: kayıt istatistikleri
+  önce okunur, klasör taraması ikincildir.
   `&path=<alt-klasör>` verildiğinde tarama yalnızca o alt klasöre kapsanır: sayfa
   kökten geçerli klasöre inen bir **kırıntı yolu** ve tıklanabilir **alt klasör
   listesi** (her biri dosya sayısıyla) gösterir; bir klasöre tıklamak yalnızca o
-  alt ağacı yeniden tarar ve `..` içeren kaçış denemeleri reddedilir. **Kayıt
+  alt ağacı yeniden tarar ve `..` içeren kaçış denemeleri reddedilir. Liste, dar
+  **çok sütunlu** (2-4 sütunluk kompakt karo) bir ızgaradır; birden çok sayfaya
+  yayılacak kadar uzunsa (sayfa başına 36) alt kısımda `&page=` bağlantıları taşıyan
+  sayfalama çubuğu çıkar; sayfa/toplam sayı mevcut `source` ve `path` kapsamını
+  korur, klasör veya kırıntı bağlantısı sayfayı başa döndürür ve geçersiz sayfa
+  istekleri en yakın gerçek sayfaya sabitlenir. **Kayıt
   eşikleri** kartı, geçerli kayıt yapılandırması
   (`enrollment.effective_audio_config`: minimum süre/boyut, azami süre politikası,
   kuyruk/kafa kırpma penceresi) ile dağılımı karşılaştırır: kaç kayıt atlanır,

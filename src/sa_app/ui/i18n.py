@@ -248,6 +248,16 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Bu klasörde alt klasör yok; dağılım bu klasörün kendisini gösterir.",
         "en": "This folder has no subfolders; the distribution covers this folder itself.",
     },
+    "src_analysis.folder_total": {
+        "tr": "{count} alt klasör",
+        "en": "{count} subfolders",
+    },
+    "src_analysis.pagination_aria": {
+        "tr": "Alt klasör sayfalama",
+        "en": "Subfolder pagination",
+    },
+    "src_analysis.page_prev": {"tr": "Önceki", "en": "Previous"},
+    "src_analysis.page_next": {"tr": "Sonraki", "en": "Next"},
     "src_analysis.stat.min": {"tr": "En kısa", "en": "Shortest"},
     "src_analysis.stat.median": {"tr": "Medyan", "en": "Median"},
     "src_analysis.stat.mean": {"tr": "Ortalama", "en": "Mean"},

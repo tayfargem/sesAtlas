@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.71.0] - 2026-10-01
+
+- feat: Compact paginated subfolder list with stats above the browser. Move the recording length/size distribution card above the subfolder browser, and render the subfolder list as a compact multi-column grid with server-side pagination (36 per page, source/path-preserving pager, clamped pages).
+
 ## [0.70.0] - 2026-10-01
 
 - feat: Merge source-analysis histograms with subfolder drill-down. Show record length and file size in a single histogram: the duration and size distributions now share one chart box and a Duration/Size toggle, with both data series baked server-side so each keeps its own units and table fallback. Add folder drill-down: collect_recording_measures/list_subfolders accept a root-relative subpath, the page rescans only the clicked subtree (path traversal rejected), and a breadcrumb trail plus clickable subfolder list with file counts lets an operator walk the corpus folder by folder.

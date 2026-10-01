@@ -59,36 +59,6 @@
 
         <section class="card">
           <div class="card-heading">
-            <div><p class="eyebrow">{{ t('src_analysis.folders_eyebrow') }}</p><h3>{{ t('src_analysis.folders_title') }}</h3></div>
-          </div>
-          <nav class="breadcrumbs" aria-label="{{ t('src_analysis.breadcrumb_aria') }}">
-            {% for crumb in breadcrumbs %}
-              {% if loop.last %}
-                <span class="breadcrumb-current" aria-current="page">{{ crumb.name }}</span>
-              {% else %}
-                <a href="{{ crumb.href }}">{{ crumb.name }}</a>
-                <span class="breadcrumb-separator" aria-hidden="true">/</span>
-              {% endif %}
-            {% endfor %}
-          </nav>
-          {% if subfolders %}
-            <ul class="folder-list">
-              {% for folder in subfolders %}
-                <li>
-                  <a class="folder-link" href="/ui/source-analysis?{{ {'source': selected_source.id, 'path': folder.path}|urlencode }}">
-                    <span class="folder-name">📁 {{ folder.name }}</span>
-                    <span class="folder-count">{{ folder.file_count }} {{ t('src.files') }}</span>
-                  </a>
-                </li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <p class="muted folder-empty">{{ t('src_analysis.no_subfolders') }}</p>
-          {% endif %}
-        </section>
-
-        <section class="card">
-          <div class="card-heading">
             <div><p class="eyebrow">{{ t('src_analysis.duration_eyebrow') }}</p><h3>{{ t('src_analysis.distributions_title') }}</h3></div>
           </div>
           <div class="histogram-viewer" data-histogram-panel>
@@ -149,6 +119,62 @@
               </div>
             </div>
           </div>
+        </section>
+
+        <section class="card">
+          <div class="card-heading">
+            <div><p class="eyebrow">{{ t('src_analysis.folders_eyebrow') }}</p><h3>{{ t('src_analysis.folders_title') }}</h3></div>
+            {% if subfolder_total %}
+              <span class="badge">{{ t('src_analysis.folder_total', count=subfolder_total) }}</span>
+            {% endif %}
+          </div>
+          <nav class="breadcrumbs" aria-label="{{ t('src_analysis.breadcrumb_aria') }}">
+            {% for crumb in breadcrumbs %}
+              {% if loop.last %}
+                <span class="breadcrumb-current" aria-current="page">{{ crumb.name }}</span>
+              {% else %}
+                <a href="{{ crumb.href }}">{{ crumb.name }}</a>
+                <span class="breadcrumb-separator" aria-hidden="true">/</span>
+              {% endif %}
+            {% endfor %}
+          </nav>
+          {% if subfolders %}
+            <ul class="folder-list">
+              {% for folder in subfolders %}
+                <li>
+                  <a class="folder-link" href="/ui/source-analysis?{{ {'source': selected_source.id, 'path': folder.path}|urlencode }}">
+                    <span class="folder-name">📁 {{ folder.name }}</span>
+                    <span class="folder-count">{{ folder.file_count }} {{ t('src.files') }}</span>
+                  </a>
+                </li>
+              {% endfor %}
+            </ul>
+            {% if folder_pager and folder_pager.totalPages > 1 %}
+              <nav class="pagination" aria-label="{{ t('src_analysis.pagination_aria') }}">
+                {% if folder_pager.prevHref %}
+                  <a class="pagination-link pagination-arrow" href="{{ folder_pager.prevHref }}" rel="prev">{{ t('src_analysis.page_prev') }}</a>
+                {% else %}
+                  <span class="pagination-link pagination-arrow is-disabled">{{ t('src_analysis.page_prev') }}</span>
+                {% endif %}
+                {% for item in folder_pager.entries %}
+                  {% if item.kind == 'ellipsis' %}
+                    <span class="pagination-ellipsis" aria-hidden="true">…</span>
+                  {% elif item.current %}
+                    <span class="pagination-link is-current" aria-current="page">{{ item.label }}</span>
+                  {% else %}
+                    <a class="pagination-link" href="{{ item.href }}">{{ item.label }}</a>
+                  {% endif %}
+                {% endfor %}
+                {% if folder_pager.nextHref %}
+                  <a class="pagination-link pagination-arrow" href="{{ folder_pager.nextHref }}" rel="next">{{ t('src_analysis.page_next') }}</a>
+                {% else %}
+                  <span class="pagination-link pagination-arrow is-disabled">{{ t('src_analysis.page_next') }}</span>
+                {% endif %}
+              </nav>
+            {% endif %}
+          {% else %}
+            <p class="muted folder-empty">{{ t('src_analysis.no_subfolders') }}</p>
+          {% endif %}
         </section>
 
         {% if thresholds %}
