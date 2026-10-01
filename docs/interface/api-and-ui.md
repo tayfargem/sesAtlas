@@ -107,7 +107,13 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   tabanı ve zorunlu kuyruk penceresi — yine üstte geçerlidir). Kart, form
   değerlerinin o koşuda ne yapacağını **canlı bir önizleme** ile gösterir; önizleme
   `POST /ui/partials/enroll/filter-preview` parçasından gelir ve kayıt eşikleri
-  kartındaki etki satırlarını yeniden kullanır. Kaydetme/sıfırlama `POST
+  kartındaki etki satırlarını yeniden kullanır. Önizleme, hızlı takım formunun
+  **içinde** yer alan ayrı bir `hx-post` olduğu için `hx-target="this"` taşır:
+  HTMX iç içe bir öğeye ata `hx-target` değerini geçirir, form ise bölgenin
+  tamamını hedeflediği için (kaydetme sonrası kartın geri gelmesi için) önizleme
+  yanıtı `innerHTML` ile bölgenin kendisini değiştirir ve kartı, alanlarını ve
+  kaydetme düğmelerini sayfa yüklendikten bir an sonra silerdi.
+  Kaydetme/sıfırlama `POST
   /ui/enroll/filters` ucuna gider: HTMX etkinse filtre bölgesi sonuç bildirimiyle
   **yerinde değişir** (sayfa yeniden yüklenmez; bölge kayıt kaydındaki gerçek
   değerlerle geri çizilir), JavaScript yoksa klasik PRG yönlendirmesi geçerlidir.

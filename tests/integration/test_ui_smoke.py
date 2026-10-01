@@ -1078,6 +1078,63 @@ def _wait_until_speakers(page: Any, live_server: str, count: int, attempts: int 
     raise AssertionError(f"enrollment did not register {count} speakers")
 
 
+def test_the_record_filter_quick_set_survives_its_own_preview(
+    live_server: str, tone_factory, tmp_path
+) -> None:
+    """The filter card is still there after the preview has loaded into it.
+
+    The preview is a nested ``hx-post`` inside the filter form, and htmx hands a
+    nested element its ancestor's ``hx-target``. The form targets the whole region
+    so a save can swap the card back, so the preview was writing into the region:
+    its ``innerHTML`` swap deleted the card, its inputs and its save buttons a
+    moment after load, leaving only the preview table. Asserted on the live DOM
+    because the server response always contained the card.
+    """
+    source_root = tmp_path / "quick-filter"
+    (source_root / "alice").mkdir(parents=True)
+    tone_factory("quick-filter/alice/one.wav", 330, duration=2.0)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            created = page.request.post(
+                f"{live_server}/v1/data-sources",
+                data=json.dumps(
+                    {
+                        "name": "Quick filter",
+                        "path": str(source_root),
+                        "sourceType": "folder",
+                        "folderLayout": "flat",
+                    }
+                ),
+                headers={"Content-Type": "application/json"},
+            )
+            assert created.ok, created.text()
+            source_id = created.json()["source"]["id"]
+
+            page.goto(f"{live_server}/ui/enroll?source={source_id}", wait_until="load")
+            # The preview fires on load, so wait for it to have landed.
+            page.wait_for_selector("#filter-preview .filter-preview")
+            page.wait_for_timeout(300)
+
+            region = page.locator("#enroll-filters-region")
+            assert region.locator("form").count() == 1, "the preview replaced the filter form"
+            assert region.locator("#f-min-duration").count() == 1, "the filter inputs are gone"
+            assert page.get_by_role("button", name="Filtreleri kaydet").count() == 1, (
+                "the save button is gone"
+            )
+            # And the preview is still inside the box that owns it.
+            assert page.locator("#enroll-filters-region > .filter-preview").count() == 0, (
+                "the preview landed directly in the region instead of its own box"
+            )
+        finally:
+            browser.close()
+
+
 def test_theme_follows_the_os_when_no_choice_is_stored(live_server: str) -> None:
     """With no stored choice the OS preference drives the theme, live."""
     with sync_playwright() as playwright:
