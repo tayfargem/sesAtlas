@@ -61,6 +61,10 @@
           <circle cx="16" cy="17" r="2.2"></circle>
         {%- elif name == 'chart' -%}
           <path d="M4 20V10M9.5 20V4M15 20v-8M20.5 20V7"></path>
+        {%- elif name == 'gauge' -%}
+          <path d="M3.5 18a8.5 8.5 0 1 1 17 0"></path>
+          <path d="M12 18l4-5.5"></path>
+          <path d="M12 18h.01"></path>
         {%- endif -%}
       </svg>
     {%- endmacro %}

@@ -43,6 +43,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "shell.nav.source_analysis": {"tr": "Kaynak analizi", "en": "Source analysis"},
     "shell.nav.jobs": {"tr": "İşler", "en": "Jobs"},
     "shell.nav.catalog": {"tr": "Katalog", "en": "Catalog"},
+    "shell.nav.benchmark": {"tr": "Doğrulama", "en": "Benchmark"},
     "shell.nav.admin": {"tr": "Yönetim", "en": "Administration"},
     "shell.theme_to_dark": {"tr": "Koyu temaya geç", "en": "Switch to dark theme"},
     "shell.theme_to_light": {"tr": "Açık temaya geç", "en": "Switch to light theme"},
@@ -558,6 +559,38 @@ CATALOG: dict[str, dict[str, str]] = {
     "cat.check.thin": {"tr": "İnce kayıtlar", "en": "Thin recordings"},
     "cat.check.coverage": {"tr": "Model kapsamı", "en": "Model coverage"},
     "cat.suggested_action": {"tr": "Önerilen işlem:", "en": "Suggested action:"},
+    "cat.check.duplicates": {"tr": "Yinelenen kayıtlar", "en": "Duplicate records"},
+    "cat.dup.check": {"tr": "Yinelenenleri denetle", "en": "Check for duplicates"},
+    "cat.dup.title": {"tr": "Yinelenen kayıtlar", "en": "Possible duplicates"},
+    "cat.dup.lede": {
+        "tr": "Her konuşmacıyı imzasına göre katalogla karşılaştırır; benzer imzalı kayıtları "
+        "listeler ve tek kayda birleştirme önerir.",
+        "en": "Compares every speaker signature against the catalog, lists near-identical "
+        "records and offers to merge them into one.",
+    },
+    "cat.dup.clusters": {"tr": "Otomatik birleştirme adayları", "en": "Auto-merge candidates"},
+    "cat.dup.suggestions": {"tr": "Benzer imzalı çiftler", "en": "Similar signature pairs"},
+    "cat.dup.merge_into": {"tr": "Şuraya birleştir:", "en": "Merge into:"},
+    "cat.dup.merge": {"tr": "Birleştir", "en": "Merge"},
+    "cat.dup.auto_merge_all": {
+        "tr": "Tüm adayları birleştir",
+        "en": "Merge all candidates",
+    },
+    "cat.dup.score": {"tr": "Benzerlik", "en": "Similarity"},
+    "cat.dup.refs": {"tr": "referans", "en": "refs"},
+    "cat.dup.member": {"tr": "üye", "en": "members"},
+    "cat.dup.no_duplicates": {
+        "tr": "Birbirine benzeyen iki farklı konuşmacı bulunamadı.",
+        "en": "No two different speakers were found to be similar.",
+    },
+    "cat.dup.disabled": {
+        "tr": "Yinelenen denetimi devre dışı; yinelenen denetimi yapılandırmada etkinleştirin.",
+        "en": "Duplicate detection is disabled; enable it in the configuration.",
+    },
+    "cat.dup.idle": {
+        "tr": "Denetim henüz çalıştırılmadı.",
+        "en": "The check has not been run yet.",
+    },
     "cat.no_issues": {
         "tr": "Bütünlük kontrollerinde bir sorun bulunmadı.",
         "en": "The integrity checks found no problem.",
@@ -765,6 +798,14 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Benchmark run restored.",
     },
 
+    "error.merge_same_speaker": {
+        "tr": "Bir konuşmacı kendisiyle birleştirilemez.",
+        "en": "A speaker cannot be merged into itself.",
+    },
+    "error.duplicates_disabled": {
+        "tr": "Yinelenen denetimi devre dışı; yinelenen denetimi yapılandırmada etkinleştirin.",
+        "en": "Duplicate detection is disabled; enable it in the configuration.",
+    },
     "error.pick_operation_and_speakers": {
         "tr": "Geçerli bir işlem ve en az bir konuşmacı seçin.",
         "en": "Choose a valid operation and at least one speaker.",

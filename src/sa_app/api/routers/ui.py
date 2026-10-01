@@ -13,6 +13,7 @@ import csv
 import io
 import json
 import sqlite3
+from contextlib import suppress
 from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
@@ -68,6 +69,7 @@ from sa_app.ui.i18n import (
 )
 from sa_core.exceptions import EnrollmentValidationError, SpeakerNotFoundError
 from sa_speaker.enrollment.coherence import build_coherence_report
+from sa_speaker.enrollment.dedup import DuplicateCluster, detect_duplicates, merge_cluster
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 UI_ROOT = PACKAGE_ROOT / "ui"
@@ -123,6 +125,7 @@ _NAV_ITEMS = (
     NavItem("source-analysis", "/ui/source-analysis", "shell.nav.source_analysis", "chart"),
     NavItem("jobs", "/ui/jobs", "shell.nav.jobs", "queue"),
     NavItem("catalog", "/ui/catalog", "shell.nav.catalog", "people"),
+    NavItem("benchmark", "/ui/admin/benchmarks", "shell.nav.benchmark", "gauge"),
     NavItem("admin", "/ui/admin/settings", "shell.nav.admin", "sliders"),
 )
 
@@ -714,11 +717,15 @@ def _catalog_page(request: Request, *, error: str | None = None, status_code: in
     query = request.query_params.get("q", "").strip()
     include_inactive = _query_flag(request, "includeInactive")
     selected_id = request.query_params.get("speaker", "").strip()
+    # The duplicate cross-check queries every speaker against the whole catalog, so
+    # it stays off the default render and runs when the operator asks for it.
+    duplicates_checked = _query_flag(request, "duplicates")
     all_speakers: list[dict[str, Any]] = []
     speakers: list[dict[str, Any]] = []
     selected_speaker: dict[str, Any] | None = None
     references: list[dict[str, Any]] = []
     coherence: dict[str, Any] | None = None
+    duplicates: dict[str, Any] | None = None
     page_error = error
     try:
         with state.lease() as runtime:
@@ -755,6 +762,27 @@ def _catalog_page(request: Request, *, error: str | None = None, status_code: in
             mismatched = set(coherence["checks"].get("config", {}).get("speakerIds", []))
             for item in all_speakers:
                 item["configMismatch"] = item["speakerId"] in mismatched
+            if duplicates_checked:
+                duplicates = build_coherence_report(
+                    runtime.repository,
+                    runtime.search,
+                    runtime.config,
+                    model_key=runtime.embedder.model_key,
+                    checks={"duplicates"},
+                )["checks"]["duplicates"]
+                names = {item["speakerId"]: item["displayName"] for item in all_speakers}
+                for cluster in duplicates["autoMergeCandidates"]:
+                    for member in cluster["memberIds"]:
+                        cluster.setdefault("memberNames", []).append(names.get(member, member))
+                    canonical = cluster["canonicalId"]
+                    cluster["canonicalName"] = names.get(canonical, canonical)
+                    for pair in cluster["scores"]:
+                        pair["sourceName"] = names.get(pair["sourceId"], pair["sourceId"])
+                        pair["targetName"] = names.get(pair["targetId"], pair["targetId"])
+                for pair in duplicates["suggestions"]:
+                    pair["sourceName"] = names.get(pair["sourceId"], pair["sourceId"])
+                    pair["targetName"] = names.get(pair["targetId"], pair["targetId"])
+                    pair["canonicalName"] = names.get(pair["canonicalId"], pair["canonicalId"])
             if selected_id:
                 selected_speaker = next(
                     (item for item in all_speakers if item["speakerId"] == selected_id),
@@ -799,6 +827,8 @@ def _catalog_page(request: Request, *, error: str | None = None, status_code: in
             "selected_speaker": selected_speaker,
             "references": references,
             "coherence": coherence,
+            "duplicates_checked": duplicates_checked,
+            "duplicates": duplicates,
             "notice": _msg(request, notices[request.query_params["notice"]])
             if request.query_params.get("notice", "") in notices
             else "",
@@ -908,7 +938,10 @@ def _admin_page(
 ) -> Any:
     state = request.app.state.service_state
     context: dict[str, Any] = {
-        "active_page": "admin",
+        # Benchmarks has its own panel entry, so that screen marks itself the way
+        # Transcription marks itself inside Analysis; the other admin screens keep
+        # the shared Administration entry.
+        "active_page": "benchmark" if section == "benchmarks" else "admin",
         "admin_section": section,
         "admin_notice": _admin_notice(request),
         "error": error,
@@ -1933,6 +1966,142 @@ async def bulk_catalog_speakers(request: Request):
         return _catalog_page(request, error=str(exc), status_code=404)
     notice = "restored" if action == "restore" else "deleted"
     return RedirectResponse(f"/ui/catalog?includeInactive=1&notice={notice}", status_code=303)
+
+
+def _merge_selection_weights(runtime: Any) -> tuple[int, float, float]:
+    """The selection arguments both merge paths share, read from one place."""
+    enrollment = runtime.enrollment.config
+    return (
+        enrollment.max_active_references,
+        enrollment.quality_selection_weight,
+        enrollment.diversity_selection_weight,
+    )
+
+
+def _merge_redirect() -> RedirectResponse:
+    """Back to the duplicate report, which is where the merge was decided."""
+    return RedirectResponse("/ui/catalog?duplicates=1&notice=merged", status_code=303)
+
+
+@router.post("/ui/catalog/duplicates/merge-pair", include_in_schema=False)
+def merge_duplicate_pair(
+    request: Request,
+    canonical_id: Annotated[str, Form()],
+    duplicate_id: Annotated[str, Form()],
+):
+    """Absorb one speaker into another from a suggested-signature pair."""
+    if not canonical_id or not duplicate_id:
+        return _catalog_page(
+            request,
+            error=_msg(request, "error.pick_operation_and_speakers"),
+            status_code=422,
+        )
+    if canonical_id == duplicate_id:
+        return _catalog_page(
+            request,
+            error=_msg(request, "error.merge_same_speaker"),
+            status_code=422,
+        )
+    try:
+        with request.app.state.service_state.lease() as runtime:
+            summary = runtime.repository.merge_speakers(duplicate_id, canonical_id)
+            limit, quality, diversity = _merge_selection_weights(runtime)
+            for model_key in summary["model_keys"]:
+                with suppress(SpeakerNotFoundError):
+                    runtime.repository.select_active_references(
+                        canonical_id,
+                        model_key,
+                        limit=limit,
+                        quality_weight=quality,
+                        diversity_weight=diversity,
+                    )
+            runtime.enrollment.rebuild_search_index()
+    except SpeakerNotFoundError as exc:
+        return _catalog_page(request, error=str(exc), status_code=404)
+    except ValueError as exc:
+        return _catalog_page(request, error=str(exc), status_code=422)
+    return _merge_redirect()
+
+
+@router.post("/ui/catalog/duplicates/merge-cluster", include_in_schema=False)
+async def merge_duplicate_cluster(request: Request):
+    """Absorb every member of one auto-merge cluster into its canonical speaker."""
+    form = await request.form()
+    state = request.app.state.service_state
+    # Whether the operator may merge from this report at all is settled before the
+    # payload is judged, so a disabled configuration reports that rather than
+    # complaining about the ids it could not have used.
+    if not state.config.speaker_management.dedup_enabled or not state.config.search.enabled:
+        return _catalog_page(
+            request, error=_msg(request, "error.duplicates_disabled"), status_code=409
+        )
+    canonical_id = str(form.get("canonical_id", "")).strip()
+    member_ids = [str(item) for item in form.getlist("member_ids") if str(item).strip()]
+    duplicates = [item for item in member_ids if item != canonical_id]
+    if not canonical_id or not duplicates:
+        return _catalog_page(
+            request,
+            error=_msg(request, "error.pick_operation_and_speakers"),
+            status_code=422,
+        )
+    try:
+        with state.lease() as runtime:
+            limit, quality, diversity = _merge_selection_weights(runtime)
+            merge_cluster(
+                runtime.repository,
+                DuplicateCluster(
+                    members=[canonical_id, *duplicates],
+                    canonical_id=canonical_id,
+                    component_score=0.0,
+                ),
+                max_active_references=limit,
+                quality_weight=quality,
+                diversity_weight=diversity,
+            )
+            runtime.enrollment.rebuild_search_index()
+    except SpeakerNotFoundError as exc:
+        return _catalog_page(request, error=str(exc), status_code=404)
+    except ValueError as exc:
+        return _catalog_page(request, error=str(exc), status_code=422)
+    return _merge_redirect()
+
+
+@router.post("/ui/catalog/duplicates/auto-merge", include_in_schema=False)
+def auto_merge_duplicates(request: Request):
+    """Merge every cluster the cross-check found, re-detecting it first.
+
+    The check is re-run rather than trusting the ids the form carried: the page
+    may have been left open while the catalog changed underneath it.
+    """
+    state = request.app.state.service_state
+    management = state.config.speaker_management
+    if not management.dedup_enabled or not state.config.search.enabled:
+        return _catalog_page(
+            request, error=_msg(request, "error.duplicates_disabled"), status_code=409
+        )
+    try:
+        with state.lease() as runtime:
+            profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
+            references = runtime.repository.list_references(runtime.embedder.model_key)
+            clusters, _suggestions = detect_duplicates(
+                profiles, references, runtime.search, management
+            )
+            if clusters:
+                limit, quality, diversity = _merge_selection_weights(runtime)
+                for cluster in clusters:
+                    merge_cluster(
+                        runtime.repository,
+                        cluster,
+                        max_active_references=limit,
+                        quality_weight=quality,
+                        diversity_weight=diversity,
+                    )
+                runtime.enrollment.rebuild_search_index()
+    except SpeakerNotFoundError as exc:
+        return _catalog_page(request, error=str(exc), status_code=404)
+    except ValueError as exc:
+        return _catalog_page(request, error=str(exc), status_code=422)
+    return _merge_redirect()
 
 
 @router.post(

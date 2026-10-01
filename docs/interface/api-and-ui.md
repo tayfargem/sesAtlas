@@ -223,6 +223,20 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   ile yerel ses süresine dayanır, isteğe bağlı kütüphane gerektirmez.
 - `/ui/catalog`: konuşmacı kataloğu, arama/filtreleme, referans işlemleri ve
   bütünlük/coherence özetini sunar.
+- `/ui/catalog?duplicates=1`: katalogdaki **yinelenen konuşmacı denetimi**. Denetim her
+  konuşmacı imzasını katalogla karşılaştırdığı için (her kişi `dedup_top_k` aday sorgusu)
+  varsayılan sayfa çiziminde çalışmaz; operatör "Yinelenenleri denetle" düğmesiyle
+  istediğinde çalışır. Sonuç iki listeye ayrılır:
+  - **Otomatik birleştirme adayları** (`duplicate_score_threshold` üzerindeki bağlantılı
+    bileşenler): kanonik kişi, üyeleri, bileşen skoru ve çift bazlı benzerlikler
+    listelenir; her grup kendi kanonik kimliğine birleştirilebilir, ayrıca tüm adaylar tek
+    düğmeyle birleştirilebilir.
+  - **Benzer imzalı çiftler** (`suggestion_score_threshold`–`duplicate_score_threshold`
+    aralığı): yalnızca öneridir; operatör yönü seçerek tek bir birleştirme yapar.
+
+  Birleştirme sonrası referanslar taşınır, birebir yinelenen ses atılır, centroid'ler ve
+  aktif referans seti yeniden hesaplanır ve arama indeksi bir kez yeniden kurulur. Denetim
+  yapılandırmada kapalıysa kart bunu söyler ve birleştirme düğmeleri sunmaz.
 - `/ui/admin/settings`, `/ui/admin/settings/advanced`, `/ui/admin/benchmarks` ve
   `/ui/admin/system`: operatör akışından ayrılmış yönetim alanlarıdır. Ayarlar çalışma
   zamanına uygulanır; benchmark ekranı geçmiş, detay, silme ve geri alma yönetir (koşu
@@ -293,6 +307,9 @@ yönlendirilir.
 
 Yeni kabuk semantik `nav`, `main`, `footer` ve `aria-live` bölgeleri
 kullanır; marka, dil anahtarı ve tema düğmesi üst çubuk yerine sol paneldedir.
+Sol panel her ekranı ayrı bir girişle listeler; doğrulama geçmişi
+(`/ui/admin/benchmarks`) kendi girişine sahiptir ve o ekran kendi girişini
+`aria-current="page"` ile işaretler.
 Tüm form alanlarının etiketi vardır, hata mesajları `role=alert`, durum
 mesajları `role=status` ile sunulur. Odak görünür, dokunma hedefleri en az 44px'dir,
 mobil genişlikte yatay sayfa taşması yerine tek sütun düzeni uygulanır. HTMX
