@@ -8,6 +8,7 @@ import soundfile as sf
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
+from sa_app.api.routers.ui import ANALYSIS_FOLDERS_PER_PAGE, _folder_pagination
 from sa_app.data_source_analysis import (
     RecordingMeasures,
     collect_recording_measures,
@@ -400,3 +401,83 @@ def test_source_analysis_page_rejects_parent_traversal(demo_config, analysis_sou
 
     assert page.status_code == 200
     assert "Subfolder path must stay within the data source" in page.text
+
+
+def test_source_analysis_page_puts_distribution_above_folder_browser(
+    demo_config, analysis_source
+):
+    """The recording stats belong above the folder browser, not below it."""
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get(f"/ui/source-analysis?source={analysis_source}")
+
+    html = page.text
+    assert html.index("Kayıt süreleri ve boyutları") < html.index("Alt klasörlere göz at")
+
+
+def test_source_analysis_page_paginates_subfolder_list(demo_config, tmp_path):
+    root = tmp_path / "corpus"
+    root.mkdir()
+    write_tone(root / "call.wav", 20.0)
+    for index in range(40):
+        (root / f"speaker_{index:02d}").mkdir(parents=True)
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Corpus", "path": str(root), "sourceType": "folder"},
+        )
+        source_id = added.json()["source"]["id"]
+
+        first = client.get(f"/ui/source-analysis?source={source_id}")
+        assert "📁 speaker_00" in first.text
+        assert "📁 speaker_35" in first.text
+        assert "speaker_36" not in first.text
+        assert "40 alt klasör" in first.text
+        assert "page=2" in first.text
+
+        second = client.get(f"/ui/source-analysis?source={source_id}&page=2")
+        assert "📁 speaker_36" in second.text
+        assert "📁 speaker_39" in second.text
+        assert "speaker_00" not in second.text
+
+        # Out-of-range and malformed page requests clamp to a real page.
+        clamped = client.get(f"/ui/source-analysis?source={source_id}&page=99")
+        assert "📁 speaker_39" in clamped.text
+        malformed = client.get(f"/ui/source-analysis?source={source_id}&page=abc")
+        assert "📁 speaker_00" in malformed.text
+
+
+def test_source_analysis_page_hides_pager_for_short_folder_list(
+    demo_config, analysis_source
+):
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get(f"/ui/source-analysis?source={analysis_source}")
+
+    assert "Alt klasör sayfalama" not in page.text
+
+
+def test_folder_pagination_windows_and_clamps_pages():
+    """A wide page count keeps the ends reachable and collapses the middle."""
+    per_page = ANALYSIS_FOLDERS_PER_PAGE
+    pager = _folder_pagination("src-1", "alice", 5, 40 * per_page)
+
+    assert pager["page"] == 5
+    assert pager["totalPages"] == 40
+    assert [(entry["kind"], entry.get("label")) for entry in pager["entries"]] == [
+        ("page", "1"),
+        ("ellipsis", None),
+        ("page", "3"),
+        ("page", "4"),
+        ("page", "5"),
+        ("page", "6"),
+        ("page", "7"),
+        ("ellipsis", None),
+        ("page", "40"),
+    ]
+    assert "page=4" in pager["prevHref"]
+    assert "path=alice" in pager["prevHref"]
+    assert "page=6" in pager["nextHref"]
+
+    clamped = _folder_pagination("src-1", "alice", 99, 40 * per_page)
+    assert clamped["page"] == 40
+    assert clamped["nextHref"] == ""
+    assert "page=39" in clamped["prevHref"]
