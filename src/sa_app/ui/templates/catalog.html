@@ -52,6 +52,78 @@
   {% endif %}
 </section>
 
+{#
+  The duplicate cross-check queries every speaker against the whole catalog, so it
+  runs only when asked. The button keeps the page's own filters, and the merge
+  forms post back to a run so the report the operator acted on is still on screen.
+#}
+<section id="duplicates" class="card">
+  <div class="card-heading">
+    <div><p class="eyebrow">{{ t('cat.dup.title') }}</p><h2>{{ t('cat.dup.title') }}</h2><p class="lede">{{ t('cat.dup.lede') }}</p></div>
+    {% if duplicates_checked and duplicates and duplicates.get('enabled') and duplicates.get('autoMergeCandidates') %}
+      <form method="post" action="/ui/catalog/duplicates/auto-merge">
+        <button class="button danger" type="submit">{{ t('cat.dup.auto_merge_all') }}</button>
+      </form>
+    {% else %}
+      <a class="button secondary" href="/ui/catalog?duplicates=1">{{ t('cat.dup.check') }}</a>
+    {% endif %}
+  </div>
+  {% if not duplicates_checked %}
+    <p class="muted catalog-note">{{ t('cat.dup.idle') }}</p>
+  {% elif not duplicates.get('enabled') %}
+    <p class="muted catalog-note">{{ t('cat.dup.disabled') }}</p>
+  {% else %}
+    {% set clusters = duplicates.get('autoMergeCandidates', []) %}
+    {% set pairs = duplicates.get('suggestions', []) %}
+    <p class="muted catalog-note">{{ t('cat.check.duplicates') }} · {{ duplicates.get('catalogSize', 0) }}</p>
+    {% if clusters %}
+      <h3>{{ t('cat.dup.clusters') }}</h3>
+      <ul class="issue-list">
+        {% for cluster in clusters %}
+          <li class="issue issue-warn">
+            <strong>{{ t('cat.dup.merge_into') }} {{ cluster.canonicalName }}</strong>
+            <span>
+              {{ cluster.get('memberNames', cluster.memberIds) | join(', ') }}
+              · {{ cluster.memberIds | length }} {{ t('cat.dup.member') }}
+              · {{ t('cat.dup.score') }} {{ cluster.componentScore | round(3) }}
+              · {{ cluster.canonicalId }}: {{ cluster.referenceCounts.get(cluster.canonicalId, 0) }} {{ t('cat.dup.refs') }}
+            </span>
+            <ul class="duplicate-scores">
+              {% for pair in cluster.scores %}
+                <li>{{ pair.sourceName }} ↔ {{ pair.targetName }}: {{ pair.score | round(3) }}</li>
+              {% endfor %}
+            </ul>
+            <form method="post" action="/ui/catalog/duplicates/merge-cluster" class="compact-form">
+              <input type="hidden" name="canonical_id" value="{{ cluster.canonicalId }}">
+              {% for member in cluster.memberIds %}<input type="hidden" name="member_ids" value="{{ member }}">{% endfor %}
+              <button class="button danger compact-button" type="submit">{{ t('cat.dup.merge_into') }} {{ cluster.canonicalName }}</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if pairs %}
+      <h3>{{ t('cat.dup.suggestions') }}</h3>
+      <ul class="issue-list">
+        {% for pair in pairs %}
+          <li class="issue issue-info">
+            <strong>{{ pair.sourceName }} ↔ {{ pair.targetName }}</strong>
+            <span>{{ t('cat.dup.score') }} {{ pair.score | round(3) }}</span>
+            <form method="post" action="/ui/catalog/duplicates/merge-pair" class="compact-form">
+              <input type="hidden" name="canonical_id" value="{{ pair.canonicalId }}">
+              <input type="hidden" name="duplicate_id" value="{{ pair.sourceId if pair.sourceId != pair.canonicalId else pair.targetId }}">
+              <button class="button secondary compact-button" type="submit">{{ t('cat.dup.merge') }} → {{ pair.canonicalName }}</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if not clusters and not pairs %}
+      <p class="muted catalog-note">{{ t('cat.dup.no_duplicates') }}</p>
+    {% endif %}
+  {% endif %}
+</section>
+
 <section class="card source-list-card">
   <div class="card-heading">
     <div><p class="eyebrow">{{ t('shell.nav.catalog') }}</p><h2>{{ speakers|length }} {{ t('src.speakers') }}</h2></div>

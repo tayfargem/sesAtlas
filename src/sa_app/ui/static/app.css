@@ -1657,6 +1657,18 @@ a.pagination-link:hover {
   border-left-color: #c44d4d;
 }
 
+/* The per-pair scores inside a duplicate cluster: the evidence for the merge,
+   indented under the cluster it justifies rather than repeated as a flat list. */
+.duplicate-scores {
+  display: grid;
+  gap: .15rem;
+  margin: .1rem 0 0;
+  padding-left: .9rem;
+  list-style: none;
+  color: var(--pico-muted-color, #52616d);
+  font-size: .8rem;
+}
+
 .row-actions summary {
   cursor: pointer;
   color: var(--brand);

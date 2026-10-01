@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.75.0] - 2026-10-01
+
+- feat: Catalog duplicate cross-check and merge actions in the operator UI. The duplicate-speaker detection that already existed behind /v1/speakers/duplicates is now reachable from the catalog page: an on-demand cross-check lists auto-merge clusters with per-pair similarities and advisory signature pairs, and per-cluster, per-pair and merge-all actions absorb speakers, drop identical audio and re-select active references. Adds a Benchmark entry to the left panel.
+
 ## [0.74.0] - 2026-10-01
 
 - feat: Show a process-result summary under the job progress bar. Terminal job cards now render outcome counters between the progress bar and the detail: enrollment runs report processed candidate audio files, new speakers, speakers added to the existing catalog and skipped speakers, while single-file process/identify runs report detected speakers split into matched and unknown. New-vs-existing comes from EnrollmentService.has_profile(), asked before each enroll because a successful enroll always leaves a profile behind, and the run aggregates total_files/new_count/existing_count on BatchEnrollmentResult.

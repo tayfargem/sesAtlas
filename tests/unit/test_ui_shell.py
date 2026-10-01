@@ -34,6 +34,7 @@ EXPECTED_DESTINATIONS = (
     ("/ui/source-analysis", "shell.nav.source_analysis"),
     ("/ui/jobs", "shell.nav.jobs"),
     ("/ui/catalog", "shell.nav.catalog"),
+    ("/ui/admin/benchmarks", "shell.nav.benchmark"),
     ("/ui/admin/settings", "shell.nav.admin"),
 )
 
@@ -114,7 +115,7 @@ def test_every_screen_marks_its_own_panel_entry(demo_config) -> None:
         "/ui/catalog": "catalog",
         "/ui/admin/settings": "admin",
         "/ui/admin/settings/advanced": "admin",
-        "/ui/admin/benchmarks": "admin",
+        "/ui/admin/benchmarks": "benchmark",
         "/ui/admin/system": "admin",
     }
     with TestClient(create_app(demo_config)) as client:
