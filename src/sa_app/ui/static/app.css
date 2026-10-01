@@ -446,9 +446,9 @@ small {
 }
 
 /* Sections that read as one column: each takes the full content width
-   instead of being pinned beside a neighbour. Used by the data source page
-   (add-source form above the inventory table) and the source analysis page
-   (duration histogram above the size histogram). */
+   instead of being pinned beside a neighbour. Used by the data source page,
+   where the add-source form stacks above the inventory table. (The source
+   analysis page instead folds its two histograms into one toggleable card.) */
 .stack-layout {
   display: grid;
   gap: 1rem;
@@ -1359,6 +1359,109 @@ td small {
 
 .analysis-chart[hidden] {
   display: none;
+}
+
+/* Source-analysis metric toggle: a single chart box serves both the duration
+   and the size distribution, so the two never compete for vertical space. */
+.histogram-viewer .analysis-chart {
+  margin-right: 1.25rem;
+  margin-left: 1.25rem;
+}
+
+.chart-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin: .9rem 1.25rem 0;
+}
+
+.chart-toggle-button {
+  min-height: 2.4rem;
+  margin: 0;
+  padding: .45rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--surface);
+  color: var(--brand-strong);
+  font-size: .85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chart-toggle-button.is-active,
+.chart-toggle-button[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+
+[data-histogram-view][hidden] {
+  display: none;
+}
+
+/* Folder drill-down: a breadcrumb trail down to the scanned folder, then the
+   clickable child folders that re-scope the histograms. */
+.breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  margin: .9rem 1.25rem;
+  font-size: .85rem;
+}
+
+.breadcrumbs a {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.breadcrumb-separator {
+  color: var(--pico-muted-color, #52616d);
+}
+
+.breadcrumb-current {
+  font-weight: 750;
+}
+
+.folder-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: .5rem;
+  padding: 0;
+  margin: 0 1.25rem 1.25rem;
+  list-style: none;
+}
+
+.folder-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  min-height: 2.75rem;
+  padding: .6rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: var(--surface-muted);
+  color: var(--brand-strong);
+  font-weight: 700;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.folder-link:hover {
+  border-color: var(--brand);
+  background: #e5f2fb;
+}
+
+.folder-count {
+  flex: 0 0 auto;
+  color: var(--pico-muted-color, #52616d);
+  font-size: .78rem;
+  font-weight: 600;
+}
+
+.folder-empty {
+  margin: 0 1.25rem 1.25rem;
 }
 
 .result-table {

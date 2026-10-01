@@ -64,23 +64,61 @@ class RecordingMeasures:
     unreadable_files: int = 0
 
 
-def collect_recording_measures(
-    root: Path, speaker_pattern: re.Pattern[str] | None = None
-) -> RecordingMeasures:
-    """Probe every audio file under ``root`` and record duration and size.
+def normalize_subpath(value: str | None) -> str:
+    """Normalise a folder drill-down request to a safe relative path.
 
-    Follows the registry's stats rules: only known audio suffixes count, and
-    when ``speaker_pattern`` is set, first-level folders it does not match are
-    excluded entirely. Headers are read with :func:`soundfile.info`; files whose
-    header cannot be read count toward ``file_count`` and ``unreadable_files``
-    only, without a duration or size entry — registration rejects them at load
-    time, before any cut-off is consulted, so no skip decision sees them.
+    Returns ``""`` for the source root. Backslashes, redundant separators and
+    drive/current markers are collapsed, and any ``..`` segment is rejected so a
+    request can never escape the source root (the same guarantee holds at the
+    file-system level in :func:`_resolve_scan_root`).
     """
+    cleaned = (value or "").replace("\\", "/").strip().strip("/")
+    if not cleaned:
+        return ""
+    parts = [part for part in cleaned.split("/") if part not in ("", ".")]
+    if any(part == ".." for part in parts):
+        raise ValueError("Subfolder path must stay within the data source")
+    return "/".join(parts)
+
+
+def _resolve_scan_root(root: Path, subpath: str | None) -> Path:
+    """Return the directory a scoped scan should walk, validating it is safe."""
     resolved = root.expanduser().resolve()
     if not resolved.is_dir():
         raise ValueError(f"Folder does not exist: {resolved}")
+    subpath = normalize_subpath(subpath)
+    if not subpath:
+        return resolved
+    scan_root = (resolved / subpath).resolve()
+    if scan_root != resolved and resolved not in scan_root.parents:
+        raise ValueError(f"Subfolder path must stay within the data source: {subpath}")
+    if not scan_root.is_dir():
+        raise ValueError(f"Folder does not exist: {scan_root}")
+    return scan_root
+
+
+def collect_recording_measures(
+    root: Path,
+    speaker_pattern: re.Pattern[str] | None = None,
+    *,
+    subpath: str | None = None,
+) -> RecordingMeasures:
+    """Probe every audio file under ``root`` (or one of its subfolders) and
+    record duration and size.
+
+    ``subpath`` restricts the scan to a subfolder of ``root`` and must stay
+    within it. Follows the registry's stats rules: only known audio suffixes
+    count, and when ``speaker_pattern`` is set, first-level folders it does not
+    match are excluded entirely. Headers are read with :func:`soundfile.info`;
+    files whose header cannot be read count toward ``file_count`` and
+    ``unreadable_files`` only, without a duration or size entry — registration
+    rejects them at load time, before any cut-off is consulted, so no skip
+    decision sees them.
+    """
+    resolved = root.expanduser().resolve()
+    scan_root = _resolve_scan_root(resolved, subpath)
     measures = RecordingMeasures()
-    for path in sorted(resolved.rglob("*")):
+    for path in sorted(scan_root.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in AUDIO_SUFFIXES:
             continue
         relative = path.relative_to(resolved)
@@ -98,6 +136,57 @@ def collect_recording_measures(
         measures.durations.append(max(0.0, float(info.duration)))
         measures.sizes.append(path.stat().st_size)
     return measures
+
+
+@dataclass
+class Subfolder:
+    """One clickable child folder of the folder being analysed."""
+
+    #: Folder name as shown in the navigation list.
+    name: str
+    #: Path relative to the source root, POSIX-style, for drill-down links.
+    path: str
+    #: Number of audio files in this folder's subtree (matching the speaker
+    #: pattern when one is set), regardless of header readability.
+    file_count: int
+
+
+def list_subfolders(
+    root: Path,
+    speaker_pattern: re.Pattern[str] | None = None,
+    *,
+    subpath: str | None = None,
+) -> list[Subfolder]:
+    """Immediate child folders of the scanned folder, with their file counts.
+
+    Uses the same inclusion rules as :func:`collect_recording_measures`, so the
+    drill-down list never offers a folder whose files the scan itself would
+    exclude. Counting walks each child's subtree once without probing headers —
+    the count is a navigation hint, not a readability verdict.
+    """
+    resolved = root.expanduser().resolve()
+    scan_root = _resolve_scan_root(resolved, subpath)
+    folders: list[Subfolder] = []
+    for entry in sorted(p for p in scan_root.iterdir() if p.is_dir()):
+        relative = entry.relative_to(resolved)
+        if (
+            len(relative.parts) == 1
+            and resolve_speaker_id(relative.parts[0], speaker_pattern) is None
+        ):
+            continue
+        folders.append(
+            Subfolder(
+                name=entry.name,
+                path=relative.as_posix(),
+                file_count=sum(
+                    1
+                    for candidate in entry.rglob("*")
+                    if candidate.is_file()
+                    and candidate.suffix.lower() in AUDIO_SUFFIXES
+                ),
+            )
+        )
+    return folders
 
 
 def _percentiles(values: list[float]) -> dict[str, float]:

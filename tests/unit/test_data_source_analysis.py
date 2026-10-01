@@ -12,6 +12,8 @@ from sa_app.data_source_analysis import (
     RecordingMeasures,
     collect_recording_measures,
     evaluate_registration_thresholds,
+    list_subfolders,
+    normalize_subpath,
     summarize_recording_distributions,
 )
 
@@ -237,7 +239,9 @@ def test_analysis_endpoint_rejects_non_folder_sources(demo_config):
     assert response.status_code == 404
 
 
-def test_source_analysis_page_renders_histograms_and_cutoffs(demo_config, analysis_source):
+def test_source_analysis_page_renders_one_toggleable_histogram_and_cutoffs(
+    demo_config, analysis_source
+):
     with TestClient(create_app(demo_config)) as client:
         page = client.get(f"/ui/source-analysis?source={analysis_source}")
 
@@ -246,9 +250,14 @@ def test_source_analysis_page_renders_histograms_and_cutoffs(demo_config, analys
     assert "data-histogram-chart" in html
     assert "histogram-data" in html
     payload = json.loads(html.split('class="histogram-data">', 1)[1].split("</script>", 1)[0])
-    assert payload["labels"]
-    assert len(payload["labels"]) == len(payload["counts"])
+    # One chart box carries both metrics and defaults to duration.
+    assert payload["default"] == "duration"
+    assert [series["key"] for series in payload["series"]] == ["duration", "size"]
+    for series in payload["series"]:
+        assert series["labels"]
+        assert len(series["labels"]) == len(series["counts"])
     assert "Kayıt süreleri" in html
+    assert "Kayıt boyutları" in html
     assert "Eşikler ve kesme noktaları" in html
 
 
@@ -298,3 +307,96 @@ def test_source_analysis_page_library_store_without_folder_is_empty(demo_config)
 
     assert page.status_code == 200
     assert "Bu kaynakta okunabilir ses dosyası bulunamadı" in page.text
+
+
+def test_normalize_subpath_collapses_and_rejects_escape():
+    assert normalize_subpath(None) == ""
+    assert normalize_subpath("") == ""
+    assert normalize_subpath("//alice//bob/") == "alice/bob"
+    assert normalize_subpath("alice\\bob") == "alice/bob"
+    assert normalize_subpath("./alice") == "alice"
+    with pytest.raises(ValueError, match="within the data source"):
+        normalize_subpath("../alice")
+
+
+def test_collect_recording_measures_scopes_to_subfolder(tmp_path):
+    root = tmp_path / "corpus"
+    (root / "alice").mkdir(parents=True)
+    (root / "bob" / "deep").mkdir(parents=True)
+    write_tone(root / "alice" / "call.wav", 20.0)
+    write_tone(root / "bob" / "deep" / "call.wav", 60.0)
+
+    assert collect_recording_measures(root).file_count == 2
+
+    bob = collect_recording_measures(root, subpath="bob")
+    assert bob.file_count == 1
+    assert bob.durations == pytest.approx([60.0])
+
+    deep = collect_recording_measures(root, subpath="bob/deep")
+    assert deep.durations == pytest.approx([60.0])
+
+
+def test_collect_recording_measures_rejects_path_escape(tmp_path):
+    root = tmp_path / "corpus"
+    root.mkdir()
+    with pytest.raises(ValueError, match="within the data source"):
+        collect_recording_measures(root, subpath="../outside")
+
+
+def test_list_subfolders_reports_immediate_children_and_counts(tmp_path):
+    root = tmp_path / "corpus"
+    (root / "alice").mkdir(parents=True)
+    (root / "bob" / "deep").mkdir(parents=True)
+    write_tone(root / "alice" / "a1.wav", 5.0)
+    write_tone(root / "alice" / "a2.wav", 6.0)
+    write_tone(root / "bob" / "deep" / "b1.wav", 7.0)
+
+    folders = list_subfolders(root)
+    assert [(folder.name, folder.file_count) for folder in folders] == [
+        ("alice", 2),
+        ("bob", 1),
+    ]
+
+    in_bob = list_subfolders(root, subpath="bob")
+    assert [(folder.name, folder.file_count) for folder in in_bob] == [("deep", 1)]
+
+
+def test_source_analysis_page_drills_into_subfolder(demo_config, tmp_path):
+    root = tmp_path / "corpus"
+    (root / "alice" / "deep").mkdir(parents=True)
+    (root / "bob").mkdir(parents=True)
+    write_tone(root / "alice" / "top.wav", 30.0)
+    write_tone(root / "alice" / "deep" / "deep.wav", 90.0)
+    write_tone(root / "bob" / "other.wav", 15.0)
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Corpus", "path": str(root), "sourceType": "folder"},
+        )
+        source_id = added.json()["source"]["id"]
+
+        overview = client.get(f"/ui/source-analysis?source={source_id}")
+        assert '<dt>Dosya</dt><dd>3</dd>' in overview.text
+        # Both first-level folders are listed as drill-down links.
+        assert 'path=bob' in overview.text
+        assert 'path=alice' in overview.text
+
+        level_one = client.get(f"/ui/source-analysis?source={source_id}&path=alice")
+        assert '<dt>Dosya</dt><dd>2</dd>' in level_one.text
+        # The child folder is offered as a root-relative drill-down link.
+        assert "📁 deep" in level_one.text
+        assert "path=alice%2Fdeep" in level_one.text
+
+        deep = client.get(f"/ui/source-analysis?source={source_id}&path=alice/deep")
+        assert '<dt>Dosya</dt><dd>1</dd>' in deep.text
+        # Breadcrumb trail links back up to the parent folder.
+        assert "Corpus" in deep.text
+        assert "path=alice" in deep.text
+
+
+def test_source_analysis_page_rejects_parent_traversal(demo_config, analysis_source):
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get(f"/ui/source-analysis?source={analysis_source}&path=../outside")
+
+    assert page.status_code == 200
+    assert "Subfolder path must stay within the data source" in page.text

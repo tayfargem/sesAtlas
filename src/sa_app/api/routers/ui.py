@@ -49,6 +49,8 @@ from sa_app.data_source_analysis import (
     RecordingMeasures,
     collect_recording_measures,
     evaluate_registration_thresholds,
+    list_subfolders,
+    normalize_subpath,
     summarize_recording_distributions,
 )
 from sa_app.data_sources import database_inventory
@@ -1133,12 +1135,29 @@ def _histogram_chart_payload(
     }
 
 
+def _analysis_breadcrumbs(
+    root_label: str, source_id: str, subpath: str
+) -> list[dict[str, str]]:
+    """Breadcrumb trail from the whole source down to the scanned subfolder."""
+    crumbs = [{"name": root_label, "path": ""}]
+    accumulated: list[str] = []
+    for part in subpath.split("/") if subpath else []:
+        accumulated.append(part)
+        crumbs.append({"name": part, "path": "/".join(accumulated)})
+    for crumb in crumbs:
+        query = urlencode({"source": source_id, "path": crumb["path"]})
+        crumb["href"] = f"/ui/source-analysis?{query}"
+    return crumbs
+
+
 def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
     """Distributions and registration cut-off hit-rates for one folder source.
 
     The scan is the same header probe the registry's stats use, run on request:
     it is fast enough for interactive use and always reflects the folder as it
-    is now, not as it was when the source was last refreshed.
+    is now, not as it was when the source was last refreshed. The optional
+    ``path`` parameter scopes the scan to one subfolder, which is how the
+    folder drill-down navigates: every link rescans only the clicked subtree.
     """
     state = request.app.state.service_state
     sources = available_data_sources(request.app.state.data_sources, state.config)
@@ -1149,6 +1168,9 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
     thresholds: dict[str, Any] | None = None
     folder_only_notice = False
     analysis_error: str | None = None
+    subfolders: list[Any] = []
+    breadcrumbs: list[dict[str, str]] = []
+    subpath = ""
     if source is not None and source.get("sourceType") not in {"folder", "library"}:
         folder_only_notice = True
     elif (
@@ -1162,13 +1184,15 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
         summary = summarize_recording_distributions(RecordingMeasures())
     elif source is not None:
         try:
+            subpath = normalize_subpath(request.query_params.get("path", ""))
             ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
             pattern = (
                 request.app.state.data_sources.speaker_pattern(str(source["id"]))
                 if source.get("managed", True)
                 else None
             )
-            measures = collect_recording_measures(Path(source["path"]), pattern)
+            root = Path(source["path"])
+            measures = collect_recording_measures(root, pattern, subpath=subpath)
             summary = summarize_recording_distributions(measures)
             effective = state.config.enrollment.effective_audio_config(state.config.audio)
             thresholds = evaluate_registration_thresholds(
@@ -1180,13 +1204,17 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
                 analysis_window_origin=effective.analysis_window_origin,
                 analysis_window_seconds=effective.analysis_window_seconds,
             )
+            subfolders = list_subfolders(root, pattern, subpath=subpath)
+            breadcrumbs = _analysis_breadcrumbs(
+                str(source.get("name") or source["path"]), str(source["id"]), subpath
+            )
         except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
             analysis_error = str(exc)
     locale = resolve_locale(
         request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
     )
     t = translator(locale)
-    duration_chart = size_chart = None
+    duration_chart = size_chart = combined_chart = None
     if summary is not None:
         duration_chart = _histogram_chart_payload(
             summary["duration"],
@@ -1200,6 +1228,15 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
             t("src_analysis.size_chart_aria"),
             t("src.files"),
         )
+        # One histogram box, two metrics: the payload carries both series and
+        # app.js swaps the chart between them when the operator toggles.
+        combined_chart = {
+            "series": [
+                {"key": "duration", **duration_chart},
+                {"key": "size", **size_chart},
+            ],
+            "default": "duration",
+        }
     return _render(
         request,
         "source_analysis.html",
@@ -1211,6 +1248,9 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
             "thresholds": thresholds,
             "duration_chart": duration_chart,
             "size_chart": size_chart,
+            "combined_chart": combined_chart,
+            "subfolders": subfolders,
+            "breadcrumbs": breadcrumbs,
             "folder_only_notice": folder_only_notice,
             "error": analysis_error,
             "unusable_notice": _unusable_source_notice(request, sources, None, source),
