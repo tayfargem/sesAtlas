@@ -18,6 +18,7 @@ import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
 
+from sa_app.api.analysis import ANALYSIS_OPERATION_FIELDS
 from sa_app.api.app import create_app
 from sa_app.api.routers.ui import _ANALYSIS_OPERATIONS, _NAV_ITEMS
 from sa_app.ui.i18n import translate
@@ -229,3 +230,213 @@ def test_every_operation_the_panel_deep_links_is_offered_by_the_form() -> None:
 
     assert linked
     assert linked <= offered
+
+
+#: The operation-dependent controls, as the CSS addresses them.
+OPERATION_CONTROLS = {"metric": "analysis-metric", "speaker_id": "analysis-speaker"}
+
+
+def _operation_regions(page: str) -> list[tuple[set[str], str]]:
+    """Every `data-op` region as (operations, markup), for field-scope assertions."""
+    return [
+        (set(ops.split()), body)
+        for ops, body in re.findall(
+            r'<div class="operation-field" data-op="([^"]*)">(.*?)\n        </div>',
+            page,
+            re.S,
+        )
+    ]
+
+
+def _region_for(page: str, control: str) -> tuple[set[str], str]:
+    matches = [ops for ops, body in _operation_regions(page) if control in body]
+    assert len(matches) == 1, f"{control} matched {len(matches)} regions"
+    return matches[0], next(body for ops, body in _operation_regions(page) if control in body)
+
+
+def test_a_control_is_offered_only_where_its_operation_reads_it(demo_config, source_id) -> None:
+    """A visible control that the worker ignores promises an effect the run lacks.
+
+    ``data-op`` is the CSS's only input, so it has to mirror
+    ``ANALYSIS_OPERATION_FIELDS`` exactly: a missing entry leaves a field that can
+    never be shown, and an extra one shows it for an operation that ignores it.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get(f"/ui/analyze?source={source_id}").text
+
+    assert {name for name, _, _ in _ANALYSIS_OPERATIONS} == set(ANALYSIS_OPERATION_FIELDS)
+    for field, control in OPERATION_CONTROLS.items():
+        offered, _ = _region_for(page, control)
+        expected = {
+            operation for operation, reads in ANALYSIS_OPERATION_FIELDS.items() if field in reads
+        }
+        assert offered == expected, (
+            f"{control} is offered to {sorted(offered)}, but only {sorted(expected)} "
+            f"read {field}"
+        )
+
+
+def test_the_metric_select_is_not_offered_to_operations_that_ignore_it(
+    demo_config, source_id
+) -> None:
+    """identify, emotion and transcribe cannot be changed by a similarity metric.
+
+    ``identify`` maps to ``identify_metrics``, which evaluates the four metrics
+    unconditionally, and emotion/transcription never score an embedding, so a
+    metric control offered there would be a lie about what the run does.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get(f"/ui/analyze?source={source_id}").text
+
+    offered, _ = _region_for(page, "analysis-metric")
+    assert offered == {"verify", "process"}
+
+
+def test_verification_offers_enrolled_speakers_instead_of_a_free_text_id(
+    demo_config, source_id
+) -> None:
+    """The speaker choice is a select over the catalog, so a typo cannot be submitted.
+
+    A free-text field produced a plausible-looking verification against a speaker
+    that does not exist; verification loads a profile for the active model, so the
+    only values that can work are the enrolled ones.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get(f"/ui/analyze?source={source_id}&operation=verify").text
+
+    _, body = _region_for(page, "analysis-speaker")
+    assert '<select id="analysis-speaker" name="speaker_id">' in body
+    assert '<input id="analysis-speaker"' not in page
+    # An empty catalog says so instead of offering an empty picker.
+    assert translate("ana.verify_no_speakers", "tr") in body
+
+
+def test_an_enrolled_speaker_becomes_a_verify_choice(demo_config, tmp_path) -> None:
+    """Once a speaker is enrolled, verification offers it rather than typing its id."""
+    root = tmp_path / "recordings" / "alice"
+    root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate * 2, dtype=np.float32) / sample_rate
+    tone = (0.2 * np.sin(2 * np.pi * 220 * time)).astype(np.float32)
+    sf.write(root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Verify recordings", "path": str(root.parent), "sourceType": "folder"},
+        )
+        assert added.status_code == 200
+        source = added.json()["source"]["id"]
+
+        enrolled = client.post(
+            "/ui/enroll", data={"source_id": source, "selection": "all"}, follow_redirects=False
+        )
+        assert enrolled.status_code == 303
+
+        page = client.get(f"/ui/analyze?source={source}&operation=verify").text
+        _, body = _region_for(page, "analysis-speaker")
+        assert "alice" in body
+        assert translate("ana.verify_no_speakers", "tr") not in body
+
+        accepted = client.post(
+            "/ui/analyze",
+            headers={"HX-Request": "true"},
+            data={
+                "source_id": source,
+                "relative_path": "alice/sample.wav",
+                "operation": "verify",
+                "speaker_id": "alice",
+            },
+        )
+        assert accepted.status_code == 200
+        assert accepted.text.strip().startswith('<div id="analysis-job-region"')
+
+
+def test_a_stale_verify_speaker_is_rejected_rather_than_run(demo_config, tmp_path) -> None:
+    """The page may sit open while the catalog changes underneath it.
+
+    A select cannot produce a typo, but it can still carry a speaker that was
+    merged or removed after the page was rendered, and that must fail as a form
+    error rather than deep inside the worker.
+    """
+    root = tmp_path / "recordings" / "alice"
+    root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate, dtype=np.float32) / sample_rate
+    tone = (0.2 * np.sin(2 * np.pi * 220 * time)).astype(np.float32)
+    sf.write(root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Verify recordings", "path": str(root.parent), "sourceType": "folder"},
+        )
+        assert added.status_code == 200
+        source = added.json()["source"]["id"]
+
+        rejected = client.post(
+            "/ui/analyze",
+            data={
+                "source_id": source,
+                "relative_path": "alice/sample.wav",
+                "operation": "verify",
+                "speaker_id": "ghost",
+            },
+        )
+        assert rejected.status_code == 422
+        assert translate("error.verify_unknown_speaker", "tr") in rejected.text
+
+
+def test_a_hidden_metric_is_dropped_before_the_run_sees_it(demo_config, source_id) -> None:
+    """A hidden control still submits, so the router has to drop what it ignores.
+
+    The metric picker is hidden for emotion and transcription but keeps its value
+    in the DOM, so choosing one and then switching operation would otherwise post
+    ``metric=hamming`` to a run that never reads it. The dropped value is asserted
+    where it is decided, not in the rendered card.
+    """
+    payloads: list[dict[str, object]] = []
+
+    with TestClient(create_app(demo_config)) as client:
+        import sa_app.api.routers.ui as ui_router
+
+        original = ui_router._run_ui_analysis
+
+        def capture(app, source, path, payload, handle):  # type: ignore[no-untyped-def]
+            payloads.append(payload)
+            return original(app, source, path, payload, handle)
+
+        ui_router._run_ui_analysis = capture
+        try:
+            for operation in ("emotion", "transcribe", "identify"):
+                payloads.clear()
+                started = client.post(
+                    "/ui/analyze",
+                    headers={"HX-Request": "true"},
+                    data={
+                        "source_id": source_id,
+                        "relative_path": "alice/sample.wav",
+                        "operation": operation,
+                        "metric": "hamming",
+                    },
+                )
+                assert started.status_code == 200, f"{operation} answered {started.status_code}"
+                assert payloads, f"{operation} never queued a run"
+                assert payloads[0]["metric"] is None, f"{operation} kept a metric it never reads"
+
+            # The two operations that do read it keep the operator's choice.
+            payloads.clear()
+            process = client.post(
+                "/ui/analyze",
+                headers={"HX-Request": "true"},
+                data={
+                    "source_id": source_id,
+                    "relative_path": "alice/sample.wav",
+                    "operation": "process",
+                    "metric": "hamming",
+                },
+            )
+            assert process.status_code == 200
+            assert payloads[0]["metric"] == "hamming"
+        finally:
+            ui_router._run_ui_analysis = original

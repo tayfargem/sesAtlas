@@ -508,10 +508,14 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "ana.metric": {"tr": "Benzetme ölçütü", "en": "Similarity metric"},
     "ana.metric_auto": {"tr": "Otomatik", "en": "Automatic"},
-    "ana.verify_speaker": {"tr": "Doğrulama konuşmacı kimliği", "en": "Verification speaker ID"},
-    "ana.verify_speaker_help": {
-        "tr": "Yalnızca “Doğrulama” işleminde zorunludur.",
-        "en": "Required only for the “Verification” operation.",
+    "ana.verify_speaker": {"tr": "Doğrulama konuşmacısı", "en": "Verification speaker"},
+    "ana.verify_speaker_pick": {
+        "tr": "Konuşmacı seçin",
+        "en": "Choose a speaker",
+    },
+    "ana.verify_no_speakers": {
+        "tr": "Doğrulama için önce bir konuşmacı kaydetmelisiniz.",
+        "en": "Enroll a speaker before verifying.",
     },
     "ana.start": {"tr": "Analizi başlat", "en": "Start analysis"},
     "ana.back_enroll_short": {"tr": "Kayda dön", "en": "Back to registration"},
@@ -871,8 +875,12 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Analysis cannot start for this source type.",
     },
     "error.verify_needs_speaker": {
-        "tr": "Doğrulama için konuşmacı kimliği zorunludur.",
-        "en": "A speaker ID is required for verification.",
+        "tr": "Doğrulama için konuşmacı seçmelisiniz.",
+        "en": "Choose a speaker for verification.",
+    },
+    "error.verify_unknown_speaker": {
+        "tr": "Seçilen konuşmacı artık kayıtlı değil.",
+        "en": "The chosen speaker is no longer enrolled.",
     },
     "error.job_busy_generic": {
         "tr": "Sistem şu anda başka bir ağır iş çalıştırıyor. Bitince yeniden deneyin.",

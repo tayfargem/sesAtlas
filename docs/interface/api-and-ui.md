@@ -128,6 +128,25 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   formun yanında okunur ve form kaybolmaz. JavaScript yoksa klasik PRG geçerlidir:
   303 ile yine bu sayfaya, `?job=<id>&notice=queued` ile dönülür; `job` sorgusu
   iş kartını bu sayfada da gösterir, `operation` seçimi korur.
+   **İşleme bağlı alanlar yalnızca işin okuduğu yerde sunulur.** Hangi isteğe bağlı
+   girdinin hangi işlemde okunduğu tek yerde, `sa_app.api.analysis` içindeki
+   `ANALYSIS_OPERATION_FIELDS` sözlüğünde tanımlıdır: `metric` yalnızca `verify` ve
+   `process` tarafından okunur, `speaker_id` yalnızca `verify` tarafından. `identify`
+   dört metriği koşulsuz değerlendirir (`identify_metrics`), `emotion` ve `transcribe`
+   ise embedding karşılaştırması yapmadığı için metriği hiç okumaz; bu üç işlemde
+   metrik denetimi gizlenir, çünkü koşuyu değiştirmeyen bir denetim vaat etmek
+   yanıltıcıdır. `speaker_id` serbest metin değil, **aktif model için profili olan
+   katalog konuşmacılarının `<select>` listesidir**; doğrulama
+   `get_profile(speaker_id, model_key)` çağırdığı için yalnızca bu değerler
+   çalışabilir. Sayfa açık kaldığı sırada katalog değişmişse (konuşmacı birleştirilmiş
+   ya da silinmiş) gönderim 422 ile form hatası olarak reddedilir.
+   Gizli denetimler DOM'da durmaya devam eder ve gizli olmak değerlerini
+   göndermeyi engellemediği için yönlendici okumadığı alanları düşürür
+   (`operation_reads_field`); aksi hâlde `metric=hamming` görünmeyen bir değer
+   olarak iş kaydına yazılırdı. Alanların görünürlüğü kayıt formundaki `scope-field`
+   deseninin aynısıdır: `:has()` destekleyen motorlarda `data-op` listesine göre
+   yalnızca ilgili alan gösterilir, desteklemeyen motorlarda her denetim görünür
+   kalır ve form çalışmaya devam eder.
 - `/ui/source-analysis?source=<id>`: klasör kaynağındaki kayıtların **süre ve boyut
   dağılımını** ölçer (dosya başına yalnızca başlık okuma, kod çözme yok). Süre ve
   boyut artık **tek bir histogram kartında** sunulur; kart üzerindeki düğme grafiği

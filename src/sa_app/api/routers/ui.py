@@ -33,6 +33,7 @@ from jinja2 import pass_context
 from pydantic import ValidationError
 
 from sa_app import __version__
+from sa_app.api.analysis import ANALYSIS_OPERATIONS, operation_reads_field
 from sa_app.api.helpers import ensure_allowed_data_path
 from sa_app.api.jobs import JobBusyError
 from sa_app.api.playback import audio_media_type
@@ -148,6 +149,31 @@ _ANALYSIS_OPERATIONS = (
 #: Which panel entry an analysis operation belongs to, so arriving through
 #: Transcription or Emotion highlights that entry rather than Analysis.
 _ANALYSIS_NAV_KEYS = {"transcribe": "stt", "emotion": "emotion"}
+
+
+def _verifiable_speakers(request: Request) -> list[dict[str, str]]:
+    """Active speakers that verification can actually be run against.
+
+    ``SpeakerEngine.verify`` loads the profile for the active embedding model, so
+    a speaker without one would fail at run time with a backend error rather than
+    a form error. Offering only speakers that have one turns a possible failure
+    into an impossible submission.
+    """
+    try:
+        with request.app.state.service_state.lease() as runtime:
+            stats = runtime.repository.list_speaker_model_stats()
+            model_key = runtime.embedder.model_key
+            rows = runtime.repository.list_speakers()
+    except Exception:
+        return []
+    return [
+        {
+            "speakerId": str(row["external_id"]),
+            "displayName": str(row["display_name"] or row["external_id"]),
+        }
+        for row in rows
+        if any(item["model_key"] == model_key for item in stats.get(str(row["external_id"]), []))
+    ]
 
 
 def _analysis_operation(request: Request) -> str:
@@ -1379,6 +1405,7 @@ def _analyze_page(
             "analysis_files": files,
             "analysis_operation": operation,
             "analysis_operations": _ANALYSIS_OPERATIONS,
+            "analysis_speakers": _verifiable_speakers(request),
             # The job the operator last started, so the result renders on this
             # page instead of sending them to /ui/jobs: running one operation is
             # usually a step in a series on the same recording.
@@ -2575,8 +2602,15 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
     source_id = str(form.get("source_id", "")).strip()
     relative_path = str(form.get("relative_path", "")).strip()
     operation = str(form.get("operation", "identify")).strip() or "identify"
+    # A hidden control still submits, so a stale value from a previous pick on
+    # the same form would otherwise reach an operation that ignores it. Dropping
+    # it here keeps the stored job honest about what the run actually used.
     metric = str(form.get("metric", "")).strip() or None
     speaker_id = str(form.get("speaker_id", "")).strip() or None
+    if not operation_reads_field(operation, "metric"):
+        metric = None
+    if not operation_reads_field(operation, "speaker_id"):
+        speaker_id = None
     hx_request = bool(request.headers.get("HX-Request"))
 
     def fail(message: str, status_code: int) -> Any:
@@ -2602,10 +2636,15 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
     source = next((item for item in sources if str(item.get("id")) == source_id), None)
     if source is None or not source.get("managed", True) or not source.get("enabled", True):
         return fail(_msg(request, "error.analyze_unsupported"), 422)
-    if operation not in {"identify", "verify", "process", "emotion", "transcribe"}:
+    if operation not in ANALYSIS_OPERATIONS:
         return fail("Desteklenmeyen analiz işlemi.", 422)
-    if operation == "verify" and not speaker_id:
-        return fail(_msg(request, "error.verify_needs_speaker"), 422)
+    if operation == "verify":
+        if not speaker_id:
+            return fail(_msg(request, "error.verify_needs_speaker"), 422)
+        # The select only offers enrolled speakers, but the page may have been
+        # left open while the catalog changed underneath it.
+        if speaker_id not in {item["speakerId"] for item in _verifiable_speakers(request)}:
+            return fail(_msg(request, "error.verify_unknown_speaker"), 422)
     try:
         ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
         request.app.state.data_sources.resolve_audio(source_id, relative_path)
