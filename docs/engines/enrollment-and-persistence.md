@@ -129,6 +129,9 @@ Registration her yerde aynı çekirdek hattı kullanır:
   `split: true`; telefon bazlı seçim korunur ve her kayıt `{telefon}_{dosya_adı}` kimliğiyle
   kendi konuşmacılarına ayrılır. Veri Kaynakları ekranındaki GSM envanteri aynı "kayıt
   biçimi" seçimini sunar (`gsmMode: "split"`).
+  Süre/boyut ön elemesine takılan ya da konuşma içermeyen tek bir kayıt toplu kaydı
+  durdurmaz: gerekçesi `warnings` içine yazılır, boş persona listeli bir rapor döner ve
+  sıradaki dosyaya geçilir.
 - Kullanıcı arayüzü: "Çok Konuşmacılı Kayıt" modu aynı uca FormData ile gider.
 
 Diyarizasyon devre dışıysa veya `diarization.max_stream_seconds` aşılıyorsa bölme yapılmaz;
@@ -201,6 +204,11 @@ Sol/sağ kanallar klasör genelinde çoğunluk oylamasıyla ayrılır; geçerli 
 okunamayanlar `ERROR` sayılır. `audio.min_file_duration_seconds` / `audio.min_file_size_bytes`
 ön eleme kuralları geçerliyse, atlanan kayıtlar `TOO_SHORT` / `SMALL_FILE` durumuyla rapora
 işlenir (hata değil, atlama).
+
+`CROSSTALK` kayıtlar atılmaz: iki kanal da aynı konuşmayı taşıdığı için ayrılacak bir taraf
+yoktur, bu yüzden kanal indeksi `None` ile `{telefon}_mono` konuşmacısına eklenir ve
+`AudioPreprocessor.streams` bu ilişkili kanalları mono'ya indirger (bkz. `audio-and-vad.md`).
+`MONO` ve `ERROR` kayıtlar enroll edilmez.
 
 CSV raporu sütunları: `phone_number,file,direction,left_energy,right_energy,left_speech_seconds,
 right_speech_seconds,correlation,status,vote,left_role,right_role,note` (`direction`: gelen/giden).

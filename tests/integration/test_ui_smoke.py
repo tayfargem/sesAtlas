@@ -981,9 +981,7 @@ def test_a_stored_light_choice_does_not_flash_dark_first(
                     f"{path} exposed {wrong[0]!r} while light was stored; the theme"
                     " must be set inline before the first paint"
                 )
-                assert page.evaluate(
-                    "() => document.documentElement.dataset.theme"
-                ) == "light"
+                assert page.evaluate("() => document.documentElement.dataset.theme") == "light"
                 page.close()
             setup.close()
         finally:
@@ -1013,9 +1011,7 @@ def test_catalog_search_filters_the_table_as_you_type(live_server: str, tone_fac
         requests: list[str] = []
         page.on(
             "request",
-            lambda request: requests.append(request.url)
-            if "/ui/catalog" in request.url
-            else None,
+            lambda request: requests.append(request.url) if "/ui/catalog" in request.url else None,
         )
         try:
             created = page.request.post(

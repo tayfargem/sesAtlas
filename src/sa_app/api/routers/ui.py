@@ -1745,9 +1745,7 @@ def catalog_ui(request: Request):
     # `speakersOnly` returns the speaker table alone for the live search. It is a
     # query flag rather than a separate route so the search, the Filter button and
     # the speaker links all address one endpoint with the same parameters.
-    return _catalog_page(
-        request, speakers_only=_query_flag(request, "speakersOnly")
-    )
+    return _catalog_page(request, speakers_only=_query_flag(request, "speakersOnly"))
 
 
 @router.get("/ui/admin/settings", response_class=HTMLResponse, include_in_schema=False)
