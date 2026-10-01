@@ -11,10 +11,23 @@
 </section>
 
 <section class="card catalog-toolbar-card">
-  <form method="get" action="/ui/catalog" class="catalog-toolbar">
+  {# Still a plain GET form, so without JavaScript the operator presses Filter (or
+     Enter) and gets the same filtered page. With HTMX the same fields drive the
+     table swap instead: debounced on typing, immediate on Enter, and again on
+     the checkbox. `input delay` would fire on every keystroke and re-query per
+     character, which is the frozen-screen case; only the table region comes back,
+     so a large catalog never re-renders the integrity card or the duplicate
+     cross-check while searching. #}
+  <form method="get" action="/ui/catalog" class="catalog-toolbar"
+        hx-get="/ui/catalog" hx-target="#catalog-speakers-region" hx-swap="outerHTML"
+        hx-trigger="input delay:300ms from:find input, change from:find input, search from:find input"
+        hx-vals='{"speakersOnly": "1"}'
+        hx-indicator="#catalog-search-progress">
     <div>
       <label for="catalog-query">{{ t('cat.search') }}</label>
-      <input id="catalog-query" name="q" value="{{ catalog_query }}" placeholder="{{ t('cat.search_ph') }}">
+      <input id="catalog-query" name="q" value="{{ catalog_query }}" placeholder="{{ t('cat.search_ph') }}"
+             autocomplete="off" aria-describedby="catalog-search-hint">
+      <small id="catalog-search-hint" class="muted">{{ t('cat.search_hint') }}</small>
     </div>
     <label class="choice">
       <input type="checkbox" name="includeInactive" value="1" {% if include_inactive %}checked{% endif %}>
@@ -22,6 +35,7 @@
     </label>
     <button class="button secondary" type="submit">{{ t('cat.filter') }}</button>
     {% if catalog_query or include_inactive %}<a class="button secondary" href="/ui/catalog">{{ t('cat.clear') }}</a>{% endif %}
+    <span id="catalog-search-progress" class="htmx-indicator muted">{{ t('cat.searching') }}</span>
   </form>
 </section>
 
@@ -147,70 +161,9 @@
   {% endif %}
 </section>
 
-<section class="card source-list-card">
-  <div class="card-heading">
-    <div><p class="eyebrow">{{ t('shell.nav.catalog') }}</p><h2>{{ speakers|length }} {{ t('src.speakers') }}</h2></div>
-  </div>
-  {% if speakers %}
-    {# Delete and restore are separate buttons rather than a select plus Apply, so
-       the destructive one can carry its own confirmation while restoring stays
-       one click. #}
-    <form id="bulk-speakers-form" method="post" action="/ui/catalog/speakers/bulk" class="bulk-toolbar">
-      <span class="bulk-label">{{ t('cat.bulk_label') }}</span>
-      <button class="button danger" type="submit" name="action" value="delete"
-              hx-confirm="{{ t('cat.bulk_delete_confirm') }}">{{ t('common.delete') }}</button>
-      <button class="button secondary" type="submit" name="action" value="restore">{{ t('cat.restore') }}</button>
-    </form>
-    <div class="table-wrap">
-      <table>
-        <caption class="sr-only">{{ t('cat.table_caption') }}</caption>
-        <thead><tr><th scope="col"><span class="sr-only">{{ t('cat.select') }}</span></th><th scope="col">{{ t('result.col.speaker') }}</th><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('cat.models') }}</th><th scope="col">{{ t('cat.actions') }}</th></tr></thead>
-        <tbody>
-          {% for speaker in speakers %}
-            <tr>
-              <td><input type="checkbox" name="speaker_ids" value="{{ speaker.speakerId }}" form="bulk-speakers-form" aria-label="{{ t('cat.select_speaker') }} {{ speaker.speakerId }}"></td>
-              <th scope="row">
-                <a href="/ui/catalog?speaker={{ speaker.speakerId | urlencode }}{% if include_inactive %}&includeInactive=1{% endif %}">{{ speaker.displayName }}</a>
-                <small>{{ speaker.speakerId }}</small>
-                {% if speaker.configMismatch %}<span class="badge warning-badge">{{ t('cat.mismatch') }}</span>{% endif %}
-              </th>
-              <td>{{ speaker.speakerType }}</td>
-              <td><span class="status status-{{ 'completed' if speaker.active else 'cancelled' }}">{{ t('cat.active') if speaker.active else t('cat.inactive') }}</span></td>
-              <td>
-                {% for model in speaker.models %}<span class="badge">{{ model.modelKey }} · {{ model.referenceCount }} ref</span>{% else %}<span class="muted">{{ t('cat.no_profile') }}</span>{% endfor %}
-              </td>
-              <td>
-                <details class="row-actions">
-                  <summary>{{ t('cat.edit') }}</summary>
-                  <form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/rename" class="stack-form compact-form">
-                    <label for="display-{{ speaker.speakerId | urlencode }}">{{ t('enr.form_display_name') }}</label>
-                    <input id="display-{{ speaker.speakerId | urlencode }}" name="display_name" value="{{ speaker.displayName }}">
-                    <button class="button secondary" type="submit">{{ t('common.save') }}</button>
-                  </form>
-                  <form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/tag" class="stack-form compact-form">
-                    <label for="type-{{ speaker.speakerId | urlencode }}">{{ t('common.type') }}</label>
-                    <select id="type-{{ speaker.speakerId | urlencode }}" name="speaker_type">
-                      <option value="HUMAN" {% if speaker.speakerType == 'HUMAN' %}selected{% endif %}>HUMAN</option>
-                      <option value="ROBOT" {% if speaker.speakerType == 'ROBOT' %}selected{% endif %}>ROBOT</option>
-                    </select>
-                    <button class="button secondary" type="submit">{{ t('cat.tag') }}</button>
-                  </form>
-                  {# Only the delete asks: restoring a soft-deleted speaker is not destructive. #}
-                  <form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/{{ 'restore' if not speaker.active else 'delete' }}"
-                        {% if speaker.active %}hx-confirm="{{ t('cat.delete_confirm', speaker=speaker.speakerId) }}"{% endif %}>
-                    <button class="button {{ 'secondary' if not speaker.active else 'danger' }}" type="submit">{{ t('cat.restore') if not speaker.active else t('common.delete') }}</button>
-                  </form>
-                </details>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  {% else %}
-    <div class="empty-state"><h2>{{ t('cat.empty.title') }}</h2><p>{{ t('cat.empty.help') }}</p></div>
-  {% endif %}
-</section>
+{# The speaker table, shared with the live search's swapped copy so both
+   produce identical markup; see partials/catalog_speakers.html. #}
+{% include "partials/catalog_speakers.html" %}
 
 {% if selected_speaker %}
   <section class="card speaker-detail-card">

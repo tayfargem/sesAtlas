@@ -568,6 +568,11 @@ CATALOG: dict[str, dict[str, str]] = {
     "cat.show_inactive": {"tr": "Pasif kayıtları göster", "en": "Show inactive records"},
     "cat.filter": {"tr": "Filtrele", "en": "Filter"},
     "cat.clear": {"tr": "Temizle", "en": "Clear"},
+    "cat.search_hint": {
+        "tr": "Yazdıkça filtrelenir.",
+        "en": "Filters as you type.",
+    },
+    "cat.searching": {"tr": "Aranıyor…", "en": "Searching…"},
     "cat.health": {"tr": "Sağlık", "en": "Health"},
     "cat.integrity": {"tr": "Bütünlük ve kapsama", "en": "Integrity and coverage"},
     "cat.active_profiles": {"tr": "aktif profil", "en": "active profiles"},
@@ -680,6 +685,14 @@ CATALOG: dict[str, dict[str, str]] = {
     "enr.form_display_name": {"tr": "Görünen ad", "en": "Display name"},
     "cat.tag": {"tr": "Etiketle", "en": "Tag"},
     "cat.empty.title": {"tr": "Kayıt bulunamadı", "en": "No record found"},
+    "cat.nomatch.title": {
+        "tr": "“{query}” ile eşleşen konuşmacı yok",
+        "en": "No speaker matches “{query}”",
+    },
+    "cat.nomatch.help": {
+        "tr": "Aramayı temizleyin veya farklı bir kimlik ya da görünen ad deneyin.",
+        "en": "Clear the search or try a different ID or display name.",
+    },
     "cat.empty.help": {
         "tr": "Arama kriterlerinizi değiştirin veya yeni bir konuşmacı kaydı oluşturun.",
         "en": "Change your search criteria or create a new speaker record.",

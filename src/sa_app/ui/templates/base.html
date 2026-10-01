@@ -10,6 +10,24 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
     <link rel="stylesheet" href="{{ url_for('ui_assets', path='app.css') }}">
+    {# Applies the stored theme before the first paint, and deliberately not
+       deferred: a deferred script runs after parsing, so until it does <html>
+       carries no data-theme and the dark media query decides. On an OS set to
+       dark with a stored light choice that flashed dark then corrected itself on
+       every load. Reading one localStorage key here is cheaper than that flash,
+       and it stays correct with JavaScript otherwise disabled because the
+       attribute simply goes unset and the media query applies as before.
+       Kept in step with THEME_KEY in app.js. #}
+    <script>
+      try {
+        var theme = localStorage.getItem("sesatlas-theme");
+        if (theme === "dark" || theme === "light") {
+          document.documentElement.dataset.theme = theme;
+        }
+      } catch (error) {
+        // A locked-down browser has no storage; the media query still applies.
+      }
+    </script>
     <script defer src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.9/dist/cdn.min.js"></script>
     <script defer src="{{ url_for('ui_assets', path='app.js') }}"></script>

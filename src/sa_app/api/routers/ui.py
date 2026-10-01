@@ -745,7 +745,19 @@ def _query_flag(request: Request, name: str) -> bool:
     return request.query_params.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _catalog_page(request: Request, *, error: str | None = None, status_code: int = 200) -> Any:
+def _catalog_page(
+    request: Request,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+    speakers_only: bool = False,
+) -> Any:
+    """Render the catalog, or only its speaker table when ``speakers_only``.
+
+    The live search swaps just the table, so a keystroke must not re-run the
+    duplicate cross-check: that queries every speaker against the whole catalog
+    and is the reason the region is rendered on its own instead of the page.
+    """
     state = request.app.state.service_state
     query = request.query_params.get("q", "").strip()
     include_inactive = _query_flag(request, "includeInactive")
@@ -796,7 +808,7 @@ def _catalog_page(request: Request, *, error: str | None = None, status_code: in
             mismatched = set(coherence["checks"].get("config", {}).get("speakerIds", []))
             for item in all_speakers:
                 item["configMismatch"] = item["speakerId"] in mismatched
-            if duplicates_checked:
+            if duplicates_checked and not speakers_only:
                 duplicates = build_coherence_report(
                     runtime.repository,
                     runtime.search,
@@ -872,6 +884,23 @@ def _catalog_page(request: Request, *, error: str | None = None, status_code: in
                 speakers = list(all_speakers)
     except Exception as exc:
         page_error = page_error or str(exc)
+    if speakers_only:
+        # The live search re-renders the table alone; the integrity card, the
+        # duplicate cross-check and the selected speaker's references are not part
+        # of it, and repeating them per keystroke is what would freeze the screen.
+        return _partial(
+            request,
+            "partials/catalog_speakers.html",
+            {
+                "speakers": speakers,
+                "catalog_query": query,
+                "include_inactive": include_inactive,
+                "speaker_count": len(all_speakers),
+                "speakers_only": True,
+                "error": page_error,
+            },
+            status_code=status_code,
+        )
     notices = {
         "updated": "notice.speaker_updated",
         "deleted": "notice.speaker_deleted",
@@ -886,6 +915,7 @@ def _catalog_page(request: Request, *, error: str | None = None, status_code: in
             "catalog_query": query,
             "include_inactive": include_inactive,
             "speakers": speakers,
+            "speaker_count": len(all_speakers),
             "selected_speaker": selected_speaker,
             "references": references,
             "coherence": coherence,
@@ -1712,7 +1742,12 @@ def jobs_ui(request: Request):
 
 @router.get("/ui/catalog", response_class=HTMLResponse, include_in_schema=False)
 def catalog_ui(request: Request):
-    return _catalog_page(request)
+    # `speakersOnly` returns the speaker table alone for the live search. It is a
+    # query flag rather than a separate route so the search, the Filter button and
+    # the speaker links all address one endpoint with the same parameters.
+    return _catalog_page(
+        request, speakers_only=_query_flag(request, "speakersOnly")
+    )
 
 
 @router.get("/ui/admin/settings", response_class=HTMLResponse, include_in_schema=False)

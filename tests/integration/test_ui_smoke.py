@@ -925,6 +925,159 @@ def test_theme_toggle_persists_and_respects_an_explicit_choice(live_server: str)
             browser.close()
 
 
+def test_a_stored_light_choice_does_not_flash_dark_first(
+    live_server: str, tone_factory, tmp_path
+) -> None:
+    """A reload paints the stored theme, not the OS one, before the first frame.
+
+    The old build set ``data-theme`` from deferred ``app.js``, so between parse and
+    script the attribute was unset and the dark media query won: on an OS set to
+    dark with a stored light choice the page went dark and then corrected itself.
+    The observer below reads the attribute at ``DOMContentLoaded``, which is before
+    deferred scripts run, so it catches exactly that window.
+    """
+    source_root = tmp_path / "flash"
+    (source_root / "alice").mkdir(parents=True)
+    tone_factory("flash/alice/one.wav", 330, duration=1.0)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        try:
+            setup = browser.new_context(color_scheme="dark")
+            seeder = setup.new_page()
+            seeder.goto(live_server + "/ui/workspace", wait_until="load")
+            # An operator on a dark desktop who has chosen the light theme.
+            seeder.evaluate("() => localStorage.setItem('sesatlas-theme', 'light')")
+
+            # The gap this watches is between parsing finishing and the deferred
+            # app.js running, which is exactly when the browser can paint. Polling
+            # catches it: documentElement may not exist at document_start, so each
+            # sample checks rather than assumes.
+            watch = """
+            () => {
+              window.__themeSeen = [];
+              const sample = () => {
+                const el = document.documentElement;
+                if (el) window.__themeSeen.push(el.dataset.theme || '(unset)');
+              };
+              const timer = setInterval(sample, 0);
+              document.addEventListener('DOMContentLoaded', () => {
+                sample();
+                clearInterval(timer);
+              });
+            }
+            """
+            for path in ("/ui/catalog", "/ui/workspace"):
+                page = setup.new_page()
+                page.add_init_script(f"({watch.strip()})();")
+                page.goto(live_server + path, wait_until="load")
+                seen = page.evaluate("() => window.__themeSeen")
+                assert seen, "the theme was never observable"
+                wrong = [value for value in seen if value != "light"]
+                assert not wrong, (
+                    f"{path} exposed {wrong[0]!r} while light was stored; the theme"
+                    " must be set inline before the first paint"
+                )
+                assert page.evaluate(
+                    "() => document.documentElement.dataset.theme"
+                ) == "light"
+                page.close()
+            setup.close()
+        finally:
+            browser.close()
+
+
+def test_catalog_search_filters_the_table_as_you_type(live_server: str, tone_factory, tmp_path):
+    """Typing narrows the table; Enter is not needed and the page stays put.
+
+    The toolbar stays a plain GET form so the no-JS path is unchanged, and the HTMX
+    request asks for the table alone, which is what keeps a large catalog from
+    re-rendering the integrity card and the duplicate cross-check per keystroke.
+    """
+    source_root = tmp_path / "live-search"
+    for name in ("alice", "bob", "carol"):
+        (source_root / name).mkdir(parents=True)
+    tone_factory("live-search/alice/one.wav", 330, duration=1.0)
+    tone_factory("live-search/bob/one.wav", 440, duration=1.0)
+    tone_factory("live-search/carol/one.wav", 550, duration=1.0)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        requests: list[str] = []
+        page.on(
+            "request",
+            lambda request: requests.append(request.url)
+            if "/ui/catalog" in request.url
+            else None,
+        )
+        try:
+            created = page.request.post(
+                f"{live_server}/v1/data-sources",
+                data=json.dumps(
+                    {
+                        "name": "Live search",
+                        "path": str(source_root),
+                        "sourceType": "folder",
+                        "folderLayout": "flat",
+                    }
+                ),
+                headers={"Content-Type": "application/json"},
+            )
+            assert created.ok, created.text()
+            source_id = created.json()["source"]["id"]
+            page.request.post(
+                f"{live_server}/ui/enroll", form={"source_id": source_id, "selection": "all"}
+            )
+            _wait_until_speakers(page, live_server, 3)
+
+            page.goto(f"{live_server}/ui/catalog", wait_until="load")
+            region = page.locator("#catalog-speakers-region")
+            assert region.locator("tbody tr").count() == 3
+
+            requests.clear()
+            page.locator("#catalog-query").press_sequentially("car", delay=40)
+            page.wait_for_function(
+                "() => document.querySelectorAll('#catalog-speakers-region tbody tr').length === 1"
+            )
+
+            # One request for three keystrokes: without the debounce each one
+            # re-queried the server.
+            searches = [url for url in requests if "speakersOnly" in url]
+            assert len(searches) == 1, f"expected one debounced search, got {searches}"
+            # The table alone comes back, so the integrity card is untouched.
+            assert page.locator("#integrity").count() == 1
+            assert page.locator("#catalog-query").count() == 1, "the page was swapped into itself"
+            assert page.url.endswith("/ui/catalog"), "searching navigated away"
+            assert "carol" in region.inner_text()
+
+            # Enter still works for the no-JS-shaped interaction.
+            page.locator("#catalog-query").fill("bob")
+            page.locator("#catalog-query").press("Enter")
+            page.wait_for_function(
+                "() => document.querySelectorAll('#catalog-speakers-region tbody tr').length === 1"
+            )
+            assert "bob" in region.inner_text()
+        finally:
+            browser.close()
+
+
+def _wait_until_speakers(page: Any, live_server: str, count: int, attempts: int = 60) -> None:
+    """Poll the API until the background enrollment has registered `count` speakers."""
+    for _ in range(attempts):
+        registered = page.request.get(f"{live_server}/v1/speakers").json().get("speakers", [])
+        if len(registered) >= count:
+            return
+        time.sleep(0.5)
+    raise AssertionError(f"enrollment did not register {count} speakers")
+
+
 def test_theme_follows_the_os_when_no_choice_is_stored(live_server: str) -> None:
     """With no stored choice the OS preference drives the theme, live."""
     with sync_playwright() as playwright:

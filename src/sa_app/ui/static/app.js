@@ -525,6 +525,8 @@
   // Theme toggle. Without JavaScript the OS preference still applies, because the
   // dark palette is a CSS media query. This only adds an explicit choice, stored
   // separately, and follows later OS changes while no choice has been made.
+  // The key is also read by an inline snippet in base.html so a stored choice is
+  // applied before the first paint; change both together.
   const THEME_KEY = "sesatlas-theme";
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
 
