@@ -1615,7 +1615,8 @@ a.pagination-link:hover {
 }
 
 .catalog-toolbar label,
-.bulk-toolbar label {
+.bulk-toolbar label,
+.bulk-toolbar .bulk-label {
   margin-bottom: .3rem;
   font-weight: 700;
 }
@@ -1627,12 +1628,6 @@ a.pagination-link:hover {
 
 .bulk-toolbar {
   padding-bottom: 0;
-}
-
-.bulk-toolbar select {
-  width: auto;
-  min-width: 9rem;
-  margin: 0;
 }
 
 .integrity-grid {

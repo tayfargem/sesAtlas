@@ -55,6 +55,11 @@
             <option value="{{ file.relativePath }}" {% if loop.first %}selected{% endif %}>{{ file.relativePath }}{% if file.speakerId %} · {{ file.speakerId }}{% endif %}</option>
           {% endfor %}
         </select>
+        {# A native select cannot be searched, so a large source is offered in
+           part. Saying so beats a short list that looks like the whole source. #}
+        {% if analysis_file_total > analysis_files|length %}
+          <small class="muted">{{ t('ana.first_files', shown=analysis_files|length, total=analysis_file_total) }}</small>
+        {% endif %}
         <fieldset class="operation-picker">
           <legend>{{ t('ana.operation') }}</legend>
           {# Native radios, not a select: each operation carries its own
@@ -113,7 +118,7 @@
         <audio class="audio-preview" controls preload="none" data-source-id="{{ selected_source.id }}" src="/v1/data-sources/{{ selected_source.id }}/audio?path={{ analysis_files[0].relativePath | urlencode }}"></audio>
       </div>
       {# After the preview, which points the listener at the player below it. #}
-      {% include "partials/analysis_job.html" %}
+      {% include "partials/job_region.html" %}
     {% else %}
       <div class="notice warning">{{ t('ana.no_files') }}</div>
     {% endif %}

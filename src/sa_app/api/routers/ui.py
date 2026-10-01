@@ -150,6 +150,12 @@ _ANALYSIS_OPERATIONS = (
 #: Transcription or Emotion highlights that entry rather than Analysis.
 _ANALYSIS_NAV_KEYS = {"transcribe": "stt", "emotion": "emotion"}
 
+#: The result region each workflow page swaps its job card into. Named per page
+#: because both forms target their own region, and a shared id would make the
+#: enroll submit re-render the analyze page's region.
+_ANALYSIS_JOB_REGION = "analysis-job-region"
+_ENROLL_JOB_REGION = "enroll-job-region"
+
 
 def _verifiable_speakers(request: Request) -> list[dict[str, str]]:
     """Active speakers that verification can actually be run against.
@@ -1172,6 +1178,7 @@ def _enroll_page(
     request: Request,
     *,
     source_id: str | None = None,
+    job_id: str | None = None,
     error: str | None = None,
     status_code: int = 200,
 ) -> Any:
@@ -1202,6 +1209,12 @@ def _enroll_page(
             "error": error or inventory_error,
             "unusable_notice": _unusable_source_notice(request, sources, source_id, source),
             "filter_values": _record_filter_values(source, state.config),
+            # The job the operator last started, so the result renders under the
+            # form they used instead of sending them to /ui/jobs: enrollment is
+            # one step in a series, and the card streams to its terminal result
+            # here while they read what it enrolled.
+            "job": _stored_job(request, job_id) if job_id else None,
+            "region_id": _ENROLL_JOB_REGION,
             "notice": _enroll_notice(request),
         },
         status_code=status_code,
@@ -1367,7 +1380,7 @@ def sources_ui(request: Request):
 
 @router.get("/ui/enroll", response_class=HTMLResponse, include_in_schema=False)
 def enroll_ui(request: Request):
-    return _enroll_page(request)
+    return _enroll_page(request, job_id=request.query_params.get("job"))
 
 
 def _analyze_page(
@@ -1389,10 +1402,13 @@ def _analyze_page(
     if source is not None and not source.get("enabled", True):
         source = None
     files: list[dict[str, str]] = []
+    file_total = 0
     inventory_error: str | None = None
     if source is not None:
         try:
-            files = source_audio_choices(request.app.state.data_sources, str(source["id"]))
+            files, file_total = source_audio_choices(
+                request.app.state.data_sources, str(source["id"])
+            )
         except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
             inventory_error = str(exc)
     operation = _analysis_operation(request)
@@ -1403,6 +1419,7 @@ def _analyze_page(
             "active_page": _ANALYSIS_NAV_KEYS.get(operation, "analyze"),
             "selected_source": source,
             "analysis_files": files,
+            "analysis_file_total": file_total,
             "analysis_operation": operation,
             "analysis_operations": _ANALYSIS_OPERATIONS,
             "analysis_speakers": _verifiable_speakers(request),
@@ -1410,6 +1427,7 @@ def _analyze_page(
             # page instead of sending them to /ui/jobs: running one operation is
             # usually a step in a series on the same recording.
             "job": _stored_job(request, job_id) if job_id else None,
+            "region_id": _ANALYSIS_JOB_REGION,
             "error": error or inventory_error,
             "unusable_notice": _unusable_source_notice(request, sources, source_id, source),
             "notice": _msg(request, "notice.analysis_queued")
@@ -2157,11 +2175,7 @@ async def merge_selected_duplicates(request: Request):
         return _catalog_page(
             request, error=_msg(request, "error.duplicates_disabled"), status_code=409
         )
-    edges = [
-        str(item).split("|", 1)
-        for item in form.getlist("pair")
-        if str(item).count("|") == 1
-    ]
+    edges = [str(item).split("|", 1) for item in form.getlist("pair") if str(item).count("|") == 1]
     if not edges:
         return _catalog_page(
             request,
@@ -2411,19 +2425,32 @@ def restore_admin_benchmark(request: Request, run_id: str):
 async def start_enrollment_ui(request: Request, background_tasks: BackgroundTasks):
     form = await request.form()
     source_id = str(form.get("source_id", "")).strip()
+    hx_request = bool(request.headers.get("HX-Request"))
+
+    def fail(message: str, status_code: int = 422) -> Any:
+        """Reject the run, in place for HTMX and as a full page otherwise.
+
+        An HTMX rejection swaps the result region rather than the page, so the
+        error is read next to the form that caused it and the operator keeps the
+        scope and filters they had already chosen to retry with.
+        """
+        if hx_request:
+            return _partial(
+                request,
+                "partials/job_region.html",
+                {"region_id": _ENROLL_JOB_REGION, "region_error": message},
+                status_code=status_code,
+            )
+        return _enroll_page(request, source_id=source_id, error=message, status_code=status_code)
+
     if not source_id:
-        return _enroll_page(request, error=_msg(request, "error.pick_a_source"), status_code=422)
+        return fail(_msg(request, "error.pick_a_source"))
 
     state = request.app.state.service_state
     sources = available_data_sources(request.app.state.data_sources, state.config)
     source = next((item for item in sources if str(item.get("id")) == source_id), None)
     if source is None or not source.get("managed", True) or not source.get("enabled", True):
-        return _enroll_page(
-            request,
-            source_id=source_id,
-            error=_msg(request, "error.enroll_unsupported"),
-            status_code=422,
-        )
+        return fail(_msg(request, "error.enroll_unsupported"))
     try:
         inventory = _source_inventory(request, source)
         selection = str(form.get("selection", "all"))
@@ -2461,12 +2488,7 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
         if not total:
             total = int(source.get("stats", {}).get("speakerCount", 0) or 0)
     except (TypeError, ValueError, KeyError, OSError, sqlite3.DatabaseError) as exc:
-        return _enroll_page(
-            request,
-            source_id=source_id,
-            error=str(exc),
-            status_code=422,
-        )
+        return fail(str(exc))
 
     try:
         handle = _queue_ui_job(
@@ -2478,11 +2500,22 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
             controllable=True,
         )
     except JobBusyError:
-        return _enroll_page(
-            request, source_id=source_id, error=_busy_message(request), status_code=409
-        )
+        return fail(_busy_message(request), 409)
     background_tasks.add_task(_run_ui_enrollment, request.app, source_id, payload, handle)
-    return RedirectResponse(f"/ui/jobs?job={handle.job_id}&notice=queued", status_code=303)
+    if hx_request:
+        # The card lands in the result region under the form and streams itself
+        # to a terminal result there, so the screen stays put.
+        return _partial(
+            request,
+            "partials/job_region.html",
+            {"region_id": _ENROLL_JOB_REGION, "job": handle.snapshot()},
+        )
+    # No JavaScript: fall back to the redirect, but to this page rather than
+    # /ui/jobs. The job card renders inline here too, under the form that
+    # started it.
+    return RedirectResponse(
+        f"/ui/enroll?source={source_id}&job={handle.job_id}&notice=queued", status_code=303
+    )
 
 
 @router.post("/ui/enroll/filters", include_in_schema=False)
@@ -2623,8 +2656,8 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
         if hx_request:
             return _partial(
                 request,
-                "partials/analysis_job.html",
-                {"analysis_error": message},
+                "partials/job_region.html",
+                {"region_id": _ANALYSIS_JOB_REGION, "region_error": message},
                 status_code=status_code,
             )
         return _analyze_page(request, source_id=source_id, error=message, status_code=status_code)
@@ -2677,7 +2710,11 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
     if hx_request:
         # The card lands in the result region under the form and streams itself
         # to a terminal result there, so the screen stays put.
-        return _partial(request, "partials/analysis_job.html", {"job": handle.snapshot()})
+        return _partial(
+            request,
+            "partials/job_region.html",
+            {"region_id": _ANALYSIS_JOB_REGION, "job": handle.snapshot()},
+        )
     # No JavaScript: fall back to the redirect, but to this page rather than
     # /ui/jobs. The job card renders inline here too, and `operation` keeps the
     # picker on the operation that was just run.

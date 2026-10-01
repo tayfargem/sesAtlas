@@ -113,6 +113,17 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   değerlerle geri çizilir), JavaScript yoksa klasik PRG yönlendirmesi geçerlidir.
   Hızlı takım kayıt kaydında durduğu için `/v1/data-sources/{id}/enroll` JSON
   koşusu da onu devralır.
+  Kayıt koşusu da `/ui/jobs` sayfasına yönlendirmez: HTMX ile form
+  `#enroll-job-region` bölgesine gönderir, bölge kendi kendini değiştirir
+  (`hx-swap="outerHTML"`) ve sayfa yenilenmez; seçilen kapsam ve filtreler
+  formda kalır. İş kartı bölge içinde kendi akışını tamamlar, böylece kaydın ne
+  yaptığını okuyup aynı kaynaktan bir sonraki koşuyu hemen başlatabilirsiniz.
+  Reddedilen gönderimler de aynı bölgeyi 422/409 ile değiştirir. JavaScript
+  yoksa klasik PRG geçerlidir: 303 ile yine bu sayfaya,
+  `?source=<id>&job=<id>&notice=queued` ile dönülür; `job` sorgusu iş kartını bu
+  sayfada da gösterir. Kayıt filtresi hızlı takımı, koşunun hangi kayıtları
+  alacağını belirlediği için kayıt formundan önce gelir; başlat düğmesine geçmeden
+  önce okunacak yerde durur.
 - `/ui/analyze?source=<id>`: kaynak içinden göreli bir ses dosyası seçerek
   `identify`, `verify`, `process`, `emotion` veya `transcribe` işlemini başlatır.
   İşlem seçimi bir `<select>` değil, her kartında işlemin adı ve tek satırlık
@@ -147,6 +158,11 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
    deseninin aynısıdır: `:has()` destekleyen motorlarda `data-op` listesine göre
    yalnızca ilgili alan gösterilir, desteklemeyen motorlarda her denetim görünür
    kalır ve form çalışmaya devam eder.
+   Dosya seçici **arama yapılamayan** bir `<select>` olduğu için büyük bir kaynakta
+   kısmen listeler: `source_audio_choices` seçenekleri `AUDIO_CHOICE_LIMIT` (1000)
+   ile sınırlar ve kaynağın toplam dosya sayısını birlikte döner. Liste kısaldığında
+   sayfa "İlk N dosya listeleniyor; kaynakta M ses dosyası var" der; sessizce kısaltılmış
+   bir liste, kaynakta başka kayıt yokmuş gibi görünürdü.
 - `/ui/source-analysis?source=<id>`: klasör kaynağındaki kayıtların **süre ve boyut
   dağılımını** ölçer (dosya başına yalnızca başlık okuma, kod çözme yok). Süre ve
   boyut artık **tek bir histogram kartında** sunulur; kart üzerindeki düğme grafiği
@@ -274,6 +290,12 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   Birleştirme sonrası referanslar taşınır, birebir yinelenen ses atılır, centroid'ler ve
   aktif referans seti yeniden hesaplanır ve arama indeksi bir kez yeniden kurulur. Denetim
   yapılandırmada kapalıysa kart bunu söyler ve birleştirme düğmeleri sunmaz.
+  **Yıkıcı her katalog işlemi onay ister.** Birleştirme, konuşmacı silme ve referans
+  kaydı silme geri alınamaz olduğu için `hx-confirm` ile ayrı bir onay adımı taşır
+  (ses kayıtları taşınır, ayrı konuşmacılar katalogdan çıkar); kaynak kaldırma
+  (`hx-confirm` ile `src.remove_confirm`) zaten onaylıyordu. Toplu katalog çubuğu silme
+  ve geri açma düğmelerini ayrı düğmelere ayırır: yalnızca silme onay ister, geri açma
+  tek tıkla kalır.
 - `/ui/admin/settings`, `/ui/admin/settings/advanced`, `/ui/admin/benchmarks` ve
   `/ui/admin/system`: operatör akışından ayrılmış yönetim alanlarıdır. Ayarlar çalışma
   zamanına uygulanır; benchmark ekranı geçmiş, detay, silme ve geri alma yönetir (koşu

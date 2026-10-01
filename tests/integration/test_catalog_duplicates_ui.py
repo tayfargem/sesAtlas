@@ -76,7 +76,7 @@ def test_the_report_lists_each_match_compactly_with_a_checkbox(duplicated_catalo
     # One row per similarity edge, whatever threshold produced it.
     rows = re.findall(r'name="pair" value="([^"]+)"', card)
     assert rows == ["DUP_A|DUP_B"]
-    assert 'name="pair"' not in card.split('<tbody>')[0], "the header carries no match"
+    assert 'name="pair"' not in card.split("<tbody>")[0], "the header carries no match"
 
 
 def test_merging_the_selected_match_absorbs_the_other_speaker(duplicated_catalog) -> None:

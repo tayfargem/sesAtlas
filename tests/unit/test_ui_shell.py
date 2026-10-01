@@ -271,8 +271,7 @@ def test_a_control_is_offered_only_where_its_operation_reads_it(demo_config, sou
             operation for operation, reads in ANALYSIS_OPERATION_FIELDS.items() if field in reads
         }
         assert offered == expected, (
-            f"{control} is offered to {sorted(offered)}, but only {sorted(expected)} "
-            f"read {field}"
+            f"{control} is offered to {sorted(offered)}, but only {sorted(expected)} read {field}"
         )
 
 
@@ -385,6 +384,161 @@ def test_a_stale_verify_speaker_is_rejected_rather_than_run(demo_config, tmp_pat
         )
         assert rejected.status_code == 422
         assert translate("error.verify_unknown_speaker", "tr") in rejected.text
+
+
+def test_every_destructive_catalog_action_confirms_first(demo_config, tmp_path) -> None:
+    """Merging and deleting cannot be undone, so each asks before it fires.
+
+    Source removal has asked since it was first added; the catalog's merge and
+    delete actions did not, and a single click there drops audio and removes a
+    speaker from the catalog.
+    """
+    root = tmp_path / "recordings" / "alice"
+    root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate * 2, dtype=np.float32) / sample_rate
+    tone = (0.2 * np.sin(2 * np.pi * 220 * time)).astype(np.float32)
+    sf.write(root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Catalog recordings", "path": str(root.parent), "sourceType": "folder"},
+        )
+        assert added.status_code == 200
+        source = added.json()["source"]["id"]
+        client.post("/ui/enroll", data={"source_id": source, "selection": "all"})
+
+        # The list page carries the row and bulk actions; ?speaker= carries the
+        # reference delete, which only renders for a selected speaker.
+        page = client.get("/ui/catalog").text + client.get("/ui/catalog?speaker=alice").text
+
+    forms = re.findall(r'<form method="post" action="([^"]*)"(.*?)>', page, re.S)
+    destructive = [(action, attrs) for action, attrs in forms if _is_destructive(action)]
+    assert destructive, "the catalog rendered no destructive action to check"
+    for action, attrs in destructive:
+        assert "hx-confirm" in attrs or _is_bulk_delete(action, page), f"{action} does not confirm"
+
+
+def test_the_duplicate_merge_actions_confirm_first(demo_config) -> None:
+    """Both merge paths absorb speakers and move their audio; neither is reversible.
+
+    They render only when the cross-check found candidates, so this reads the
+    template rather than staging a catalog that would produce a match.
+    """
+    from importlib.resources import files
+
+    catalog = files("sa_app.ui.templates").joinpath("catalog.html").read_text(encoding="utf-8")
+
+    merge_forms = re.findall(
+        r'<form method="post" action="[^"]*duplicates[^"]*"(.*?)>', catalog, re.S
+    )
+    assert merge_forms, "the catalog lost its duplicate merge actions"
+    for attrs in merge_forms:
+        assert "hx-confirm" in attrs, "a duplicate merge does not confirm"
+
+
+def _is_destructive(action: str) -> bool:
+    """Whether a catalog form target removes catalog state rather than restoring it."""
+    if "/restore" in action:
+        return False
+    return any(part in action for part in ("/delete", "/bulk", "merge"))
+
+
+def _is_bulk_delete(action: str, page: str) -> bool:
+    """The bulk form restores too, so its confirmation sits on the delete button."""
+    if "/bulk" not in action:
+        return False
+    button = re.search(r'<button[^>]*value="delete"[^>]*>', page)
+    return bool(button and "hx-confirm" in button.group(0))
+
+
+def test_restoring_a_speaker_does_not_confirm(demo_config, tmp_path) -> None:
+    """Restore is the opposite of destructive, so it stays one click."""
+    root = tmp_path / "recordings" / "alice"
+    root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate * 2, dtype=np.float32) / sample_rate
+    tone = (0.2 * np.sin(2 * np.pi * 220 * time)).astype(np.float32)
+    sf.write(root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Catalog recordings", "path": str(root.parent), "sourceType": "folder"},
+        )
+        assert added.status_code == 200
+        source = added.json()["source"]["id"]
+        client.post("/ui/enroll", data={"source_id": source, "selection": "all"})
+        # Restore only renders for a soft-deleted speaker, so delete it first.
+        client.post("/ui/catalog/speakers/alice/delete", follow_redirects=False)
+        page = client.get("/ui/catalog?includeInactive=1").text
+
+    restores = re.findall(r'<form method="post" action="[^"]*/restore"[^>]*>', page)
+    assert restores, "no restore action was rendered"
+    for form in restores:
+        assert "hx-confirm" not in form, "a restore action asks for confirmation"
+
+
+def test_the_record_filter_card_comes_before_the_enrollment_form(demo_config, source_id) -> None:
+    """The quick set decides what the run picks up, so it is read before the run.
+
+    It used to render after the enrollment card, which put the controls that shape
+    a run below the button that starts it: you had to pass the button to reach
+    them.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get(f"/ui/enroll?source={source_id}").text
+
+    filters = page.index('id="enroll-filters-region"')
+    start = page.index('hx-post="/ui/enroll"')
+    assert filters < start, "the filter card renders after the start button"
+    # And it still renders at all, once per page.
+    assert page.count('id="enroll-filters-region"') == 1
+
+
+def test_the_analysis_picker_says_when_a_source_is_only_partly_listed(
+    demo_config, tmp_path
+) -> None:
+    """A native select cannot be searched, so a large source is offered in part.
+
+    ``source_audio_choices`` caps the list, and a silently short picker reads as a
+    source that holds no other recordings, which is a wrong answer rather than a
+    missing one.
+    """
+    from sa_app.api import workflows
+
+    root = tmp_path / "many"
+    root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate, dtype=np.float32) / sample_rate
+    tone = (0.2 * np.sin(2 * np.pi * 220 * time)).astype(np.float32)
+    for index in range(3):
+        sf.write(root / f"clip-{index}.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Small source", "path": str(root), "sourceType": "folder"},
+        )
+        assert added.status_code == 200
+        source = added.json()["source"]["id"]
+
+        # Below the cap there is nothing to warn about.
+        small = client.get(f"/ui/analyze?source={source}").text
+        assert translate("ana.first_files", "tr", shown=3, total=3) not in small
+
+        # The cap is read at call time, so lowering it here exercises the real
+        # truncation path rather than a stand-in.
+        original = workflows.AUDIO_CHOICE_LIMIT
+        workflows.AUDIO_CHOICE_LIMIT = 2
+        try:
+            capped = client.get(f"/ui/analyze?source={source}").text
+        finally:
+            workflows.AUDIO_CHOICE_LIMIT = original
+
+        assert translate("ana.first_files", "tr", shown=2, total=3) in capped
+        assert capped.count("clip-0.wav") >= 1
 
 
 def test_a_hidden_metric_is_dropped_before_the_run_sees_it(demo_config, source_id) -> None:

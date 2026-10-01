@@ -88,7 +88,10 @@
   <div class="card-heading">
     <div><p class="eyebrow">{{ t('cat.dup.title') }}</p><h2>{{ t('cat.dup.title') }}</h2><p class="lede">{{ t('cat.dup.lede') }}</p></div>
     {% if duplicates_checked and duplicates and duplicates.get('enabled') and duplicates.get('autoMergeCandidates') %}
-      <form method="post" action="/ui/catalog/duplicates/auto-merge">
+      {# Both merge paths absorb speakers and move their audio, so neither is
+         reversible from the UI; confirm before either fires. #}
+      <form method="post" action="/ui/catalog/duplicates/auto-merge"
+            hx-confirm="{{ t('cat.dup.auto_merge_all_confirm') }}">
         <button class="button danger" type="submit">{{ t('cat.dup.auto_merge_all') }}</button>
       </form>
     {% else %}
@@ -103,7 +106,8 @@
     {% set audio = duplicates.get('audio', {}) %}
     <p class="muted catalog-note">{{ t('cat.check.duplicates') }} · {{ duplicates.get('catalogSize', 0) }}</p>
     {% if matches %}
-      <form id="duplicate-merge-form" method="post" action="/ui/catalog/duplicates/merge-selected">
+      <form id="duplicate-merge-form" method="post" action="/ui/catalog/duplicates/merge-selected"
+            hx-confirm="{{ t('cat.dup.merge_selected_confirm') }}">
         <div class="table-wrap">
           <table class="duplicate-matches">
             <caption class="sr-only">{{ t('cat.dup.matches') }}</caption>
@@ -148,10 +152,14 @@
     <div><p class="eyebrow">{{ t('shell.nav.catalog') }}</p><h2>{{ speakers|length }} {{ t('src.speakers') }}</h2></div>
   </div>
   {% if speakers %}
+    {# Delete and restore are separate buttons rather than a select plus Apply, so
+       the destructive one can carry its own confirmation while restoring stays
+       one click. #}
     <form id="bulk-speakers-form" method="post" action="/ui/catalog/speakers/bulk" class="bulk-toolbar">
-      <label for="bulk-action">{{ t('cat.bulk_label') }}</label>
-      <select id="bulk-action" name="action"><option value="delete">{{ t('common.delete') }}</option><option value="restore">{{ t('cat.restore') }}</option></select>
-      <button class="button secondary" type="submit">{{ t('cat.apply') }}</button>
+      <span class="bulk-label">{{ t('cat.bulk_label') }}</span>
+      <button class="button danger" type="submit" name="action" value="delete"
+              hx-confirm="{{ t('cat.bulk_delete_confirm') }}">{{ t('common.delete') }}</button>
+      <button class="button secondary" type="submit" name="action" value="restore">{{ t('cat.restore') }}</button>
     </form>
     <div class="table-wrap">
       <table>
@@ -187,7 +195,9 @@
                     </select>
                     <button class="button secondary" type="submit">{{ t('cat.tag') }}</button>
                   </form>
-                  <form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/{{ 'restore' if not speaker.active else 'delete' }}">
+                  {# Only the delete asks: restoring a soft-deleted speaker is not destructive. #}
+                  <form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/{{ 'restore' if not speaker.active else 'delete' }}"
+                        {% if speaker.active %}hx-confirm="{{ t('cat.delete_confirm', speaker=speaker.speakerId) }}"{% endif %}>
                     <button class="button {{ 'secondary' if not speaker.active else 'danger' }}" type="submit">{{ t('cat.restore') if not speaker.active else t('common.delete') }}</button>
                   </form>
                 </details>
@@ -215,7 +225,7 @@
           <thead><tr><th scope="col">{{ t('cat.ref.source') }}</th><th scope="col">{{ t('cat.ref.channel') }}</th><th scope="col">{{ t('cat.ref.duration') }}</th><th scope="col">{{ t('cat.ref.quality') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col"></th></tr></thead>
           <tbody>
             {% for reference in references %}
-              <tr><td>{{ reference.sourceName or '—' }}</td><td>{{ reference.channelIndex }}</td><td>{{ reference.speechDurationSeconds | duration }}</td><td>{{ reference.qualityScore }}</td><td>{{ t('cat.active') if reference.active else t('cat.inactive') }}</td><td><form method="post" action="/ui/catalog/speakers/{{ selected_speaker.speakerId | urlencode }}/references/{{ reference.id }}/delete"><button class="button danger compact-button" type="submit">{{ t('common.delete') }}</button></form></td></tr>
+              <tr><td>{{ reference.sourceName or '—' }}</td><td>{{ reference.channelIndex }}</td><td>{{ reference.speechDurationSeconds | duration }}</td><td>{{ reference.qualityScore }}</td><td>{{ t('cat.active') if reference.active else t('cat.inactive') }}</td><td><form method="post" action="/ui/catalog/speakers/{{ selected_speaker.speakerId | urlencode }}/references/{{ reference.id }}/delete" hx-confirm="{{ t('cat.delete_reference_confirm') }}"><button class="button danger compact-button" type="submit">{{ t('common.delete') }}</button></form></td></tr>
             {% endfor %}
           </tbody>
         </table>

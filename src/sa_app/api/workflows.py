@@ -66,24 +66,43 @@ def _selected_gsm_phones(payload: dict[str, Any], root: Path) -> set[str]:
     return set(selected_speaker_ids(payload, available))
 
 
+#: How many audio files the analyze screen offers in its picker. A native select
+#: cannot be searched, so the cap keeps the page usable; the count it reached is
+#: returned with the choices so the caller can say when it truncated.
+AUDIO_CHOICE_LIMIT = 1000
+
+
 def source_audio_choices(
-    registry: DataSourceRegistry, source_id: str, *, limit: int = 1000
-) -> list[dict[str, str]]:
+    registry: DataSourceRegistry, source_id: str, *, limit: int | None = None
+) -> tuple[list[dict[str, str]], int]:
     """Return safe, source-relative audio choices for a folder source.
 
     Only relative paths are returned to templates. The registry resolves each
     choice again at execution time, so changing or replacing a file between
     page render and submission cannot escape the configured source root.
+
+    Returns the choices and the source's total file count, which exceeds
+    ``len(choices)`` when the limit truncated the list. A caller rendering a
+    picker needs that difference to say so: a silently shortened list looks like
+    a source that has no other recordings.
+
+    ``limit`` defaults to :data:`AUDIO_CHOICE_LIMIT`, read at call time so the
+    cap stays a single tunable value.
     """
 
+    effective_limit = AUDIO_CHOICE_LIMIT if limit is None else limit
     source = registry.get(source_id)
     if source["sourceType"] != "folder":
-        return []
+        return [], 0
     inventory = folder_inventory(Path(source["path"]), registry.speaker_pattern(source_id))
     choices: list[dict[str, str]] = []
+    total = 0
     for item in inventory:
         speaker_id = str(item.get("speakerId", ""))
         for relative_path in item.get("files", []):
+            total += 1
+            if len(choices) >= effective_limit:
+                continue
             choices.append(
                 {
                     "relativePath": str(relative_path),
@@ -91,9 +110,7 @@ def source_audio_choices(
                     "fileName": Path(str(relative_path)).name,
                 }
             )
-            if len(choices) >= limit:
-                return choices
-    return choices
+    return choices, total
 
 
 def enroll_data_source(
