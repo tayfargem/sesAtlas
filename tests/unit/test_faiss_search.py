@@ -102,7 +102,9 @@ def test_ivf_flat_rebuild_and_search(tmp_path):
     assert backend._index_descriptor() == "ivf_flat+binary_ivf"
     assert isinstance(faiss.downcast_index(backend._index.index), faiss.IndexIVFFlat)
     assert isinstance(faiss.downcast_IndexBinary(backend._binary_index.index), faiss.IndexBinaryIVF)
-    assert faiss.downcast_index(backend._index.index).nprobe == 4
+    # The catalog holds three speakers, so the effective nlist is 3 and the
+    # configured nprobe of 4 must clamp to it rather than exceed the index.
+    assert faiss.downcast_index(backend._index.index).nprobe == 3
 
     candidates = backend.search(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32), 1, "l2")
     assert [c.speaker_id for c in candidates] == ["s1"]

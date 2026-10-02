@@ -31,6 +31,7 @@ from fastapi.responses import (
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from sa_app import __version__
 from sa_app.api.analysis import ANALYSIS_OPERATIONS, operation_reads_field
@@ -2152,7 +2153,7 @@ async def bulk_catalog_speakers(request: Request):
                     status_code=404,
                 )
             runtime.repository.set_speakers_active(speaker_ids, active=action == "restore")
-            runtime.enrollment.rebuild_search_index()
+            await run_in_threadpool(runtime.enrollment.rebuild_search_index)
     except SpeakerNotFoundError as exc:
         return _catalog_page(request, error=str(exc), status_code=404)
     notice = "restored" if action == "restore" else "deleted"
@@ -2314,26 +2315,32 @@ async def merge_selected_duplicates(request: Request):
                 if root != other:
                     groups[root].update(groups.pop(other))
             limit, quality, diversity = _merge_selection_weights(runtime)
-            for members in groups.values():
-                ordered = sorted(
-                    members,
-                    key=lambda speaker_id: (
-                        -reference_counts.get(speaker_id, 0),
-                        speaker_id,
-                    ),
-                )
-                merge_cluster(
-                    runtime.repository,
-                    DuplicateCluster(
-                        members=ordered,
-                        canonical_id=ordered[0],
-                        component_score=0.0,
-                    ),
-                    max_active_references=limit,
-                    quality_weight=quality,
-                    diversity_weight=diversity,
-                )
-            runtime.enrollment.rebuild_search_index()
+
+            def _merge_groups() -> None:
+                for members in groups.values():
+                    ordered = sorted(
+                        members,
+                        key=lambda speaker_id: (
+                            -reference_counts.get(speaker_id, 0),
+                            speaker_id,
+                        ),
+                    )
+                    merge_cluster(
+                        runtime.repository,
+                        DuplicateCluster(
+                            members=ordered,
+                            canonical_id=ordered[0],
+                            component_score=0.0,
+                        ),
+                        max_active_references=limit,
+                        quality_weight=quality,
+                        diversity_weight=diversity,
+                    )
+                runtime.enrollment.rebuild_search_index()
+
+            # Merging rewrites the catalog and the search index; neither may run
+            # on the event loop.
+            await run_in_threadpool(_merge_groups)
     except SpeakerNotFoundError as exc:
         return _catalog_page(request, error=str(exc), status_code=404)
     except ValueError as exc:
@@ -2441,7 +2448,10 @@ async def apply_admin_settings(request: Request):
             ]
             candidate.api.allowed_data_roots = roots or [Path("data")]
         validated = ApplicationConfig.model_validate(candidate.model_dump(mode="json"))
-        state.apply(validated)
+        # state.apply builds a whole new service tree (model reload); it must not
+        # run on the event loop or every request, health check and SSE stream
+        # stalls for the duration.
+        await run_in_threadpool(state.apply, validated)
     except (TypeError, ValueError, ValidationError, OSError) as exc:
         return fail(str(exc))
     except Exception as exc:
@@ -2487,7 +2497,9 @@ async def apply_admin_advanced_settings(request: Request):
         return fail(_config_error(exc), values=merged)
     if action != "validate":
         try:
-            state.apply(candidate)
+            # Same as the basic settings form: apply rebuilds the service tree
+            # and must run off the event loop.
+            await run_in_threadpool(state.apply, candidate)
             if action == "save":
                 save_local_config(candidate)
         except Exception as exc:
@@ -2650,7 +2662,9 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
     if source is None or not source.get("managed", True) or not source.get("enabled", True):
         return fail(_msg(request, "error.enroll_unsupported"))
     try:
-        inventory = _source_inventory(request, source)
+        # The inventory walks the whole source tree and probes audio headers;
+        # that must not run on the event loop.
+        inventory = await run_in_threadpool(_source_inventory, request, source)
         selection = str(form.get("selection", "all"))
         if selection not in {"all", "count", "selected"}:
             raise ValueError("Geçerli bir konuşmacı seçimi gönderin.")
@@ -2799,8 +2813,12 @@ async def enroll_filter_preview_partial(request: Request):
         filters = _record_filters_from_form(form) or RecordFilters()
         effective = config.enrollment.effective_audio_config(filters.apply_to(config.audio))
         ensure_allowed_data_path(source["path"], config.api.allowed_data_roots)
-        measures = collect_recording_measures(
-            Path(source["path"]), request.app.state.data_sources.speaker_pattern(source_id)
+        # collect_recording_measures decodes audio headers for every recording
+        # under the source; it must not run on the event loop.
+        measures = await run_in_threadpool(
+            collect_recording_measures,
+            Path(source["path"]),
+            request.app.state.data_sources.speaker_pattern(source_id),
         )
         evaluation = evaluate_registration_thresholds(
             measures,

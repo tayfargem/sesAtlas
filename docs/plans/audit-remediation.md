@@ -10,7 +10,7 @@ listed here was judged fine as-is, or is already tracked elsewhere.
 | Fix | Site |
 |---|---|
 | ~~Docker image launches the deleted `speaker_recognition` package~~ | `Dockerfile` CMD — fixed |
-| Unbounded `await upload.read()` before the size check lets a client exhaust RAM before the 413 | `app.py` `save_batch_upload`, manifest/mapping reads in `_run_batch_enrollment` — **deferred: `app.py` is being refactored by a concurrent session** |
+| Unbounded `await upload.read()` before the size check lets a client exhaust RAM before the 413 | `app.py` `save_batch_upload`, manifest/mapping reads in `_run_batch_enrollment` — fixed with the Stage 2 commit |
 | ~~CLI imports `serialize`/`processing_payload` from `sa_app.api.app`, constructing the whole FastAPI app per CLI call~~ | `cli/main.py` — fixed (imports from `sa_app.api.serializers`) |
 | ~~Advanced-settings form coerces a missing text field to `""`~~ | `ui/advanced_settings.py` — fixed (missing non-checkbox key is rejected) |
 | ~~`logging.save_intermediate_results` / `save_embeddings` read by no code yet recommended by a doc~~ | fixed: removed from `base.yaml` and the doc; schema section kept as a documented deprecated placeholder so saved configurations load, and the dead switches are withheld from the admin form |
@@ -18,21 +18,22 @@ listed here was judged fine as-is, or is already tracked elsewhere.
 | ~~`INSTALL.md`/`install_project.py` point at a nonexistent `system-requirements.txt`~~ | fixed |
 | ~~README says "Requires Python 3.12"~~ | fixed |
 
-## Stage 2 — concurrency (`fix`)
+## Stage 2 — concurrency (`fix`) — landed in the next release
 
-- Async JSON routes call the blocking inference executor inline (`/v1/embed`, `/v1/verify`,
-  `/v1/identify`, `/v1/diarize`, `/v1/process`, `/v1/emotion`, `/v1/transcribe`,
-  `/v1/enrollment`); `/v1/stream`'s websocket already proves the `run_in_threadpool` pattern.
-  Wrap the blocking calls.
-- `/v1/stream` never takes a `ServiceState` lease (HTTP middleware does not run for
-  websockets), so an admin config `apply` can close the runtime mid-inference. Hold a lease
-  for the connection lifetime.
-- `SpeakerRepository` reads run on the shared SQLite connection without the writers' lock —
-  dirty reads and cross-thread transaction commits. Lock reads too.
-- `FaissSearchBackend.load()` swaps index state without `self._lock` while every other
-  mutator holds it. Take the lock.
-- IVF `nprobe` is not clamped to the effective `nlist`, so a small catalog can build an
-  index faiss rejects. Clamp it.
+- ~~Async JSON routes call the blocking inference executor inline~~ — fixed: `/v1/embed`,
+  `/v1/verify`, `/v1/identify`, `/v1/diarize`, `/v1/process`, `/v1/emotion`,
+  `/v1/transcribe`, both `/v1/enrollment` paths and both `/v1/analysis/batch` bodies now
+  run their blocking work through `run_in_threadpool`.
+- ~~`/v1/stream` never takes a `ServiceState` lease~~ — fixed: the emotion worker and each
+  `process` command take a per-operation lease, so an admin config apply can no longer
+  close the runtime mid-inference, and an idle stream does not pin the runtime.
+- ~~`SpeakerRepository` reads run on the shared SQLite connection without the writers'
+  lock~~ — fixed: every read path takes the same reentrant lock as the writers.
+- ~~`FaissSearchBackend.load()` swaps index state without `self._lock`~~ — fixed.
+- ~~IVF `nprobe` not clamped to the effective `nlist`~~ — fixed in both index builders.
+- UI router: `state.apply` (both admin forms), the duplicate merge, the catalog bulk
+  actions, the enrollment inventory scan and the filter preview now run their blocking
+  work off the event loop (`auto-merge` and the background job runners already did).
 
 ## Stage 3 — config and error-contract integrity (`fix`)
 

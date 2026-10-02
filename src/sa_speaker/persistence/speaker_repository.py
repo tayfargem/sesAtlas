@@ -54,10 +54,13 @@ class SpeakerRepository:
 
     @property
     def catalog_revision(self) -> int:
-        row = self.db.connection.execute(
-            "SELECT value FROM metadata WHERE key='catalog_revision'"
-        ).fetchone()
-        return int(row[0])
+        # Reads share one connection with the writers, so they take the same
+        # lock: without it a read can see another thread's open transaction.
+        with self._lock:
+            row = self.db.connection.execute(
+                "SELECT value FROM metadata WHERE key='catalog_revision'"
+            ).fetchone()
+            return int(row[0])
 
     def _bump_revision(self, connection) -> int:
         revision = self.catalog_revision + 1
@@ -103,13 +106,14 @@ class SpeakerRepository:
         if not internal_ids:
             return {}
         placeholders = ", ".join("?" for _ in internal_ids)
-        rows = self.db.connection.execute(
-            f"""SELECT profile_id, sub_index, dimension, embedding
-                FROM speaker_sub_centers
-                WHERE profile_id IN ({placeholders})
-                ORDER BY profile_id, sub_index""",  # noqa: S608
-            [int(item) for item in internal_ids],
-        ).fetchall()
+        with self._lock:
+            rows = self.db.connection.execute(
+                f"""SELECT profile_id, sub_index, dimension, embedding
+                    FROM speaker_sub_centers
+                    WHERE profile_id IN ({placeholders})
+                    ORDER BY profile_id, sub_index""",  # noqa: S608
+                [int(item) for item in internal_ids],
+            ).fetchall()
         grouped: dict[int, list[np.ndarray]] = {}
         for row in rows:
             grouped.setdefault(int(row["profile_id"]), []).append(
@@ -298,12 +302,13 @@ class SpeakerRepository:
             values.append(external_id)
         if active_only:
             clauses.append("r.active=1")
-        rows = self.db.connection.execute(
-            f"""SELECT r.*, s.external_id, s.display_name
-                FROM speaker_references r JOIN speakers s ON s.id=r.speaker_id
-                WHERE {" AND ".join(clauses)} ORDER BY r.id""",  # noqa: S608
-            values,
-        ).fetchall()
+        with self._lock:
+            rows = self.db.connection.execute(
+                f"""SELECT r.*, s.external_id, s.display_name
+                    FROM speaker_references r JOIN speakers s ON s.id=r.speaker_id
+                    WHERE {" AND ".join(clauses)} ORDER BY r.id""",  # noqa: S608
+                values,
+            ).fetchall()
         return [self._row_to_reference(row) for row in rows]
 
     def get_active_references(self, external_id: str, model_key: str) -> list[SpeakerReference]:
@@ -482,50 +487,56 @@ class SpeakerRepository:
         return int(cursor.rowcount)
 
     def get_profile(self, external_id: str, model_key: str) -> SpeakerProfile:
-        row = self.db.connection.execute(
-            """
-            SELECT s.id AS internal_id, s.external_id, s.display_name,
-                   p.id AS profile_id,
-                   p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized,
-                   p.extraction_config, p.config_fingerprint
-            FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
-            WHERE s.external_id=? AND p.model_key=? AND s.active=1
-            """,
-            (external_id, model_key),
-        ).fetchone()
-        if row is None:
-            raise SpeakerNotFoundError(
-                f"No active profile for speaker '{external_id}' and model '{model_key}'"
-            )
-        sub_centers = self._load_sub_centers(model_key, [int(row["profile_id"])])
-        return self._row_to_profile(row, sub_centers.get(int(row["profile_id"]), []))
+        with self._lock:
+            row = self.db.connection.execute(
+                """
+                SELECT s.id AS internal_id, s.external_id, s.display_name,
+                       p.id AS profile_id,
+                       p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized,
+                       p.extraction_config, p.config_fingerprint
+                FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
+                WHERE s.external_id=? AND p.model_key=? AND s.active=1
+                """,
+                (external_id, model_key),
+            ).fetchone()
+            if row is None:
+                raise SpeakerNotFoundError(
+                    f"No active profile for speaker '{external_id}' and model '{model_key}'"
+                )
+            sub_centers = self._load_sub_centers(model_key, [int(row["profile_id"])])
+            return self._row_to_profile(row, sub_centers.get(int(row["profile_id"]), []))
 
     def list_profiles(self, model_key: str) -> list[SpeakerProfile]:
-        rows = self.db.connection.execute(
-            """
-            SELECT s.id AS internal_id, s.external_id, s.display_name,
-                   p.id AS profile_id,
-                   p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized,
-                   p.extraction_config, p.config_fingerprint
-            FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
-            WHERE p.model_key=? AND s.active=1 ORDER BY s.id
-            """,
-            (model_key,),
-        ).fetchall()
-        sub_centers = self._load_sub_centers(model_key, [int(row["profile_id"]) for row in rows])
-        return [
-            self._row_to_profile(row, sub_centers.get(int(row["profile_id"]), [])) for row in rows
-        ]
+        with self._lock:
+            rows = self.db.connection.execute(
+                """
+                SELECT s.id AS internal_id, s.external_id, s.display_name,
+                       p.id AS profile_id,
+                       p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized,
+                       p.extraction_config, p.config_fingerprint
+                FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
+                WHERE p.model_key=? AND s.active=1 ORDER BY s.id
+                """,
+                (model_key,),
+            ).fetchall()
+            sub_centers = self._load_sub_centers(
+                model_key, [int(row["profile_id"]) for row in rows]
+            )
+            return [
+                self._row_to_profile(row, sub_centers.get(int(row["profile_id"]), []))
+                for row in rows
+            ]
 
     def list_speakers(self, include_inactive: bool = False) -> list[dict]:
         where = "" if include_inactive else "WHERE s.active=1"
-        rows = self.db.connection.execute(
-            f"""SELECT s.external_id, s.display_name, s.speaker_type, s.active,
-                 s.created_at, s.updated_at,
-                 COUNT(p.id) AS profile_count FROM speakers s
-                 LEFT JOIN speaker_profiles p ON p.speaker_id=s.id {where}
-                 GROUP BY s.id ORDER BY s.external_id"""  # noqa: S608
-        ).fetchall()
+        with self._lock:
+            rows = self.db.connection.execute(
+                f"""SELECT s.external_id, s.display_name, s.speaker_type, s.active,
+                     s.created_at, s.updated_at,
+                     COUNT(p.id) AS profile_count FROM speakers s
+                     LEFT JOIN speaker_profiles p ON p.speaker_id=s.id {where}
+                     GROUP BY s.id ORDER BY s.external_id"""  # noqa: S608
+            ).fetchall()
         return [dict(row) for row in rows]
 
     def set_speaker_type(self, external_id: str, speaker_type: str) -> dict:
@@ -551,24 +562,26 @@ class SpeakerRepository:
 
     def has_speaker(self, external_id: str) -> bool:
         """Return True when a speaker row exists for the id regardless of active state."""
-        row = self.db.connection.execute(
-            "SELECT 1 FROM speakers WHERE external_id=?", (external_id,)
-        ).fetchone()
-        return row is not None
+        with self._lock:
+            row = self.db.connection.execute(
+                "SELECT 1 FROM speakers WHERE external_id=?", (external_id,)
+            ).fetchone()
+            return row is not None
 
     def list_speaker_model_stats(self) -> dict[str, list[dict]]:
         """Aggregate per-model profile/reference evidence for every speaker."""
-        rows = self.db.connection.execute(
-            """
-            SELECT s.external_id, p.model_key, p.dimension,
-                   COUNT(p.id) AS profile_count,
-                   (SELECT COUNT(*) FROM speaker_references r
-                     WHERE r.speaker_id=p.speaker_id AND r.model_key=p.model_key
-                   ) AS reference_count
-            FROM speaker_profiles p JOIN speakers s ON s.id=p.speaker_id
-            GROUP BY p.speaker_id, p.model_key ORDER BY s.external_id, p.model_key
-            """
-        ).fetchall()
+        with self._lock:
+            rows = self.db.connection.execute(
+                """
+                SELECT s.external_id, p.model_key, p.dimension,
+                       COUNT(p.id) AS profile_count,
+                       (SELECT COUNT(*) FROM speaker_references r
+                         WHERE r.speaker_id=p.speaker_id AND r.model_key=p.model_key
+                       ) AS reference_count
+                FROM speaker_profiles p JOIN speakers s ON s.id=p.speaker_id
+                GROUP BY p.speaker_id, p.model_key ORDER BY s.external_id, p.model_key
+                """
+            ).fetchall()
         stats: dict[str, list[dict]] = {}
         for row in rows:
             stats.setdefault(str(row["external_id"]), []).append(
@@ -590,13 +603,14 @@ class SpeakerRepository:
         from disk the way a source's files can.
         """
         clause = "WHERE s.active=1" if active_only else ""
-        rows = self.db.connection.execute(
-            f"""SELECT s.external_id, COALESCE(SUM(r.speech_duration_seconds), 0)
-                FROM speakers s
-                LEFT JOIN speaker_references r ON r.speaker_id=s.id
-                {clause}
-                GROUP BY s.id"""  # noqa: S608 - clause is a fixed literal, no input
-        ).fetchall()
+        with self._lock:
+            rows = self.db.connection.execute(
+                f"""SELECT s.external_id, COALESCE(SUM(r.speech_duration_seconds), 0)
+                    FROM speakers s
+                    LEFT JOIN speaker_references r ON r.speaker_id=s.id
+                    {clause}
+                    GROUP BY s.id"""  # noqa: S608 - clause is a fixed literal, no input
+            ).fetchall()
         return {str(row[0]): float(row[1]) for row in rows}
 
     def set_speakers_active(self, external_ids: Sequence[str], active: bool) -> list[str]:
