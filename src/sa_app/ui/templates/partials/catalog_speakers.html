@@ -23,6 +23,15 @@
        one click. #}
     <form id="bulk-speakers-form" method="post" action="/ui/catalog/speakers/bulk" class="bulk-toolbar">
       <span class="bulk-label">{{ t('cat.bulk_label') }}</span>
+      {# The scope is the table's boxes, not the form's: they attach with the
+         form= attribute rather than nesting inside it, and the live search
+         swaps the region, so the buttons must reach whatever is rendered. #}
+      <button class="button secondary compact-button" type="button"
+              data-select-toggle="all"
+              data-select-scope="#catalog-speakers-region input[name='speaker_ids']">{{ t('common.select_all') }}</button>
+      <button class="button secondary compact-button" type="button"
+              data-select-toggle="none"
+              data-select-scope="#catalog-speakers-region input[name='speaker_ids']">{{ t('common.deselect_all') }}</button>
       <button class="button danger" type="submit" name="action" value="delete"
               hx-confirm="{{ t('cat.bulk_delete_confirm') }}">{{ t('common.delete') }}</button>
       <button class="button secondary" type="submit" name="action" value="restore">{{ t('cat.restore') }}</button>

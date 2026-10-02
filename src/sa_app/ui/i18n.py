@@ -66,6 +66,8 @@ CATALOG: dict[str, dict[str, str]] = {
     "common.type": {"tr": "Tür", "en": "Type"},
     "common.status": {"tr": "Durum", "en": "Status"},
     "common.actions": {"tr": "Eylemler", "en": "Actions"},
+    "common.select_all": {"tr": "Tümünü seç", "en": "Select all"},
+    "common.deselect_all": {"tr": "Seçimi kaldır", "en": "Deselect all"},
     "common.none": {"tr": "Kayıt yok.", "en": "No records."},
 
     # --- units -------------------------------------------------------------

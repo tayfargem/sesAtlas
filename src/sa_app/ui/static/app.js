@@ -654,6 +654,28 @@
     refreshCount();
   };
 
+  const bindSelectToggles = () => {
+    // One mechanism for every bulk-selectable list: the button names its
+    // checkbox set with a CSS selector, so the same control serves the
+    // catalog's bulk table, the enroll picker and any future list. The scope
+    // cannot default to the closest form — the catalog's boxes attach to
+    // their form with the form= attribute instead of nesting inside it.
+    document.querySelectorAll("[data-select-toggle]").forEach((button) => {
+      if (!(button instanceof HTMLButtonElement) || button.dataset.bound === "true") return;
+      const scope = button.dataset.selectScope;
+      if (!scope) return;
+      button.dataset.bound = "true";
+      button.addEventListener("click", () => {
+        const on = button.dataset.selectToggle === "all";
+        document.querySelectorAll(scope).forEach((box) => {
+          if (box instanceof HTMLInputElement && box.type === "checkbox") {
+            box.checked = on;
+          }
+        });
+      });
+    });
+  };
+
   const bindSourcePicker = () => {
     document.querySelectorAll("[data-source-select]").forEach((button) => {
       if (!(button instanceof HTMLButtonElement) || button.dataset.bound === "true") return;
@@ -877,6 +899,7 @@
     bindAudioPicker();
     bindReferencePlayer();
     bindDuplicateSelection();
+    bindSelectToggles();
     bindSourcePicker();
     bindCustomSelects();
   });
@@ -885,6 +908,7 @@
     bindAudioPicker();
     bindReferencePlayer();
     bindDuplicateSelection();
+    bindSelectToggles();
     bindSourcePicker();
     bindCustomSelects();
   });

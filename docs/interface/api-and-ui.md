@@ -291,7 +291,12 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   işaretleme aynıdır. Başlık, filtre varken toplamı da bildirir (`1 / 60
   konuşmacı`) — yalnız eşleşen satırı saymak, katalogun kendisi kadar büyük
   görünürdü. Eşleşme bulunmayan bir arama boş katalogtan ayrı bir yanıt verir
-  (`cat.nomatch.*`).
+  (`cat.nomatch.*`). Toplu işlem araç çubuğundaki "Tümünü seç" / "Seçimi kaldır"
+  düğmeleri tablodaki onay kutularının tamamını işaretler/kaldırır (canlı arama
+  bölgesi değiştikçe yeniden bağlanırlar) ve yalnızca süzgecin bıraktığı satırlar
+  üzerinde çalışırlar, yani önce daraltıp sonra o küme içinden toplu silme/geri
+  açma yapmak mümkündür. Kayıt ekranının "Listeden seç" seçicisi de aynı düğme
+  çiftini kullanır.
 - `/ui/speakers/{id}`: **tek konuşmacının kayıt kökeni**. Katalog "hangi referansları var"
   diye cevaplar; bu sayfa geri kalanını verir: kimlik, model başına profil durumu,
   **kullanılan kayıtlar** (dosya adı *ve* kaynak köküne göre yol, kanal, süre, aktivite,
