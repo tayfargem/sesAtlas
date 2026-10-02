@@ -46,6 +46,13 @@ akış yalnız `is_known=true` satırları üretir; dolayısıyla Top-1/known re
 ölçer, unknown rejection/FAR ölçmez. Açık-küme değerlendirmesi için açıkça unknown kayıtlar içeren
 CSV manifest kullanılmalıdır.
 
+Koşum kapsamını daraltmak için yeni "Kapsam" alanını kullanın: **Tam koşum** her kaydı
+çalıştırır (varsayılan), **Filtreli örneklem** ise önce süre/boyut filtrelerini uygular,
+sonra her konuşmacı için en fazla N kayıt seçer. Seçim stratejisi en uzun kayıtlar, ortanca
+(medyan) uzunluktaki kayıtlar ya da ada göre ilk N olabilir; filtre önce uygulandığı için
+strateji yalnızca filtreden geçen kayıtlar arasında seçer. Aynı seçenekler `configuration.scope`
+altında `POST /v1/benchmarks/run` ile de gönderilebilir.
+
 ## Tam VoxForge-Turkish CPU koşusu
 
 845 satırlık tam koşuda elde edilen sonuçlar yalnız bu veri bölünmesi, threshold ve cihaz için

@@ -994,9 +994,22 @@ td small {
   gap: .85rem;
 }
 
+.scope-sample {
+  display: grid;
+  gap: .85rem;
+}
+
 @supports selector(:has(*)) {
   .workflow-form .operation-field {
     display: none;
+  }
+
+  .workflow-form .scope-sample {
+    display: none;
+  }
+
+  .workflow-form:has(input[name="mode"][value="sample"]:checked) .scope-sample {
+    display: grid;
   }
 
   .workflow-form:has(input[name="operation"][value="verify"]:checked) .operation-field[data-op~="verify"],

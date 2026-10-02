@@ -290,7 +290,7 @@ def run_dashboard_benchmark(request: Request, payload: Annotated[dict[str, Any],
         }
     try:
         manifest, generated_manifest, warnings = resolve_benchmark_manifest(
-            state.config, data_sources, dataset_path
+            state.config, data_sources, dataset_path, scope=options.get("scope")
         )
     except (KeyError, OSError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

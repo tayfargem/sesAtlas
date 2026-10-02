@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.84.0] - 2026-10-02
+
+- feat: Add a filter-then-sample scope to benchmark runs. The benchmark run form and POST /v1/benchmarks/run now accept a scope where mode=full keeps today's every-record behaviour and mode=sample first applies record filters (minDurationSeconds, maxDurationSeconds, minSizeBytes) and then picks up to samplesPerSpeaker per speaker via strategy (longest, median, alphabetical) — filtering always runs before sampling so the pick is made only among records that satisfy the filters. The selection logic lives in sa_app/application/benchmark_sampling.py and is shared by folder-source manifests (inventory rows), CSV datasets, and the builtin smoke run, whose 4-row manifest drops to 3 rows with per-speaker=1, so a scoped run never measures fewer rows than intended by accident. The scope panel on the benchmark page is shown only for the sample mode (:has-scoped CSS), the same idiom the analysis form uses for its operation-dependent fields, and validate_scope rejects bad modes, strategies, negative bounds and counts with a 422. Docs in benchmark-and-datasets.md describe the new options per operator.
+
 ## [0.83.26] - 2026-10-02
 
 - docs: Retire the executed api-router-split plan. The plan file is deleted and its TODO and plans-index rows removed now that every JSON route lives in a topic router under sa_app/api/routers/ and create_app is a pure composition root. The architecture document records the new layout and the shared request lease, the known-limitations entry about the 2,373-line app.py is replaced by the current composition-root description, and ui-standard no longer lists the split as the one outstanding structural item.
