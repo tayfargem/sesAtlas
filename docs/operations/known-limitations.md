@@ -1,11 +1,12 @@
 # Bilinen sınırlar ve açık teknik borç
 
 Bu dosya, uygulamanın **hâlâ geçerli** açık teknik borcunu ve sınırlarını bağlamıyla birlikte
-tek yerde toplar. Çalıştırılacak görevlerin güncel listesi kök dizindeki `todo.list`'tir;
-tamamlanan bulguların tarihçesi için git geçmişi esastır, uygulama ayrıntıları için kod ve
-modül dokümanları geçerlidir.
+tek yerde toplar. Tamamlanmamış işlerin listesi `docs/plans/TODO.md`'dedir, üzerine
+alınmış olan kök dizindeki `todo.list`'tir; tamamlanan bulguların tarihçesi için git geçmişi
+esastır, uygulama ayrıntıları için kod ve modül dokümanları geçerlidir.
 
-Durum doğrulaması: 0.57.0 çalışma ağacı (2026-09-26).
+Durum doğrulaması: 0.57.0 çalışma ağacı (2026-09-26); `api/app.py` satır ve rota
+sayıları 0.82.0'de yeniden doğrulandı.
 
 ## Güvenlik ve veri yönetişimi
 
@@ -28,11 +29,12 @@ Durum doğrulaması: 0.57.0 çalışma ağacı (2026-09-26).
 
 ## Mimari ve eşzamanlılık
 
-- `api/app.py` (~2050 satır) yaklaşık 40 closure route, `ServiceState`, serileştirme ve
+- `api/app.py` (2.373 satır) 66 closure route, `ServiceState`, serileştirme ve
   benchmark orkestrasyonunun bir bölümünü tek dosyada tutar; yeni operatör sunumu
   `api/routers/ui.py`, Jinja şablonları ve ortak `api/workflows.py` yardımcılarına
-  ayrıldı. Benchmark/DataSource/Configuration uygulama servislerine bölünmesi
-  daha ileri bir bakım işidir.
+  ayrıldı. Kalan JSON rotalarını router'lara bölme planı
+  `docs/plans/api-router-split.md`'dedir. Benchmark/DataSource/Configuration uygulama
+  servislerine bölünmesi daha ileri bir bakım işidir.
 - Veri kaynağı registry'si SQLite kontrol düzlemi ve süreç içi `RLock` kullanır; bu
   güvenlik ve eşzamanlılık sınırı çok worker dağıtımında yeniden değerlendirilmelidir.
 - `JobManager` tek slotlu kalıcı `JobStore` ile çalışır; ilerleme, duraklatma/devam,

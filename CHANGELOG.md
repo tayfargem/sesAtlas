@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.82.1] - 2026-10-02
+
+- docs: Turn the plans TODO into an itemized backlog and relocate its design content. docs/plans/TODO.md is now one checkbox per open item instead of an essay: the delivered-security history is gone, the router-split target layout and per-router rules moved to docs/plans/api-router-split.md, and the security section points at known-limitations.md and api-and-ui.md instead of restating them. Corrects the drifted app.py figures in both files (document said 2,354 lines / 69 routes, actual 2,373 / 66) and records two open items surfaced while building the duplicate-merge UI: orphaned retained-audio folders after a merge, and the store_reference_audio default.
+
 ## [0.82.0] - 2026-10-01
 
 - feat: Show record duration in every list that lists records. Duration now appears in the analyze file picker, the enrol speaker list, the per-source inventory partial, the source-analysis subfolder list, the catalog speaker table, analysis result rows and job rows. File-level lists probe the audio header on demand through a request-scoped memo, so the source-analysis scan and its subfolder list read each header once; the catalog speaker total is a stored database aggregate because the enrolled audio is not retained. An unreadable file reads as an em dash rather than zero seconds.
