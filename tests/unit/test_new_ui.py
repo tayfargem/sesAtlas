@@ -315,6 +315,103 @@ def test_ui_job_controls_reject_non_controllable_jobs(demo_config):
         app.state.job_manager.finish()
 
 
+def test_running_job_card_offers_the_current_file_for_playback(demo_config):
+    """The progress card plays the recording under processing.
+
+    The snapshot carries `currentAudioUrl` only when the running operation can
+    serve the file, so the card must render a player for it and nothing dead
+    otherwise. Asserted against a stored snapshot, matching the other
+    template-behaviour tests.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        client.app.state.job_store.save(
+            "playing-run",
+            "-",
+            "analyze",
+            {
+                "jobId": "playing-run",
+                "kind": "analyze",
+                "state": "running",
+                "currentFile": "alice/one.wav",
+                "currentAudioUrl": "/v1/data-sources/src1/audio?path=alice%2Fone.wav",
+            },
+        )
+        page = client.get("/ui/jobs?job=playing-run")
+        assert page.status_code == 200
+        assert "/v1/data-sources/src1/audio?path=alice%2Fone.wav" in page.text
+        assert "job-current-player" in page.text
+
+
+def test_enrollment_result_rows_carry_retained_reference_audio(demo_config):
+    """A stored enrollment result plays its speakers' retained recordings.
+
+    `_attach_reference_audio` is what the background enrollment task runs
+    before persisting the result; the rows that enrolled with retained audio
+    get a `referenceAudio` list, and the rendered outcome table turns it into
+    the same listen control the duplicate report offers.
+    """
+    from hashlib import sha256
+
+    from sa_app.api.routers.ui import _attach_reference_audio
+
+    speaker_id = "alice"
+    digest = sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
+    folder = demo_config.paths.enrollment / digest / "fake_deterministic"
+    folder.mkdir(parents=True)
+    (folder / "001_abc123.wav").write_bytes(b"tone")
+    (folder / "002_def456.wav").write_bytes(b"tone")
+
+    result = {
+        "status": "PARTIAL",
+        "items": [
+            {"speakerId": speaker_id, "status": "ENROLLED"},
+            {"speakerId": "bob", "status": "ENROLLED"},
+            {"speakerId": "carol", "status": "FAILED", "error": "boom"},
+        ],
+    }
+    _attach_reference_audio(demo_config, result)
+    assert result["items"][0]["referenceAudio"] == ["001_abc123.wav", "002_def456.wav"]
+    # No retained audio: no field, so the row says "not retained".
+    assert "referenceAudio" not in result["items"][1]
+    # Only enrolled rows are candidates for listening.
+    assert "referenceAudio" not in result["items"][2]
+
+    # Non-envelopes pass through untouched.
+    bare = [{"speakerId": speaker_id, "status": "ENROLLED"}]
+    _attach_reference_audio(demo_config, bare)
+    assert bare == [{"speakerId": speaker_id, "status": "ENROLLED"}]
+
+    with TestClient(create_app(demo_config)) as client:
+        client.app.state.job_store.save(
+            "enrolled-with-audio",
+            "-",
+            "enroll",
+            {
+                "jobId": "enrolled-with-audio",
+                "kind": "enroll",
+                "state": "completed",
+                "result": {
+                    "status": "COMPLETED",
+                    "items": [
+                        {
+                            "speakerId": speaker_id,
+                            "displayName": "Alice",
+                            "status": "ENROLLED",
+                            "fileCount": 2,
+                            "speechDurationSeconds": 3.2,
+                            "referenceAudio": ["001_abc123.wav", "002_def456.wav"],
+                        }
+                    ],
+                },
+            },
+        )
+        page = client.get("/ui/jobs?job=enrolled-with-audio")
+        assert page.status_code == 200
+        body = page.text
+        assert "/ui/catalog/speakers/alice/reference-audio/001_abc123.wav" in body
+        assert "data-reference-player" in body
+
+
 def test_source_page_adds_and_renders_inventory_partial(demo_config, tmp_path):
     source_root = tmp_path / "recordings"
     (source_root / "alice").mkdir(parents=True)

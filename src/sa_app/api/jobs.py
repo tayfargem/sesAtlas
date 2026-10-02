@@ -2,7 +2,10 @@
 
 Heavy endpoints (benchmark runs, bulk enrollment) stay synchronous but register
 themselves here so clients can poll ``GET /v1/jobs/active`` and render a live
-progress bar while the request is in flight. A running job can be paused,
+progress bar while the request is in flight. ``currentAudioUrl`` carries a
+playable URL for the item named by ``currentFile`` when the running operation
+knows one, so the progress card can offer a listen control for the recording
+under processing. A running job can be paused,
 resumed, or stopped at the next :meth:`JobHandle.checkpoint` via the
 ``POST /v1/jobs/pause|resume|stop`` endpoints. ``phase`` names the unit
 ``done``/``total`` count (for example ``upload`` then ``enroll``) so clients
@@ -60,6 +63,7 @@ class JobHandle:
         self.done = 0
         self.current = current
         self.phase = phase
+        self.current_audio_url: str | None = None
         self.controllable = controllable
         self.errors = 0
         self.error: str | None = None
@@ -82,12 +86,16 @@ class JobHandle:
         total: int | None = None,
         current: str = "",
         phase: str | None = None,
+        audio_url: str | None = None,
     ) -> None:
         """Update progress in place.
 
         ``total`` and ``phase`` describe the unit ``done`` counts, so a job that
         uploads files before enrolling speakers can switch units without the
-        rendered percentage jumping backwards.
+        rendered percentage jumping backwards. ``audio_url`` is the playable
+        URL for ``current``; ``None`` leaves the previous URL (a job that moves
+        between phases without file items keeps its last playable file) and an
+        empty string clears it.
         """
         with self._lock:
             if done is not None:
@@ -98,14 +106,23 @@ class JobHandle:
                 self.current = current
             if phase is not None:
                 self.phase = phase
+            if audio_url is not None:
+                self.current_audio_url = audio_url or None
             self.last_tick = time.monotonic()
         self._persist()
 
-    def advance(self, current: str = "", error: bool = False) -> None:
+    def advance(
+        self,
+        current: str = "",
+        error: bool = False,
+        audio_url: str | None = None,
+    ) -> None:
         with self._lock:
             self.done += 1
             if current:
                 self.current = current
+            if audio_url is not None:
+                self.current_audio_url = audio_url or None
             if error:
                 self.errors += 1
             self.last_tick = time.monotonic()
@@ -191,6 +208,7 @@ class JobHandle:
                 "done": min(self.done, self.total),
                 "percent": round(100.0 * self.done / self.total, 1) if self.total else 0.0,
                 "currentFile": self.current,
+                **({"currentAudioUrl": self.current_audio_url} if self.current_audio_url else {}),
                 "errors": self.errors,
                 "error": self.error,
                 "elapsedSeconds": round(elapsed, 1),

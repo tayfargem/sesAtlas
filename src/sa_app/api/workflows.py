@@ -386,6 +386,9 @@ def analyze_data_source_file(
             total=1,
             current=f"{operation} · {Path(relative_path).name}",
             phase="analyze",
+            # The source serves its own files, so the progress card can offer
+            # a listen control for the recording under processing.
+            audio_url=f"/v1/data-sources/{source_id}/audio?{urlencode({'path': relative_path})}",
         )
     result = executor.run(request, config=config)
     if handle is not None:

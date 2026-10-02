@@ -13,6 +13,7 @@ from contextlib import suppress
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal
+from urllib.parse import quote
 
 from fastapi import (
     APIRouter,
@@ -74,6 +75,7 @@ def _run_analysis_batch(
     *,
     speaker_id: str | None = None,
     metric: str | None = None,
+    audio_url_prefix: str | None = None,
 ) -> dict[str, Any]:
     """Run one operation over many audio files under a shared job handle.
 
@@ -83,11 +85,17 @@ def _run_analysis_batch(
     batch. A user stop surfaces as ``409 JOB_CANCELLED`` at the next
     :meth:`JobHandle.checkpoint`. The batch loop runs the executor directly
     so it can checkpoint between files instead of claiming the analysis slot
-    once per file like :func:`run_inference`.
+    once per file like :func:`run_inference`. ``audio_url_prefix``, when the
+    source can serve its own files, turns each label into the playable URL
+    the progress card offers for the file under processing.
     """
     results: list[dict[str, Any]] = []
     for label, path in entries:
         handle.checkpoint()
+        audio_url = f"{audio_url_prefix}{quote(label)}" if audio_url_prefix else None
+        # Set before the call, so the progress card names (and can play) the
+        # file currently being processed rather than the previous one.
+        handle.update(current=label, audio_url=audio_url)
         item: dict[str, Any] = {"file": label, "path": str(path), "sourcePath": label}
         try:
             payload = execute_request(
@@ -147,6 +155,12 @@ def _run_json_batch(request: Request, payload: dict[str, Any]) -> dict[str, Any]
         store_root=state.config.paths.enrollment.resolve(),
     )
     handle = _begin_analysis_batch(request.app.state.job_manager, entries)
+    # A data-source batch can serve its own files, so the progress card gets a
+    # listen control for the file under processing; uploaded and library
+    # batches have no such URL (uploads are deleted with the request).
+    audio_url_prefix = None
+    if str(source.get("type", "")) == "data-source" and str(source.get("id", "")).strip():
+        audio_url_prefix = f"/v1/data-sources/{str(source['id']).strip()}/audio?path="
     try:
         return _run_analysis_batch(
             state,
@@ -155,6 +169,7 @@ def _run_json_batch(request: Request, payload: dict[str, Any]) -> dict[str, Any]
             batch_worker_operation(operation, all_metrics),
             speaker_id=speaker_id,
             metric=metric,
+            audio_url_prefix=audio_url_prefix,
         )
     finally:
         request.app.state.job_manager.finish()
@@ -167,7 +182,7 @@ def process_data_source_audio(
     state = request.app.state.service_state
     job_manager = request.app.state.job_manager
     handle = job_manager.begin(
-        "analysis", 1, "Ses analizi çalışıyor…", phase="analyze", controllable=False
+        "analysis", 1, "Ses analizi çalışıyor…", phase="analyze", controllable=True
     )
     try:
         return analyze_data_source_file(

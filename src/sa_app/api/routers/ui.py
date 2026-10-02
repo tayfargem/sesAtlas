@@ -1339,14 +1339,14 @@ def _run_ui_enrollment(app: Any, source_id: str, payload: dict[str, Any], handle
                 payload,
                 handle,
             )
-        handle.set_result(
-            safe_ui_result(
-                serialize(result),
-                source_id=source_id,
-                relative_path="",
-                include_audio_url=False,
-            )
+        cleaned = safe_ui_result(
+            serialize(result),
+            source_id=source_id,
+            relative_path="",
+            include_audio_url=False,
         )
+        _attach_reference_audio(state.config, cleaned)
+        handle.set_result(cleaned)
     except Exception as exc:  # background failures are reported by JobHandle
         handle.fail(str(exc))
     finally:
@@ -2397,6 +2397,34 @@ def _retained_reference_audio(config: Any, speaker_ids: set[str]) -> dict[str, l
     return found
 
 
+def _attach_reference_audio(config: Any, result: Any) -> None:
+    """Add each enrolled speaker's retained recordings to a stored job result.
+
+    The enrollment outcome table is a result list the operator reviews right
+    after a run; carrying the retained file names in the stored result lets
+    every row offer the same listen control the duplicate report has, on the
+    jobs page and in the history, without re-resolving audio at render time.
+    """
+    if not isinstance(result, dict):
+        return
+    items = result.get("items")
+    if not isinstance(items, list):
+        return
+    speaker_ids = {
+        str(item.get("speakerId"))
+        for item in items
+        if isinstance(item, dict) and item.get("status") == "ENROLLED"
+    }
+    if not speaker_ids:
+        return
+    audio = _retained_reference_audio(config, speaker_ids)
+    for item in items:
+        if isinstance(item, dict) and item.get("status") == "ENROLLED":
+            names = audio.get(str(item.get("speakerId")))
+            if names:
+                item["referenceAudio"] = names
+
+
 def _resolve_reference_audio(config: Any, speaker_id: str, filename: str) -> Path | None:
     """Resolve one retained recording, or ``None`` when it is not one.
 
@@ -3135,7 +3163,7 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
             total=1,
             current="Ses dosyası hazırlanıyor…",
             phase="analyze",
-            controllable=False,
+            controllable=True,
         )
     except JobBusyError:
         return fail(_busy_message(request), 409)

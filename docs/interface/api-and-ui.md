@@ -523,12 +523,19 @@ konuşmacılar kaydedilir; toplu analiz işleri (`/v1/analysis/batch` multipart 
 `/v1/analysis/batch` ile aynı doğrulama/çözümleme yardımcılarını kullanan ince takma
 adlardır) de checkpoint alır, yükleme yapan `/v1/analysis/batch` `phase=upload → analyze` aşamalarından geçer ve
 dosya başına başarısızlıklar tüm işi durdurmaz (per-dosya `ERROR` satırı).
-Yükleme aşamasında duraklatma/durdurma denetimleri devre dışıdır
-(denetimler ilk checkpoint'te etkinleşir). Duraklatma sırasında iş kaydı meşgul kalır;
-yeni ağır işler `409 JOB_BUSY` döner. Anlık görüntüdeki `state` alanı
-`running|paused|cancelled`, `controllable` alanı ise checkpoint alan işlerde `true` olur.
-`controllable=false` olan bir işe pause/resume/stop gönderilirse denetim uçları ve UI denetim
-uçları `409` döndürür; bu işler gerçekten duraklatılamaz veya iptal edilemez.
+Benchmark koşumları (normal ve hazır doğrulama) ilerleme geri çağrısında checkpoint
+aldığından denetlenebilir; tek dosyalık analiz işleri (`/v1/data-sources/{id}/process`
+ve `run_inference` kullanan `/v1/embed`, `/v1/verify`, `/v1/identify` … uçları) iş
+başlamadan önceki checkpoint'te duraklatılabilir/durdurulabilir — çalışmaya başlayan
+tekil çıkarım tamamlanana kadar kesilmez. Böylece her ağır iş için Duraklat/Durdur
+denetimi sunulur; hiçbir iş `controllable=false` ile başlamaz. Duraklatma sırasında iş
+kaydı meşgul kalır; yeni ağır işler `409 JOB_BUSY` döner.
+Anlık görüntüdeki `state` alanı `running|paused|cancelled` olur. İşlem sırasında
+çalınabilir bir dosya biliniyorsa anlık görüntüde `currentAudioUrl` alanı da taşınır
+(veri kaynağından toplu/tekil analiz işleri); iş kartı bu kayıt için bir dinleme
+denetimi gösterir. Kayıt işinin saklı sonucundaki her `ENROLLED` satırı, enrolment
+sırasında saklanan referans kayıtlarının adlarını `referenceAudio` listesinde taşır;
+iş ayrıntı kartındaki sonuç tablosu her satır için aynı dinleme denetimini sunar.
 
 Tüm sayfalarda sabit başlık içinde bir **iş şeridi** bulunur: `GET /v1/jobs/active`
 yoklanır ve aşama etiketi (Dosyalar yükleniyor / Konuşmacı kaydediliyor / Sesler
@@ -562,7 +569,7 @@ sürecinin ortamında zorlanır. Tespit mantığı `sa_app.resources` içindedir
 | `DELETE /v1/benchmarks/{id}` | Koşum kaydını geçmiş klasörü altındaki `trash/` dizinine taşır (listelerden düşer). |
 | `POST /v1/benchmarks/{id}/undelete` | Çöp kutusundaki koşum kaydını geri yükler. |
 | `POST /v1/benchmarks/run` | Seçili veri setinde geçici metrik/eşik ayarlarıyla test çalıştırır; her manifest satırı tam bir kez koşulur (`testRuns`/`warmupRuns` artık yok sayılır). |
-| `GET /v1/jobs/active` | Çalışan ağır işin (benchmark, batch enrollment, toplu analiz) canlı ilerleme anlık görüntüsü; boşta `{"active":false}`. `state` alanı `running\|paused\|cancelled`, `phase` alanı sayılan birimin ne olduğunu belirtir (`upload` = yüklenen dosya, `enroll` = kaydedilen konuşmacı, `analyze` = analiz edilen ses dosyası), `controllable` alanı ise işin checkpoint aldığını (yani duraklatma/durdurmanın gerçekten etkili olabileceğini) bildirir. |
+| `GET /v1/jobs/active` | Çalışan ağır işin (benchmark, batch enrollment, toplu/tekil analiz) canlı ilerleme anlık görüntüsü; boşta `{"active":false}`. `state` alanı `running\|paused\|cancelled`, `phase` alanı sayılan birimin ne olduğunu belirtir (`upload` = yüklenen dosya, `enroll` = kaydedilen konuşmacı, `analyze` = analiz edilen ses dosyası), `controllable` alanı ise işin checkpoint aldığını (yani duraklatma/durdurmanın gerçekten etkili olabileceğini) bildirir; işlenen kayıt çalınabilir olduğunda `currentAudioUrl` alanı da taşınır. |
 | `POST /v1/jobs/pause` | Kontrol edilebilir (`controllable=true`) çalışan işi sonraki checkpoint'te bekletir; meşgul değilse, iş `running` değilse veya kontrol edilemiyorsa `409`. |
 | `POST /v1/jobs/resume` | Kontrol edilebilir (`controllable=true`) duraklatılmış işi devam ettirir; meşgul değilse, iş `paused` değilse veya kontrol edilemiyorsa `409`. |
 | `POST /v1/jobs/stop` | Kontrol edilebilir (`controllable=true`) işi sonraki checkpoint'te iptal eder (`409 JOB_CANCELLED` ile kapanır); meşgul değilse veya kontrol edilemiyorsa `409`. |
