@@ -9,7 +9,10 @@ and documentation from disk. Preserve unrelated user changes.
 ## Repository map
 
 - `src/`: application package root; adapters are grouped by capability.
-- `src/api/`: FastAPI and NiceGUI presentation layer.
+- `src/sa_core/`, `src/sa_stt/`, `src/sa_emotion/`, `src/sa_speaker/`, `src/sa_tts/`: engine
+  packages, one per capability.
+- `src/sa_app/`: host layer — configuration, services, and the `sa_app/api/` FastAPI surface
+  (`api/routers/ui.py` serves the server-rendered operator UI).
 - `config/`: layered YAML configuration profiles.
 - `tests/unit/`: deterministic tests that do not download models.
 - `tests/integration/`: tests that may require optional runtimes or model weights.

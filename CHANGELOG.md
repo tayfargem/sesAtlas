@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.3] - 2026-10-02
+
+- docs: Fold the scratch list into the task list and fix the plans index and repository map. Audits the five items in the scratch note docs/plans/list: code-coverage HTML report already ships as make coverage and benchmark run controls landed in 0.83.0, so neither is carried over; the analyze-picker file-name/path duplication, the advanced settings form (172 fields across 14 groups with no filter) and the DeepSeek feedback review become task items, and the note is deleted. Also adds audit-remediation.md to the plans index, which was missing, and corrects the AGENTS.md repository map, which still pointed at the removed src/api/ tree and NiceGUI.
+
 ## [0.83.2] - 2026-10-02
 
 - fix: Land the non-conflicting audit quick wins. The Docker image now starts sa_app instead of the deleted speaker_recognition package; the CLI imports serialization helpers from sa_app.api.serializers so it no longer constructs the FastAPI app, jobs.db and a temp dir on every invocation; the advanced settings form rejects a missing non-checkbox key instead of silently resetting it to empty or None, and the inert logging switches are withheld from the form; the shipped base.yaml and the configuration doc stop offering the dead logging section, which stays in the schema as a documented deprecated placeholder so saved configurations keep loading; INSTALL and the installer stop referencing a nonexistent system-requirements.txt; README states the supported Python range. The bounded-upload fix in app.py is deferred until the concurrent app.py refactor lands.
