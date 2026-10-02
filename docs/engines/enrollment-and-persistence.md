@@ -180,7 +180,15 @@ bildirdiğinden yüzde çubuğu iki aşama arasında geri sıçramaz.
 
 GSM çağrı arşivleri telefon numarası adlı alt klasörler (örn. `05559112233`) ve bunların içindeki
 stereo kayıtlardan oluşur. Kayıt dosyalarının adı yön etiketi taşır: `…_gelen_…`, `…_giden_…`
-veya `…_bilinmiyor_…`. Varsayılan kayıt modu **dosya adı etiketine göre kanal seçimidir** (kanal
+veya `…_bilinmiyor_…`.
+
+Telefon klasörü **özyinelemeli** taranır, çünkü bir çağrı kaydı dışa aktarımı dosyalarını çoğu
+zaman bir alt dizinde tutar (`05559112233/raw_wav_files/…`). Kapsayıcı dizin şeffaftır: kayıt
+yine telefon numarasına yazılır, kapsayıcının adıyla bir konuşmacı üretilmez. Her telefon
+klasörü kendi alt ağacında arandığı için bir kayıt komşu numaraya atanamaz. Yalnızca ilk düzey
+telefon klasörleri önemlidir.
+
+Varsayılan kayıt modu **dosya adı etiketine göre kanal seçimidir** (kanal
 ayrımı kapalıyken):
 
 - `gelen` → sol kanal (0) **müşteri**, sağ kanal (1) çağrı merkezi.

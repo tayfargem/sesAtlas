@@ -3,6 +3,7 @@ import importlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -29,7 +30,7 @@ from sa_speaker.enrollment.gsm import (
     serialize_gsm_report,
     write_gsm_csv_report,
 )
-from sa_speaker.types import EnrollmentResult
+from sa_speaker.types import EnrollmentResult, RecordingEnrollmentResult
 
 SAMPLE_RATE = 16000
 
@@ -446,6 +447,82 @@ def test_named_direction_channels_maps_filename_term_to_channels():
     assert named_direction_channels("2026-01-02_11-00-00_giden_2_2.wav") == (1, 0)
     assert named_direction_channels("2026-01-03_12-00-00_bilinmiyor_3_3.wav") is None
     assert named_direction_channels("plain_call.wav") is None
+
+
+def test_gsm_walks_a_container_folder_under_the_phone_number(tmp_path, preprocessor):
+    """A ``phone_number/raw_wav_files`` export must not read as an empty folder.
+
+    The walk is recursive, so the container is transparent: the recordings are
+    still attributed to the phone number, not to a speaker named after the
+    container.
+    """
+    container = tmp_path / "05559112233" / "raw_wav_files"
+    container.mkdir(parents=True)
+    write_call(container / "call.wav")
+
+    report = analyze_gsm_folder(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
+
+    assert [phone.phone_number for phone in report.phones] == ["05559112233"]
+    assert [item.file_path.name for item in report.phones[0].recordings] == ["call.wav"]
+    assert report.valid_recordings == 1
+
+
+def test_gsm_finds_recordings_at_several_depths_and_ignores_other_formats(tmp_path, preprocessor):
+    phone = tmp_path / "05559112233"
+    phone.mkdir()
+    (phone / "raw_wav_files" / "deeper").mkdir(parents=True)
+    write_call(phone / "top.wav")
+    write_call(phone / "raw_wav_files" / "nested.wav")
+    write_call(phone / "raw_wav_files" / "deeper" / "deep.wav")
+    (phone / "notes.txt").write_text("not audio", encoding="utf-8")
+    (phone / "raw_wav_files" / "cover.jpg").write_bytes(b"\xff\xd8\xff")
+
+    report = analyze_gsm_folder(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
+
+    assert report.total_recordings == 3
+    assert {item.file_path.name for item in report.phones[0].recordings} == {
+        "top.wav",
+        "nested.wav",
+        "deep.wav",
+    }
+
+
+def test_gsm_never_attributes_a_recording_to_a_neighbouring_phone(tmp_path, preprocessor):
+    """Each phone folder is searched on its own, so nesting cannot cross over."""
+    for phone in ("05559112233", "05559998877"):
+        (tmp_path / phone / "raw_wav_files").mkdir(parents=True)
+    write_call(tmp_path / "05559112233" / "raw_wav_files" / "mine.wav")
+    write_call(tmp_path / "05559998877" / "raw_wav_files" / "theirs.wav")
+
+    report = analyze_gsm_folder(tmp_path, preprocessor=preprocessor, vad=PassThroughVad())
+
+    by_phone = {phone.phone_number: phone for phone in report.phones}
+    assert set(by_phone) == {"05559112233", "05559998877"}
+    assert [item.file_path.name for item in by_phone["05559112233"].recordings] == ["mine.wav"]
+    assert [item.file_path.name for item in by_phone["05559998877"].recordings] == ["theirs.wav"]
+
+
+def test_split_registration_reaches_recordings_inside_a_container_folder(tmp_path, monkeypatch):
+    """The split mode reads the same helper, so a nested export is registered."""
+    from sa_speaker.enrollment.gsm import register_gsm_recordings_split
+
+    container = tmp_path / "gsm" / "05559112233" / "raw_wav_files"
+    container.mkdir(parents=True)
+    (container / "call.wav").write_bytes(b"audio")
+    service = MagicMock()
+    service.enroll_recording.return_value = RecordingEnrollmentResult(
+        recording_id="05559112233_call",
+        source_path=str(container / "call.wav"),
+        detected_speaker_count=1,
+        split_applied=False,
+        personas=[],
+        total_speech_seconds=1.0,
+    )
+
+    reports = register_gsm_recordings_split(tmp_path / "gsm", service)
+
+    service.enroll_recording.assert_called_once()
+    assert [report.recording_id for report in reports] == ["05559112233_call"]
 
 
 def test_named_gsm_default_extracts_customer_from_gelen_and_giden(tmp_path, preprocessor):

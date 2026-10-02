@@ -376,9 +376,7 @@ def list_speaker_runs(request: Request, speaker_id: str):
                 "status": outcome.status if outcome else None,
                 "isNew": outcome.is_new if outcome else False,
                 "fileCount": outcome.file_count if outcome else 0,
-                "speechDurationSeconds": (
-                    outcome.speech_duration_seconds if outcome else None
-                ),
+                "speechDurationSeconds": (outcome.speech_duration_seconds if outcome else None),
             }
         )
     return {
