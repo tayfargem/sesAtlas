@@ -567,6 +567,7 @@ def test_batch_enrollment_reports_upload_then_enroll_phase(demo_config, tone_fac
         return real_enroll_batch(*args, **kwargs)
 
     monkeypatch.setattr(api_helpers, "batch_upload_destination", slow_destination)
+    monkeypatch.setattr(api_app_module, "batch_upload_destination", slow_destination)
     monkeypatch.setattr(api_app_module, "enroll_batch", slow_enroll_batch)
 
     first = tone_factory("first.wav", 300)
