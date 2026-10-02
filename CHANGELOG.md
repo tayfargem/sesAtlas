@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.7] - 2026-10-02
+
+- fix: Type the missing-source distinction instead of matching message text. SourceNotFoundError, a SourcePathError subclass, now marks the case where a retained process-save source resolved correctly but its file is gone; the API maps it to 404 while every other source-path problem stays 422, so the status no longer depends on the Turkish wording of the error message. Also reformats app.py to satisfy the pre-push ruff format check.
+
 ## [0.83.6] - 2026-10-02
 
 - maint: Color the coverage report and its console summary. scripts/theme_htmlcov.py recolors the generated htmlcov: covered lines and cells become green, missed ones red, partial branches orange, replacing coverage.py's pastel theme; the per-file percentage cells in the index tables (index/class/function) also get the same green/orange/red background by their value. scripts/coverage_summary.py prints the per-package table with missing counts in red, 0 in green, and each percentage tinted green >=90%, orange 60-90%, red <60% (ANSI; NO_COLOR disables, colorama initializes on Windows when present). make coverage and the CI tests job both run the theme step, CI also emits --cov-report=html and uploads the themed htmlcov directory as part of the coverage artifact, and CONTRIBUTING documents the palette and NO_COLOR switch.

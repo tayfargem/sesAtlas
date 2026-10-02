@@ -40,6 +40,7 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from sa_app import __version__
 from sa_app.application.source_resolution import (
     SourceExpiredError,
+    SourceNotFoundError,
     SourcePathError,
 )
 from sa_app.application.source_resolution import (
@@ -251,9 +252,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             )
         except SourceExpiredError as exc:
             raise HTTPException(status_code=410, detail=str(exc)) from exc
+        except SourceNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         except SourcePathError as exc:
-            status = 404 if "bulunamadı" in str(exc) else 422
-            raise HTTPException(status_code=status, detail=str(exc)) from exc
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     def _checkpoint_advance(handle: JobHandle, done: int, total: int, current: str) -> None:
         handle.checkpoint()
@@ -1653,9 +1655,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                         "manifest_file is required when source_type is manifest"
                     )
                 manifest_path = root / "batch-enrollment.csv"
-                manifest_payload = await manifest_file.read(
-                    state.config.api.max_upload_bytes + 1
-                )
+                manifest_payload = await manifest_file.read(state.config.api.max_upload_bytes + 1)
                 if len(manifest_payload) > state.config.api.max_upload_bytes:
                     raise HTTPException(
                         status_code=413,
@@ -1668,9 +1668,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                             "mapping_file is required for external_mapping source_type"
                         )
                     mapping_path = root / "batch-identity-mapping.csv"
-                    mapping_payload = await mapping_file.read(
-                        state.config.api.max_upload_bytes + 1
-                    )
+                    mapping_payload = await mapping_file.read(state.config.api.max_upload_bytes + 1)
                     if len(mapping_payload) > state.config.api.max_upload_bytes:
                         raise HTTPException(
                             status_code=413,
