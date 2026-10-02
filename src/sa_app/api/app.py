@@ -84,7 +84,6 @@ from .inference_executor import (
     InferenceCrashError,
     InferenceRequest,
     InferenceTimeoutError,
-    create_inference_executor,
 )
 from .jobs import JobHandle, JobManager
 from .persistent_jobs import JobStore
@@ -92,10 +91,12 @@ from .playback import PlaybackStore
 from .routers.playback import router as playback_router
 from .routers.sources import router as sources_router
 from .routers.speakers import router as speakers_router
+from .routers.stt import router as stt_router
 from .routers.system import router as system_router
 from .routers.ui import STATIC_DIR
 from .routers.ui import router as ui_router
-from .runtime import current_services, request_lease
+from .runtime import current_services, execute_request, request_lease, run_inference
+from .runtime import with_playback as runtime_with_playback
 from .serializers import processing_payload, serialize
 from .workflows import analyze_data_source_file, enroll_data_source
 
@@ -191,8 +192,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         return _helpers_ensure(path, state.config.api.allowed_data_roots)
 
     def with_playback(payload: dict[str, Any], path: Path) -> dict[str, Any]:
-        payload["playbackToken"] = playback.retain(path)
-        return payload
+        return runtime_with_playback(playback, payload, path)
 
     def resolve_process_source(source: dict[str, Any]) -> Path:
         try:
@@ -292,6 +292,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     application.include_router(system_router)
     application.include_router(speakers_router)
     application.include_router(sources_router)
+    application.include_router(stt_router)
     register_handlers(application)
 
     @application.middleware("http")
@@ -332,8 +333,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     def _execute_request(request: InferenceRequest) -> dict[str, Any]:
         """Run one analysis request through the configured (isolated) executor."""
-        executor = create_inference_executor(state.config, services=services)
-        return executor.run(request, config=state.config)
+        return execute_request(state, request)
 
     def _run_inference(request: InferenceRequest) -> dict[str, Any]:
         """Run one analysis request outside the API process when configured.
@@ -343,11 +343,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         never take this API worker down mid-request. The single-slot JobManager
         also serializes analysis against bulk enrollment.
         """
-        job_manager.begin("analysis", 0, "Ses analizi çalışıyor…")
-        try:
-            return _execute_request(request)
-        finally:
-            job_manager.finish()
+        return run_inference(state, job_manager, request)
 
     def _run_analysis_batch(
         handle: JobHandle,
@@ -1083,19 +1079,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
             payload = await run_in_threadpool(
                 _run_inference, InferenceRequest(operation="emotion", path=str(path))
-            )
-            return with_playback(payload, path)
-
-    @application.post("/v1/transcribe")
-    async def transcribe(audio_file: Annotated[UploadFile, File()]):
-        async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            payload = await run_in_threadpool(
-                _run_inference,
-                InferenceRequest(
-                    operation="transcribe",
-                    path=str(path),
-                    filename=audio_file.filename or "audio",
-                ),
             )
             return with_playback(payload, path)
 

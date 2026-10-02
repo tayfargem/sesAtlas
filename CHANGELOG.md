@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.20] - 2026-10-02
+
+- maint: Move the transcription route into its own router. POST /v1/transcribe moves from a create_app closure into sa_app/api/routers/stt.py. The shared inference dispatch (execute_request, run_inference) and the playback token attachment move into sa_app/api/runtime.py so the router and the remaining app.py analysis routes share one implementation; the app.py closures now delegate to it. Paths, request models, response keys and status codes are unchanged.
+
 ## [0.83.19] - 2026-10-02
 
 - maint: Move the data source routes into their own router. Data source listing, inventory, per-source analysis, file listing and audio streaming, registration, speaker preview, path selection and browsing, update, deletion and the retained library recording listing (12 routes) move from create_app closures into sa_app/api/routers/sources.py, reading the registry and runtime state from app.state and calling the shared path guard with explicit allowed roots. The picker test patches select_local_path on its new home. Paths, request models, response keys and status codes are unchanged.
