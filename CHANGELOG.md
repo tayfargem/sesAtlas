@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.6] - 2026-10-02
+
+- maint: Color the coverage report and its console summary. scripts/theme_htmlcov.py recolors the generated htmlcov: covered lines and cells become green, missed ones red, partial branches orange, replacing coverage.py's pastel theme; the per-file percentage cells in the index tables (index/class/function) also get the same green/orange/red background by their value. scripts/coverage_summary.py prints the per-package table with missing counts in red, 0 in green, and each percentage tinted green >=90%, orange 60-90%, red <60% (ANSI; NO_COLOR disables, colorama initializes on Windows when present). make coverage and the CI tests job both run the theme step, CI also emits --cov-report=html and uploads the themed htmlcov directory as part of the coverage artifact, and CONTRIBUTING documents the palette and NO_COLOR switch.
+
 ## [0.83.5] - 2026-10-02
 
 - fix: Keep blocking work off the event loop and close the audit's race windows. The async inference, enrollment and batch-analysis routes now run their blocking work through run_in_threadpool instead of stalling every request, health check and SSE stream; the /v1/stream websocket takes a per-operation ServiceState lease so an admin config apply can no longer close the runtime mid-inference; batch uploads and the manifest/mapping reads are bounded to max_upload_bytes before the size check instead of reading the whole body into memory; SpeakerRepository reads take the same reentrant lock as writers so they cannot interleave with an open transaction on the shared connection; FaissSearchBackend.load swaps index state under the lock like every other mutator; IVF nprobe clamps to the effective nlist so a small catalog cannot build an index faiss rejects. The admin apply forms, duplicate merge, catalog bulk actions, enrollment inventory scan and filter preview in the UI router run their blocking work off the loop as well.
