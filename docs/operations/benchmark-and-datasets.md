@@ -48,10 +48,11 @@ CSV manifest kullanılmalıdır.
 
 Koşum kapsamını daraltmak için yeni "Kapsam" alanını kullanın: **Tam koşum** her kaydı
 çalıştırır (varsayılan), **Filtreli örneklem** ise önce süre/boyut filtrelerini uygular,
-sonra her konuşmacı için en fazla N kayıt seçer. Seçim stratejisi en uzun kayıtlar, ortanca
-(medyan) uzunluktaki kayıtlar ya da ada göre ilk N olabilir; filtre önce uygulandığı için
-strateji yalnızca filtreden geçen kayıtlar arasında seçer. Aynı seçenekler `configuration.scope`
-altında `POST /v1/benchmarks/run` ile de gönderilebilir.
+sonra kalanlar arasından seçim yapar. Sınır türü seçilebilir: konuşmacı başına en fazla N
+dosya, toplamda en fazla M dosya, veya toplanan ses toplamda N saniyeye ulaşınca dur.
+Seçim stratejisi (en uzun, ortanca uzunlukta, ada göre ilk N) filtre sonrası sıralamayı
+belirler; sıra, sınır türüne göre konuşmacılar arasında dengeli uygulanır. Aynı seçenekler
+`configuration.scope` altında `POST /v1/benchmarks/run` ile de gönderilebilir.
 
 ## Tam VoxForge-Turkish CPU koşusu
 

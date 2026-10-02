@@ -51,6 +51,7 @@
       </select>
       <fieldset class="operation-picker">
         <legend>{{ t('adm.bench.settings') }}</legend>
+        <div class="bench-grid">
         <div class="bench-field">
           <label for="bench-metric">{{ t('ana.metric') }}</label>
           <select id="bench-metric" name="metric">
@@ -67,6 +68,7 @@
           <label for="bench-margin">{{ t('adm.bench.margin') }}</label>
           <input id="bench-margin" name="margin" type="number" step="0.01" min="0" max="1" value="{{ benchmark_defaults.margin }}">
         </div>
+        </div>
       </fieldset>
       <fieldset class="operation-picker">
         <legend>{{ t('adm.bench.scope') }}</legend>
@@ -80,7 +82,7 @@
             <label for="scope-sample"><strong>{{ t('adm.bench.mode_sample') }}</strong><small>{{ t('adm.bench.mode_sample_help') }}</small></label>
           </div>
         </div>
-        <div class="scope-sample">
+        <div class="scope-sample bench-grid">
           <div class="bench-field">
             <label for="bench-min-duration">{{ t('adm.bench.min_duration') }}</label>
             <input id="bench-min-duration" name="min_duration_seconds" type="number" step="0.1" min="0" placeholder="—">
@@ -94,8 +96,16 @@
             <input id="bench-min-size" name="min_size_bytes" type="number" step="1" min="0" placeholder="—">
           </div>
           <div class="bench-field">
-            <label for="bench-samples">{{ t('adm.bench.samples_per_speaker') }}</label>
-            <input id="bench-samples" name="samples_per_speaker" type="number" step="1" min="1" placeholder="{{ t('adm.bench.all_remaining') }}">
+            <label for="bench-limit-kind">{{ t('adm.bench.limit_kind') }}</label>
+            <select id="bench-limit-kind" name="limit_kind">
+              <option value="per_speaker" selected>{{ t('adm.bench.limit_per_speaker') }}</option>
+              <option value="max_files">{{ t('adm.bench.limit_max_files') }}</option>
+              <option value="max_duration_seconds">{{ t('adm.bench.limit_max_duration') }}</option>
+            </select>
+          </div>
+          <div class="bench-field">
+            <label for="bench-limit-value">{{ t('adm.bench.limit_value') }}</label>
+            <input id="bench-limit-value" name="limit_value" type="number" step="1" min="1" placeholder="—">
           </div>
           <div class="bench-field">
             <label for="bench-strategy">{{ t('adm.bench.strategy') }}</label>

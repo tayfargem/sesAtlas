@@ -999,6 +999,14 @@ td small {
   gap: .85rem;
 }
 
+/* Benchmark settings are dense and short, so up to three columns keep them on
+   one screen row instead of a tall stack. */
+.bench-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: .85rem;
+}
+
 @supports selector(:has(*)) {
   .workflow-form .operation-field {
     display: none;

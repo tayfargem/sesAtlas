@@ -113,10 +113,23 @@ def _apply_scope_to_rows(
     )
     per_speaker_raw = scope.get("samplesPerSpeaker")
     per_speaker = int(str(per_speaker_raw)) if per_speaker_raw not in (None, "") else None
+    limit_kind = str(scope.get("limitKind") or "per_speaker")
+    limit_raw = scope.get("limitValue")
+    limit_value = (
+        float(str(limit_raw))
+        if limit_raw not in (None, "")
+        else (float(per_speaker) if per_speaker is not None else None)
+    )
     strategy = str(scope.get("strategy") or "alphabetical")
     if strategy not in ("longest", "median", "alphabetical"):
         raise ValueError(f"Unknown sample strategy: {strategy}")
-    return sample_rows(filtered, per_speaker=per_speaker, strategy=strategy)  # type: ignore[arg-type]
+    return sample_rows(
+        filtered,
+        per_speaker=per_speaker,
+        strategy=strategy,  # type: ignore[arg-type]
+        limit_kind=limit_kind,
+        limit_value=limit_value,
+    )
 
 
 def _optional_float(value: Any) -> float | None:
