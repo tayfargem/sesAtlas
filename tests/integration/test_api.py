@@ -554,7 +554,7 @@ def test_batch_enrollment_reports_upload_then_enroll_phase(demo_config, tone_fac
 
     from sa_app.api import helpers as api_helpers
 
-    api_app_module = sys.modules["sa_app.api.app"]
+    api_app_module = sys.modules["sa_app.api.routers.enrollment"]
     real_destination = api_helpers.batch_upload_destination
     real_enroll_batch = api_app_module.enroll_batch
 
