@@ -7,7 +7,6 @@ from sa_core.exceptions import EmbeddingDimensionMismatchError
 from sa_speaker.config import SearchConfig
 from sa_speaker.matching import (
     hybrid_retrieval_score,
-    merge_candidate_terms,
     metric_scores,
 )
 from sa_speaker.types import (
@@ -36,7 +35,6 @@ class NumPySearchBackend(CandidateSearchBackend):
         self._sub_center_matrix: np.ndarray = np.empty((0, dimension), dtype=np.float32)
         self._sub_center_speakers: list[str] = []
         self._lock = RLock()
-        self.revision = 0
 
     @staticmethod
     def _weighted_mean(scores: np.ndarray, weights: np.ndarray) -> np.ndarray:
@@ -132,23 +130,7 @@ class NumPySearchBackend(CandidateSearchBackend):
                     )
                 return means.get(metric)
 
-            speakers = set(self._profile_speakers) | set(self._references_by_speaker)
-            scored: dict[str, float] = {}
-            for speaker_id in speakers:
-                merged = merge_candidate_terms(
-                    reference_term(speaker_id),
-                    centroid_term(speaker_id),
-                    self.config.reference_evidence_weight,
-                    self.config.centroid_evidence_weight,
-                )
-                if merged is not None:
-                    scored[speaker_id] = merged
-            return [
-                speaker_id
-                for speaker_id, _ in sorted(scored.items(), key=lambda item: (-item[1], item[0]))[
-                    : self.config.max_candidate_speakers
-                ]
-            ]
+            return self._rank_speakers(reference_term, centroid_term)
 
     def rebuild(
         self,
@@ -209,30 +191,3 @@ class NumPySearchBackend(CandidateSearchBackend):
                 profile.speaker_id for profile in selected_profiles for _ in profile.sub_centers
             ]
             self.revision = revision
-
-    def add_or_update(self, profile: SpeakerProfile) -> None:
-        profiles = [
-            item
-            for item in self._profiles_by_speaker.values()
-            if item.internal_id != profile.internal_id
-        ]
-        profiles.append(profile)
-        profiles.sort(key=lambda item: item.internal_id)
-        references = [
-            item
-            for item in self._references_by_id.values()
-            if item.speaker_internal_id != profile.internal_id
-        ]
-        references.extend(self._synthetic_references([profile]))
-        self.rebuild(profiles, self.revision, references)
-
-    def remove(self, internal_id: int) -> None:
-        profiles = [
-            item for item in self._profiles_by_speaker.values() if item.internal_id != internal_id
-        ]
-        references = [
-            item
-            for item in self._references_by_id.values()
-            if item.speaker_internal_id != internal_id
-        ]
-        self.rebuild(profiles, self.revision, references)

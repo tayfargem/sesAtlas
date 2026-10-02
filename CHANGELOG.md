@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.89.6] - 2026-10-03
+
+- maint: Deduplicate waveform slicing, segment intersection and search backend copies. sa_core.audio.slice_samples replaces the three private slicers; the emotion service reuses intersect_diarization instead of its inline copy; the NumPy and FAISS backends share add_or_update, remove and the candidate ranking tail through CandidateSearchBackend.
+
 ## [0.89.5] - 2026-10-03
 
 - fix: Unify the JSON error shape and settle English API details. Request-validation and plain HTTP failures now answer with the same error/detail JSON shape as domain errors, with status codes mapped to machine-readable codes; the Turkish details of /v1/process/enroll became English.

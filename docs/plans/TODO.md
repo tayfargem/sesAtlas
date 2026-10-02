@@ -10,7 +10,6 @@ When an item is done, remove it in the same commit.
 - [ ] Decide the default for `enrollment.store_reference_audio`.
 - [ ] Warm worker pool for the subprocess inference executor, which pays a model load per request today.
 - [ ] Watchdog that frees a job slot wedged by a dead worker.
-- [ ] Deduplicate the cross-package copies: waveform slicing, overlap resolution, numpy/faiss search mirroring.
 - [ ] Stop mutating the shared configuration at the composition root (`state.apply`).
 - [ ] Replace the global simhash cache with an instance-scoped one.
 - [ ] Decide the fate of the pre-existing dead code (`sa_stt/types.py`, `_top_indices`, `HUMAN_TAG`/`ROBOT_TAG`, unreachable guards, the legacy `float` union in `SpeakerVerifier`).

@@ -21,7 +21,7 @@ from typing import Any
 
 import numpy as np
 
-from sa_core.audio import AudioPreprocessor, load_audio
+from sa_core.audio import AudioPreprocessor, load_audio, slice_samples
 from sa_core.diarization import create_diarizer
 from sa_core.diarization.base import SpeakerDiarizer
 from sa_core.diarization.postprocess import intersect_diarization as _intersect_diarization
@@ -59,12 +59,6 @@ from sa_speaker.types import (
 )
 
 logger = logging.getLogger("sa_speaker.engine")
-
-
-def _slice(stream: AudioStream, segment: SpeechSegment) -> np.ndarray:
-    start = max(0, round(segment.start_seconds * stream.sample_rate))
-    end = min(stream.samples.size, round(segment.end_seconds * stream.sample_rate))
-    return stream.samples[start:end]
 
 
 class SpeakerEngine:
@@ -250,7 +244,10 @@ class SpeakerEngine:
             if not items:
                 continue
             return {
-                "clips": [_slice(stream, item).copy() for item in items],
+                "clips": [
+                    slice_samples(stream, item.start_seconds, item.end_seconds).copy()
+                    for item in items
+                ],
                 "sample_rate": stream.sample_rate,
                 "stream_label": stream.label,
                 "speech_seconds": sum(item.duration_seconds for item in items),

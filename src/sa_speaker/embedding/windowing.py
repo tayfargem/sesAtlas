@@ -2,18 +2,13 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from sa_core.audio import slice_samples
 from sa_core.types import (
     AudioStream,
     SpeechSegment,
 )
 from sa_speaker.embedding.base import SpeakerEmbedder
 from sa_speaker.types import QueryEmbeddingSet
-
-
-def _slice(stream: AudioStream, start_seconds: float, end_seconds: float) -> np.ndarray:
-    start = max(0, round(start_seconds * stream.sample_rate))
-    end = min(stream.samples.size, round(end_seconds * stream.sample_rate))
-    return stream.samples[start:end]
 
 
 def embedding_windows(
@@ -32,7 +27,7 @@ def embedding_windows(
         if segment.duration_seconds < min_segment_seconds:
             continue
         if segment.duration_seconds <= window_seconds:
-            waveform = _slice(stream, segment.start_seconds, segment.end_seconds)
+            waveform = slice_samples(stream, segment.start_seconds, segment.end_seconds)
             if waveform.size:
                 windows.append(waveform)
                 durations.append(segment.duration_seconds)
@@ -49,7 +44,7 @@ def embedding_windows(
         if not starts or final_start - starts[-1] > 1e-6:
             starts.append(final_start)
         for start in starts:
-            waveform = _slice(stream, float(start), float(start + window_seconds))
+            waveform = slice_samples(stream, float(start), float(start + window_seconds))
             if waveform.size:
                 windows.append(waveform)
                 durations.append(window_seconds)
