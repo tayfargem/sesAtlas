@@ -877,8 +877,8 @@ def test_select_all_deselect_all_reach_every_selectable_list(demo_config, tmp_pa
         # The enroll picker carries the pair scoped to its own fieldset.
         enroll_page = client.get(f"/ui/enroll?source={source_id}")
         assert enroll_page.status_code == 200
-        assert "data-select-toggle=\"all\"" in enroll_page.text
-        assert "data-select-toggle=\"none\"" in enroll_page.text
+        assert 'data-select-toggle="all"' in enroll_page.text
+        assert 'data-select-toggle="none"' in enroll_page.text
         assert "data-select-scope=\"[data-scope='selected'] input[name='speaker_ids']\"" in (
             enroll_page.text
         )
@@ -899,7 +899,7 @@ def test_select_all_deselect_all_reach_every_selectable_list(demo_config, tmp_pa
         # keeps the pair.
         narrowed = client.get("/ui/catalog?q=ali&speakersOnly=1")
         assert narrowed.status_code == 200
-        assert "data-select-toggle=\"all\"" in narrowed.text
+        assert 'data-select-toggle="all"' in narrowed.text
 
     # The shared binder exists and runs on load and after every HTMX swap,
     # matching the duplicate-report tooling it generalizes.
@@ -1077,7 +1077,7 @@ def test_benchmark_history_lists_scores_and_opens_detail_page(demo_config, tmp_p
     opens a detail page showing the settings and results it was produced with."""
     manifest = tmp_path / "manifest.csv"
     manifest.write_text(
-        "path,speaker_id,is_known\n" f"{tmp_path / 'a.wav'},alice,true\n",
+        f"path,speaker_id,is_known\n{tmp_path / 'a.wav'},alice,true\n",
         encoding="utf-8",
     )
     record = save_benchmark_run(_benchmark_report(), demo_config, manifest)
@@ -1107,7 +1107,7 @@ def test_benchmark_detail_lists_each_scale_of_a_scaling_run(demo_config, tmp_pat
     scale's own scores instead of a single headline."""
     manifest = tmp_path / "manifest.csv"
     manifest.write_text(
-        "path,speaker_id,is_known\n" f"{tmp_path / 'a.wav'},alice,true\n",
+        f"path,speaker_id,is_known\n{tmp_path / 'a.wav'},alice,true\n",
         encoding="utf-8",
     )
     report = {

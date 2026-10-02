@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.89.1] - 2026-10-02
+
+- maint: Ruff format gate before commits and a formatted codebase. The agent rules (AGENTS.md verification section and the CONTRIBUTING.md pre-commit checklist) now require ruff format --check before every commit, and the four files that drifted from the format were reformatted (line wrapping and quote style only, no semantic change).
+
 ## [0.89.0] - 2026-10-02
 
 - feat: Benchmark scores in history list and a per-run detail page. The benchmark history table now carries model, file count, Top-1 accuracy and unknown-rejection columns, and each run opens /ui/admin/benchmarks/{id}: a dedicated page with the run's scores, settings (key values plus the full configuration snapshot), data scope, per-speaker results, top confusions, failed files and the raw report. Scaling and model-comparison records list every sub-run.

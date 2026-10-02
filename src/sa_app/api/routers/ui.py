@@ -1142,15 +1142,17 @@ def _benchmark_settings_rows(
         setting(_msg(request, "adm.search_metric"), metric),
         setting(
             _msg(request, "adm.bench.threshold"),
-            profile.get("similarity_threshold", (configuration.get("identification") or {}).get(
-                "similarity_threshold"
-            )),
+            profile.get(
+                "similarity_threshold",
+                (configuration.get("identification") or {}).get("similarity_threshold"),
+            ),
         ),
         setting(
             _msg(request, "adm.bench.margin"),
-            profile.get("min_top1_top2_margin", (configuration.get("identification") or {}).get(
-                "min_top1_top2_margin"
-            )),
+            profile.get(
+                "min_top1_top2_margin",
+                (configuration.get("identification") or {}).get("min_top1_top2_margin"),
+            ),
         ),
         setting(_msg(request, "adm.group.vad"), (configuration.get("vad") or {}).get("enabled")),
         setting(
