@@ -34,6 +34,12 @@ from pydantic import ValidationError
 
 from sa_app import __version__
 from sa_app.api.analysis import ANALYSIS_OPERATIONS, operation_reads_field
+from sa_app.api.benchmark_runs import (
+    execute_benchmark,
+    list_benchmark_datasets,
+    resolve_benchmark_manifest,
+    run_builtin_smoke_benchmark,
+)
 from sa_app.api.helpers import ensure_allowed_data_path
 from sa_app.api.jobs import JobBusyError
 from sa_app.api.playback import audio_media_type
@@ -46,7 +52,11 @@ from sa_app.api.workflows import (
     source_audio_choices,
 )
 from sa_app.audio_duration import DurationProbe
-from sa_app.benchmark import list_benchmark_runs, load_benchmark_run
+from sa_app.benchmark import (
+    list_benchmark_runs,
+    list_deleted_benchmark_runs,
+    load_benchmark_run,
+)
 from sa_app.config import save_local_config
 from sa_app.config.assembly import ApplicationConfig
 from sa_app.data_source_analysis import (
@@ -507,7 +517,11 @@ def _context(request: Request, active_page: str) -> dict[str, Any]:
     }
 
 
-_JOB_KIND_LABEL_KEYS = {"analyze": "jobkind.analyze", "enroll": "jobkind.enroll"}
+_JOB_KIND_LABEL_KEYS = {
+    "analyze": "jobkind.analyze",
+    "enroll": "jobkind.enroll",
+    "benchmark": "jobkind.benchmark",
+}
 _ADMIN_NOTICES = {
     "applied": "notice.runtime_applied",
     "advanced_validated": "notice.advanced_validated",
@@ -515,6 +529,7 @@ _ADMIN_NOTICES = {
     "advanced_saved": "notice.advanced_saved",
     "benchmarks_deleted": "notice.benchmark_deleted",
     "benchmarks_restored": "notice.benchmark_restored",
+    "benchmark_queued": "notice.benchmark_queued",
 }
 
 #: Notices the enroll page reports after a PRG redirect.
@@ -1088,6 +1103,20 @@ def _admin_page(
         context["selected_run"] = (
             load_benchmark_run(state.config.benchmark.history_directory, run_id) if run_id else None
         )
+        job_id = request.query_params.get("job", "").strip()
+        context["benchmark_job"] = _stored_job(request, job_id) if job_id else None
+        context["benchmark_datasets"] = list_benchmark_datasets(
+            request.app.state.data_sources
+        )["datasets"]
+        context["trashed_runs"] = list_deleted_benchmark_runs(
+            state.config.benchmark.history_directory
+        )
+        profile = state.config.identification.profile_for(state.config.search.metric)
+        context["benchmark_defaults"] = {
+            "metric": state.config.search.metric,
+            "similarityThreshold": profile.similarity_threshold,
+            "margin": profile.min_top1_top2_margin,
+        }
     elif section == "system":
         system, system_error = _system_snapshot(request)
         context["system_status"] = system
@@ -2469,6 +2498,98 @@ async def apply_admin_advanced_settings(request: Request):
         )
     return RedirectResponse(
         f"/ui/admin/settings/advanced?notice={_ADVANCED_ACTIONS[action]}", status_code=303
+    )
+
+
+_BENCHMARK_JOB_REGION = "benchmark-job-region"
+
+
+def _run_ui_benchmark(app: Any, dataset_path: str, options: dict[str, Any], handle: Any) -> None:
+    """Run one dashboard benchmark after the response and finish its job."""
+
+    state = app.state.service_state
+    manager = app.state.job_manager
+    try:
+        warnings: list[str] = []
+        if dataset_path == "__builtin_smoke__":
+            report = run_builtin_smoke_benchmark(state.config, manager, options, handle=handle)
+        else:
+            generated: Path | None = None
+            try:
+                manifest, generated, warnings = resolve_benchmark_manifest(
+                    state.config, app.state.data_sources, dataset_path
+                )
+            except (KeyError, OSError, ValueError) as exc:
+                handle.fail(str(exc))
+                return
+            try:
+                if not manifest.is_file() or manifest.suffix.lower() != ".csv":
+                    handle.fail("A readable CSV datasetPath is required")
+                    return
+                report = execute_benchmark(
+                    state.config, manager, manifest, options, handle=handle
+                )
+            finally:
+                if generated is not None:
+                    generated.unlink(missing_ok=True)
+        result: dict[str, Any] = {"report": report, "datasetPath": dataset_path}
+        if warnings:
+            result["warnings"] = warnings
+        handle.set_result(result)
+    except Exception as exc:  # background failures are reported by JobHandle
+        handle.fail(str(exc))
+    finally:
+        manager.finish()
+
+
+@router.post("/ui/admin/benchmarks/run", response_class=HTMLResponse, include_in_schema=False)
+async def start_benchmark_ui(request: Request, background_tasks: BackgroundTasks):
+    form = await request.form()
+    dataset_path = str(form.get("dataset_path", "")).strip()
+    options: dict[str, Any] = {}
+    for field, key in (
+        ("metric", "metric"),
+        ("similarity_threshold", "similarityThreshold"),
+        ("margin", "margin"),
+    ):
+        value = str(form.get(field, "")).strip()
+        if value:
+            options[key] = value
+    hx_request = bool(request.headers.get("HX-Request"))
+
+    def fail(message: str, status_code: int) -> Any:
+        if hx_request:
+            return _partial(
+                request,
+                "partials/job_region.html",
+                {"region_id": _BENCHMARK_JOB_REGION, "region_error": message},
+                status_code=status_code,
+            )
+        return _admin_page(request, "benchmarks", error=message, status_code=status_code)
+
+    if not dataset_path:
+        return fail(_msg(request, "error.pick_benchmark_dataset"), 422)
+    try:
+        handle = _queue_ui_job(
+            request,
+            kind="benchmark",
+            total=0,
+            current="Yapılandırma hazırlanıyor…",
+            phase="benchmark",
+            controllable=False,
+        )
+    except JobBusyError:
+        return fail(_busy_message(request), 409)
+    background_tasks.add_task(_run_ui_benchmark, request.app, dataset_path, options, handle)
+    if hx_request:
+        return _partial(
+            request,
+            "partials/job_region.html",
+            {"region_id": _BENCHMARK_JOB_REGION, "job": handle.snapshot()},
+        )
+    return RedirectResponse(
+        f"/ui/admin/benchmarks?job={handle.job_id}&notice=benchmark_queued",
+        status_code=303,
     )
 
 

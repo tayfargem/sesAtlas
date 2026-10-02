@@ -1,5 +1,4 @@
 import asyncio
-import csv
 import hmac
 import json
 import logging
@@ -15,7 +14,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from threading import RLock
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, Literal
 
 import numpy as np
 import soundfile as sf
@@ -39,8 +38,6 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from sa_app import __version__
-from sa_app.application.benchmark_config import apply_benchmark_overrides
-from sa_app.application.benchmark_sources import write_benchmark_manifest
 from sa_app.application.source_resolution import (
     SourceExpiredError,
     SourcePathError,
@@ -54,7 +51,6 @@ from sa_app.benchmark import (
     load_benchmark_run,
     restore_benchmark_run,
 )
-from sa_app.benchmark.runner import run_benchmark
 from sa_app.config import ApplicationConfig, load_config, save_local_config
 from sa_app.data_source_analysis import (
     collect_recording_measures,
@@ -68,7 +64,6 @@ from sa_app.data_sources import (
     compile_speaker_pattern,
     database_inventory,
     detect_folder_layout,
-    folder_inventory,
 )
 from sa_app.orchestration.services import ApplicationServices, create_services
 from sa_app.resources import (
@@ -89,7 +84,6 @@ from sa_core.utils.device import resolve_device
 from sa_core.utils.request_context import request_id_context
 from sa_core.utils.speaker_ids import generate_unique_speaker_id
 from sa_speaker.config import (
-    MatchingMetric,
     compute_fingerprint,
     extract_extraction_config,
 )
@@ -126,6 +120,12 @@ from .analysis import (
     validate_json_batch,
 )
 from .audit import emit_audit_event
+from .benchmark_runs import (
+    execute_benchmark,
+    list_benchmark_datasets,
+    resolve_benchmark_manifest,
+    run_builtin_smoke_benchmark,
+)
 from .exception_handlers import register_handlers
 from .helpers import temp_upload_file
 from .inference_executor import (
@@ -531,221 +531,39 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.get("/v1/benchmark-datasets")
     def benchmark_datasets():
-        roots = [Path("data/manifests")]
-        roots.extend(
-            Path(item["path"])
-            for item in data_sources.list()
-            if item.get("enabled") and item.get("sourceType") == "folder"
-        )
-        datasets: list[dict[str, Any]] = []
-        for source in data_sources.list():
-            if not source.get("enabled") or source.get("sourceType") != "folder":
-                continue
-            inventory = folder_inventory(Path(source["path"]))
-            rows = sum(item["fileCount"] for item in inventory if item["speakerId"] != "unassigned")
-            if rows:
-                datasets.append(
-                    {
-                        "name": f"{source['name']} · klasör veri seti",
-                        "path": f"__source__:{source['id']}",
-                        "rows": rows,
-                        "columns": ["path", "speaker_id", "is_known"],
-                        "existingAudioFiles": rows,
-                        "ready": True,
-                        "dataSourceId": source["id"],
-                    }
-                )
-        seen: set[Path] = set()
-        for root in roots:
-            if not root.is_dir():
-                continue
-            for path in sorted(root.rglob("*.csv")):
-                resolved = path.resolve()
-                if resolved in seen or path.name.endswith(".example.csv"):
-                    continue
-                seen.add(resolved)
-                try:
-                    with resolved.open("r", encoding="utf-8", newline="") as handle:
-                        reader = csv.DictReader(handle)
-                        rows = list(reader)
-                        columns = reader.fieldnames or []
-                    usable = "path" in columns and bool(
-                        {"speaker_id", "expected_speaker"} & set(columns)
-                    )
-                    existing_audio = sum(
-                        1 for row in rows if Path(row.get("path", "")).expanduser().is_file()
-                    )
-                    datasets.append(
-                        {
-                            "name": resolved.stem,
-                            "path": str(resolved),
-                            "rows": len(rows),
-                            "columns": columns,
-                            "existingAudioFiles": existing_audio,
-                            "ready": usable and existing_audio == len(rows) and bool(rows),
-                        }
-                    )
-                except (OSError, UnicodeError, csv.Error):
-                    continue
-        return {"datasets": datasets}
-
-    def run_builtin_smoke_benchmark(options: dict[str, Any]) -> dict[str, Any]:
-        """Run a deterministic, isolated end-to-end baseline without user data."""
-        handle = job_manager.begin("benchmark", 4, "Hazır doğrulama hazırlanıyor…")
-        try:
-            candidate = state.config.model_copy(deep=True)
-            candidate.embedding.provider = "fake"
-            candidate.embedding.model = "deterministic"
-            candidate.embedding.window_seconds = 0.5
-            candidate.embedding.window_hop_seconds = 0.25
-            candidate.embedding.min_segment_seconds = 0.1
-            candidate.vad.enabled = False
-            candidate.diarization.enabled = False
-            candidate.emotion.enabled = False
-            candidate.search.backend = "numpy"
-            candidate.search.metric = cast(MatchingMetric, str(options.get("metric", "cosine")))
-            candidate.search.on_mismatch = "rebuild"
-            profile = candidate.identification.profile_for(candidate.search.metric)
-            profile.similarity_threshold = float(options.get("similarityThreshold", 0.7))
-            profile.min_top1_top2_margin = float(options.get("margin", 0.0))
-            if candidate.search.metric == "cosine":
-                candidate.identification.similarity_threshold = profile.similarity_threshold
-                candidate.identification.min_top1_top2_margin = profile.min_top1_top2_margin
-            else:
-                candidate.identification.metric_profiles[candidate.search.metric] = profile
-            candidate.enrollment.min_total_speech_seconds = 0.1
-            candidate.enrollment.min_reference_speech_seconds = 0.1
-            candidate.enrollment.max_total_speech_seconds = 10.0
-            candidate.benchmark.warmup_runs = int(options.get("warmupRuns", 0))
-            candidate.benchmark.test_runs = int(options.get("testRuns", 4))
-            return _builtin_smoke_body(candidate, options, handle)
-        except Exception as exc:
-            handle.fail(str(exc))
-            raise
-        finally:
-            job_manager.finish()
-
-    def _builtin_smoke_body(
-        candidate: ApplicationConfig, options: dict[str, Any], handle: Any
-    ) -> dict[str, Any]:
-        with tempfile.TemporaryDirectory(prefix="speaker-smoke-") as directory:
-            root = Path(directory)
-            candidate.paths.database = root / "baseline.db"
-            candidate.paths.index = root / "baseline.index"
-            candidate.paths.enrollment = root / "enrollment"
-            candidate = ApplicationConfig.model_validate(candidate.model_dump())
-            sample_rate = 16_000
-            timeline = np.arange(sample_rate, dtype=np.float32) / sample_rate
-            manifest_rows: list[tuple[Path, str, bool]] = []
-            runtime = create_services(candidate)
-            try:
-                for speaker_id, frequency in (("baseline-a", 260.0), ("baseline-b", 610.0)):
-                    reference = root / f"{speaker_id}-reference.wav"
-                    query = root / f"{speaker_id}-query.wav"
-                    reference_samples = 0.35 * np.sin(2 * np.pi * frequency * timeline)
-                    sf.write(reference, reference_samples, sample_rate)
-                    sf.write(
-                        query,
-                        0.32 * np.sin(2 * np.pi * frequency * timeline + 0.15),
-                        sample_rate,
-                    )
-                    runtime.enrollment.enroll(speaker_id, [reference])
-                    manifest_rows.append((query, speaker_id, True))
-                unknown = root / "unknown.wav"
-                sf.write(unknown, 0.35 * np.sin(2 * np.pi * 1200 * timeline), sample_rate)
-                manifest_rows.extend([(unknown, "unknown", False), (unknown, "unknown", False)])
-                manifest = root / "builtin-smoke.csv"
-                with manifest.open("w", encoding="utf-8", newline="") as manifest_handle:
-                    writer = csv.writer(manifest_handle)
-                    writer.writerow(["path", "speaker_id", "is_known"])
-                    writer.writerows(manifest_rows)
-                handle.update(total=candidate.benchmark.test_runs)
-                return run_benchmark(
-                    runtime,
-                    manifest,
-                    progress_cb=lambda done, total, current: handle.advance(
-                        current=Path(current).name
-                    ),
-                )
-            finally:
-                runtime.close()
-
-    def execute_benchmark(manifest: Path, options: dict[str, Any]) -> dict[str, Any]:
-        handle = job_manager.begin("benchmark", 0, "Yapılandırma hazırlanıyor…")
-        try:
-            try:
-                candidate = apply_benchmark_overrides(state.config, options)
-            except (TypeError, ValueError) as exc:
-                raise HTTPException(status_code=422, detail=str(exc)) from exc
-            handle.update(current="Servisler/model yükleniyor…")
-            runtime = create_services(candidate)
-            try:
-                handle.update(current="Koşum başlatılıyor…")
-
-                def report_progress(done: int, total: int, current: str) -> None:
-                    handle.update(done=done, total=total, current=Path(current).name)
-
-                return run_benchmark(
-                    runtime,
-                    manifest,
-                    progress_cb=report_progress,
-                )
-            except Exception as exc:
-                handle.fail(str(exc))
-                raise
-            finally:
-                runtime.close()
-        finally:
-            job_manager.finish()
+        return list_benchmark_datasets(data_sources)
 
     @application.post("/v1/benchmarks/run")
     def run_dashboard_benchmark(payload: Annotated[dict[str, Any], Body()]):
         dataset_path = str(payload.get("datasetPath", ""))
         options = payload.get("configuration") or {}
         if dataset_path == "__builtin_smoke__":
-            return {"status": "COMPLETED", "report": run_builtin_smoke_benchmark(options)}
-        generated_manifest: Path | None = None
-        if dataset_path.startswith("__source__:"):
-            source_id = dataset_path.partition(":")[2]
-            try:
-                source = data_sources.get(source_id)
-                ensure_allowed_data_path(source["path"])
-                if source["sourceType"] != "folder":
-                    raise ValueError("Benchmark source must be a folder")
-                with tempfile.NamedTemporaryFile(
-                    mode="w", delete=False, suffix=".csv", encoding="utf-8", newline=""
-                ) as handle:
-                    generated_manifest = Path(handle.name)
-                speaker_pattern = data_sources.speaker_pattern(source_id)
-                write_benchmark_manifest(
-                    generated_manifest,
-                    Path(source["path"]),
-                    folder_inventory(Path(source["path"]), speaker_pattern),
-                )
-                manifest = generated_manifest
-            except (KeyError, OSError, ValueError) as exc:
-                raise HTTPException(status_code=422, detail=str(exc)) from exc
-        else:
-            try:
-                manifest = ensure_allowed_data_path(dataset_path)
-            except ValueError as exc:
-                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            return {
+                "status": "COMPLETED",
+                "report": run_builtin_smoke_benchmark(state.config, job_manager, options),
+            }
+        try:
+            manifest, generated_manifest, warnings = resolve_benchmark_manifest(
+                state.config, data_sources, dataset_path
+            )
+        except (KeyError, OSError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         try:
             if not manifest.is_file() or manifest.suffix.lower() != ".csv":
                 raise HTTPException(
                     status_code=422, detail="A readable CSV datasetPath is required"
                 )
-            report = execute_benchmark(manifest, options)
+            try:
+                report = execute_benchmark(state.config, job_manager, manifest, options)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
         finally:
             if generated_manifest is not None:
                 generated_manifest.unlink(missing_ok=True)
         response = {"status": "COMPLETED", "report": report}
-        if dataset_path.startswith("__source__:"):
+        if warnings:
             response["scientificValidity"] = "SMOKE_ONLY"
-            response["warnings"] = [
-                "Aynı klasörün kayıt ve sorgu için kullanımı bağımsız model kalitesi ölçmez. "
-                "Bilimsel sonuç için ayrı session/recording split manifesti kullanın."
-            ]
+            response["warnings"] = warnings
         return response
 
     @application.get("/v1/data-sources")

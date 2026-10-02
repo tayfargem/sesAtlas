@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.0] - 2026-10-02
+
+- feat: Let the benchmark page start runs and manage results. The benchmark history screen now has a run-start card with dataset, metric, similarity-threshold and margin settings; starting a run queues the existing benchmark job and streams progress in a job card under the form. Run/dataset orchestration moved to sa_app/api/benchmark_runs.py and is shared with the /v1/benchmarks/run and /v1/benchmark-datasets endpoints, so UI and API stay identical. Deleted runs are listed under a trash section with restore, alongside the existing delete/restore endpoints, and the history table links every run to its stored JSON report.
+
 ## [0.82.3] - 2026-10-02
 
 - docs: Record the 2026-10-02 audit as a staged remediation plan. The plan covers four execution stages (quick wins, concurrency, config and error-contract integrity, test-gate quality) plus deferred items that conflict with concurrent work or need an owner decision; the duplicated short 0.80.2 changelog entry is removed so each version appears once.

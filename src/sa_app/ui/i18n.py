@@ -826,10 +826,28 @@ CATALOG: dict[str, dict[str, str]] = {
     "adm.col.duration": {"tr": "Süre", "en": "Duration"},
     "adm.bench_empty.title": {"tr": "Henüz benchmark kaydı yok", "en": "No benchmark run yet"},
     "adm.bench_empty.help": {
-        "tr": "Benchmark çalıştırma kapsamı ayrıca netleştirilecek.",
-        "en": "The scope of benchmark execution will be defined separately.",
+        "tr": "Yeni bir benchmark koşumu başlatın.",
+        "en": "Start a new benchmark run.",
     },
     "adm.detail": {"tr": "Detay", "en": "Detail"},
+    "adm.new_run": {"tr": "Yeni koşum", "en": "New run"},
+    "adm.bench.start_title": {"tr": "Benchmark başlat", "en": "Start a benchmark"},
+    "adm.bench.settings": {"tr": "Ayarlar", "en": "Settings"},
+    "adm.bench.dataset": {"tr": "Veri seti", "en": "Dataset"},
+    "adm.bench.builtin_smoke": {
+        "tr": "Hazır duman testi (dahili veri)",
+        "en": "Built-in smoke test (synthetic data)",
+    },
+    "adm.bench.rows": {"tr": "kayıt", "en": "rows"},
+    "adm.bench.not_ready": {"tr": "hazır değil", "en": "not ready"},
+    "adm.bench.threshold": {"tr": "Benzerlik eşiği", "en": "Similarity threshold"},
+    "adm.bench.margin": {"tr": "Top-1/Top-2 farkı", "en": "Top-1/Top-2 margin"},
+    "adm.bench.start": {"tr": "Başlat", "en": "Start"},
+    "adm.bench.trashed": {"tr": "Çöp", "en": "Trash"},
+    "adm.bench.trashed_title": {
+        "tr": "Silinen benchmark kayıtları",
+        "en": "Deleted benchmark runs",
+    },
     "adm.diagnostics": {"tr": "Tanılama", "en": "Diagnostics"},
     "adm.ready": {"tr": "Hazır", "en": "Ready"},
     "adm.not_ready": {"tr": "Hazır değil", "en": "Not ready"},
@@ -893,6 +911,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "The settings were applied and saved to .gui-local.json.",
     },
     "notice.benchmark_deleted": {"tr": "Benchmark kaydı silindi.", "en": "Benchmark run deleted."},
+    "notice.benchmark_queued": {
+        "tr": "Benchmark koşumu başlatıldı.",
+        "en": "Benchmark run started.",
+    },
     "notice.benchmark_restored": {
         "tr": "Benchmark kaydı geri alındı.",
         "en": "Benchmark run restored.",
@@ -925,6 +947,10 @@ CATALOG: dict[str, dict[str, str]] = {
     "error.benchmark_not_found": {
         "tr": "Benchmark kaydı bulunamadı.",
         "en": "Benchmark run was not found.",
+    },
+    "error.pick_benchmark_dataset": {
+        "tr": "Bir veri seti seçin.",
+        "en": "Choose a dataset.",
     },
     "error.unknown_settings_action": {
         "tr": "Bilinmeyen ayar işlemi.",
@@ -968,6 +994,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "jobkind.analyze": {"tr": "analiz", "en": "analysis"},
     "jobkind.enroll": {"tr": "toplu kayıt", "en": "bulk registration"},
     "jobkind.other": {"tr": "ağır iş", "en": "heavy job"},
+    "jobkind.benchmark": {"tr": "benchmark", "en": "benchmark"},
 
     # --- workspace ---------------------------------------------------------
     "ws.eyebrow": {"tr": "Operatör çalışma alanı", "en": "Operator workspace"},
