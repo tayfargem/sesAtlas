@@ -627,6 +627,32 @@ def test_batch_enrollment_rejects_second_job_while_active(demo_config, tone_fact
         assert response.json()["error"] == "JOB_BUSY"
 
 
+def test_error_responses_share_one_json_shape(demo_config):
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        unknown_route = client.get("/v1/does-not-exist")
+        assert unknown_route.status_code == 404
+        assert unknown_route.json() == {"error": "NOT_FOUND", "detail": "Not Found"}
+
+        method = client.delete("/health")
+        assert method.status_code == 405
+        assert method.json()["error"] == "METHOD_NOT_ALLOWED"
+        assert method.headers["allow"]
+
+        playback = client.get("/v1/playback/no-such-token")
+        assert playback.status_code == 404
+        assert playback.json() == {"error": "NOT_FOUND", "detail": "Playback is expired or missing"}
+
+        missing_upload = client.post("/v1/enrollment", json={})
+        assert missing_upload.status_code == 422
+        assert missing_upload.json()["error"] == "VALIDATION_ERROR"
+        assert isinstance(missing_upload.json()["detail"], list)
+
+        enroll = client.post("/v1/process/enroll", json={"mode": "newPerson"})
+        assert enroll.status_code == 422
+        assert enroll.json() == {"error": "VALIDATION_ERROR", "detail": "source is required"}
+
+
 def test_builtin_smoke_endpoint_works_but_is_not_listed(demo_config):
     app = create_app(demo_config)
     with TestClient(app) as client:

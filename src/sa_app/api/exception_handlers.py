@@ -1,10 +1,13 @@
 """Centralized exception-to-HTTP mapping for API."""
 
 import sqlite3
-from typing import Any
+from typing import Any, Final
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from sa_core.exceptions import (
     AudioSkippedError,
@@ -23,6 +26,24 @@ from sa_core.exceptions import (
 
 from .inference_executor import InferenceCrashError, InferenceTimeoutError
 from .jobs import JobBusyError, JobCancelledError
+
+_ERROR_CODES_BY_STATUS: Final[dict[int, str]] = {
+    400: "BAD_REQUEST",
+    401: "UNAUTHORIZED",
+    403: "FORBIDDEN",
+    404: "NOT_FOUND",
+    405: "METHOD_NOT_ALLOWED",
+    409: "CONFLICT",
+    410: "GONE",
+    413: "PAYLOAD_TOO_LARGE",
+    415: "UNSUPPORTED_MEDIA_TYPE",
+    422: "VALIDATION_ERROR",
+    429: "RATE_LIMITED",
+    500: "INTERNAL_SERVER_ERROR",
+    501: "NOT_IMPLEMENTED",
+    503: "SERVICE_UNAVAILABLE",
+    504: "GATEWAY_TIMEOUT",
+}
 
 
 def register_handlers(app: FastAPI) -> None:
@@ -90,3 +111,21 @@ def register_handlers(app: FastAPI) -> None:
     @app.exception_handler(sqlite3.DatabaseError)
     async def db_error_handler(_: Request, exc: sqlite3.DatabaseError) -> JSONResponse:
         return JSONResponse(status_code=422, content={"error": "DatabaseError", "detail": str(exc)})
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={"error": "VALIDATION_ERROR", "detail": jsonable_encoder(exc.errors())},
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "error": _ERROR_CODES_BY_STATUS.get(exc.status_code, "HTTP_ERROR"),
+                "detail": exc.detail,
+            },
+            headers=exc.headers,
+        )
