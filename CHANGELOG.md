@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.18] - 2026-10-02
+
+- maint: Move the speaker catalog routes into their own router. Speaker listing, config status, coherence, bulk actions, merge, duplicate detection with auto-merge, rename, tag, restore, reference listing and deletion, speaker deletion and the search-index rebuild (14 routes) move from create_app closures into sa_app/api/routers/speakers.py, reading the runtime through the shared request lease. Paths, request models, response keys and status codes are unchanged.
+
 ## [0.83.17] - 2026-10-02
 
 - maint: Move the system routes into their own router. Health, version, readiness, the four configuration endpoints, embedding model listing and the six benchmark endpoints (14 routes) move from create_app closures into sa_app/api/routers/system.py. The config validators become module functions and every route reads the service state, data sources and job manager from app.state. Paths, request models, response keys and status codes are unchanged.
