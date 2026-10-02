@@ -91,6 +91,24 @@ def list_benchmark_runs(directory: Path, limit: int = 100) -> list[dict[str, Any
     return records
 
 
+def list_deleted_benchmark_runs(directory: Path, limit: int = 100) -> list[dict[str, Any]]:
+    """The trash directory, newest first, so the UI can offer restores."""
+    trash = directory / "trash"
+    if not trash.is_dir():
+        return []
+    records: list[dict[str, Any]] = []
+    for path in sorted(trash.glob("*.json"), reverse=True):
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(value, dict) and "report" in value:
+            records.append(value)
+        if len(records) >= limit:
+            break
+    return records
+
+
 def load_benchmark_run(directory: Path, run_id: str) -> dict[str, Any] | None:
     if not _RUN_ID_PATTERN.fullmatch(run_id):
         return None

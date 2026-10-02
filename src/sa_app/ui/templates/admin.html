@@ -39,6 +39,46 @@
   {% include "partials/admin_advanced_form.html" %}
 {% elif admin_section == 'benchmarks' %}
   <section class="card">
+    <div class="card-heading"><div><p class="eyebrow">{{ t('adm.new_run') }}</p><h2>{{ t('adm.bench.start_title') }}</h2></div></div>
+    <form method="post" action="/ui/admin/benchmarks/run" class="stack-form workflow-form"
+          hx-post="/ui/admin/benchmarks/run" hx-target="#benchmark-job-region" hx-swap="outerHTML">
+      <label for="bench-dataset">{{ t('adm.bench.dataset') }}</label>
+      <select id="bench-dataset" name="dataset_path" required>
+        <option value="__builtin_smoke__">{{ t('adm.bench.builtin_smoke') }}</option>
+        {% for dataset in benchmark_datasets %}
+          <option value="{{ dataset.path }}" {% if not dataset.ready %}disabled{% endif %}>{{ dataset.name }} · {{ dataset.rows }} {{ t('adm.bench.rows') }}{% if not dataset.ready %} · {{ t('adm.bench.not_ready') }}{% endif %}</option>
+        {% endfor %}
+      </select>
+      <fieldset class="operation-picker">
+        <legend>{{ t('adm.bench.settings') }}</legend>
+        <div class="operation-field">
+          <label for="bench-metric">{{ t('ana.metric') }}</label>
+          <select id="bench-metric" name="metric">
+            {% for metric in ['cosine', 'l2', 'hamming', 'hybrid'] %}
+              <option value="{{ metric }}" {% if metric == benchmark_defaults.metric %}selected{% endif %}>{{ metric | capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="operation-field">
+          <label for="bench-threshold">{{ t('adm.bench.threshold') }}</label>
+          <input id="bench-threshold" name="similarity_threshold" type="number" step="0.01" min="0" max="1" value="{{ benchmark_defaults.similarityThreshold }}">
+        </div>
+        <div class="operation-field">
+          <label for="bench-margin">{{ t('adm.bench.margin') }}</label>
+          <input id="bench-margin" name="margin" type="number" step="0.01" min="0" max="1" value="{{ benchmark_defaults.margin }}">
+        </div>
+      </fieldset>
+      <div class="button-row">
+        <button class="button primary" type="submit">{{ t('adm.bench.start') }}</button>
+      </div>
+      <p class="form-status">{{ t('ana.background_note') }}</p>
+    </form>
+    {% set region_id = 'benchmark-job-region' %}
+    {% set job = benchmark_job %}
+    {% set region_error = None %}
+    {% include "partials/job_region.html" %}
+  </section>
+  <section class="card">
     <div class="card-heading"><div><p class="eyebrow">{{ t('adm.history') }}</p><h2>{{ t('adm.benchmark_runs') }}</h2></div><a class="button secondary" href="/v1/benchmarks">{{ t('adm.json_api') }}</a></div>
     {% if benchmark_runs %}
       <div class="table-wrap">
@@ -58,6 +98,22 @@
     <section class="card benchmark-detail-card">
       <div class="card-heading"><div><p class="eyebrow">{{ t('adm.detail') }}</p><h2>{{ selected_run.id }}</h2></div><a class="button secondary" href="/ui/admin/benchmarks">{{ t('cat.close') }}</a></div>
       <pre class="result-json">{{ selected_run | tojson(indent=2) }}</pre>
+    </section>
+  {% endif %}
+  {% if trashed_runs %}
+    <section class="card">
+      <div class="card-heading"><div><p class="eyebrow">{{ t('adm.bench.trashed') }}</p><h2>{{ t('adm.bench.trashed_title') }}</h2></div></div>
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">{{ t('adm.bench.trashed_title') }}</caption>
+          <thead><tr><th scope="col">{{ t('adm.col.id') }}</th><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('adm.col.started') }}</th><th scope="col"></th></tr></thead>
+          <tbody>
+            {% for run in trashed_runs %}
+              <tr><th scope="row">{{ run.id }}</th><td>{{ run.kind }}</td><td>{{ run.startedAt }}</td><td><form method="post" action="/ui/admin/benchmarks/{{ run.id | urlencode }}/restore"><button class="button secondary compact-button" type="submit">{{ t('cat.restore') }}</button></form></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </section>
   {% endif %}
 {% else %}
