@@ -1191,6 +1191,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "The job runs in the background; this card updates itself.",
     },
     "job.refresh": {"tr": "Durumu yenile", "en": "Refresh status"},
+    "job.listen_current": {
+        "tr": "İşlenen kaydı dinle:",
+        "en": "Listen to the recording being processed:",
+    },
     "job.raw_result": {"tr": "İş sonucu", "en": "Job result"},
     "job.enrolled_speakers": {
         "tr": "Kaydedilen konuşmacılar",

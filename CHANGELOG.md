@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.87.0] - 2026-10-02
+
+- feat: Playable progress and result lists, pause/stop on every job. Every heavy job (benchmark, single and batch analysis, data-source process) now registers controllable and takes a checkpoint, so the operator always gets pause/resume/stop. The job snapshot carries currentAudioUrl when the running operation can serve the file under processing (data-source analyze and batches), and the progress card plays it. The stored enrollment result attaches each enrolled speaker's retained recordings as referenceAudio, and the outcome table renders a listen control per row; the table itself never rendered before because the template read result.items (the dict method) instead of result.get('items').
+
 ## [0.86.1] - 2026-10-02
 
 - fix: Walk GSM phone folders recursively so a nested raw_wav_files export is found. _audio_files used iterdir, so a phone_number/raw_wav_files layout reported no audio at all and every GSM mode raised or enrolled nothing. The walk is now recursive within the phone folder, so the container is transparent and a recording still cannot cross into the neighbouring number.

@@ -175,6 +175,30 @@ def test_job_handle_phase_defaults_to_empty():
     assert JobHandle("benchmark", 4).snapshot()["phase"] == ""
 
 
+def test_job_handle_carries_playable_current_audio_url():
+    """`currentAudioUrl` follows the file under processing.
+
+    A job that cannot serve its audio (uploads, library batches) never grows
+    the field, so the progress card offers no dead player.
+    """
+    handle = JobHandle("analysis", 2, phase="analyze")
+    assert "currentAudioUrl" not in handle.snapshot()
+
+    handle.update(current="alice/one.wav", audio_url="/v1/data-sources/s1/audio?path=a")
+    snapshot = handle.snapshot()
+    assert snapshot["currentFile"] == "alice/one.wav"
+    assert snapshot["currentAudioUrl"] == "/v1/data-sources/s1/audio?path=a"
+
+    # Omitted keeps the last playable file; an empty string clears it.
+    handle.update(current="alice/two.wav")
+    assert handle.snapshot()["currentAudioUrl"] == "/v1/data-sources/s1/audio?path=a"
+    handle.update(current="alice/two.wav", audio_url="")
+    assert "currentAudioUrl" not in handle.snapshot()
+
+    handle.advance(current="alice/three.wav", audio_url="/v1/data-sources/s1/audio?path=c")
+    assert handle.snapshot()["currentAudioUrl"] == "/v1/data-sources/s1/audio?path=c"
+
+
 def test_job_handle_controllable_is_opt_in():
     benchmark = JobHandle("benchmark", 4)
     assert benchmark.snapshot()["controllable"] is False

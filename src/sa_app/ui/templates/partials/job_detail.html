@@ -19,6 +19,14 @@
       <progress value="{{ job.get('done', 0) }}" max="{{ job.get('total') }}">{{ job.get('done', 0) }} / {{ job.get('total') }}</progress>
       <p class="muted">{{ job.get('done', 0) }} / {{ job.get('total') }} · {{ job.get('percent', 0) }}%</p>
     {% endif %}
+    {# The recording under processing, when the running operation can serve
+       it: the operator can listen along while the run moves through the
+       batch instead of waiting for the finished result. #}
+    {% if job.get('currentAudioUrl') and not is_terminal %}
+      <audio class="audio-preview job-current-player" controls preload="none"
+             aria-label="{{ t('job.listen_current') }} {{ job.get('currentFile', '') }}"
+             src="{{ job.get('currentAudioUrl') }}">{{ t('result.audio_unsupported') }}</audio>
+    {% endif %}
     {# Outcome counters, under the progress bar and above the detail: a finished
        run otherwise only shows its raw JSON, so "what came of it" needs a scan
        the operator does not have to decode. The filter returns one shape for
@@ -181,13 +189,15 @@
       {% endif %}
       {# An enrollment run's per-speaker outcome. The batch result carries these rows,
    but until now they were only visible in the raw JSON below; a finished run is
-   also the natural way into each speaker's record. #}
-{% set enrolled_items = result.items if result is mapping and result.items is defined and result.items is not none else [] %}
+   also the natural way into each speaker's record. `result.get('items')`, not
+   `result.items`: on a mapping the latter resolves to the dict method, so the
+   table would never render. #}
+{% set enrolled_items = result.get('items') if result is mapping else [] %}
 {% if enrolled_items and enrolled_items is iterable and enrolled_items|length %}
   <div class="table-wrap result-table">
     <table>
       <caption class="sr-only">{{ t('job.enrolled_speakers') }}</caption>
-      <thead><tr><th scope="col">{{ t('result.col.speaker') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('spk.files') }}</th><th scope="col">{{ t('cat.ref.duration') }}</th><th scope="col">{{ t('job.enrolled_note') }}</th></tr></thead>
+      <thead><tr><th scope="col">{{ t('result.col.speaker') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('spk.files') }}</th><th scope="col">{{ t('cat.ref.duration') }}</th><th scope="col">{{ t('job.enrolled_note') }}</th><th scope="col">{{ t('cat.dup.listen') }}</th></tr></thead>
       <tbody>
         {% for item in enrolled_items %}
           <tr>
@@ -202,6 +212,29 @@
             <td>{{ item.fileCount }}</td>
             <td>{{ item.speechDurationSeconds | record_duration }}</td>
             <td>{% if item.error %}<span class="issue issue-crit">{{ item.error }}</span>{% elif item.warnings %}<small class="muted">{{ item.warnings | length }} {{ t('job.skipped_count') }}</small>{% else %}—{% endif %}</td>
+            {# The same listen-and-judge control the duplicate report has: play
+               a retained enrolment recording straight from the result list. #}
+            <td>
+              {% if item.referenceAudio %}
+                {% set speaker_url = '/ui/catalog/speakers/' ~ item.speakerId | urlencode ~ '/reference-audio/' %}
+                <audio class="audio-preview duplicate-player" controls preload="none"
+                       aria-label="{{ t('cat.dup.listen') }} {{ item.displayName or item.speakerId }}"
+                       src="{{ speaker_url }}{{ item.referenceAudio[0] | urlencode }}">{{ t('result.audio_unsupported') }}</audio>
+                {% if item.referenceAudio | length > 1 %}
+                  <label class="sr-only" for="job-recording-{{ item.speakerId | urlencode }}">{{ t('cat.dup.recording') }}</label>
+                  <select id="job-recording-{{ item.speakerId | urlencode }}" class="duplicate-recording-select"
+                          data-reference-player
+                          data-url-template="{{ speaker_url }}{{ '%s' }}"
+                          aria-label="{{ t('cat.dup.recording') }} {{ item.displayName or item.speakerId }}">
+                    {% for name in item.referenceAudio %}
+                      <option value="{{ name | urlencode }}"{% if loop.first %} selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                  </select>
+                {% endif %}
+              {% else %}
+                <small class="muted">{{ t('cat.dup.audio_missing') }}</small>
+              {% endif %}
+            </td>
           </tr>
         {% endfor %}
       </tbody>
