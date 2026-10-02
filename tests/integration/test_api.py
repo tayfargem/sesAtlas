@@ -1408,8 +1408,8 @@ def test_data_source_picker_and_moved_path_update(monkeypatch, tmp_path, demo_co
     original.mkdir()
     tone_factory("picked.wav", 440).replace(original / "sample.wav")
     app = create_app(demo_config)
-    api_module = __import__("sa_app.api.app", fromlist=["select_local_path"])
-    monkeypatch.setattr(api_module, "select_local_path", lambda *_: original)
+    sources_router = __import__("sa_app.api.routers.sources", fromlist=["select_local_path"])
+    monkeypatch.setattr(sources_router, "select_local_path", lambda *_: original)
 
     with TestClient(app) as client:
         picked = client.post("/v1/data-sources/select-path", json={"sourceType": "folder"})
