@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.23] - 2026-10-02
+
+- fix: Skip missing folders when listing benchmark datasets. list_benchmark_datasets called folder_inventory on every enabled folder source, so a registered source whose directory was deleted later broke the benchmark page and the /v1/benchmark-datasets endpoint with ValueError: Folder does not exist. The scan now skips sources whose folder inventory raises OSError or ValueError, so the page renders and only the usable datasets are offered; the underlying source record still surfaces its error where it is managed. A unit test pins the skip behaviour.
+
 ## [0.83.22] - 2026-10-02
 
 - maint: Move the analysis routes into their own router and close the split. The inference endpoints (embed, verify, identify, diarize, process, emotion), folder-source processing, the three batch-analysis entry points, the six job-control routes and the live-stream websocket (17 routes) move from create_app closures into sa_app/api/routers/analysis.py, sharing the inference dispatch and playback attachment from sa_app/api/runtime.py. create_app is now a pure composition root holding ServiceState, the middlewares, the lifespan and the include_router calls. The batch-phase test slows the upload destination on the router's own reference. Paths, request models, response keys and status codes are unchanged.

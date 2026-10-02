@@ -43,7 +43,12 @@ def list_benchmark_datasets(data_sources: Any) -> dict[str, Any]:
     for source in data_sources.list():
         if not source.get("enabled") or source.get("sourceType") != "folder":
             continue
-        inventory = folder_inventory(Path(source["path"]))
+        try:
+            inventory = folder_inventory(Path(source["path"]))
+        except (OSError, ValueError):
+            # A registered folder that has since been moved or deleted must not
+            # break the benchmark page; the operator can fix the source record.
+            continue
         rows = sum(item["fileCount"] for item in inventory if item["speakerId"] != "unassigned")
         if rows:
             datasets.append(
