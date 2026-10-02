@@ -2586,7 +2586,7 @@ async def start_benchmark_ui(request: Request, background_tasks: BackgroundTasks
             total=0,
             current="Yapılandırma hazırlanıyor…",
             phase="benchmark",
-            controllable=False,
+            controllable=True,
         )
     except JobBusyError:
         return fail(_busy_message(request), 409)

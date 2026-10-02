@@ -156,6 +156,7 @@ def execute_benchmark(
             handle.update(current="Koşum başlatılıyor…")
 
             def report_progress(done: int, total: int, current: str) -> None:
+                handle.checkpoint()
                 handle.update(done=done, total=total, current=Path(current).name)
 
             return run_benchmark(
@@ -211,6 +212,11 @@ def run_builtin_smoke_benchmark(
         candidate.enrollment.min_total_speech_seconds = 0.1
         candidate.enrollment.min_reference_speech_seconds = 0.1
         candidate.enrollment.max_total_speech_seconds = 10.0
+        # The synthetic 1 s clips would be rejected by the production duration/size
+        # floors (60 s in config/base.yaml); the smoke run only proves the pipeline
+        # is wired end to end, not that real audio meets registration policy.
+        candidate.audio.min_file_duration_seconds = 0.0
+        candidate.audio.min_file_size_bytes = 0
         candidate.benchmark.warmup_runs = int(options.get("warmupRuns", 0))
         candidate.benchmark.test_runs = int(options.get("testRuns", 4))
         return _builtin_smoke_body(candidate, options, handle)
@@ -257,10 +263,15 @@ def _builtin_smoke_body(
                 writer.writerow(["path", "speaker_id", "is_known"])
                 writer.writerows(manifest_rows)
             handle.update(total=candidate.benchmark.test_runs)
+
+            def report_progress(done: int, total: int, current: str) -> None:
+                handle.checkpoint()
+                handle.advance(current=Path(current).name)
+
             return run_benchmark(
                 runtime,
                 manifest,
-                progress_cb=lambda done, total, current: handle.advance(current=Path(current).name),
+                progress_cb=report_progress,
             )
         finally:
             runtime.close()
