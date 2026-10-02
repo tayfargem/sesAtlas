@@ -10,6 +10,11 @@ as the `requestId` correlation key. Pause/resume/cancel run on the existing cont
 cancelled jobs report `cancelled`, failed jobs `failed`. Audio, embedding and identity data
 are never written to the snapshot.
 
+The single job slot is watched: a handle whose owning thread has died is released at the
+next `begin` or progress poll and reported `failed`, so a lost worker cannot wedge every
+later heavy operation behind `JOB_BUSY`. Still-running rows left by a previous process are
+marked `failed` when the store opens after a restart.
+
 The `sa_app.api.audit` logger also writes every HTTP request as a JSON audit record
 (`requestId`, method, path, status, duration, `jobId` when present). Records contain no
 request/response body, audio, embedding or identity data.

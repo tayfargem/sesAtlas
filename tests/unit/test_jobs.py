@@ -9,6 +9,7 @@ from sa_app.api.jobs import (
     JobHandle,
     JobManager,
 )
+from sa_app.api.persistent_jobs import JobStore
 
 
 def test_job_handle_snapshot_reports_progress_and_staleness():
@@ -228,3 +229,67 @@ def test_job_manager_begin_carries_controllable():
     assert manager.snapshot() is not None
     assert manager.snapshot()["controllable"] is True
     manager.finish()
+
+
+def test_job_manager_releases_slot_whose_owner_thread_died():
+    manager = JobManager()
+    begun = threading.Event()
+
+    def owner() -> None:
+        manager.begin("benchmark", 3)
+        begun.set()
+
+    thread = threading.Thread(target=owner, daemon=True)
+    thread.start()
+    assert begun.wait(timeout=5), "owner must reach begin"
+    thread.join(timeout=5)
+    assert thread.is_alive() is False
+
+    handle = manager.begin("enroll", 1)
+    assert handle.snapshot()["kind"] == "enroll"
+    manager.finish()
+
+
+def test_job_manager_keeps_slot_whose_owner_thread_is_alive():
+    manager = JobManager()
+    begun = threading.Event()
+    release = threading.Event()
+
+    def owner() -> None:
+        manager.begin("benchmark", 3)
+        begun.set()
+        release.wait(timeout=5)
+
+    thread = threading.Thread(target=owner, daemon=True)
+    thread.start()
+    assert begun.wait(timeout=5), "owner must reach begin"
+
+    assert manager.snapshot()["kind"] == "benchmark"
+    with pytest.raises(JobBusyError):
+        manager.begin("enroll", 1)
+
+    release.set()
+    thread.join(timeout=5)
+
+
+def test_job_manager_snapshot_releases_wedged_slot_and_marks_it_failed(tmp_path):
+    store = JobStore(tmp_path / "jobs.db")
+    manager = JobManager(store)
+    begun = threading.Event()
+    job_ids: list[str] = []
+
+    def owner() -> None:
+        handle = manager.begin("benchmark", 3, request_id="req-wedged")
+        job_ids.append(handle.job_id)
+        begun.set()
+
+    thread = threading.Thread(target=owner, daemon=True)
+    thread.start()
+    assert begun.wait(timeout=5), "owner must reach begin"
+    thread.join(timeout=5)
+
+    assert manager.snapshot() is None
+    snapshot = store.get(job_ids[0])
+    assert snapshot is not None
+    assert snapshot["state"] == "failed"
+    assert snapshot["error"] == "Job was wedged by a dead worker thread and has been released"

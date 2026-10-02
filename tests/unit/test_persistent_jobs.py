@@ -60,3 +60,23 @@ def test_job_store_retains_result_and_cancelled_terminal_state(tmp_path):
     paused_snapshot = store.get(paused.job_id)
     assert paused_snapshot is not None
     assert paused_snapshot["state"] == "failed"
+
+
+def test_job_store_fail_orphans_marks_running_rows_from_a_dead_process(tmp_path):
+    store = JobStore(tmp_path / "jobs.db")
+    first = JobManager(store)
+    orphan = first.begin("enroll", 1, request_id="req-orphan")
+
+    second = JobManager(store)
+    done = second.begin("benchmark", 1, request_id="req-done")
+    second.finish()
+    assert store.get(done.job_id)["state"] == "completed"
+
+    reaped = store.fail_orphans("Job was interrupted by an application restart")
+
+    assert reaped == 1
+    orphaned = store.get(orphan.job_id)
+    assert orphaned is not None
+    assert orphaned["state"] == "failed"
+    assert orphaned["error"] == "Job was interrupted by an application restart"
+    assert store.get(done.job_id)["state"] == "completed"

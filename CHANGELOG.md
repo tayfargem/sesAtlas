@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.90.0] - 2026-10-03
+
+- feat: Watchdog frees a job slot wedged by a dead worker. JobManager releases a handle whose owning thread has died at the next begin or progress poll and reports it failed, and JobStore.fail_orphans marks still-running rows from a previous process as failed when the store opens, so a lost worker or a restart can no longer wedge every heavy operation behind JOB_BUSY.
+
 ## [0.89.7] - 2026-10-03
 
 - maint: Replace the global simhash cache with an instance-scoped coder. SimhashCoder owns the result cache per search backend so concurrent index instances and tests can no longer observe each other's entries; simhash_codes stays as the pure uncached computation and metric_scores and score_speaker accept an optional coder.

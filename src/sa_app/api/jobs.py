@@ -73,6 +73,7 @@ class JobHandle:
         self.state = "running"
         self.paused = False
         self.cancelled = False
+        self.owner_ident = threading.get_ident()
         self._lock = threading.Lock()
         self._condition = threading.Condition(self._lock)
 
@@ -218,12 +219,29 @@ class JobHandle:
 
 
 class JobManager:
-    """Single-slot registry of the currently running heavy operation."""
+    """Single-slot registry of the currently running heavy operation.
+
+    The slot is watched lazily: ``begin`` and ``snapshot`` first release a
+    handle whose owning thread has died, so a worker lost mid-job (a hard
+    crash or a code path that skipped ``finish``) wedges the slot only until
+    the next heavy request or progress poll instead of until restart.
+    """
 
     def __init__(self, store: JobStore | None = None) -> None:
         self._lock = threading.Lock()
         self._handle: JobHandle | None = None
         self._store = store
+
+    def _release_if_wedged(self) -> None:
+        with self._lock:
+            handle = self._handle
+            if handle is None or any(
+                thread.ident == handle.owner_ident for thread in threading.enumerate()
+            ):
+                return
+            self._handle = None
+        handle.fail("Job was wedged by a dead worker thread and has been released")
+        handle.complete()
 
     def begin(
         self,
@@ -234,6 +252,7 @@ class JobManager:
         controllable: bool = False,
         request_id: str = "-",
     ) -> JobHandle:
+        self._release_if_wedged()
         with self._lock:
             if self._handle is not None:
                 raise JobBusyError(
@@ -278,6 +297,7 @@ class JobManager:
             handle.stop()
 
     def snapshot(self) -> dict[str, Any] | None:
+        self._release_if_wedged()
         with self._lock:
             handle = self._handle
         return handle.snapshot() if handle is not None else None
