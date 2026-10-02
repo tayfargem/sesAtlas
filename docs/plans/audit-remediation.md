@@ -35,15 +35,15 @@ listed here was judged fine as-is, or is already tracked elsewhere.
   actions, the enrollment inventory scan and the filter preview now run their blocking
   work off the event loop (`auto-merge` and the background job runners already did).
 
-## Stage 3 — config and error-contract integrity (`fix`)
+## Stage 3 — config and error-contract integrity (`fix`) — item 3 landed; items 1–2 are being implemented by the concurrent session
 
-- `embedding.model` is honored only by RedimNet2; campplus/ecapa hardcode their model IDs
-  and silently ignore the typed knob. Pass the config value through, keeping the current IDs
-  as defaults.
-- `search/factory.py` decides rebuild-vs-fail by matching English substrings of `ValueError`
-  messages raised elsewhere. Raise/inspect the typed `SearchIndexMismatchError` instead.
-- `resolve_process_source` picks 404-vs-422 by matching the Turkish substring `bulunamadı`
-  in a `SourcePathError`. Type the distinction on the exception instead.
+- `embedding.model` honored only by RedimNet2 — the concurrent session is landing the
+  campplus/ecapa model-name mapping in the working tree; left to it to avoid a collision.
+- `search/factory.py` substring-matched error classification — same: the concurrent
+  session is switching it to typed exceptions.
+- ~~`resolve_process_source` picks 404-vs-422 by matching the Turkish substring
+  `bulunamadı`~~ — fixed: `SourceNotFoundError` (a `SourcePathError` subclass) marks the
+  missing-file case and the call site maps it to 404, every other path error to 422.
 
 ## Stage 4 — test and gate quality (`test`)
 

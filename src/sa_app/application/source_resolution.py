@@ -15,7 +15,16 @@ class SourceExpiredError(SourceResolutionError):
 
 
 class SourcePathError(SourceResolutionError):
-    """Raised when a source path escapes its approved root or is missing."""
+    """Raised when a source path escapes its approved root or is not usable."""
+
+
+class SourceNotFoundError(SourcePathError):
+    """Raised when a source path resolves correctly but the file is gone.
+
+    Callers map this to 404 while every other :class:`SourcePathError` is a
+    client error (422); the distinction is typed rather than read back out of
+    the message text.
+    """
 
 
 class PlaybackSource(Protocol):
@@ -51,7 +60,7 @@ def resolve_process_source(
         if candidate != resolved_root and not candidate.is_relative_to(resolved_root):
             raise SourcePathError("Ses yolu saklama alanının dışında")
         if not candidate.is_file():
-            raise SourcePathError("Saklanan ses dosyası bulunamadı")
+            raise SourceNotFoundError("Saklanan ses dosyası bulunamadı")
         return candidate
 
     if not raw_path:
