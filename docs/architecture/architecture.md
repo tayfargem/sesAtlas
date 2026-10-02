@@ -54,8 +54,8 @@ The order below explains the layers and today's target packages together:
     belongs to `sa_app.orchestration`.
 11. `data_sources.py` (`sa_app`): local folder/SQLite source catalog, inventory and safe
     file resolution.
-12. `api/` (REST + FastAPI web UI), `ui/` (Jinja templates, static assets and transitional
-    legacy page assets), `cli/`, `benchmark/` (`sa_app`): the external surfaces.
+12. `api/` (REST + FastAPI web UI), `ui/` (Jinja templates and static assets), `cli/`,
+    `benchmark/` (`sa_app`): the external surfaces.
 
 `sa_app.streaming.live_stream` (the telephony/IVR frame handler) cannot stay in `sa_core`:
 it drives both the speaker pipeline and the emotion service, so it belongs to the host

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.89.3] - 2026-10-02
+
+- docs: Simplify the interface docs: keep contracts, drop stale narrative. api-and-ui.md shrinks from 754 to 326 lines. The endpoint reference table, the job/checkpoint contract, the live-stream contract, the settings contract and the security boundary keep their content; the long per-screen debugging narratives (HTMX hx-target/innerHTML stories, duplicated subprocess and thread-budget paragraphs, and 'previously/now' changelog asides) are removed or reduced to one-line pointers to the owning section. The sidebar history entry leaves Open decisions and becomes a Decided-since note, and ui-standard.md §8 no longer restates the per-screen behaviour that api-and-ui.md owns. architecture.md drops the stale 'transitional legacy page assets' mention.
+
 ## [0.89.2] - 2026-10-02
 
 - docs: English documentation pass: translate, deduplicate, and fill gaps. Every reference document (architecture, engines, interface, operations, artifacts) is now in English, matching docs/README.md. The SpeakerEngine package-boundary section lives once in engines/README.md instead of being copy-pasted into four engine docs; the call-center and Platt-calibration paragraphs in diarization/identification now link to their home sections; the subprocess-inference and thread-budget paragraphs in api-and-ui.md link to architecture.md. The hybrid similarity metric is explained (SimHash binary codes, hamming similarity, hybrid formula and FAISS/NumPy parity), additional search.* keys (rerank_top_m, reference_top_k, centroid_top_k, max_candidate_speakers, simhash_bits/seed, l2_transform, require_calibration) and the startup calibration artifact are documented, and known-limitations.md carries the Status verified stamp.
