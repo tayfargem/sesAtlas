@@ -24,29 +24,36 @@ _STYLE_SWAPS = {
     "#ffa": "#ffa94d",  # legend swatch: partial
 }
 
-#: Injected into every HTML page; colors the percentage cells the index tables
-#: emit as ``<td data-ratio="covered total">XX.X%</td>``.
-_CELL_STYLE = """
+#: Injected into every HTML page; colors each index row (module/function) by
+#: its Total coverage, so the result reads top-to-bottom instead of per cell.
+_ROW_STYLE = """
 /* sesatlas-theme-start */
-td[data-ratio].cov-high { background: #c6f3c6; }
-td[data-ratio].cov-mid { background: #ffe3a3; }
-td[data-ratio].cov-low { background: #ffc2c2; }
+tr.cov-row-high td { background: #c6f3c6; }
+tr.cov-row-mid td { background: #ffe3a3; }
+tr.cov-row-low td { background: #ffc2c2; }
 /* sesatlas-theme-end */
 """
 
-_RATIO_CELL = re.compile(r'<td data-ratio="\d+ \d+">([\d.]+)%</td>')
+_PERCENT_CELL = re.compile(r'<td [^>]*data-ratio="\d+ \d+">([\d.]+)%</td>')
+_TR_REGION = re.compile(r'<tr class="(region|total)">(.*?)</tr>', re.DOTALL)
+_OLD_CELL_CLASS = re.compile(r' class="cov-(high|mid|low)"(?=[^>]*data-ratio)')
 
 
-def _cell_class(percent: float) -> str:
+def _row_class(percent: float) -> str:
     if percent >= 90.0:
-        return "cov-high"
+        return "cov-row-high"
     if percent >= 60.0:
-        return "cov-mid"
-    return "cov-low"
+        return "cov-row-mid"
+    return "cov-row-low"
 
 
-def _theme_cell(match: re.Match[str]) -> str:
-    return match.group(0).replace("<td ", f'<td class="{_cell_class(float(match.group(1)))}" ', 1)
+def _theme_row(match: re.Match[str]) -> str:
+    kind, body = match.group(1), match.group(2)
+    percents = _PERCENT_CELL.findall(body)
+    if not percents:
+        return match.group(0)
+    # The last ratio cell is the row's Total coverage column.
+    return f'<tr class="{kind} {_row_class(float(percents[-1]))}">{body}</tr>'
 
 
 def main() -> int:
@@ -59,14 +66,20 @@ def main() -> int:
         for old, new in _STYLE_SWAPS.items():
             text = text.replace(old, new)
         css.write_text(text, encoding="utf-8")
-    pages = 0
     for page in root.glob("*.html"):
         text = page.read_text(encoding="utf-8")
-        if "sesatlas-theme-start" not in text:
-            text = text.replace("</head>", f"<style>{_CELL_STYLE}</style></head>", 1)
-        text, count = _RATIO_CELL.subn(_theme_cell, text)
+        # Drop the previous pass' injected style block and per-cell classes so
+        # reruns stay idempotent.
+        text = re.sub(
+            r"<style>\n/\* sesatlas-theme-start \*/.*?/\* sesatlas-theme-end \*/\n</style>",
+            "",
+            text,
+            flags=re.DOTALL,
+        )
+        text = _OLD_CELL_CLASS.sub("", text)
+        text = _TR_REGION.sub(_theme_row, text)
+        text = text.replace("</head>", f"<style>{_ROW_STYLE}</style></head>", 1)
         page.write_text(text, encoding="utf-8")
-        pages += 1 if count or "sesatlas-theme-start" in text else 0
     stylesheets = len(list(root.glob("style_*.css")))
     print(f"Themed {stylesheets} stylesheet(s) and the HTML pages in {root}/")
     return 0
