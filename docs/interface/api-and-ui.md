@@ -20,9 +20,13 @@ separate browser session-cookie flow at this stage. The token comes from the env
 variable named by `api.auth_token_env`, never from the YAML. `/health`, `/ready`, OpenAPI
 and docs paths stay public.
 
-`api.cors_origins` limits CORS headers to the listed origins; `api.rate_limit_requests`
-enforces a per-IP windowed limit (`429 RATE_LIMITED` + `Retry-After`; `OPTIONS` preflights
-are not counted). Defaults keep both off in development/demo.
+`api.cors_origins` limits CORS headers to the listed origins; CORS runs outside
+authentication, so preflights need no bearer token and 401/429 responses still carry
+CORS headers. `api.rate_limit_requests` enforces a per-IP windowed limit
+(`429 RATE_LIMITED` + `Retry-After`; `OPTIONS` preflights are not counted). Tracked
+per-IP windows are capped at `api.rate_limit_max_clients`; the least recently active
+client is dropped first, so address churn cannot grow memory. Defaults keep CORS and
+rate limiting off in development/demo.
 
 ## Web screens
 

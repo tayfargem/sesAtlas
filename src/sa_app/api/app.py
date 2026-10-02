@@ -28,6 +28,7 @@ from .exception_handlers import register_handlers
 from .jobs import JobManager
 from .persistent_jobs import JobStore
 from .playback import PlaybackStore
+from .rate_limit import RateLimiter
 from .routers.analysis import router as analysis_router
 from .routers.enrollment import router as enrollment_router
 from .routers.playback import router as playback_router
@@ -138,39 +139,29 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     application.state.job_store = job_store
     application.state.data_sources = data_sources
     application.state.playback = playback
-    if selected.api.cors_origins:
-        application.add_middleware(
-            CORSMiddleware,
-            allow_origins=selected.api.cors_origins,
-            allow_credentials=False,
-            allow_methods=["*"],
-            allow_headers=["*"],
-        )
-    rate_limit_state: dict[str, list[float]] = {}
-    rate_limit_lock = RLock()
+    rate_limiter = RateLimiter()
 
     @application.middleware("http")
     async def rate_limit_middleware(request: Request, call_next):
         if request.method == "OPTIONS":
             return await call_next(request)
-        limit = state.config.api.rate_limit_requests
-        if limit <= 0:
+        settings = state.config.api
+        if settings.rate_limit_requests <= 0:
             return await call_next(request)
-        now = time.monotonic()
-        window = state.config.api.rate_limit_window_seconds
         client = request.client.host if request.client else "unknown"
-        with rate_limit_lock:
-            timestamps = [item for item in rate_limit_state.get(client, []) if item > now - window]
-            if len(timestamps) >= limit:
-                retry_after = max(1, int(now - timestamps[0] + window))
-                response = JSONResponse(
-                    status_code=429,
-                    content={"error": "RATE_LIMITED", "detail": "Too many requests"},
-                    headers={"Retry-After": str(retry_after)},
-                )
-                return response
-            timestamps.append(now)
-            rate_limit_state[client] = timestamps
+        retry_after = rate_limiter.check(
+            client,
+            time.monotonic(),
+            limit=settings.rate_limit_requests,
+            window_seconds=settings.rate_limit_window_seconds,
+            max_clients=settings.rate_limit_max_clients,
+        )
+        if retry_after is not None:
+            return JSONResponse(
+                status_code=429,
+                content={"error": "RATE_LIMITED", "detail": "Too many requests"},
+                headers={"Retry-After": str(retry_after)},
+            )
         return await call_next(request)
 
     @application.middleware("http")
@@ -192,6 +183,15 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 headers={"WWW-Authenticate": "Bearer"},
             )
         return await call_next(request)
+
+    if selected.api.cors_origins:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=selected.api.cors_origins,
+            allow_credentials=False,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
 
     application.mount("/ui/assets", StaticFiles(directory=STATIC_DIR), name="ui_assets")
     application.include_router(ui_router)
