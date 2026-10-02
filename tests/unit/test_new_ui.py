@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sa_app.api.app import create_app
 from sa_app.api.serializers import serialize
 from sa_app.api.workflows import safe_ui_result
+from sa_app.benchmark import save_benchmark_run
 
 
 def _readiness_counts(page: str) -> tuple[int, int]:
@@ -1025,6 +1026,106 @@ def test_catalog_and_admin_views_render_and_manage_speaker(demo_config, tmp_path
             follow_redirects=False,
         )
         assert applied.status_code == 303
+
+
+def _benchmark_report(**overrides) -> dict:
+    report = {
+        "model": "fake_deterministic",
+        "files": 2,
+        "top1Accuracy": 0.5,
+        "knownRecall": 0.5,
+        "unknownRejectionRate": 1.0,
+        "falseIdentificationRate": 0.0,
+        "processingErrors": 0,
+        "knownRows": 2,
+        "unknownRows": 0,
+        "p50Ms": 10.0,
+        "p95Ms": 20.0,
+        "p99Ms": 30.0,
+        "wallClockSeconds": 1.0,
+        "rtf": 0.1,
+        "filesPerSecond": 2.0,
+        "audioSecondsPerSecond": 10.0,
+        "decisionReasons": {"MATCH": 1},
+        "similarityStats": {"min": 0.1, "mean": 0.5, "max": 0.9},
+        "perSpeaker": [
+            {
+                "speakerId": "alice",
+                "attempts": 2,
+                "correct": 1,
+                "unknownReturned": 0,
+                "avgSimilarity": 0.5,
+            }
+        ],
+        "thresholdBlocked": {"count": 1, "avgBestScore": 0.4},
+        "topConfusions": [
+            {"expected": "alice", "returned": "bob", "count": 1, "avgSimilarity": 0.5}
+        ],
+        "failedFiles": [],
+        "catalog": {
+            "modelKey": "fake_deterministic",
+            "enrolledSpeakers": ["alice"],
+            "coverage": {"expectedCount": 1, "enrolledOverlap": 1, "missingFromCatalog": []},
+        },
+    }
+    report.update(overrides)
+    return report
+
+
+def test_benchmark_history_lists_scores_and_opens_detail_page(demo_config, tmp_path):
+    """The benchmark page lists finished runs with their scores, and each run
+    opens a detail page showing the settings and results it was produced with."""
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text(
+        "path,speaker_id,is_known\n" f"{tmp_path / 'a.wav'},alice,true\n",
+        encoding="utf-8",
+    )
+    record = save_benchmark_run(_benchmark_report(), demo_config, manifest)
+    run_id = record["id"]
+
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get("/ui/admin/benchmarks")
+        assert page.status_code == 200
+        assert run_id in page.text
+        assert "fake_deterministic" in page.text
+        assert "50.0%" in page.text
+        assert f'href="/ui/admin/benchmarks/{run_id}"' in page.text
+
+        detail = client.get(f"/ui/admin/benchmarks/{run_id}")
+        assert detail.status_code == 200
+        assert "Sonuç skorları" in detail.text
+        assert "Koşum ayarları" in detail.text
+        assert "Bu koşunun tam yapılandırması" in detail.text
+        assert "alice" in detail.text
+
+        missing = client.get("/ui/admin/benchmarks/20990101T000000000000Z-deadbeef")
+        assert missing.status_code == 404
+
+
+def test_benchmark_detail_lists_each_scale_of_a_scaling_run(demo_config, tmp_path):
+    """A scaling record holds one report per scale; the detail page shows every
+    scale's own scores instead of a single headline."""
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text(
+        "path,speaker_id,is_known\n" f"{tmp_path / 'a.wav'},alice,true\n",
+        encoding="utf-8",
+    )
+    report = {
+        "model": "fake_deterministic",
+        "scales": [
+            _benchmark_report(files=1, top1Accuracy=1.0),
+            _benchmark_report(files=2, top1Accuracy=0.25),
+        ],
+    }
+    record = save_benchmark_run(report, demo_config, manifest, kind="scaling", scales=[1, 2])
+    run_id = record["id"]
+
+    with TestClient(create_app(demo_config)) as client:
+        detail = client.get(f"/ui/admin/benchmarks/{run_id}")
+        assert detail.status_code == 200
+        assert "Ölçek (dosya)" in detail.text
+        assert "100.0%" in detail.text
+        assert "25.0%" in detail.text
 
 
 def test_admin_runtime_settings_swaps_region_without_full_reload(demo_config, tmp_path):

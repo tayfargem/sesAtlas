@@ -34,7 +34,11 @@ Her üst seviye benchmark çağrısı `benchmark.history_directory` altında tek
 oluşturur. Kayıt; başlangıç/bitiş zamanı, toplam süre, test ve enrollment manifestlerinin mutlak
 yolu/SHA-256 değeri/satır ve kolon kapsamı, kullanılan tam config ve ham raporu içerir.
 `/ui/admin/benchmarks` bu kayıtları `GET /v1/benchmarks` üzerinden okuyarak doğruluk,
-p95 gecikme, RTF, throughput ve hata oranlarını gösterir. Aynı ekran, veri seti seçimi ve
+p95 gecikme, RTF, throughput ve hata oranlarını gösterir. Geçmiş tablosu her koşum için
+model, dosya sayısı, Top-1 başarısı ve bilinmeyen reddi sütunlarını taşır; bir kayda
+tıklamak `/ui/admin/benchmarks/{id}` detay sayfasını açar (skorlar, koşum ayarları,
+veri kapsamı, konuşmacı bazlı sonuçlar, karışanlar, okunamayan dosyalar, ham rapor).
+Aynı ekran, veri seti seçimi ve
 metric/eşik/margin ayarlarıyla yeni bir benchmark koşumu başlatır; koşum arka plan iş kartı
 olarak canlı ilerler ve bittiğinde geçmiş listesine yeni kayıt eklenir. Geçmiş tablosundan
 kayıtlar silinebilir, çöp bölümüne taşınanlar geri alınabilir.

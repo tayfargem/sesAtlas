@@ -133,32 +133,36 @@
       <div class="table-wrap">
         <table>
           <caption class="sr-only">{{ t('adm.benchmarks') }}</caption>
-          <thead><tr><th scope="col">{{ t('adm.col.id') }}</th><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('adm.col.started') }}</th><th scope="col">{{ t('adm.col.duration') }}</th><th scope="col"></th></tr></thead>
+          <thead><tr><th scope="col">{{ t('adm.col.id') }}</th><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('bench.col.model') }}</th><th scope="col">{{ t('spk.files') }}</th><th scope="col">{{ t('bench.score') }}</th><th scope="col">{{ t('bench.rejection') }}</th><th scope="col">{{ t('adm.col.started') }}</th><th scope="col">{{ t('adm.col.duration') }}</th><th scope="col"></th></tr></thead>
           <tbody>
             {% for run in benchmark_runs %}
-              <tr><th scope="row"><a href="/ui/admin/benchmarks?run={{ run.id | urlencode }}">{{ run.id }}</a></th><td>{{ run.kind }}</td><td>{{ run.startedAt }}</td><td>{{ run.durationSeconds | duration }}</td><td><form method="post" action="/ui/admin/benchmarks/{{ run.id | urlencode }}/delete"><button class="button danger compact-button" type="submit">{{ t('common.delete') }}</button></form></td></tr>
+              <tr>
+                <th scope="row"><a href="/ui/admin/benchmarks/{{ run.id | urlencode }}">{{ run.id }}</a></th>
+                <td>{{ run.kind }}</td>
+                <td>{{ run.model or '—' }}</td>
+                <td>{{ run.files if run.files is not none else '—' }}</td>
+                <td>{% if run.top1Accuracy is not none %}{{ (run.top1Accuracy * 100) | round(1) }}%{% else %}—{% endif %}</td>
+                <td>{% if run.unknownRejectionRate is not none %}{{ (run.unknownRejectionRate * 100) | round(1) }}%{% else %}—{% endif %}</td>
+                <td>{{ run.startedAt }}</td>
+                <td>{{ run.durationSeconds | duration }}</td>
+                <td><form method="post" action="/ui/admin/benchmarks/{{ run.id | urlencode }}/delete"><button class="button danger compact-button" type="submit">{{ t('common.delete') }}</button></form></td>
+              </tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
     {% else %}<div class="empty-state"><h2>{{ t('adm.bench_empty.title') }}</h2><p>{{ t('adm.bench_empty.help') }}</p></div>{% endif %}
   </section>
-  {% if selected_run %}
-    <section class="card benchmark-detail-card">
-      <div class="card-heading"><div><p class="eyebrow">{{ t('adm.detail') }}</p><h2>{{ selected_run.id }}</h2></div><a class="button secondary" href="/ui/admin/benchmarks">{{ t('cat.close') }}</a></div>
-      <pre class="result-json">{{ selected_run | tojson(indent=2) }}</pre>
-    </section>
-  {% endif %}
   {% if trashed_runs %}
     <section class="card">
       <div class="card-heading"><div><p class="eyebrow">{{ t('adm.bench.trashed') }}</p><h2>{{ t('adm.bench.trashed_title') }}</h2></div></div>
       <div class="table-wrap">
         <table>
           <caption class="sr-only">{{ t('adm.bench.trashed_title') }}</caption>
-          <thead><tr><th scope="col">{{ t('adm.col.id') }}</th><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('adm.col.started') }}</th><th scope="col"></th></tr></thead>
+          <thead><tr><th scope="col">{{ t('adm.col.id') }}</th><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('bench.col.model') }}</th><th scope="col">{{ t('bench.score') }}</th><th scope="col">{{ t('adm.col.started') }}</th><th scope="col"></th></tr></thead>
           <tbody>
             {% for run in trashed_runs %}
-              <tr><th scope="row">{{ run.id }}</th><td>{{ run.kind }}</td><td>{{ run.startedAt }}</td><td><form method="post" action="/ui/admin/benchmarks/{{ run.id | urlencode }}/restore"><button class="button secondary compact-button" type="submit">{{ t('cat.restore') }}</button></form></td></tr>
+              <tr><th scope="row">{{ run.id }}</th><td>{{ run.kind }}</td><td>{{ run.model or '—' }}</td><td>{% if run.top1Accuracy is not none %}{{ (run.top1Accuracy * 100) | round(1) }}%{% else %}—{% endif %}</td><td>{{ run.startedAt }}</td><td><form method="post" action="/ui/admin/benchmarks/{{ run.id | urlencode }}/restore"><button class="button secondary compact-button" type="submit">{{ t('cat.restore') }}</button></form></td></tr>
             {% endfor %}
           </tbody>
         </table>

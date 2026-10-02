@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.89.0] - 2026-10-02
+
+- feat: Benchmark scores in history list and a per-run detail page. The benchmark history table now carries model, file count, Top-1 accuracy and unknown-rejection columns, and each run opens /ui/admin/benchmarks/{id}: a dedicated page with the run's scores, settings (key values plus the full configuration snapshot), data scope, per-speaker results, top confusions, failed files and the raw report. Scaling and model-comparison records list every sub-run.
+
 ## [0.88.1] - 2026-10-02
 
 - fix: Link every catalog speaker row to its detail page. The detail page worked but the catalog's speaker table never pointed at it: the only link sat inside the inline reference card, which renders solely when the URL carries ?speaker=<id>, so a scan of the catalog offered no route to a speaker's own record and reaching it took a second click. Each row now carries the Open detail link in its actions cell, in the shared speakers partial so the live search's swapped copy offers it too.
