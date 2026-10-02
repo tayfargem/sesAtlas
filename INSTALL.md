@@ -15,7 +15,7 @@ The following Linux packages must be installed before setting up SesAtlas:
 On Debian/Ubuntu install them with:
 
 ```bash
-sudo xargs -a system-requirements.txt apt-get install -y
+sudo apt-get install -y libsndfile1 ffmpeg git
 ```
 
 The installer automatically checks for these packages and prints a warning if any are

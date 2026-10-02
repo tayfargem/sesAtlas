@@ -66,6 +66,10 @@ def _browser_form(config: ApplicationConfig) -> dict[str, Any]:
 WITHHELD = {
     "app.mode": "no code path reads it; every module is served at once, so a mode "
     "dropdown would be a switch that changes nothing",
+    "logging.save_intermediate_results": "deprecated and inert: nothing in the "
+    "application reads it; the section survives only so saved configurations load",
+    "logging.save_embeddings": "deprecated and inert: nothing in the application "
+    "reads it; the section survives only so saved configurations load",
 }
 
 
@@ -213,6 +217,20 @@ def test_unparsable_advanced_value_is_reported_against_its_key(demo_config) -> N
 
     assert response.status_code == 422
     assert "search.top_k" in response.text
+
+
+def test_missing_advanced_key_is_rejected_rather_than_reset(demo_config) -> None:
+    form = _browser_form(demo_config)
+    form.pop("api.thread_budget")
+    with TestClient(create_app(demo_config)) as client:
+        response = client.post(
+            "/ui/admin/settings/advanced", data={**form, "action": "apply"}
+        )
+        active = client.get("/v1/config").json()["config"]
+
+    assert response.status_code == 422
+    assert "api.thread_budget" in response.text
+    assert active == demo_config.model_dump(mode="json")
 
 
 def test_advanced_save_writes_the_local_gui_state_file(demo_config, tmp_path, monkeypatch) -> None:

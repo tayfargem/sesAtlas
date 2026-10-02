@@ -135,7 +135,6 @@ speaker-recognition --config config/base.yaml \
   --set diarization.enabled=true \
   --set embedding.device=cuda \
   --set emotion.model=emotion2vec_plus_large --set emotion.device=cuda \
-  --set logging.save_intermediate_results=true \
   diarize call.wav
 
 speaker-recognition --config config/base.yaml \

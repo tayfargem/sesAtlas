@@ -34,7 +34,7 @@ flowchart TD
 
 ## Quick start
 
-Requires **Python 3.12**. Model weights are not stored in Git.
+Requires **Python 3.11 or 3.12**. Model weights are not stored in Git.
 
 ```bash
 python -m venv .venv

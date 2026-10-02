@@ -56,7 +56,18 @@ _TRUTHY = {"1", "true", "yes", "on"}
 #: key stays in the schema because the shipped profiles and every saved
 #: `.gui-local.json` set it, and `StrictModel` forbids unknown keys, so removing it
 #: would break loading those files rather than silence a dead option.
-NOT_EDITABLE: frozenset[str] = frozenset({"app.mode"})
+#:
+#: The deprecated ``logging.*`` switches are withheld for the opposite reason: nothing
+#: in the application reads them, so offering them as controls would be a dead option.
+#: The section stays in the schema so saved configurations keep loading and disappears
+#: from them the next time the admin screen writes the file.
+NOT_EDITABLE: frozenset[str] = frozenset(
+    {
+        "app.mode",
+        "logging.save_intermediate_results",
+        "logging.save_embeddings",
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -356,5 +367,7 @@ def merge_advanced_form(config: ApplicationConfig, form: Mapping[str, Any]) -> d
     """
     merged = config.model_dump(mode="json")
     for entry in iter_advanced_fields(merged):
+        if entry.kind != KIND_CHECKBOX and entry.path not in form:
+            raise ValueError(f"{entry.path} was not submitted")
         _assign(merged, entry.path, _coerce(entry, form.get(entry.path, "")))
     return merged
