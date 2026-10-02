@@ -857,11 +857,14 @@ CATALOG: dict[str, dict[str, str]] = {
     "adm.bench.min_duration": {"tr": "Asgari süre (sn)", "en": "Minimum duration (s)"},
     "adm.bench.max_duration": {"tr": "Azami süre (sn)", "en": "Maximum duration (s)"},
     "adm.bench.min_size": {"tr": "Asgari dosya boyutu (bayt)", "en": "Minimum file size (bytes)"},
-    "adm.bench.samples_per_speaker": {
-        "tr": "Konuşmacı başına örnek sayısı",
-        "en": "Samples per speaker",
+    "adm.bench.limit_kind": {"tr": "Sınır türü", "en": "Limit type"},
+    "adm.bench.limit_per_speaker": {"tr": "Konuşmacı başına dosya", "en": "Files per speaker"},
+    "adm.bench.limit_max_files": {"tr": "Toplam azami dosya", "en": "Max total files"},
+    "adm.bench.limit_max_duration": {
+        "tr": "Toplam azami süre (sn)",
+        "en": "Max total duration (s)",
     },
-    "adm.bench.all_remaining": {"tr": "Hepsi", "en": "All"},
+    "adm.bench.limit_value": {"tr": "Sınır değeri", "en": "Limit"},
     "adm.bench.strategy": {"tr": "Örnek seçimi", "en": "Sample selection"},
     "adm.bench.strategy_longest": {"tr": "En uzunlar", "en": "Longest"},
     "adm.bench.strategy_median": {"tr": "Ortanca uzunluklar", "en": "Median length"},

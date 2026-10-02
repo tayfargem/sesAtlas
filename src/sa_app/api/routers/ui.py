@@ -2587,11 +2587,16 @@ async def start_benchmark_ui(request: Request, background_tasks: BackgroundTasks
             ("min_duration_seconds", "minDurationSeconds"),
             ("max_duration_seconds", "maxDurationSeconds"),
             ("min_size_bytes", "minSizeBytes"),
-            ("samples_per_speaker", "samplesPerSpeaker"),
         ):
             value = str(form.get(field, "")).strip()
             if value:
                 scope[key] = value
+        limit_kind = str(form.get("limit_kind", "per_speaker")).strip()
+        if limit_kind:
+            scope["limitKind"] = limit_kind
+        limit_value = str(form.get("limit_value", "")).strip()
+        if limit_value:
+            scope["limitValue"] = limit_value
         strategy = str(form.get("sample_strategy", "alphabetical")).strip()
         if strategy:
             scope["strategy"] = strategy
