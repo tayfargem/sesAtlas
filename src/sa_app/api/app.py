@@ -32,7 +32,6 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
@@ -45,13 +44,7 @@ from sa_app.application.source_resolution import (
 from sa_app.application.source_resolution import (
     resolve_process_source as resolve_process_source_value,
 )
-from sa_app.benchmark import (
-    delete_benchmark_run,
-    list_benchmark_runs,
-    load_benchmark_run,
-    restore_benchmark_run,
-)
-from sa_app.config import ApplicationConfig, load_config, save_local_config
+from sa_app.config import ApplicationConfig, load_config
 from sa_app.data_source_analysis import (
     collect_recording_measures,
     evaluate_registration_thresholds,
@@ -66,13 +59,7 @@ from sa_app.data_sources import (
     detect_folder_layout,
 )
 from sa_app.orchestration.services import ApplicationServices, create_services
-from sa_app.resources import (
-    detect_cpu_budget,
-    detect_memory_budget_mb,
-    detect_thread_budget,
-)
 from sa_app.streaming.live_stream import TelephonyLiveStreamHandler, parse_stream_command
-from sa_app.versions import ALGORITHM_VERSIONS
 from sa_core.exceptions import (
     EnrollmentValidationError,
     InvalidAudioError,
@@ -80,14 +67,12 @@ from sa_core.exceptions import (
     SpeakerNotFoundError,
     SpeakerRecognitionError,
 )
-from sa_core.utils.device import resolve_device
 from sa_core.utils.request_context import request_id_context
 from sa_core.utils.speaker_ids import generate_unique_speaker_id
 from sa_speaker.config import (
     compute_fingerprint,
     extract_extraction_config,
 )
-from sa_speaker.embedding.registry import known_embedding_models
 from sa_speaker.enrollment import (
     analyze_gsm_folder,
     analyze_named_gsm_folder,
@@ -120,12 +105,6 @@ from .analysis import (
     validate_json_batch,
 )
 from .audit import emit_audit_event
-from .benchmark_runs import (
-    execute_benchmark,
-    list_benchmark_datasets,
-    resolve_benchmark_manifest,
-    run_builtin_smoke_benchmark,
-)
 from .exception_handlers import register_handlers
 from .helpers import temp_upload_file
 from .inference_executor import (
@@ -139,6 +118,7 @@ from .local_path_picker import select_local_path
 from .persistent_jobs import JobStore
 from .playback import PlaybackStore, audio_media_type
 from .routers.playback import router as playback_router
+from .routers.system import router as system_router
 from .routers.ui import STATIC_DIR
 from .routers.ui import router as ui_router
 from .runtime import current_services, request_lease
@@ -336,6 +316,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     application.mount("/ui/assets", StaticFiles(directory=STATIC_DIR), name="ui_assets")
     application.include_router(ui_router)
     application.include_router(playback_router)
+    application.include_router(system_router)
     register_handlers(application)
 
     @application.middleware("http")
@@ -452,18 +433,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             "analysis", len(entries), "Sesler analiz ediliyor…", phase="analyze", controllable=True
         )
 
-    def validated_config(payload: dict[str, Any]) -> ApplicationConfig:
-        try:
-            return ApplicationConfig.model_validate(payload)
-        except ValidationError as exc:
-            raise HTTPException(
-                status_code=422,
-                detail=exc.errors(include_url=False, include_context=False),
-            ) from exc
-
-    def validated_runtime_config(payload: dict[str, Any]) -> ApplicationConfig:
-        return validated_config(payload)
-
     # helpers: batch_upload_destination -> imported, save_upload -> temp_upload_file
     # keep thin wrappers delegating to helpers to avoid duplication
     def _batch_upload_destination(root: Path, relative_path: str) -> Path:
@@ -497,71 +466,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(payload)
         return destination
-
-    @application.get("/v1/benchmarks")
-    def benchmark_history(limit: Annotated[int, Query(ge=1, le=500)] = 100):
-        return {
-            "runs": list_benchmark_runs(state.config.benchmark.history_directory, limit),
-            "historyDirectory": str(state.config.benchmark.history_directory),
-        }
-
-    @application.get("/v1/benchmarks/{run_id}")
-    def benchmark_run_detail(run_id: str):
-        record = load_benchmark_run(state.config.benchmark.history_directory, run_id)
-        if record is None:
-            raise HTTPException(status_code=404, detail="Benchmark run was not found")
-        return record
-
-    @application.delete("/v1/benchmarks/{run_id}", status_code=204)
-    def delete_run_history(run_id: str):
-        deleted = delete_benchmark_run(state.config.benchmark.history_directory, run_id)
-        if not deleted:
-            raise HTTPException(status_code=404, detail="Benchmark run was not found")
-        return None
-
-    @application.post("/v1/benchmarks/{run_id}/undelete", status_code=204)
-    def undelete_run_history(run_id: str):
-        restored = restore_benchmark_run(state.config.benchmark.history_directory, run_id)
-        if not restored:
-            raise HTTPException(status_code=404, detail="Deleted benchmark run was not found")
-        return None
-
-    @application.get("/v1/benchmark-datasets")
-    def benchmark_datasets():
-        return list_benchmark_datasets(data_sources)
-
-    @application.post("/v1/benchmarks/run")
-    def run_dashboard_benchmark(payload: Annotated[dict[str, Any], Body()]):
-        dataset_path = str(payload.get("datasetPath", ""))
-        options = payload.get("configuration") or {}
-        if dataset_path == "__builtin_smoke__":
-            return {
-                "status": "COMPLETED",
-                "report": run_builtin_smoke_benchmark(state.config, job_manager, options),
-            }
-        try:
-            manifest, generated_manifest, warnings = resolve_benchmark_manifest(
-                state.config, data_sources, dataset_path
-            )
-        except (KeyError, OSError, ValueError) as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        try:
-            if not manifest.is_file() or manifest.suffix.lower() != ".csv":
-                raise HTTPException(
-                    status_code=422, detail="A readable CSV datasetPath is required"
-                )
-            try:
-                report = execute_benchmark(state.config, job_manager, manifest, options)
-            except ValueError as exc:
-                raise HTTPException(status_code=422, detail=str(exc)) from exc
-        finally:
-            if generated_manifest is not None:
-                generated_manifest.unlink(missing_ok=True)
-        response = {"status": "COMPLETED", "report": report}
-        if warnings:
-            response["scientificValidity"] = "SMOKE_ONLY"
-            response["warnings"] = warnings
-        return response
 
     @application.get("/v1/data-sources")
     def list_data_sources():
@@ -1101,172 +1005,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Data source was not found") from exc
         return {"status": "DELETED"}
 
-    @application.get("/v1/config")
-    def get_configuration():
-        return {
-            "status": "ACTIVE",
-            "config": state.config.model_dump(mode="json"),
-        }
-
-    @application.post("/v1/config/validate")
-    def validate_configuration(payload: Annotated[dict[str, Any], Body()]):
-        config_value = validated_config(payload)
-        return {
-            "status": "VALID",
-            "config": config_value.model_dump(mode="json"),
-        }
-
-    @application.post("/v1/config/apply")
-    def apply_configuration(payload: Annotated[dict[str, Any], Body()]):
-        config_value = validated_runtime_config(payload)
-        previous_model = state.services.embedder.model_key if state.services is not None else None
-        runtime = state.apply(config_value)
-        profile_count = len(runtime.repository.list_profiles(runtime.embedder.model_key))
-        return {
-            "status": "APPLIED",
-            "transaction": {"runtime": "COMMITTED", "configurationFile": "NOT_REQUESTED"},
-            "components": {
-                "embedding": runtime.embedder.model_key,
-                "device": getattr(runtime.embedder, "device", "cpu"),
-                "search": config_value.search.backend,
-                "database": str(config_value.paths.database),
-            },
-            "modelChanged": previous_model is not None
-            and previous_model != runtime.embedder.model_key,
-            "profileCount": profile_count,
-            "requiresEnrollment": profile_count == 0,
-            "config": config_value.model_dump(mode="json"),
-        }
-
-    @application.post("/v1/config/save")
-    def save_configuration(payload: Annotated[dict[str, Any], Body()]):
-        config_value = validated_runtime_config(payload)
-        previous_model = state.services.embedder.model_key if state.services is not None else None
-        runtime = state.apply(config_value)
-        try:
-            path = save_local_config(config_value)
-        except OSError as exc:
-            raise HTTPException(
-                status_code=500,
-                detail={
-                    "message": str(exc),
-                    "transaction": {
-                        "runtime": "COMMITTED",
-                        "configurationFile": "FAILED",
-                    },
-                },
-            ) from exc
-        return {
-            "status": "SAVED_AND_APPLIED",
-            "transaction": {"runtime": "COMMITTED", "configurationFile": "COMMITTED"},
-            "path": str(path),
-            "modelChanged": previous_model is not None
-            and previous_model != runtime.embedder.model_key,
-            "config": config_value.model_dump(mode="json"),
-        }
-
-    @application.get("/health")
-    def health():
-        payload: dict[str, Any] = {"status": "alive"}
-        if data_sources.warning:
-            payload["warnings"] = [{"component": "dataSources", "detail": data_sources.warning}]
-        return payload
-
-    @application.get("/v1/version")
-    def version_information():
-        runtime = services()
-        current = state.config
-
-        def resolved(preference: str) -> str:
-            try:
-                return str(resolve_device(preference))  # type: ignore[arg-type]
-            except Exception:
-                return "unavailable"
-
-        def component_device(component: Any, preference: str) -> str:
-            device = getattr(component, "device", None)
-            return str(device) if device else resolved(preference)
-
-        def optional_device(enabled: bool, component: Any, preference: str) -> str:
-            if not enabled or component is None:
-                return "disabled"
-            return component_device(component, preference)
-
-        return {
-            "application": __version__,
-            "algorithms": ALGORITHM_VERSIONS,
-            "runtime": {
-                "embedding": runtime.embedder.model_key,
-                "search": f"{current.search.backend}:{current.search.metric}",
-                "vad": current.vad.provider if current.vad.enabled else "disabled",
-                "diarization": (
-                    current.diarization.provider if current.diarization.enabled else "disabled"
-                ),
-                "emotion": (
-                    runtime.emotion.model_key if runtime.emotion is not None else "disabled"
-                ),
-                "transcription": (
-                    current.stt.model if runtime.transcription is not None else "disabled"
-                ),
-            },
-            "resources": {
-                "cpuBudget": detect_cpu_budget(),
-                "memoryBudgetMb": detect_memory_budget_mb(),
-                "threadBudget": (
-                    current.api.thread_budget
-                    if current.api.thread_budget is not None
-                    else detect_thread_budget()
-                ),
-            },
-            "devices": {
-                "app": resolved(current.app.device),
-                "embedding": component_device(runtime.embedder, current.embedding.device),
-                "vad": (f"{current.vad.provider} (cpu)" if current.vad.enabled else "disabled"),
-                "diarization": (
-                    current.diarization.provider if current.diarization.enabled else "disabled"
-                ),
-                "emotion": optional_device(
-                    current.emotion.enabled, runtime.emotion, current.emotion.device
-                ),
-                "transcription": optional_device(
-                    current.stt.enabled,
-                    getattr(runtime.transcription, "engine", None),
-                    current.stt.device,
-                ),
-            },
-        }
-
-    @application.get("/ready")
-    def ready():
-        try:
-            runtime = services()
-            runtime.repository.db.connection.execute("SELECT 1").fetchone()
-            current = state.config
-            if current.vad.enabled:
-                runtime.pipeline.vad.warm_up()
-            if current.diarization.enabled:
-                runtime.pipeline.diarizer.warm_up()
-            if runtime.emotion is not None:
-                runtime.emotion.analyzer.warm_up()
-            return {
-                "status": "ready",
-                "components": {
-                    "database": "ready",
-                    "embedding": runtime.embedder.model_key,
-                    "device": getattr(runtime.embedder, "device", "cpu"),
-                    "search": current.search.backend,
-                    "emotion": (
-                        runtime.emotion.model_key if runtime.emotion is not None else "disabled"
-                    ),
-                    "stt": current.stt.model if runtime.transcription is not None else "disabled",
-                },
-            }
-        except Exception as exc:
-            return JSONResponse(
-                status_code=503,
-                content={"status": "not_ready", "detail": str(exc)},
-            )
-
     @application.get("/v1/speakers")
     def list_speakers(
         includeInactive: Annotated[bool, Query()] = False,
@@ -1343,10 +1081,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             checks=selected,
             min_active_references=minActiveReferences,
         )
-
-    @application.get("/v1/embedding-models")
-    def embedding_models():
-        return {"models": known_embedding_models()}
 
     @application.post("/v1/speakers/bulk")
     def bulk_speakers(payload: Annotated[dict[str, Any], Body()]):

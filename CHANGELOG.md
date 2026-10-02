@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.17] - 2026-10-02
+
+- maint: Move the system routes into their own router. Health, version, readiness, the four configuration endpoints, embedding model listing and the six benchmark endpoints (14 routes) move from create_app closures into sa_app/api/routers/system.py. The config validators become module functions and every route reads the service state, data sources and job manager from app.state. Paths, request models, response keys and status codes are unchanged.
+
 ## [0.83.16] - 2026-10-02
 
 - maint: Move the playback routes into their own router. POST /v1/playback/retain and GET /v1/playback/{token} move from create_app closures into sa_app/api/routers/playback.py, the first router of the api-router-split plan. Both routes read the playback store and upload limits from app.state; paths, request models, response keys and status codes are unchanged.
