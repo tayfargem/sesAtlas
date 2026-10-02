@@ -1,0 +1,330 @@
+"""Speaker catalog routes: listing, merging, tagging and reference control.
+
+Reads runtime state from ``app.state`` rather than closing over the
+composition root, matching the other routers under ``sa_app/api/routers/``.
+"""
+
+from __future__ import annotations
+
+from contextlib import suppress
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Body, HTTPException, Query, Request
+
+from sa_app.api.runtime import current_services
+from sa_app.api.serializers import serialize, serialize_reference
+from sa_core.exceptions import (
+    EnrollmentValidationError,
+    SpeakerNotFoundError,
+)
+from sa_speaker.config import (
+    compute_fingerprint,
+    extract_extraction_config,
+)
+from sa_speaker.enrollment.coherence import (
+    ALL_CHECKS,
+    build_coherence_report,
+    current_extraction_fingerprint,
+    mismatched_speaker_ids,
+)
+from sa_speaker.enrollment.dedup import (
+    detect_duplicates,
+    merge_cluster,
+)
+
+router = APIRouter()
+
+
+@router.get("/v1/speakers")
+def list_speakers(
+    request: Request,
+    includeInactive: Annotated[bool, Query()] = False,
+):
+    runtime = current_services(request.app.state.service_state)
+    rows = runtime.repository.list_speakers(include_inactive=includeInactive)
+    stats = runtime.repository.list_speaker_model_stats()
+    current_fingerprint = compute_fingerprint(extract_extraction_config(runtime.config))
+    speakers = []
+    for row in rows:
+        item = serialize(row)
+        item["models"] = [
+            {
+                "modelKey": entry["model_key"],
+                "dimension": entry["dimension"],
+                "profileCount": entry["profile_count"],
+                "referenceCount": entry["reference_count"],
+            }
+            for entry in stats.get(row["external_id"], [])
+        ]
+        speaker_fingerprints = set()
+        for ref in runtime.repository.list_references(
+            runtime.embedder.model_key, row["external_id"], active_only=True
+        ):
+            if ref.config_fingerprint:
+                speaker_fingerprints.add(ref.config_fingerprint)
+        has_mismatch = bool(speaker_fingerprints and speaker_fingerprints - {current_fingerprint})
+        item["configMismatch"] = has_mismatch
+        speakers.append(item)
+    return {"speakers": speakers}
+
+
+@router.get("/v1/speakers/config-status")
+def config_status(request: Request):
+    """Return current extraction config and mismatch summary."""
+    runtime = current_services(request.app.state.service_state)
+    fingerprint = current_extraction_fingerprint(runtime.config)
+    mismatched_speakers = mismatched_speaker_ids(
+        runtime.repository, runtime.embedder.model_key, fingerprint
+    )
+    return {
+        "currentConfig": extract_extraction_config(runtime.config),
+        "currentFingerprint": fingerprint,
+        "mismatchedSpeakerCount": len(mismatched_speakers),
+        "mismatchedSpeakerIds": mismatched_speakers,
+    }
+
+
+@router.get("/v1/coherence")
+def coherence_report(
+    request: Request,
+    checks: Annotated[str | None, Query()] = None,
+    minActiveReferences: Annotated[int, Query(ge=1)] = 2,
+):
+    """Shared catalog-coherence report.
+
+    Consumed by the library management UI and by simple one-off queries,
+    so both always see the same health data.
+    """
+    runtime = current_services(request.app.state.service_state)
+    selected: set[str] | None = None
+    if checks:
+        selected = {name.strip() for name in checks.split(",") if name.strip()}
+        unknown = selected - ALL_CHECKS
+        if unknown:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unknown coherence check(s): {', '.join(sorted(unknown))}",
+            )
+    return build_coherence_report(
+        runtime.repository,
+        runtime.search,
+        runtime.config,
+        model_key=runtime.embedder.model_key,
+        checks=selected,
+        min_active_references=minActiveReferences,
+    )
+
+
+@router.post("/v1/speakers/bulk")
+def bulk_speakers(request: Request, payload: Annotated[dict[str, Any], Body()]):
+    action = str(payload.get("action", ""))
+    if action not in ("delete", "restore"):
+        raise HTTPException(status_code=422, detail="action must be delete or restore")
+    speaker_ids = payload.get("speakerIds")
+    if not isinstance(speaker_ids, list) or not speaker_ids:
+        raise HTTPException(status_code=422, detail="speakerIds must be a non-empty list")
+    speaker_ids = [str(item) for item in speaker_ids]
+    runtime = current_services(request.app.state.service_state)
+    repository = runtime.repository
+    known = {row["external_id"] for row in repository.list_speakers(include_inactive=True)}
+    missing = [item for item in speaker_ids if item not in known]
+    if missing:
+        raise HTTPException(status_code=404, detail=f"Unknown speaker ids: {', '.join(missing)}")
+    changed = repository.set_speakers_active(speaker_ids, active=action == "restore")
+    runtime.enrollment.rebuild_search_index()
+    return {
+        "status": "DELETED" if action == "delete" else "RESTORED",
+        "changed": serialize(changed),
+        "unchanged": [item for item in speaker_ids if item not in changed],
+    }
+
+
+@router.post("/v1/speakers/merge")
+def merge_speakers(request: Request, payload: Annotated[dict[str, Any], Body()]):
+    source_id = str(payload.get("sourceId", "")).strip()
+    target_id = str(payload.get("targetId", "")).strip()
+    if not source_id or not target_id:
+        raise HTTPException(status_code=422, detail="sourceId and targetId are required")
+    runtime = current_services(request.app.state.service_state)
+    repository = runtime.repository
+    try:
+        summary = repository.merge_speakers(source_id, target_id)
+    except SpeakerNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        for model_key in summary["model_keys"]:
+            repository.select_active_references(
+                target_id,
+                model_key,
+                limit=runtime.enrollment.config.max_active_references,
+                quality_weight=(runtime.enrollment.config.quality_selection_weight),
+                diversity_weight=(runtime.enrollment.config.diversity_selection_weight),
+            )
+    except SpeakerNotFoundError:
+        pass
+    runtime.enrollment.rebuild_search_index()
+    profile = None
+    with suppress(SpeakerNotFoundError):
+        profile = repository.get_profile(target_id, runtime.embedder.model_key)
+    return {
+        "status": "MERGED",
+        "targetId": target_id,
+        "summary": serialize(summary),
+        "activeReferenceCount": profile.reference_count if profile else 0,
+    }
+
+
+@router.get("/v1/speakers/duplicates")
+def speaker_duplicates(request: Request):
+    """Cross-check the catalog for near-identical speakers (merge support).
+
+    Thin wrapper over the shared coherence report: the library Bütünlük
+    tab and simple queries consume the same duplicates check from
+    ``/v1/coherence``.
+    """
+    runtime = current_services(request.app.state.service_state)
+    report = build_coherence_report(
+        runtime.repository,
+        runtime.search,
+        runtime.config,
+        model_key=runtime.embedder.model_key,
+        checks={"duplicates"},
+    )
+    return report["checks"]["duplicates"]
+
+
+@router.post("/v1/speakers/duplicates/auto-merge")
+def speaker_duplicates_auto_merge(request: Request, payload: Annotated[dict[str, Any], Body()]):
+    """Merge every duplicate cluster (or only the requested canonical ids)."""
+    state = request.app.state.service_state
+    management = state.config.speaker_management
+    runtime = current_services(state)
+    if not management.dedup_enabled or not state.config.search.enabled:
+        raise HTTPException(status_code=503, detail="Duplicate detection is disabled")
+    requested = {str(item).strip() for item in payload.get("canonicalIds", []) if str(item).strip()}
+    profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
+    references = runtime.repository.list_references(runtime.embedder.model_key)
+    clusters, _suggestions = detect_duplicates(profiles, references, runtime.search, management)
+    selected = [c for c in clusters if not requested or c.canonical_id in requested]
+    if not selected:
+        return {
+            "status": "NO_DUPLICATES",
+            "clusterCount": 0,
+            "movedReferenceCount": 0,
+            "mergedClusters": [],
+        }
+    merged: list[dict] = []
+    total_moved = 0
+    for cluster in selected:
+        try:
+            summary = merge_cluster(
+                runtime.repository,
+                cluster,
+                max_active_references=runtime.enrollment.config.max_active_references,
+                quality_weight=runtime.enrollment.config.quality_selection_weight,
+                diversity_weight=runtime.enrollment.config.diversity_selection_weight,
+            )
+        except SpeakerNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        merged.append(summary)
+        total_moved += summary["movedReferenceCount"]
+    runtime.enrollment.rebuild_search_index()
+    return {
+        "status": "MERGED",
+        "clusterCount": len(merged),
+        "movedReferenceCount": total_moved,
+        "mergedClusters": merged,
+    }
+
+
+@router.patch("/v1/speakers/{speaker_id}")
+def rename_speaker(request: Request, speaker_id: str, payload: Annotated[dict[str, Any], Body()]):
+    if "displayName" not in payload:
+        raise HTTPException(status_code=422, detail="displayName is required")
+    display_name = payload.get("displayName")
+    if display_name is not None and not str(display_name).strip():
+        raise HTTPException(status_code=422, detail="displayName cannot be empty")
+    try:
+        speaker = current_services(request.app.state.service_state).repository.update_display_name(
+            speaker_id,
+            str(display_name).strip() if display_name is not None else None,
+        )
+    except SpeakerNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"status": "UPDATED", "speaker": serialize(speaker)}
+
+
+@router.post("/v1/speakers/{speaker_id}/tag")
+def tag_speaker(request: Request, speaker_id: str, payload: Annotated[dict[str, Any], Body()]):
+    speaker_type = str(payload.get("type", "")).strip().upper()
+    if speaker_type not in {"HUMAN", "ROBOT"}:
+        raise HTTPException(status_code=422, detail="type must be HUMAN or ROBOT")
+    try:
+        speaker = current_services(request.app.state.service_state).repository.set_speaker_type(
+            speaker_id, speaker_type
+        )
+    except SpeakerNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"status": "UPDATED", "speaker": serialize(speaker)}
+
+
+@router.post("/v1/speakers/{speaker_id}/restore", status_code=204)
+def restore_speaker(request: Request, speaker_id: str):
+    runtime = current_services(request.app.state.service_state)
+    try:
+        runtime.repository.restore_speaker(speaker_id)
+    except SpeakerNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    runtime.enrollment.rebuild_search_index()
+    return None
+
+
+@router.get("/v1/speakers/{speaker_id}/references")
+def list_speaker_references(request: Request, speaker_id: str):
+    runtime = current_services(request.app.state.service_state)
+    references = runtime.repository.list_references(
+        runtime.embedder.model_key, speaker_id, active_only=False
+    )
+    return {"references": [serialize_reference(item) for item in references]}
+
+
+@router.delete("/v1/speakers/{speaker_id}/references/{reference_id}")
+def delete_speaker_reference(request: Request, speaker_id: str, reference_id: int):
+    try:
+        summary = current_services(request.app.state.service_state).enrollment.remove_reference(
+            speaker_id, reference_id
+        )
+    except EnrollmentValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except SpeakerNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"status": "DELETED", **summary}
+
+
+@router.delete("/v1/speakers/{speaker_id}", status_code=204)
+def delete_speaker(request: Request, speaker_id: str):
+    runtime = current_services(request.app.state.service_state)
+    runtime.repository.delete_speaker(speaker_id)
+    runtime.enrollment.rebuild_search_index()
+    return None
+
+
+@router.post("/v1/index/rebuild")
+def rebuild_index(request: Request):
+    runtime = current_services(request.app.state.service_state)
+    runtime.enrollment.rebuild_search_index()
+    profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
+    references = runtime.repository.list_references(runtime.embedder.model_key)
+    return {
+        "status": "REBUILT",
+        "modelKey": runtime.embedder.model_key,
+        "vectorCount": len(profiles),
+        "referenceVectorCount": len(references) if references else len(profiles),
+        "catalogRevision": runtime.repository.catalog_revision,
+    }
