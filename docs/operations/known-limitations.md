@@ -1,9 +1,9 @@
 # Bilinen sınırlar ve açık teknik borç
 
 Bu dosya, uygulamanın **hâlâ geçerli** açık teknik borcunu ve sınırlarını bağlamıyla birlikte
-tek yerde toplar. Tamamlanmamış işlerin listesi `docs/plans/TODO.md`'dedir, üzerine
-alınmış olan kök dizindeki `todo.list`'tir; tamamlanan bulguların tarihçesi için git geçmişi
-esastır, uygulama ayrıntıları için kod ve modül dokümanları geçerlidir.
+tek yerde toplar. Tamamlanmamış işlerin listesi `docs/plans/TODO.md`'dedir; tamamlanan
+bulguların tarihçesi için git geçmişi esastır, uygulama ayrıntıları için kod ve modül
+dokümanları geçerlidir.
 
 Durum doğrulaması: 0.57.0 çalışma ağacı (2026-09-26); `api/app.py` satır ve rota
 sayıları 0.82.0'de yeniden doğrulandı.

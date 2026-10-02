@@ -14,4 +14,4 @@ unfinished.
 [lessons-learned.md](lessons-learned.md) is for conclusions that are *not* bugs — rules that
 should shape the next design. Do not mix the two.
 
-The live task list is `todo.list` at the repository root, not a document in this cluster.
+The live task list is `docs/plans/TODO.md`, not a document in this cluster.

@@ -339,7 +339,7 @@ Documentation must state that operators remain responsible for complying with An
 ## 11. Implementation order
 
 1. Re-run repository status/log/version checks and re-read all overlapping modified files.
-2. Add the exact task from the Deferred TODO section to `todo.list` before implementation, preserving all existing entries.
+2. Add the exact task from the Deferred TODO section to `docs/plans/TODO.md` before implementation, preserving all existing entries.
 3. Add reviewed pins/model-catalog support and unit tests.
 4. Build the isolated runtime installer and pass the real one-phrase compatibility spike.
 5. Add TTS config/domain/service/worker code and deterministic unit tests.
@@ -347,7 +347,7 @@ Documentation must state that operators remain responsible for complying with An
 7. Add the reusable UI panel and settings, then UI tests.
 8. Add docs, license notices, ignore rules, generated artifacts, and changelog.
 9. Run the complete verification matrix below.
-10. Remove this feature from `todo.list` immediately before its commit.
+10. Remove this feature from `docs/plans/TODO.md` immediately before its commit.
 11. Bump the product version with `scripts/bump_version.py bump minor --type feat` (it writes `pyproject.toml`, `src/sa_app/__init__.py` and the CHANGELOG entry), then commit only this feature as `feat(sesatlas {version}): add isolated Antalia TTS` with a short body. Do not include unrelated working-tree changes.
 
 ## 12. Verification commands
@@ -402,7 +402,7 @@ Before editing:
 
 ## 15. Deferred TODO insertion
 
-Plan mode did not modify `todo.list`. After switching to an implementation agent, insert this exact task before coding and remove it immediately before the feature commit:
+Plan mode did not modify `docs/plans/TODO.md`. After switching to an implementation agent, insert this exact task before coding and remove it immediately before the feature commit:
 
 ```text
 feat: cloud0day3/antalia-1 tabanlı izole Python 3.12 Türkçe TTS — sabit ses, BigVGAN v2, API/UI, sentetik ses etiketi, model/runtime kurulumu, testler ve lisans belgeleri

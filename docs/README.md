@@ -63,8 +63,8 @@ config keys, job states, code identifiers) is English and untranslated. See
   module and file names appear exactly as in the code.
 - **Status stamps.** Reference documents carry a `Status verified:` line naming the release
   they were last checked against. Update it when you change the document.
-- **Live task list.** The current work list is `todo.list` at the repository root; completed
-  findings live in the git history, not in a separate notes folder.
+- **Live task list.** The current work list is `docs/plans/TODO.md`, one checkbox per open
+  item; completed findings live in the git history, not in a separate notes folder.
 - **Plans are not current state.** Anything in `plans/` is unimplemented. If code and a plan
   disagree, the code is right and the plan is stale.
 
