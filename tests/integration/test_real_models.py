@@ -9,7 +9,12 @@ from sa_speaker.embedding import create_embedder
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
-    ("provider", "model"), [("redimnet2", "b2"), ("campplus", "default"), ("ecapa", "default")]
+    ("provider", "model"),
+    [
+        ("redimnet2", "b2"),
+        ("campplus", "3dspeaker_16k"),
+        ("ecapa", "speechbrain_voxceleb"),
+    ],
 )
 def test_real_embedding_provider_if_weights_exist(provider, model):
     models = Path("models")

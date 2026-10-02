@@ -539,9 +539,14 @@ class FaissSearchBackend(CandidateSearchBackend):
                         f"!= configured '{value}'",
                         reason=SearchIndexMismatchError.PROFILE_MODE,
                     )
+                if key == "scoring_version":
+                    raise SearchIndexMismatchError(
+                        f"FAISS metadata mismatch for {key}: {metadata.get(key)!r} != {value!r}",
+                        reason=SearchIndexMismatchError.METADATA,
+                    )
                 raise SearchIndexMismatchError(
                     f"FAISS metadata mismatch for {key}: {metadata.get(key)!r} != {value!r}",
-                    reason=SearchIndexMismatchError.METADATA,
+                    reason=SearchIndexMismatchError.MODEL_CONFIG,
                 )
         # The file reads and metadata checks above are pure; everything below
         # swaps live index state, so it takes the same lock every other mutator

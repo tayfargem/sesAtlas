@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.25] - 2026-10-02
+
+- fix: Rebuild swallowed index mismatches and keep model switches visible in fail mode. The typed search-mismatch refactor in 0.83.8 split the factory's single except branch in two and dropped the rebuild call from the typed half, so rebuildable mismatches, stale indexes over empty catalogs and on_mismatch=rebuild mode all returned a backend whose on-disk index and in-memory catalog were never refreshed. The rebuild is restored. Model, dimension, metric and index-flavor mismatches now carry a distinct MODEL_CONFIG reason that is not silently rebuildable: an operator running on_mismatch=fail is told before the on-disk index is replaced, while the configuration-apply path keeps rebuilding through its explicit rebuild_on_mismatch flag, which is the pre-0.83.8 contract the faiss parity tests encode. The real-model integration test also moves off the removed 'default' model ids onto the reviewed campplus and ecapa snapshots, which repairs the two test_real_models failures 0.83.8 left behind.
+
 ## [0.83.24] - 2026-10-02
 
 - fix: Repair the builtin smoke benchmark and surface it with controls. Three issues on the benchmark page: (1) the builtin smoke run failed with 'No usable speech...' because the synthetic 1 s clips were rejected by the production audio floors (config/base.yaml sets min_file_duration_seconds 60), so run_builtin_smoke_benchmark now relaxes the duration/size floors for its isolated run; (2) the settings panel rendered but stayed invisible because the form reused .workflow-form .operation-field, which the scoped-field CSS hides without an operation picker — the benchmark fields now use .bench-field, which shares the grid layout but is never hidden; (3) the queued benchmark job ran without pause/stop controls, so the loop now checkpoints at every manifest row (matching execute_benchmark) and the UI job is created with controllable=True, which makes the job card offer pause, resume and stop via the existing /ui/jobs/{id}/{action} endpoints.
