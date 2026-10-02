@@ -74,6 +74,9 @@ class ApiConfig(StrictModel):
     # Wall-clock budget for one isolated inference call before the child is
     # killed and the request answered with 504.
     inference_timeout_seconds: float = Field(600, gt=0)
+    # A warm inference child holds the models in memory between requests; after
+    # this many idle seconds it is recycled so resident memory stays bounded.
+    inference_worker_idle_seconds: float = Field(900, gt=0)
     # Native thread ceiling (OpenMP/OpenBLAS/MKL) for the API process and its
     # inference children. None auto-detects the container CPU budget, so the run
     # command needs no worker/thread argument. An explicit value is enforced on

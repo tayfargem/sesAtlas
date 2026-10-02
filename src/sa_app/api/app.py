@@ -25,6 +25,7 @@ from sa_core.utils.request_context import request_id_context
 
 from .audit import emit_audit_event
 from .exception_handlers import register_handlers
+from .inference_executor import shutdown_inference_pool
 from .jobs import JobManager
 from .persistent_jobs import JobStore
 from .playback import PlaybackStore
@@ -133,6 +134,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         playback.sweep()
         playback.close()
         state.close()
+        shutdown_inference_pool()
 
     application = FastAPI(title="SesAtlas", version=__version__, lifespan=lifespan)
     application.state.service_state = state

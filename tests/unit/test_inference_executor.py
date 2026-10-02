@@ -1,7 +1,8 @@
 """Unit tests for the inference executor and its outcome mapping.
 
-The SubprocessExecutor mapping is exercised with injected ``-c`` scripts so the
-tests stay fast and deterministic (no real worker spawn with model weights).
+The SubprocessExecutor mapping is exercised with injected ``-c`` scripts that
+speak the worker's newline-JSON protocol, so the tests stay fast and
+deterministic (no real worker spawn with model weights).
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from sa_app.api.inference_executor import (
     InlineExecutor,
     SubprocessExecutor,
     create_inference_executor,
+    shutdown_inference_pool,
 )
 from sa_app.api.inference_worker import run_operation
 from sa_app.config.assembly import ApplicationConfig
@@ -50,17 +52,32 @@ def _script(body: str) -> list[str]:
     return [sys.executable, "-c", body]
 
 
-def _run(worker_command: list[str], timeout: float = 30, request: InferenceRequest | None = None):
+@pytest.fixture(autouse=True)
+def _isolated_pool():
+    shutdown_inference_pool()
+    yield
+    shutdown_inference_pool()
+
+
+def _run(
+    worker_command: list[str],
+    timeout: float = 30,
+    request: InferenceRequest | None = None,
+    config: ApplicationConfig | None = None,
+):
     executor = SubprocessExecutor(timeout_seconds=timeout, worker_command=worker_command)
-    return executor.run(request or _request(), config=ApplicationConfig())
+    return executor.run(request or _request(), config=config or ApplicationConfig())
+
+
+def _serve_once(outcome: str) -> str:
+    return (
+        "import json,sys; sys.stdin.readline(); "
+        f"sys.stdout.write(json.dumps({outcome}) + '\\n'); sys.stdout.flush()"
+    )
 
 
 def test_subprocess_success_payload_passthrough():
-    script = (
-        "import json,sys; "
-        "json.dump({'ok': True, 'payload': {'identity': 'A'}}, open(sys.argv[-1], 'w'))"
-    )
-    payload = _run(_script(script))
+    payload = _run(_script(_serve_once("{'ok': True, 'payload': {'identity': 'A'}}")))
     assert payload == {"identity": "A"}
 
 
@@ -68,9 +85,9 @@ def test_subprocess_domain_error_reraised():
     with pytest.raises(InvalidAudioError, match="bad audio"):
         _run(
             _script(
-                "import json,sys; "
-                "json.dump({'ok': False, 'error': {'type': 'InvalidAudioError', "
-                "'message': 'bad audio'}}, open(sys.argv[-1], 'w'))"
+                _serve_once(
+                    "{'ok': False, 'error': {'type': 'InvalidAudioError', 'message': 'bad audio'}}"
+                )
             )
         )
 
@@ -79,9 +96,10 @@ def test_subprocess_nospeech_diagnostics_preserved():
     with pytest.raises(NoSpeechDetectedError) as caught:
         _run(
             _script(
-                "import json,sys; "
-                "json.dump({'ok': False, 'error': {'type': 'NoSpeechDetectedError', "
-                "'message': 'silence', 'diagnostics': {'energy': 0.1}}}, open(sys.argv[-1], 'w'))"
+                _serve_once(
+                    "{'ok': False, 'error': {'type': 'NoSpeechDetectedError', "
+                    "'message': 'silence', 'diagnostics': {'energy': 0.1}}}"
+                )
             )
         )
     assert caught.value.diagnostics == {"energy": 0.1}
@@ -91,9 +109,7 @@ def test_subprocess_unknown_error_treated_as_crash():
     with pytest.raises(InferenceCrashError, match="RuntimeError"):
         _run(
             _script(
-                "import json,sys; "
-                "json.dump({'ok': False, 'error': {'type': 'RuntimeError', "
-                "'message': 'boom'}}, open(sys.argv[-1], 'w'))"
+                _serve_once("{'ok': False, 'error': {'type': 'RuntimeError', 'message': 'boom'}}")
             )
         )
 
@@ -114,6 +130,43 @@ def test_subprocess_timeout_kills_child():
         _run(_script("import time; time.sleep(30)"), timeout=0.3)
 
 
+_SERVING_COUNTER = (
+    "import json,sys\n"
+    "count = 0\n"
+    "for line in sys.stdin:\n"
+    "    count += 1\n"
+    "    sys.stdout.write(json.dumps({'ok': True, 'payload': {'served': count}}) + '\\n')\n"
+    "    sys.stdout.flush()\n"
+)
+
+
+def test_subprocess_reuses_one_warm_worker_across_requests():
+    command = _script(_SERVING_COUNTER)
+
+    assert _run(command)["served"] == 1
+    assert _run(command)["served"] == 2
+    assert _run(command)["served"] == 3
+
+
+def test_subprocess_recycles_worker_when_the_config_changes():
+    command = _script(_SERVING_COUNTER)
+    first = ApplicationConfig()
+    second = ApplicationConfig()
+    second.api.max_upload_bytes = 12345
+
+    assert _run(command, config=first)["served"] == 1
+    assert _run(command, config=second)["served"] == 1
+    assert _run(command, config=first)["served"] == 1
+
+
+def test_subprocess_shutdown_restarts_the_worker():
+    command = _script(_SERVING_COUNTER)
+
+    assert _run(command)["served"] == 1
+    shutdown_inference_pool()
+    assert _run(command)["served"] == 1
+
+
 def test_selector_honors_config():
     inline_config = ApplicationConfig()
     inline_config.api.inference_executor = "inline"
@@ -123,6 +176,7 @@ def test_selector_honors_config():
     subprocess_executor = create_inference_executor(default, services=lambda: None)
     assert isinstance(subprocess_executor, SubprocessExecutor)
     assert subprocess_executor.timeout_seconds == default.api.inference_timeout_seconds
+    assert subprocess_executor.idle_seconds == default.api.inference_worker_idle_seconds
 
 
 def test_child_env_thread_budget_inherit_then_enforce():

@@ -265,9 +265,11 @@ new heavy jobs get `409 JOB_BUSY`.
 **Inference isolation.** Analysis endpoints run heavy local model code in a separate child
 process by default (`api.inference_executor=subprocess`); `504 INFERENCE_TIMEOUT` on
 `api.inference_timeout_seconds` (default 600 s), `503 INFERENCE_CRASH` on a signal/bad exit,
-`X-Request-ID` correlation on responses. Environments that cannot spawn a child process use
-`api.inference_executor=inline` with identical responses. Enrollment and the live stream stay
-in-process (tracked). Details:
+`X-Request-ID` correlation on responses. One warm child serves many requests without a model
+load per request; it is recycled when the configuration changes, after
+`api.inference_worker_idle_seconds` (default 900 s) idle, or when it dies. Environments that
+cannot spawn a child process use `api.inference_executor=inline` with identical responses.
+Enrollment and the live stream stay in-process (tracked). Details:
 [../architecture/architecture.md](../architecture/architecture.md#inference-isolation-subprocess).
 `api.thread_budget` bounds the local thread pools; while `null` it is detected from the
 container's cgroup/CPU-affinity limit and applied before NumPy loads. Details:
