@@ -79,8 +79,10 @@ def test_job_handle_checkpoint_blocks_while_paused_until_resumed():
     handle = JobHandle("enroll", 2)
     handle.pause()
     outcome: list[object] = []
+    entered = threading.Event()
 
     def worker() -> None:
+        entered.set()
         try:
             handle.checkpoint()
             outcome.append("passed")  # pragma: no cover - only after resume
@@ -89,7 +91,10 @@ def test_job_handle_checkpoint_blocks_while_paused_until_resumed():
 
     thread = threading.Thread(target=worker, daemon=True)
     thread.start()
-    time.sleep(0.3)
+    # Deterministic arrival: the worker is at the checkpoint call, so a short
+    # grace window is enough to observe that it did not pass through.
+    assert entered.wait(timeout=5), "worker must reach the checkpoint"
+    time.sleep(0.05)
     assert outcome == [], "checkpoint must block while the job is paused"
     handle.resume()
     thread.join(timeout=5)
@@ -109,8 +114,10 @@ def test_job_handle_stop_while_paused_wakes_blocked_checkpoint():
     handle = JobHandle("enroll", 2)
     handle.pause()
     outcome: list[object] = []
+    entered = threading.Event()
 
     def worker() -> None:
+        entered.set()
         try:
             handle.checkpoint()
         except Exception as exc:
@@ -118,7 +125,9 @@ def test_job_handle_stop_while_paused_wakes_blocked_checkpoint():
 
     thread = threading.Thread(target=worker, daemon=True)
     thread.start()
-    time.sleep(0.3)
+    # The worker is at the checkpoint; stop() sets the cancelled flag and
+    # notifies the condition, so the blocked call raises without any polling.
+    assert entered.wait(timeout=5), "worker must reach the checkpoint"
     handle.stop()
     thread.join(timeout=5)
     assert len(outcome) == 1
