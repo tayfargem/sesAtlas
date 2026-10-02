@@ -69,7 +69,7 @@ class FaissSearchBackend(CandidateSearchBackend):
                 nlist,
                 self.faiss.METRIC_INNER_PRODUCT,
             )
-            index.nprobe = self.config.faiss.nprobe
+            index.nprobe = min(self.config.faiss.nprobe, nlist)
             index.train(training)
             return self.faiss.IndexIDMap2(index)
         if index_type == "hnsw":
@@ -87,7 +87,7 @@ class FaissSearchBackend(CandidateSearchBackend):
                 self.config.simhash_bits,
                 nlist,
             )
-            index.nprobe = self.config.faiss.nprobe
+            index.nprobe = min(self.config.faiss.nprobe, nlist)
             index.train(codes)
             return self.faiss.IndexBinaryIDMap2(index)
         return self.faiss.IndexBinaryIDMap2(self.faiss.IndexBinaryFlat(self.config.simhash_bits))
@@ -538,65 +538,75 @@ class FaissSearchBackend(CandidateSearchBackend):
                 raise SearchIndexMismatchError(
                     f"FAISS metadata mismatch for {key}: {metadata.get(key)!r} != {value!r}"
                 )
-        self._index = self.faiss.read_index(str(self.path))
-        self._centroid_index = self.faiss.read_index(str(self.centroid_path))
-        self._binary_index = self.faiss.read_index_binary(str(self.binary_path))
-        self._centroid_binary_index = self.faiss.read_index_binary(str(self.centroid_binary_path))
-        profile_count = int(metadata.get("profile_count", 0))
-        sub_center_count = int(metadata.get("sub_center_count", 0))
-        if (
-            self._index.ntotal != metadata.get("reference_count")
-            or self._centroid_index.ntotal != profile_count + sub_center_count
-        ):
-            raise SearchIndexMismatchError("FAISS index content does not match metadata")
-        self._sub_center_by_id = {
-            int(identifier): item["speaker_id"]
-            for identifier, item in metadata.get("sub_centers", {}).items()
-        }
-        sub_centers_by_speaker: dict[str, list[np.ndarray]] = {}
-        for identifier, speaker_id in self._sub_center_by_id.items():
-            vector = np.asarray(self._centroid_index.reconstruct(identifier), dtype=np.float32)
-            sub_centers_by_speaker.setdefault(speaker_id, []).append(vector)
-        profiles: list[SpeakerProfile] = []
-        for identifier, item in metadata["profiles"].items():
-            internal_id = int(identifier)
-            profiles.append(
-                SpeakerProfile(
-                    internal_id=internal_id,
-                    speaker_id=item["speaker_id"],
-                    display_name=item.get("display_name"),
-                    embedding=np.asarray(
-                        self._centroid_index.reconstruct(internal_id), dtype=np.float32
-                    ),
-                    model_key=self.model_key,
-                    dimension=self.dimension,
-                    reference_count=int(item.get("reference_count", 1)),
-                    normalized=True,
-                    sub_centers=sub_centers_by_speaker.get(item["speaker_id"], []),
-                )
+        # The file reads and metadata checks above are pure; everything below
+        # swaps live index state, so it takes the same lock every other mutator
+        # holds. Without it a concurrent search can observe a half-swapped index.
+        with self._lock:
+            self._index = self.faiss.read_index(str(self.path))
+            self._centroid_index = self.faiss.read_index(str(self.centroid_path))
+            self._binary_index = self.faiss.read_index_binary(str(self.binary_path))
+            self._centroid_binary_index = self.faiss.read_index_binary(
+                str(self.centroid_binary_path)
             )
-        references: list[SpeakerReference] = []
-        for identifier, item in metadata["references"].items():
-            internal_id = int(identifier)
-            references.append(
-                SpeakerReference(
-                    internal_id=internal_id,
-                    speaker_internal_id=int(item["speaker_internal_id"]),
-                    speaker_id=item["speaker_id"],
-                    display_name=item.get("display_name"),
-                    embedding=np.asarray(self._index.reconstruct(internal_id), dtype=np.float32),
-                    model_key=self.model_key,
-                    dimension=self.dimension,
-                    audio_sha256=item["audio_sha256"],
-                    source_name=item["source_name"],
-                    recording_id=item.get("recording_id"),
-                    channel_index=int(item.get("channel_index", 0)),
-                    speech_duration_seconds=float(item.get("speech_duration_seconds", 1.0)),
-                    vad_activity_ratio=float(item.get("vad_activity_ratio", 1.0)),
-                    clipping_ratio=float(item.get("clipping_ratio", 0.0)),
-                    quality_score=float(item.get("quality_score", 1.0)),
-                    active=True,
+            profile_count = int(metadata.get("profile_count", 0))
+            sub_center_count = int(metadata.get("sub_center_count", 0))
+            if (
+                self._index.ntotal != metadata.get("reference_count")
+                or self._centroid_index.ntotal != profile_count + sub_center_count
+            ):
+                raise SearchIndexMismatchError("FAISS index content does not match metadata")
+            self._sub_center_by_id = {
+                int(identifier): item["speaker_id"]
+                for identifier, item in metadata.get("sub_centers", {}).items()
+            }
+            sub_centers_by_speaker: dict[str, list[np.ndarray]] = {}
+            for identifier, speaker_id in self._sub_center_by_id.items():
+                vector = np.asarray(
+                    self._centroid_index.reconstruct(identifier), dtype=np.float32
                 )
-            )
-        self.set_catalog(profiles, references)
-        self.revision = int(metadata.get("catalog_revision", 0))
+                sub_centers_by_speaker.setdefault(speaker_id, []).append(vector)
+            profiles: list[SpeakerProfile] = []
+            for identifier, item in metadata["profiles"].items():
+                internal_id = int(identifier)
+                profiles.append(
+                    SpeakerProfile(
+                        internal_id=internal_id,
+                        speaker_id=item["speaker_id"],
+                        display_name=item.get("display_name"),
+                        embedding=np.asarray(
+                            self._centroid_index.reconstruct(internal_id), dtype=np.float32
+                        ),
+                        model_key=self.model_key,
+                        dimension=self.dimension,
+                        reference_count=int(item.get("reference_count", 1)),
+                        normalized=True,
+                        sub_centers=sub_centers_by_speaker.get(item["speaker_id"], []),
+                    )
+                )
+            references: list[SpeakerReference] = []
+            for identifier, item in metadata["references"].items():
+                internal_id = int(identifier)
+                references.append(
+                    SpeakerReference(
+                        internal_id=internal_id,
+                        speaker_internal_id=int(item["speaker_internal_id"]),
+                        speaker_id=item["speaker_id"],
+                        display_name=item.get("display_name"),
+                        embedding=np.asarray(
+                            self._index.reconstruct(internal_id), dtype=np.float32
+                        ),
+                        model_key=self.model_key,
+                        dimension=self.dimension,
+                        audio_sha256=item["audio_sha256"],
+                        source_name=item["source_name"],
+                        recording_id=item.get("recording_id"),
+                        channel_index=int(item.get("channel_index", 0)),
+                        speech_duration_seconds=float(item.get("speech_duration_seconds", 1.0)),
+                        vad_activity_ratio=float(item.get("vad_activity_ratio", 1.0)),
+                        clipping_ratio=float(item.get("clipping_ratio", 0.0)),
+                        quality_score=float(item.get("quality_score", 1.0)),
+                        active=True,
+                    )
+                )
+            self.set_catalog(profiles, references)
+            self.revision = int(metadata.get("catalog_revision", 0))

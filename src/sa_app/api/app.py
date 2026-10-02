@@ -494,8 +494,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         from .helpers import batch_upload_destination as _helpers_batch
 
         destination = _helpers_batch(root, relative_path)
-        payload = await upload.read()
-        if len(payload) > state.config.api.max_upload_bytes:
+        max_bytes = state.config.api.max_upload_bytes
+        payload = await upload.read(max_bytes + 1)
+        if len(payload) > max_bytes:
             raise HTTPException(status_code=413, detail="Uploaded audio exceeds max_upload_bytes")
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(payload)
@@ -807,7 +808,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 raise HTTPException(
                     status_code=422, detail="JSON body is required for JSON batch analysis"
                 ) from exc
-            return _run_json_batch(payload)
+            return await run_in_threadpool(_run_json_batch, payload)
         form = await request.form()
         operation = str(form.get("operation", "identify"))
         all_metrics = str(form.get("all_metrics", "")).lower() in {"1", "true", "yes", "on"}
@@ -856,7 +857,8 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     entries.append((relative_path, destination))
                 handle.update(done=len(audio_files), current="", phase="analyze")
                 worker_operation = batch_worker_operation(operation, all_metrics)
-                response = _run_analysis_batch(
+                response = await run_in_threadpool(
+                    _run_analysis_batch,
                     handle,
                     entries,
                     worker_operation,
@@ -1569,9 +1571,13 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                     )
                 repository = services().repository
                 external_id = generate_unique_speaker_id(label, repository.has_speaker)
-                result = services().enrollment.enroll(external_id, paths, label)
+                result = await run_in_threadpool(
+                    services().enrollment.enroll, external_id, paths, label
+                )
                 return serialize({**asdict(result), "generatedId": True})
-            result = services().enrollment.enroll(speaker_id, paths, effective_display)
+            result = await run_in_threadpool(
+                services().enrollment.enroll, speaker_id, paths, effective_display
+            )
             return serialize(result)
         finally:
             for path in paths:
@@ -1647,7 +1653,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                         "manifest_file is required when source_type is manifest"
                     )
                 manifest_path = root / "batch-enrollment.csv"
-                manifest_payload = await manifest_file.read()
+                manifest_payload = await manifest_file.read(
+                    state.config.api.max_upload_bytes + 1
+                )
                 if len(manifest_payload) > state.config.api.max_upload_bytes:
                     raise HTTPException(
                         status_code=413,
@@ -1660,7 +1668,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                             "mapping_file is required for external_mapping source_type"
                         )
                     mapping_path = root / "batch-identity-mapping.csv"
-                    mapping_payload = await mapping_file.read()
+                    mapping_payload = await mapping_file.read(
+                        state.config.api.max_upload_bytes + 1
+                    )
                     if len(mapping_payload) > state.config.api.max_upload_bytes:
                         raise HTTPException(
                             status_code=413,
@@ -1712,8 +1722,11 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 effective_id = (recording_id or "").strip() or Path(audio_file.filename or "").stem
                 if not effective_id:
                     raise HTTPException(status_code=422, detail="recording_id is required")
-                result = services().enrollment.enroll_recording(
-                    effective_id, path, display_name=display_name
+                result = await run_in_threadpool(
+                    services().enrollment.enroll_recording,
+                    effective_id,
+                    path,
+                    display_name=display_name,
                 )
                 return serialize(result)
         except (EnrollmentValidationError, SpeakerRecognitionError) as exc:
@@ -1871,12 +1884,13 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 status_code=403, detail="Embedding responses are disabled by configuration"
             )
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            return _run_inference(
+            return await run_in_threadpool(
+                _run_inference,
                 InferenceRequest(
                     operation="embed",
                     path=str(path),
                     include_embedding=include_embedding,
-                )
+                ),
             )
 
     @application.post("/v1/verify")
@@ -1886,13 +1900,14 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
     ):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            payload = _run_inference(
+            payload = await run_in_threadpool(
+                _run_inference,
                 InferenceRequest(
                     operation="verify",
                     path=str(path),
                     speaker_id=speaker_id,
                     metric=metric,
-                )
+                ),
             )
             return with_playback(payload, path)
 
@@ -1903,19 +1918,22 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         all_metrics: Annotated[bool, Form()] = False,
     ):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            payload = _run_inference(
+            payload = await run_in_threadpool(
+                _run_inference,
                 InferenceRequest(
                     operation="identify_metrics" if all_metrics else "identify",
                     path=str(path),
                     metric=metric,
-                )
+                ),
             )
             return with_playback(payload, path)
 
     @application.post("/v1/diarize")
     async def diarize(audio_file: Annotated[UploadFile, File()]):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            payload = _run_inference(InferenceRequest(operation="diarize", path=str(path)))
+            payload = await run_in_threadpool(
+                _run_inference, InferenceRequest(operation="diarize", path=str(path))
+            )
             return with_playback(payload, path)
 
     @application.post("/v1/process")
@@ -1924,8 +1942,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
     ):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            payload = _run_inference(
-                InferenceRequest(operation="process", path=str(path), metric=metric)
+            payload = await run_in_threadpool(
+                _run_inference,
+                InferenceRequest(operation="process", path=str(path), metric=metric),
             )
             return with_playback(payload, path)
 
@@ -2015,18 +2034,21 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     @application.post("/v1/emotion")
     async def analyze_emotion(audio_file: Annotated[UploadFile, File()]):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            payload = _run_inference(InferenceRequest(operation="emotion", path=str(path)))
+            payload = await run_in_threadpool(
+                _run_inference, InferenceRequest(operation="emotion", path=str(path))
+            )
             return with_playback(payload, path)
 
     @application.post("/v1/transcribe")
     async def transcribe(audio_file: Annotated[UploadFile, File()]):
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            payload = _run_inference(
+            payload = await run_in_threadpool(
+                _run_inference,
                 InferenceRequest(
                     operation="transcribe",
                     path=str(path),
                     filename=audio_file.filename or "audio",
-                )
+                ),
             )
             return with_playback(payload, path)
 
@@ -2051,13 +2073,20 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 generation, sequence, start, end, pcm = await emotion_queue.get()
                 path = None
                 try:
-                    runtime = services()
-                    if runtime.emotion is None:
-                        continue
-                    path = handler.window_path(pcm)
-                    result = await run_in_threadpool(
-                        partial(runtime.emotion.analyze_audio, path, channel_mode="split_channels")
-                    )
+                    # A lease, not a bare services() read: HTTP middleware never
+                    # runs for websockets, so without this an admin config apply
+                    # could close the runtime while this window is being scored.
+                    with state.lease() as runtime:
+                        if runtime.emotion is None:
+                            continue
+                        path = handler.window_path(pcm)
+                        result = await run_in_threadpool(
+                            partial(
+                                runtime.emotion.analyze_audio,
+                                path,
+                                channel_mode="split_channels",
+                            )
+                        )
                     if generation != handler.generation:
                         continue
                     dropped = dropped_windows
@@ -2132,21 +2161,27 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                         raise InvalidAudioError("Unsupported stream matching metric")
                     if command == "process":
                         await emotion_queue.join()
-                        runtime = services()
-                        if emotion_active and runtime.emotion is not None:
-                            result, final_emotion = await run_in_threadpool(
-                                handler.process_with_emotion,
-                                runtime.pipeline,
-                                runtime.emotion,
-                                metric,
-                            )
+                        # Same lease requirement as the emotion worker: the
+                        # stream must not race a config apply onto a closed
+                        # runtime, and must not pin the runtime while idle.
+                        with state.lease() as runtime:
+                            with_emotion = emotion_active and runtime.emotion is not None
+                            if with_emotion:
+                                result, final_emotion = await run_in_threadpool(
+                                    handler.process_with_emotion,
+                                    runtime.pipeline,
+                                    runtime.emotion,
+                                    metric,
+                                )
+                            else:
+                                result = await run_in_threadpool(
+                                    handler.process, runtime.pipeline, metric
+                                )
+                        if with_emotion:
                             await send_json(
                                 {"type": "result", **processing_payload(result, final_emotion)}
                             )
                         else:
-                            result = await run_in_threadpool(
-                                handler.process, runtime.pipeline, metric
-                            )
                             await send_json({"type": "result", **processing_payload(result)})
                     elif command == "reset":
                         handler.reset()

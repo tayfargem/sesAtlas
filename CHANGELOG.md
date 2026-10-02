@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.5] - 2026-10-02
+
+- fix: Keep blocking work off the event loop and close the audit's race windows. The async inference, enrollment and batch-analysis routes now run their blocking work through run_in_threadpool instead of stalling every request, health check and SSE stream; the /v1/stream websocket takes a per-operation ServiceState lease so an admin config apply can no longer close the runtime mid-inference; batch uploads and the manifest/mapping reads are bounded to max_upload_bytes before the size check instead of reading the whole body into memory; SpeakerRepository reads take the same reentrant lock as writers so they cannot interleave with an open transaction on the shared connection; FaissSearchBackend.load swaps index state under the lock like every other mutator; IVF nprobe clamps to the effective nlist so a small catalog cannot build an index faiss rejects. The admin apply forms, duplicate merge, catalog bulk actions, enrollment inventory scan and filter preview in the UI router run their blocking work off the loop as well.
+
 ## [0.83.4] - 2026-10-02
 
 - maint: Gate coverage and publish per-package reports. Coverage now measures branch coverage and enforces a 72% fail_under threshold via [tool.coverage] in pyproject.toml, so CI and local runs fail on regressions instead of only uploading the report. scripts/coverage_summary.py prints a per-package statements/missing/percentage table plus the branch-aware total from coverage.json; make coverage and the CI tests job both run it, and coverage.json is added to the CI artifacts. CONTRIBUTING documents the new threshold, the JSON report, the summary step, and the fixed Windows command (it previously omitted sa_tts). A new unit test pins the sa_tts TTSConfig defaults so the reserved package appears in the report instead of being an empty row.
