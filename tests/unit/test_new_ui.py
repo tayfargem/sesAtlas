@@ -849,6 +849,66 @@ def test_enroll_and_analyze_explain_a_source_that_is_not_usable(demo_config, tmp
         assert "“Stale recordings” cannot be used right now" in english.text
 
 
+def test_select_all_deselect_all_reach_every_selectable_list(demo_config, tmp_path):
+    """Bulk selection tools are not a duplicate-report-only feature.
+
+    The catalog's speaker table and the enroll page's speaker picker both
+    offer rows of checkboxes, so both get the select-all/deselect-all pair.
+    The buttons name their checkbox set with a selector because the catalog's
+    boxes attach to their form with the form= attribute instead of nesting
+    inside it.
+    """
+    source_root = tmp_path / "bulk-recordings"
+    speaker_root = source_root / "alice"
+    speaker_root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate, dtype=np.float32) / sample_rate
+    tone = (0.25 * np.sin(2 * np.pi * 220 * time)).astype(np.float32)
+    sf.write(speaker_root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Bulk recordings", "path": str(source_root), "sourceType": "folder"},
+        )
+        source_id = added.json()["source"]["id"]
+
+        # The enroll picker carries the pair scoped to its own fieldset.
+        enroll_page = client.get(f"/ui/enroll?source={source_id}")
+        assert enroll_page.status_code == 200
+        assert "data-select-toggle=\"all\"" in enroll_page.text
+        assert "data-select-toggle=\"none\"" in enroll_page.text
+        assert "data-select-scope=\"[data-scope='selected'] input[name='speaker_ids']\"" in (
+            enroll_page.text
+        )
+
+        # Enroll so the catalog table has rows, then check the bulk toolbar.
+        client.post(
+            "/ui/enroll",
+            data={"source_id": source_id, "selection": "all"},
+            follow_redirects=False,
+        )
+        catalog_page = client.get("/ui/catalog")
+        assert catalog_page.status_code == 200
+        assert "data-select-scope=\"#catalog-speakers-region input[name='speaker_ids']\"" in (
+            catalog_page.text
+        )
+
+        # The live-search swap returns the same toolbar, so a narrowed result
+        # keeps the pair.
+        narrowed = client.get("/ui/catalog?q=ali&speakersOnly=1")
+        assert narrowed.status_code == 200
+        assert "data-select-toggle=\"all\"" in narrowed.text
+
+    # The shared binder exists and runs on load and after every HTMX swap,
+    # matching the duplicate-report tooling it generalizes.
+    from importlib.resources import files
+
+    script = files("sa_app").joinpath("ui/static/app.js").read_text(encoding="utf-8")
+    assert "const bindSelectToggles" in script
+    assert script.count("bindSelectToggles();") == 2
+
+
 def test_failed_ui_analysis_is_recorded_as_a_terminal_job(demo_config, tmp_path):
     source_root = tmp_path / "broken-recordings"
     speaker_root = source_root / "alice"

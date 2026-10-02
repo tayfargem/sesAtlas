@@ -67,6 +67,16 @@
 
         <fieldset class="scope-field" data-scope="selected">
           <legend>{{ t('enr.pick_from_list') }}</legend>
+          <div class="button-row">
+            {# Ticking a large source by hand is the slow path; the buttons work
+               on the boxes this fieldset renders, before the 200-item cap. #}
+            <button class="button secondary compact-button" type="button"
+                    data-select-toggle="all"
+                    data-select-scope="[data-scope='selected'] input[name='speaker_ids']">{{ t('common.select_all') }}</button>
+            <button class="button secondary compact-button" type="button"
+                    data-select-toggle="none"
+                    data-select-scope="[data-scope='selected'] input[name='speaker_ids']">{{ t('common.deselect_all') }}</button>
+          </div>
           <div class="choice-grid">
             {% for item in inventory[:200] %}
               {# The link sits outside the <label> on purpose: a nested link inside

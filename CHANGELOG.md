@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.88.0] - 2026-10-02
+
+- feat: Select-all and deselect-all on every selectable list. A generic data-select-toggle binder (bound on load and after every HTMX swap) replaces per-list tooling: each button names its checkbox set with a selector, because the catalog's bulk boxes attach to their form via the form= attribute rather than nesting inside it. The catalog speaker table's bulk toolbar and the enroll screen's pick-from-list selector both get the Select all / Deselect all pair the duplicate report already had; the buttons act on whatever the live search or filter leaves rendered.
+
 ## [0.87.0] - 2026-10-02
 
 - feat: Playable progress and result lists, pause/stop on every job. Every heavy job (benchmark, single and batch analysis, data-source process) now registers controllable and takes a checkpoint, so the operator always gets pause/resume/stop. The job snapshot carries currentAudioUrl when the running operation can serve the file under processing (data-source analyze and batches), and the progress card plays it. The stored enrollment result attaches each enrolled speaker's retained recordings as referenceAudio, and the outcome table renders a listen control per row; the table itself never rendered before because the template read result.items (the dict method) instead of result.get('items').
