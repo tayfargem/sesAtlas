@@ -45,15 +45,15 @@ listed here was judged fine as-is, or is already tracked elsewhere.
   `bulunamadı`~~ — fixed: `SourceNotFoundError` (a `SourcePathError` subclass) marks the
   missing-file case and the call site maps it to 404, every other path error to 422.
 
-## Stage 4 — test and gate quality (`test`)
+## Stage 4 — test and gate quality (`test`/`maint`) — split with the concurrent session
 
-- `make quality` does not run `ruff format --check` although `.githooks/pre-push` does, so a
-  commit can pass the documented gate and be rejected at push. Add a `format` target and
-  include it in `quality`.
-- `tests/unit/test_jobs.py` synchronizes on background threads with bare `time.sleep(0.3)`.
-  Replace with events/conditions.
-- `sa_app/benchmark/emotion.py` and `diarization.py` (metrics code) have zero tests. Add
-  unit tests.
+- `make quality` does not run `ruff format --check` although `.githooks/pre-push` does —
+  the concurrent session is reworking the Makefile gate; left to it.
+- ~~`tests/unit/test_jobs.py` synchronizes on background threads with bare
+  `time.sleep(0.3)`~~ — fixed: the workers signal an event on arrival at the checkpoint,
+  the stop test needs no sleep at all and the pause test only a 50 ms grace window.
+- `sa_app/benchmark/emotion.py` and `diarization.py` metrics tests — the concurrent
+  session landed its own `tests/unit/test_benchmark_metrics.py`; not duplicated here.
 
 ## Deferred (conflict or owner decision — not executed by this plan)
 

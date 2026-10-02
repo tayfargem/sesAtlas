@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.9] - 2026-10-02
+
+- test: Synchronize the job checkpoint tests on events instead of blind sleeps. The pause and stop checkpoint tests now wait for an event the worker sets on arrival at the checkpoint, so the stop test needs no sleep at all and the pause test only a 50 ms grace window to observe that the call blocked; under load the tests can no longer pass vacuously before the worker thread started. The plan document records that the remaining stage-4 items are being landed by the concurrent session.
+
 ## [0.83.8] - 2026-10-02
 
 - fix: Honour embedding.model for every provider and type the search mismatch. create_embedder forwarded embedding.model only to RedimNet2 while CAM++ and ECAPA hardcoded their snapshot, so the typed knob was silently ignored for two of three real providers; both now resolve the configured model to a snapshot folder, keep their previous model_key and snapshot as the default, accept the names earlier configurations carried, and refuse an unknown value with the valid list and the download command instead of ignoring it. The search factory decided rebuild-vs-fail by matching English wording inside exception messages; SearchIndexMismatchError now carries a reason, the factory raises and branches on it, and a corrupt index still rebuilds rather than crashing startup.
