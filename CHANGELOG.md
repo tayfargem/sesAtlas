@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.1] - 2026-10-02
+
+- docs: Reduce the task list to bare items with plan links. docs/plans/TODO.md is now 23 single-line checkboxes under bare headings, with no prose, rationale or design detail. Items that already have a design link to it (Phase 5b to api-router-split.md, TTS to tts.md); the two gated items keep only their gate question. The header is a single line stating that a completed item is removed in the same commit.
+
 ## [0.83.0] - 2026-10-02
 
 - feat: Let the benchmark page start runs and manage results. The benchmark history screen now has a run-start card with dataset, metric, similarity-threshold and margin settings; starting a run queues the existing benchmark job and streams progress in a job card under the form. Run/dataset orchestration moved to sa_app/api/benchmark_runs.py and is shared with the /v1/benchmarks/run and /v1/benchmark-datasets endpoints, so UI and API stay identical. Deleted runs are listed under a trash section with restore, alongside the existing delete/restore endpoints, and the history table links every run to its stored JSON report.
