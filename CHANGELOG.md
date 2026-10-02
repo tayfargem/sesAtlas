@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.10] - 2026-10-02
+
+- test: Gate on ruff format and cover the benchmark metric helpers. make quality ran ruff check and mypy but not ruff format --check, which the pre-push hook does, so a commit could pass the documented gate and be rejected at push; a format target is added and included in quality, and the four files the check had been rejecting are reformatted. benchmark/emotion.py and benchmark/diarization.py had no tests at all, so the sentiment mapping, the classification maths (including zero-support and never-predicted labels) and the RTTM parsing, malformed-line rejection and missing-file guard are now covered; the DER helper is exercised through a stand-in for the optional pyannote extra, which is not installed in the unit environment.
+
 ## [0.83.9] - 2026-10-02
 
 - test: Synchronize the job checkpoint tests on events instead of blind sleeps. The pause and stop checkpoint tests now wait for an event the worker sets on arrival at the checkpoint, so the stop test needs no sleep at all and the pause test only a 50 ms grace window to observe that the call blocked; under load the tests can no longer pass vacuously before the worker thread started. The plan document records that the remaining stage-4 items are being landed by the concurrent session.

@@ -223,9 +223,7 @@ def test_missing_advanced_key_is_rejected_rather_than_reset(demo_config) -> None
     form = _browser_form(demo_config)
     form.pop("api.thread_budget")
     with TestClient(create_app(demo_config)) as client:
-        response = client.post(
-            "/ui/admin/settings/advanced", data={**form, "action": "apply"}
-        )
+        response = client.post("/ui/admin/settings/advanced", data={**form, "action": "apply"})
         active = client.get("/v1/config").json()["config"]
 
     assert response.status_code == 422

@@ -255,9 +255,7 @@ def _builtin_smoke_body(
             return run_benchmark(
                 runtime,
                 manifest,
-                progress_cb=lambda done, total, current: handle.advance(
-                    current=Path(current).name
-                ),
+                progress_cb=lambda done, total, current: handle.advance(current=Path(current).name),
             )
         finally:
             runtime.close()
