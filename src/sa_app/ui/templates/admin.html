@@ -68,6 +68,45 @@
           <input id="bench-margin" name="margin" type="number" step="0.01" min="0" max="1" value="{{ benchmark_defaults.margin }}">
         </div>
       </fieldset>
+      <fieldset class="operation-picker">
+        <legend>{{ t('adm.bench.scope') }}</legend>
+        <div class="operation-cards">
+          <div class="operation-card">
+            <input type="radio" id="scope-full" name="mode" value="full" checked>
+            <label for="scope-full"><strong>{{ t('adm.bench.mode_full') }}</strong><small>{{ t('adm.bench.mode_full_help') }}</small></label>
+          </div>
+          <div class="operation-card">
+            <input type="radio" id="scope-sample" name="mode" value="sample">
+            <label for="scope-sample"><strong>{{ t('adm.bench.mode_sample') }}</strong><small>{{ t('adm.bench.mode_sample_help') }}</small></label>
+          </div>
+        </div>
+        <div class="scope-sample">
+          <div class="bench-field">
+            <label for="bench-min-duration">{{ t('adm.bench.min_duration') }}</label>
+            <input id="bench-min-duration" name="min_duration_seconds" type="number" step="0.1" min="0" placeholder="—">
+          </div>
+          <div class="bench-field">
+            <label for="bench-max-duration">{{ t('adm.bench.max_duration') }}</label>
+            <input id="bench-max-duration" name="max_duration_seconds" type="number" step="0.1" min="0" placeholder="—">
+          </div>
+          <div class="bench-field">
+            <label for="bench-min-size">{{ t('adm.bench.min_size') }}</label>
+            <input id="bench-min-size" name="min_size_bytes" type="number" step="1" min="0" placeholder="—">
+          </div>
+          <div class="bench-field">
+            <label for="bench-samples">{{ t('adm.bench.samples_per_speaker') }}</label>
+            <input id="bench-samples" name="samples_per_speaker" type="number" step="1" min="1" placeholder="{{ t('adm.bench.all_remaining') }}">
+          </div>
+          <div class="bench-field">
+            <label for="bench-strategy">{{ t('adm.bench.strategy') }}</label>
+            <select id="bench-strategy" name="sample_strategy">
+              <option value="longest">{{ t('adm.bench.strategy_longest') }}</option>
+              <option value="median">{{ t('adm.bench.strategy_median') }}</option>
+              <option value="alphabetical" selected>{{ t('adm.bench.strategy_alphabetical') }}</option>
+            </select>
+          </div>
+        </div>
+      </fieldset>
       <div class="button-row">
         <button class="button primary" type="submit">{{ t('adm.bench.start') }}</button>
       </div>

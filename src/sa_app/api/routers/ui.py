@@ -52,6 +52,7 @@ from sa_app.api.workflows import (
     safe_ui_result,
     source_audio_choices,
 )
+from sa_app.application.benchmark_sampling import validate_scope
 from sa_app.audio_duration import DurationProbe
 from sa_app.benchmark import (
     list_benchmark_runs,
@@ -2529,7 +2530,7 @@ def _run_ui_benchmark(app: Any, dataset_path: str, options: dict[str, Any], hand
             generated: Path | None = None
             try:
                 manifest, generated, warnings = resolve_benchmark_manifest(
-                    state.config, app.state.data_sources, dataset_path
+                    state.config, app.state.data_sources, dataset_path, scope=options.get("scope")
                 )
             except (KeyError, OSError, ValueError) as exc:
                 handle.fail(str(exc))
@@ -2565,6 +2566,7 @@ async def start_benchmark_ui(request: Request, background_tasks: BackgroundTasks
         value = str(form.get(field, "")).strip()
         if value:
             options[key] = value
+    mode = str(form.get("mode", "full")).strip() or "full"
     hx_request = bool(request.headers.get("HX-Request"))
 
     def fail(message: str, status_code: int) -> Any:
@@ -2579,6 +2581,25 @@ async def start_benchmark_ui(request: Request, background_tasks: BackgroundTasks
 
     if not dataset_path:
         return fail(_msg(request, "error.pick_benchmark_dataset"), 422)
+    if mode == "sample":
+        scope: dict[str, Any] = {"mode": "sample"}
+        for field, key in (
+            ("min_duration_seconds", "minDurationSeconds"),
+            ("max_duration_seconds", "maxDurationSeconds"),
+            ("min_size_bytes", "minSizeBytes"),
+            ("samples_per_speaker", "samplesPerSpeaker"),
+        ):
+            value = str(form.get(field, "")).strip()
+            if value:
+                scope[key] = value
+        strategy = str(form.get("sample_strategy", "alphabetical")).strip()
+        if strategy:
+            scope["strategy"] = strategy
+        try:
+            validate_scope(scope)
+        except (TypeError, ValueError) as exc:
+            return fail(str(exc), 422)
+        options["scope"] = scope
     try:
         handle = _queue_ui_job(
             request,

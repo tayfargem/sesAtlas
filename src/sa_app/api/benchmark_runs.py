@@ -15,6 +15,7 @@ import numpy as np
 import soundfile as sf
 
 from sa_app.application.benchmark_config import apply_benchmark_overrides
+from sa_app.application.benchmark_sampling import filter_rows, sample_rows, validate_scope
 from sa_app.application.benchmark_sources import write_benchmark_manifest
 from sa_app.benchmark.runner import run_benchmark
 from sa_app.config.assembly import ApplicationConfig
@@ -97,10 +98,41 @@ def list_benchmark_datasets(data_sources: Any) -> dict[str, Any]:
     return {"datasets": datasets}
 
 
+def _apply_scope_to_rows(
+    rows: list[dict[str, Any]], scope: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    """Filter first, then sample per speaker — filter criteria always win."""
+    if not scope or str(scope.get("mode", "full")) != "sample":
+        return rows
+    validate_scope(scope)
+    filtered = filter_rows(
+        rows,
+        min_duration_seconds=_optional_float(scope.get("minDurationSeconds")),
+        max_duration_seconds=_optional_float(scope.get("maxDurationSeconds")),
+        min_size_bytes=_optional_int(scope.get("minSizeBytes")),
+    )
+    per_speaker_raw = scope.get("samplesPerSpeaker")
+    per_speaker = int(str(per_speaker_raw)) if per_speaker_raw not in (None, "") else None
+    strategy = str(scope.get("strategy") or "alphabetical")
+    if strategy not in ("longest", "median", "alphabetical"):
+        raise ValueError(f"Unknown sample strategy: {strategy}")
+    return sample_rows(filtered, per_speaker=per_speaker, strategy=strategy)  # type: ignore[arg-type]
+
+
+def _optional_float(value: Any) -> float | None:
+    return None if value in (None, "") else float(value)
+
+
+def _optional_int(value: Any) -> int | None:
+    return None if value in (None, "") else int(value)
+
+
 def resolve_benchmark_manifest(
     config: ApplicationConfig,
     data_sources: Any,
     dataset_path: str,
+    *,
+    scope: dict[str, Any] | None = None,
 ) -> tuple[Path, Path | None, list[str]]:
     """Map a dataset selection to a manifest CSV.
 
@@ -119,14 +151,45 @@ def resolve_benchmark_manifest(
         ) as handle:
             generated = Path(handle.name)
         speaker_pattern = data_sources.speaker_pattern(source_id)
-        write_benchmark_manifest(
-            generated,
-            Path(source["path"]),
-            folder_inventory(Path(source["path"]), speaker_pattern),
-        )
+        root = Path(source["path"])
+        inventory = folder_inventory(root, speaker_pattern)
+        if scope and str(scope.get("mode", "full")) == "sample":
+            flat_rows = [
+                {"path": str(root / rel), "speaker_id": item["speakerId"]}
+                for item in inventory
+                for rel in item["files"]
+            ]
+            selected = _apply_scope_to_rows(flat_rows, scope)
+            grouped: dict[str, list[str]] = {}
+            for row in selected:
+                grouped.setdefault(row["speaker_id"], []).append(
+                    str(Path(row["path"]).relative_to(root))
+                )
+            inventory = [
+                {"speakerId": speaker_id, "files": files}
+                for speaker_id, files in sorted(grouped.items())
+            ]
+            if not selected:
+                raise ValueError("The benchmark scope filtered out every file in this source")
+        write_benchmark_manifest(generated, root, inventory)
         warnings.append(_SOURCE_WARNING)
         return generated, generated, warnings
     manifest = ensure_allowed_data_path(dataset_path, config.api.allowed_data_roots)
+    if scope and str(scope.get("mode", "full")) == "sample":
+        with manifest.open("r", encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        selected = _apply_scope_to_rows(rows, scope)
+        if not selected:
+            raise ValueError("The benchmark scope filtered out every manifest row")
+        with tempfile.NamedTemporaryFile(
+            mode="w", delete=False, suffix=".csv", encoding="utf-8", newline=""
+        ) as handle:
+            generated = Path(handle.name)
+            fieldnames = list(rows[0].keys()) if rows else ["path", "speaker_id", "is_known"]
+            writer = csv.DictWriter(handle, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(selected)
+        return generated, generated, warnings
     return manifest, None, warnings
 
 
@@ -239,7 +302,7 @@ def _builtin_smoke_body(
         candidate = ApplicationConfig.model_validate(candidate.model_dump())
         sample_rate = 16_000
         timeline = np.arange(sample_rate, dtype=np.float32) / sample_rate
-        manifest_rows: list[tuple[Path, str, bool]] = []
+        manifest_rows: list[dict[str, Any]] = []
         runtime = create_services(candidate)
         try:
             for speaker_id, frequency in (("baseline-a", 260.0), ("baseline-b", 610.0)):
@@ -253,15 +316,27 @@ def _builtin_smoke_body(
                     sample_rate,
                 )
                 runtime.enrollment.enroll(speaker_id, [reference])
-                manifest_rows.append((query, speaker_id, True))
+                manifest_rows.append(
+                    {"path": str(query), "speaker_id": speaker_id, "is_known": "true"}
+                )
             unknown = root / "unknown.wav"
             sf.write(unknown, 0.35 * np.sin(2 * np.pi * 1200 * timeline), sample_rate)
-            manifest_rows.extend([(unknown, "unknown", False), (unknown, "unknown", False)])
+            manifest_rows.extend(
+                [
+                    {"path": str(unknown), "speaker_id": "unknown", "is_known": "false"},
+                    {"path": str(unknown), "speaker_id": "unknown", "is_known": "false"},
+                ]
+            )
             manifest = root / "builtin-smoke.csv"
             with manifest.open("w", encoding="utf-8", newline="") as manifest_handle:
-                writer = csv.writer(manifest_handle)
-                writer.writerow(["path", "speaker_id", "is_known"])
-                writer.writerows(manifest_rows)
+                writer = csv.DictWriter(
+                    manifest_handle, fieldnames=["path", "speaker_id", "is_known"]
+                )
+                writer.writeheader()
+                selected = _apply_scope_to_rows(manifest_rows, options.get("scope"))
+                if not selected:
+                    raise ValueError("The benchmark scope filtered out every smoke row")
+                writer.writerows(selected)
             handle.update(total=candidate.benchmark.test_runs)
 
             def report_progress(done: int, total: int, current: str) -> None:
