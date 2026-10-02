@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.11] - 2026-10-02
+
+- maint: Color whole module rows by Total coverage in the HTML report. scripts/theme_htmlcov.py now tints every data row (each file/module in index.html, class_index.html and function_index.html, plus the total row) by its Total coverage value: >=90% green, 60-90% orange, <60% red, applied to the whole row instead of only the percentage cell. The previous per-cell background injection is stripped before re-theming, so reruns regenerate clean HTML; CONTRIBUTING describes the row palette.
+
 ## [0.83.10] - 2026-10-02
 
 - test: Gate on ruff format and cover the benchmark metric helpers. make quality ran ruff check and mypy but not ruff format --check, which the pre-push hook does, so a commit could pass the documented gate and be rejected at push; a format target is added and included in quality, and the four files the check had been rejecting are reformatted. benchmark/emotion.py and benchmark/diarization.py had no tests at all, so the sentiment mapping, the classification maths (including zero-support and never-predicted labels) and the RTTM parsing, malformed-line rejection and missing-file guard are now covered; the DER helper is exercised through a stand-in for the optional pyannote extra, which is not installed in the unit environment.
