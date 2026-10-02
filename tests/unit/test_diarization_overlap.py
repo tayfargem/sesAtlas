@@ -44,6 +44,25 @@ def test_overlap_is_preserved_when_enabled(tmp_path):
         assert diarizer.diarize(stream) == segments
 
 
+def test_silent_gap_between_same_speaker_segments_is_not_bridged(tmp_path):
+    diarizer = SherpaOnnxDiarizer(
+        DiarizationConfig(overlap_detection=False, expected_speakers=1), tmp_path
+    )
+    stream = AudioStream("mono", np.zeros(32000, dtype=np.float32), 16000)
+    segments = [
+        DiarizedSegment(0.0, 1.0, "SPEAKER_00"),
+        DiarizedSegment(1.5, 2.5, "SPEAKER_00"),
+    ]
+
+    with patch.object(diarizer, "_process", return_value=segments):
+        result = diarizer.diarize(stream)
+
+    assert [(item.start_seconds, item.end_seconds) for item in result] == [
+        (0.0, 1.0),
+        (1.5, 2.5),
+    ]
+
+
 def test_sherpa_model_is_constructed_once_and_reclustered_per_call(tmp_path, monkeypatch):
     class FakeClustering:
         def __init__(self, num_clusters, threshold):

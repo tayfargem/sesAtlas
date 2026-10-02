@@ -8,6 +8,7 @@ from sa_core.types import AudioStream, DiarizedSegment
 from sa_core.utils.model_manifest import verify_model_cache
 
 from .base import SpeakerDiarizer
+from .postprocess import resolve_overlaps
 
 
 class SherpaOnnxDiarizer(SpeakerDiarizer):
@@ -89,25 +90,8 @@ class SherpaOnnxDiarizer(SpeakerDiarizer):
                 segments = self._process(audio, self.config.max_speakers)
         if self.config.overlap_detection:
             return segments
-        totals: dict[str, float] = {}
-        for item in segments:
-            totals[item.speaker_label] = totals.get(item.speaker_label, 0.0) + item.duration_seconds
-        boundaries = sorted(
-            {value for item in segments for value in (item.start_seconds, item.end_seconds)}
-        )
-        resolved: list[DiarizedSegment] = []
-        for start, end in zip(boundaries, boundaries[1:], strict=False):
-            active = {
-                item.speaker_label
-                for item in segments
-                if item.start_seconds < end and item.end_seconds > start
-            }
-            if not active:
-                continue
-            label = sorted(active, key=lambda value: (-totals[value], value))[0]
-            if resolved and resolved[-1].speaker_label == label:
-                previous = resolved[-1]
-                resolved[-1] = DiarizedSegment(previous.start_seconds, end, previous.speaker_label)
-            else:
-                resolved.append(DiarizedSegment(start, end, label))
-        return resolved
+        # The shared resolver, not a private copy: it merges same-speaker
+        # neighbours only when they are contiguous, so a silent gap between two
+        # segments of the same speaker stays two segments instead of being
+        # bridged into one that claims speech through the silence.
+        return resolve_overlaps(segments)

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.12] - 2026-10-02
+
+- fix: Stop bridging silent gaps in diarization and leaking JobStore connections. SherpaOnnxDiarizer now uses the shared postprocess.resolve_overlaps instead of a private copy that lacked its contiguity check, so two same-speaker segments separated by a silent gap stay two segments instead of merging into one that claims speech through the silence; a regression test covers the gap case. JobStore._connect becomes a context manager that commits and closes, so the per-operation connections it opens no longer stay open until garbage collection claims them.
+
 ## [0.83.11] - 2026-10-02
 
 - maint: Color whole module rows by Total coverage in the HTML report. scripts/theme_htmlcov.py now tints every data row (each file/module in index.html, class_index.html and function_index.html, plus the total row) by its Total coverage value: >=90% green, 60-90% orange, <60% red, applied to the whole row instead of only the percentage cell. The previous per-cell background injection is stripped before re-theming, so reruns regenerate clean HTML; CONTRIBUTING describes the row palette.
