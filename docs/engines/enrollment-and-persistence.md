@@ -339,14 +339,28 @@ ile temizlenir ve indeks yeniden kurulur.
 | `speakers` | Stabil internal ID, external ID, görünen ad ve active durumu |
 | `speaker_profiles` | Model anahtarı, boyut, normalized float32 embedding BLOB, checksum ve referans sayısı |
 | `enrollment_samples` | Kaynak adı, ses SHA-256 ve konuşma süresi; varsayılan olarak ham ses değil |
-| `speaker_references` | Çoklu referans embeddingi, kalite/aktivite/clipping ölçüleri ve aktif seçim |
+| `speaker_references` | Çoklu referans embeddingi, kalite/aktivite/clipping ölçüleri, aktif seçim ve sesin geldiği kaynak (`source_relative_path`, `data_source_id`, `data_source_name`) |
 | `speaker_sub_centers` | Alt merkez embeddingleri (`profile_id`, `sub_index`, BLOB SHA-256) |
+| `enrollment_runs` | Bir kayıt koşusunun kimliği, kaynağı ve **çözümlenmiş** ayarları |
+| `enrollment_run_speakers` | Koşu içindeki konuşmacı sonucu (`status`, `is_new`, dosya/conuşma sayısı) |
+| `speaker_run_warnings` | Koşunun atladığı kayıtlar ve gerekçeleri; iş kaydı kaybolduktan sonra da kalır |
 | `metadata` | `schema_version` ve `catalog_revision` |
 
 Embedding little-endian `float32` BLOB olarak saklanır ve BLOB SHA-256 ile korunur. Şema sürümü
-`4`dür; sürüm 3 veritabanlarında `speaker_sub_centers` güvenle eklenir (alt merkezler ilk
-`sub_center` modu başlangıcında aktif referanslardan otomatik üretilir). SQLite dosyası
-Git'e eklenmez; biyometrik profil içerir.
+`5`tir; sürüm 4 veritabanlarına yalnızca ek kolonlar ve yeni tablolar eklenir (sürüm 3'te
+`speaker_sub_centers` güvenle eklenir — alt merkezler ilk `sub_center` modu başlangıcında aktif
+referanslardan otomatik üretilir). SQLite dosyası Git'e eklenmez; biyometrik profil içerir.
+
+`source_relative_path` sesin kaynak köküne göre POSIX biçimindeki yoludur; kayıtlı bir kaynaktan
+gelmeyen bir referansta (CLI, yükleme) üç kolon da boştur ve konuşmacı detay sayfası bunu
+"kayıtlı bir kaynaktan değil" diye söyler. Yol kayıt anındaki bir anlık görüntüdür: dosya
+taşınmışsa veya kaynak kaldırılmışsa sayfa bağ değil düz metin gösterir.
+
+`enrollment_runs.settings` **çözülmüş** ayarları tutar: kaynağın kayıt filtreleri
+(`run_enrollment_overrides`) katlanmış, sonra `effective_audio_config` uygulanmış hâli. Canlı
+yapılandırmayı geri okumak, koşunun kullanmadığı ayarları kaydeder. Bu bir çoğaltılabilirlik
+vaadi değildir: model veya bağımlılık değiştiyse aynı ayarlarla yeniden koşmak özgün vektörleri
+üretmez.
 
 ## Embedding provenance (çıkarım yapılandırması)
 
@@ -355,9 +369,30 @@ Enrollment sırasında embeddingi doğrudan etkileyen kritik parametreler (pence
 `target_sample_rate`/`channel_mode`, VAD `threshold`/`min_speech_duration_ms`/
 `min_silence_duration_ms`) JSON olarak `extraction_config` kolonuna yazılır; kısa bir parmak izi de
 `config_fingerprint` kolonuna saklanır. Konuşmacı kataloğu bu parmak izini güncel yapılandırmayla
-karşılaştırır ve uyuşmazlıkta `/ui/workspace?tab=catalog` sayfasında satır bazında ⚠ rozeti ve sayfa üstünde
+karşılaştırır ve uyuşmazlıkta `/ui/catalog` sayfasında satır bazında ⚠ rozeti ve sayfa üstünde
 uyarı bandı gösterir. Eski kayıtlarda kolonlar boştur ve uyumlu sayılır; uyarıyı temizlemek için
 kişiyi güncel ayarlarla yeniden kaydetmek gerekir.
+
+`extraction_config_diff` (aynı modül) saklanan ile güncel yapılandırmayı **anahtar anahtar**
+karşılaştırır: `mismatched_speaker_ids` yalnızca "uyumsuz" diyor, bu farklı **parametreleri**
+söyler. Artık yapılandırmada olmayan ama saklanmış bir anahtar da `current` değeri olmadan
+listelenir, böylece bir ayarın kaldırılması görünür olur. `/v1/speakers/{id}` ve konuşmacı detay
+sayfası bu tabloyu gösterir.
+
+## Konuşmacı detay sayfası
+
+`/ui/speakers/{id}` tek bir konuşmacının kayıt kökenini gösterir: kimlik, model başına profil
+durumu, **kullanılan kayıtlar** (dosya adı *ve* kaynak köküne göre yolu, kanal, süre, aktivite,
+kırpılma, kalite, eklenme zamanı, aktif/seçilmemiş), **kayıt ayarları** (o konuşmacının en son
+referansının kendi `extraction_config` değerleri, güncel yapılandırma yanında ve farklılar
+işaretli), **kayıt koşuları** ve **atlanan kayıtlar** (koşunun verdiği gerekçeyle).
+
+Bilinen bir konuşmacı 404 döner. Pasif (soft-delete) konuşmacı bir uyarıyla render edilir:
+birleştirme veya geri alma kararından önce kaydı incelemek değerlidir. Sayfa bir gezinme girdisi
+değildir; katalogdan, kayıt ekranından ve biten bir işin sonucundan açılır. Katalogdaki satır içi
+referans kartı hızlı görünüm olarak kalır ve detay sayfasına bağlanır.
+
+Panel `catalog` girdisini işaretler, çünkü operatör oradan gelir.
 
 ## Yeniden enrollment ve model güvenliği
 

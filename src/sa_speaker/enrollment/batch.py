@@ -4,13 +4,16 @@ from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from sa_core.exceptions import EnrollmentValidationError, SpeakerRecognitionError
 from sa_speaker.types import (
     BatchEnrollmentItemResult,
     BatchEnrollmentResult,
+    EnrollmentSourceContext,
 )
 
+from .run_recorder import EnrollmentRunRecorder
 from .service import EnrollmentService
 
 AUDIO_EXTENSIONS = {".aif", ".aiff", ".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"}
@@ -206,9 +209,35 @@ def enroll_batch(
     entries: list[BatchEnrollmentEntry],
     source: str | Path,
     progress_cb: "Callable[[int, int, str], None] | None" = None,
+    *,
+    recorder: EnrollmentRunRecorder | None = None,
+    source_context: EnrollmentSourceContext | None = None,
+    run_settings: dict[str, Any] | None = None,
+    source_kind: str = "unknown",
 ) -> BatchEnrollmentResult:
+    """Enroll every entry, optionally recording the run's provenance.
+
+    ``recorder`` persists the run: the settings it used as resolved, each
+    speaker's outcome, and the per-file skip reasons that otherwise die with the
+    job. ``run_settings`` must be the configuration actually in force — the
+    record filters folded through the effective audio config — not the
+    configuration file's defaults, or the recorded settings would describe a run
+    that never happened. ``source_context`` tells each reference which registered
+    source its audio came from. None of the three changes what is enrolled.
+    """
     items: list[BatchEnrollmentItemResult] = []
     total = len(entries)
+    run_id = (
+        recorder.begin(
+            service,
+            source_kind=source_kind,
+            settings=run_settings or {},
+            data_source_id=source_context.data_source_id if source_context else None,
+            data_source_name=source_context.data_source_name if source_context else None,
+        )
+        if recorder is not None
+        else None
+    )
     for index, entry in enumerate(entries, start=1):
         if progress_cb is not None:
             progress_cb(index - 1, total, entry.speaker_id)
@@ -223,6 +252,7 @@ def enroll_batch(
                 channel_indexes=entry.channel_indexes,
                 recording_ids=entry.recording_ids,
                 rebuild_index=False,
+                source_context=source_context,
             )
             items.append(
                 BatchEnrollmentItemResult(
@@ -235,6 +265,17 @@ def enroll_batch(
                     is_new=is_new,
                 )
             )
+            if recorder is not None and run_id is not None:
+                recorder.record_speaker(
+                    run_id,
+                    entry.speaker_id,
+                    status="ENROLLED",
+                    is_new=is_new,
+                    file_count=result.reference_count,
+                    speech_duration_seconds=result.speech_duration_seconds,
+                    display_name=entry.display_name,
+                )
+                recorder.record_warnings(run_id, entry.speaker_id, result.warnings)
         except SpeakerRecognitionError as exc:
             items.append(
                 BatchEnrollmentItemResult(
@@ -245,12 +286,29 @@ def enroll_batch(
                     error=str(exc),
                 )
             )
+            if recorder is not None and run_id is not None:
+                recorder.record_speaker(
+                    run_id,
+                    entry.speaker_id,
+                    status="FAILED",
+                    is_new=False,
+                    file_count=len(entry.files),
+                    speech_duration_seconds=None,
+                    display_name=entry.display_name,
+                )
         finally:
             if progress_cb is not None:
                 progress_cb(index, total, entry.speaker_id)
     enrolled_count = sum(item.status == "ENROLLED" for item in items)
     failed_count = len(items) - enrolled_count
     status = "COMPLETED" if not failed_count else "FAILED" if not enrolled_count else "PARTIAL"
+    if recorder is not None and run_id is not None:
+        recorder.finish(
+            run_id,
+            total_speakers=len(items),
+            enrolled_count=enrolled_count,
+            failed_count=failed_count,
+        )
     if enrolled_count and hasattr(service, "rebuild_search_index"):
         service.rebuild_search_index()
     return BatchEnrollmentResult(

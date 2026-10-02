@@ -42,6 +42,14 @@ def serialize_reference(reference: Any) -> dict[str, Any]:
         "snrDb": reference.snr_db,
         "clippingRatio": reference.clipping_ratio,
         "active": reference.active,
+        # Where the audio came from. Null for a reference enrolled outside a
+        # registered source (a CLI run, an upload), which the detail page says
+        # rather than rendering an empty path.
+        "sourceRelativePath": reference.source_relative_path,
+        "dataSourceId": reference.data_source_id,
+        "dataSourceName": reference.data_source_name,
+        "createdAt": reference.created_at,
+        "updatedAt": reference.updated_at,
     }
 
 

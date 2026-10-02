@@ -82,6 +82,34 @@ class EnrollmentResult:
 
 
 @dataclass(slots=True)
+class EnrollmentSourceContext:
+    """Where a run's audio came from, recorded on every reference it creates.
+
+    A reference stores its file name because that is what the retained-audio
+    folder is keyed by, which leaves no way to say which folder or which
+    registered source a speaker was built from. This carries that, and is absent
+    for a run whose audio did not come from a registered source (a CLI run, an
+    upload) — the detail page then says so instead of printing an empty path.
+    """
+
+    root: Path
+    data_source_id: str | None = None
+    data_source_name: str | None = None
+
+    def relative_path(self, path: Path) -> str | None:
+        """``path`` relative to this context's root, or None when it is outside.
+
+        A path outside the root (a temporary upload staging directory, a
+        symlinked tree) has no meaningful relative form, so it is reported as
+        unknown rather than as a chain of ``..``.
+        """
+        try:
+            return path.resolve().relative_to(self.root).as_posix()
+        except ValueError:
+            return None
+
+
+@dataclass(slots=True)
 class BatchEnrollmentItemResult:
     speaker_id: str
     status: str
@@ -246,6 +274,8 @@ class SpeakerProfile:
     extraction_config: dict[str, Any] | None = None
     config_fingerprint: str | None = None
     sub_centers: list[np.ndarray] = field(default_factory=list)
+    created_at: str | None = None
+    updated_at: str | None = None
 
 
 @dataclass(slots=True)
@@ -270,6 +300,56 @@ class SpeakerReference:
     snr_db: float = 0.0
     extraction_config: dict[str, Any] | None = None
     config_fingerprint: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    #: Path relative to the data source root, POSIX-style. Null when the audio did
+    #: not come from a registered source.
+    source_relative_path: str | None = None
+    #: The registry id and name of that source, captured at enrolment so the record
+    #: still reads sensibly after the source is renamed or removed.
+    data_source_id: str | None = None
+    data_source_name: str | None = None
+
+
+@dataclass(slots=True)
+class EnrollmentRun:
+    """One enrollment run: the settings it used and how it ended."""
+
+    id: str
+    created_at: str
+    source_kind: str
+    settings: dict[str, Any]
+    model_key: str
+    data_source_id: str | None = None
+    data_source_name: str | None = None
+    total_speakers: int = 0
+    enrolled_count: int = 0
+    failed_count: int = 0
+
+
+@dataclass(slots=True)
+class EnrollmentRunSpeaker:
+    """One speaker's outcome inside an enrollment run."""
+
+    run_id: str
+    speaker_id: str
+    status: str
+    created_at: str
+    is_new: bool = False
+    file_count: int = 0
+    speech_duration_seconds: float | None = None
+    display_name: str | None = None
+
+
+@dataclass(slots=True)
+class SpeakerRunWarning:
+    """A recording the run rejected, and the reason it gave."""
+
+    run_id: str
+    speaker_id: str
+    source_name: str
+    reason: str
+    created_at: str
 
 
 @dataclass(slots=True)

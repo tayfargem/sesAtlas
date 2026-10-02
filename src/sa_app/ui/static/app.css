@@ -1050,6 +1050,24 @@ td small {
   padding: .5rem;
   border-radius: .55rem;
   background: var(--surface-muted);
+  /* The speaker's detail link sits beside the checkbox rather than inside its
+     label, so it needs its own row: a nested anchor would toggle the box. */
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .35rem;
+}
+
+.choice-grid .choice-label {
+  display: flex;
+  align-items: start;
+  gap: .55rem;
+  cursor: pointer;
+}
+
+.choice-detail {
+  align-self: start;
+  font-size: .8rem;
 }
 
 .choice strong,
@@ -1620,6 +1638,13 @@ a.pagination-link:hover {
 .speaker-detail-card,
 .benchmark-detail-card {
   margin-bottom: 1rem;
+}
+
+/* A row where the enrolled-with value differs from the running configuration.
+   The badge in the cell already says so; this only makes the row findable when
+   an operator scans the table rather than reading every cell. */
+.config-diff-row {
+  background: color-mix(in srgb, var(--pico-del-color, #b91c1c) 8%, transparent);
 }
 
 .catalog-toolbar,

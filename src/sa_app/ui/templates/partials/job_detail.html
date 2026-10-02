@@ -179,6 +179,35 @@
         {% endif %}
         </div>
       {% endif %}
+      {# An enrollment run's per-speaker outcome. The batch result carries these rows,
+   but until now they were only visible in the raw JSON below; a finished run is
+   also the natural way into each speaker's record. #}
+{% set enrolled_items = result.items if result is mapping and result.items is defined and result.items is not none else [] %}
+{% if enrolled_items and enrolled_items is iterable and enrolled_items|length %}
+  <div class="table-wrap result-table">
+    <table>
+      <caption class="sr-only">{{ t('job.enrolled_speakers') }}</caption>
+      <thead><tr><th scope="col">{{ t('result.col.speaker') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('spk.files') }}</th><th scope="col">{{ t('cat.ref.duration') }}</th><th scope="col">{{ t('job.enrolled_note') }}</th></tr></thead>
+      <tbody>
+        {% for item in enrolled_items %}
+          <tr>
+            <th scope="row">
+              {% if item.status == 'ENROLLED' %}
+                <a href="/ui/speakers/{{ item.speakerId | urlencode }}">{{ item.displayName or item.speakerId }}</a>
+              {% else %}
+                {{ item.displayName or item.speakerId }}
+              {% endif %}
+            </th>
+            <td>{{ item.status }}{% if item.isNew %} <small class="muted">({{ t('spk.new') }})</small>{% endif %}</td>
+            <td>{{ item.fileCount }}</td>
+            <td>{{ item.speechDurationSeconds | record_duration }}</td>
+            <td>{% if item.error %}<span class="issue issue-crit">{{ item.error }}</span>{% elif item.warnings %}<small class="muted">{{ item.warnings | length }} {{ t('job.skipped_count') }}</small>{% else %}—{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
       <details class="result-details">
         <summary>{{ t('job.raw_result') }}</summary>
         <pre class="result-json">{{ result | tojson(indent=2) }}</pre>

@@ -18,7 +18,7 @@ from hashlib import sha256
 from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Query, Request
 from fastapi.responses import (
@@ -83,7 +83,8 @@ from sa_app.ui.i18n import (
     translator,
 )
 from sa_core.exceptions import EnrollmentValidationError, SpeakerNotFoundError
-from sa_speaker.enrollment.coherence import build_coherence_report
+from sa_speaker.config import compute_fingerprint, extract_extraction_config
+from sa_speaker.enrollment.coherence import build_coherence_report, extraction_config_diff
 from sa_speaker.enrollment.dedup import DuplicateCluster, detect_duplicates, merge_cluster
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
@@ -1823,6 +1824,206 @@ def catalog_ui(request: Request):
     return _catalog_page(request, speakers_only=_query_flag(request, "speakersOnly"))
 
 
+def _speaker_detail_page(request: Request, speaker_id: str) -> Any:
+    """Render one enrolled speaker's provenance.
+
+    The catalog's inline card answers "which references does this speaker hold".
+    This page answers the rest: which recordings those references came from, the
+    settings the run applied, and which recordings the run rejected. The two are
+    separate surfaces because the catalog is a scan of the whole catalog and this
+    is a single speaker's record.
+
+    Everything here is a database read; the only filesystem touch is resolving
+    whether a reference's recorded path still sits inside its registered source,
+    which decides whether the path is a link or plain text.
+    """
+    state = request.app.state.service_state
+    speaker_id = speaker_id.strip()
+    try:
+        with state.lease() as runtime:
+            repository = runtime.repository
+            try:
+                record = repository.speaker_record(speaker_id)
+            except SpeakerNotFoundError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+            model_key = runtime.embedder.model_key
+            references = [
+                serialize_reference(item)
+                for item in repository.list_references(model_key, speaker_id, active_only=False)
+            ]
+            speaker_profiles = [
+                profile
+                for profile in repository.list_profiles(model_key)
+                if profile.speaker_id == speaker_id
+            ]
+            profiles = [
+                {
+                    "modelKey": profile.model_key,
+                    "dimension": profile.dimension,
+                    "referenceCount": profile.reference_count,
+                    "createdAt": profile.created_at,
+                    "updatedAt": profile.updated_at,
+                    "isActiveModel": profile.model_key == model_key,
+                }
+                for profile in speaker_profiles
+            ]
+            # A centroid-mode speaker keeps no reference rows, so its settings live
+            # on the profile instead; both are read here so the page can show
+            # whichever the speaker actually has.
+            newest_reference = max(references, key=lambda item: int(item["id"]), default=None)
+            newest_reference_config = (
+                newest_reference.get("extractionConfig") if newest_reference else None
+            )
+            active_profile = next(
+                (profile for profile in speaker_profiles if profile.model_key == model_key),
+                speaker_profiles[0] if speaker_profiles else None,
+            )
+            stored_profile_config = (
+                active_profile.extraction_config if active_profile is not None else None
+            )
+            runs = []
+            for run in repository.list_runs_for_speaker(speaker_id):
+                outcome = repository.list_run_outcome(run.id, speaker_id)
+                runs.append(
+                    {
+                        "runId": run.id,
+                        "createdAt": run.created_at,
+                        "sourceKind": run.source_kind,
+                        "dataSourceName": run.data_source_name,
+                        "modelKey": run.model_key,
+                        "settings": run.settings,
+                        "status": outcome.status if outcome else "",
+                        "isNew": bool(outcome and outcome.is_new),
+                        "fileCount": outcome.file_count if outcome else 0,
+                        "speechDurationSeconds": (
+                            outcome.speech_duration_seconds if outcome else None
+                        ),
+                    }
+                )
+            skipped = [
+                {
+                    "runId": warning.run_id,
+                    "sourceName": warning.source_name,
+                    "reason": warning.reason,
+                    "createdAt": warning.created_at,
+                }
+                for warning in repository.list_run_warnings(speaker_id)
+            ]
+            current_config = extract_extraction_config(runtime.config)
+            current_fingerprint = compute_fingerprint(current_config)
+            # Held beyond the lease: the retained-audio probe and the source-root
+            # lookup below only read configuration and the filesystem, neither of
+            # which needs the runtime held open.
+            config = runtime.config
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    # The settings the speaker actually holds: its newest reference's, or — for a
+    # centroid-mode speaker that keeps no references — its profile's.
+    stored_config = newest_reference_config
+    if stored_config is None and stored_profile_config is not None:
+        stored_config = stored_profile_config
+    diff = extraction_config_diff(stored_config, current_config)
+    settings = {
+        "stored": stored_config,
+        "current": current_config,
+        "currentFingerprint": current_fingerprint,
+        "diff": diff,
+        "mismatch": any(not item["matches"] for item in diff),
+    }
+    audio = _retained_reference_audio(config, {speaker_id}).get(speaker_id, [])
+    known_sources = _registered_source_roots(request, config, references)
+    for reference in references:
+        reference["pathState"] = _reference_path_state(reference, known_sources)
+    return _render(
+        request,
+        "speaker.html",
+        context={
+            # Reached from the catalog and from the enroll screen, so the panel
+            # marks catalog as the entry the operator came through.
+            "active_page": "catalog",
+            "speaker": {
+                "speakerId": record["external_id"],
+                "displayName": record["display_name"] or record["external_id"],
+                "speakerType": record["speaker_type"],
+                "active": bool(record["active"]),
+                "createdAt": record["created_at"],
+                "updatedAt": record["updated_at"],
+            },
+            "active_model_key": model_key,
+            "profiles": profiles,
+            "references": references,
+            "runs": runs,
+            "skipped": skipped,
+            "settings": settings,
+            "retained_audio": audio,
+            "sources": known_sources,
+            "notice": _msg(request, "notice.speaker_restored")
+            if request.query_params.get("notice") == "restored"
+            else "",
+        },
+    )
+
+
+def _reference_path_state(reference: dict[str, Any], roots: dict[str, str]) -> str:
+    """Whether a reference's recorded path is still navigable: RESOLVED, MISSING,
+    SOURCE_GONE or ABSENT.
+
+    The path is a snapshot taken at enrolment, so the source may since have been
+    removed and the file may have moved. Resolving it once here keeps the
+    template a renderer and keeps the filesystem probe out of it.
+    """
+    relative = reference.get("sourceRelativePath")
+    if not relative:
+        return "ABSENT"
+    root = roots.get(str(reference.get("dataSourceId") or ""))
+    if not root:
+        return "SOURCE_GONE"
+    try:
+        target = (Path(root) / relative).resolve()
+        resolved_root = Path(root).resolve()
+    except OSError:
+        return "MISSING"
+    if not target.is_relative_to(resolved_root) or not target.is_file():
+        return "MISSING"
+    return "RESOLVED"
+
+
+def _registered_source_roots(
+    request: Request, config: Any, references: list[dict[str, Any]]
+) -> dict[str, str]:
+    """Registered source id to root path, for the references that name one.
+
+    A recorded path is only offered as a link when its source is still
+    registered *and* the file is still there: the path is a snapshot taken at
+    enrolment, so the tree may have moved or been deleted since. A dead link
+    would send an operator to a 404 for a file they can no longer judge.
+    """
+    wanted = {
+        str(reference["dataSourceId"])
+        for reference in references
+        if reference.get("dataSourceId")
+    }
+    if not wanted:
+        return {}
+    try:
+        sources = available_data_sources(request.app.state.data_sources, config)
+    except (TypeError, ValueError, KeyError, OSError):
+        return {}
+    return {
+        str(source["id"]): str(source["path"])
+        for source in sources
+        if str(source.get("id")) in wanted
+    }
+
+
+@router.get("/ui/speakers/{speaker_id}", response_class=HTMLResponse, include_in_schema=False)
+def speaker_detail_ui(request: Request, speaker_id: str):
+    return _speaker_detail_page(request, speaker_id)
+
+
 @router.get("/ui/admin/settings", response_class=HTMLResponse, include_in_schema=False)
 def admin_settings_ui(request: Request):
     return _admin_page(request, "settings")
@@ -2126,6 +2327,12 @@ def restore_catalog_speaker(request: Request, speaker_id: str):
             runtime.enrollment.rebuild_search_index()
     except SpeakerNotFoundError as exc:
         return _catalog_page(request, error=str(exc), status_code=404)
+    # The speaker detail page offers the same action, and returning an operator to
+    # the catalog after they read one record would throw away where they were.
+    if _query_flag(request, "from"):
+        return RedirectResponse(
+            f"/ui/speakers/{quote(speaker_id)}?notice=restored", status_code=303
+        )
     return RedirectResponse("/ui/catalog?includeInactive=1&notice=restored", status_code=303)
 
 

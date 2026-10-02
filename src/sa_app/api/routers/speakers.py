@@ -25,6 +25,7 @@ from sa_speaker.enrollment.coherence import (
     ALL_CHECKS,
     build_coherence_report,
     current_extraction_fingerprint,
+    extraction_config_diff,
     mismatched_speaker_ids,
 )
 from sa_speaker.enrollment.dedup import (
@@ -283,6 +284,116 @@ def restore_speaker(request: Request, speaker_id: str):
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     runtime.enrollment.rebuild_search_index()
     return None
+
+
+@router.get("/v1/speakers/{speaker_id}")
+def get_speaker(request: Request, speaker_id: str, includeInactive: bool = False):
+    """One speaker: identity, per-model profiles, references and settings.
+
+    Reads the database only — no file access — so it costs what the repository
+    costs. An inactive speaker is returned when ``includeInactive`` is set,
+    because a soft-deleted speaker is worth inspecting before a merge or restore
+    decision.
+    """
+    runtime = current_services(request.app.state.service_state)
+    repository = runtime.repository
+    try:
+        record = repository.speaker_record(speaker_id)
+    except SpeakerNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if not includeInactive and not record.get("active"):
+        raise HTTPException(status_code=404, detail=f"Speaker '{speaker_id}' was not found")
+    model_key = runtime.embedder.model_key
+    references = repository.list_references(model_key, speaker_id, active_only=False)
+    profiles = [
+        {
+            "modelKey": profile.model_key,
+            "dimension": profile.dimension,
+            "referenceCount": profile.reference_count,
+            "createdAt": profile.created_at,
+            "updatedAt": profile.updated_at,
+            "isActiveModel": profile.model_key == model_key,
+        }
+        for profile in repository.list_profiles(model_key)
+        if profile.speaker_id == speaker_id
+    ]
+    current_config = extract_extraction_config(runtime.config)
+    current_fingerprint = compute_fingerprint(current_config)
+    # The settings the newest reference was enrolled under are what the speaker
+    # actually holds; older references may differ, so each carries its own too.
+    newest = max(references, key=lambda item: item.internal_id, default=None)
+    stored_config = newest.extraction_config if newest is not None else None
+    diff = extraction_config_diff(stored_config, current_config)
+    return {
+        "speaker": {
+            "speakerId": record["external_id"],
+            "displayName": record["display_name"],
+            "speakerType": record["speaker_type"],
+            "active": bool(record["active"]),
+            "createdAt": record["created_at"],
+            "updatedAt": record["updated_at"],
+        },
+        "activeModelKey": model_key,
+        "profiles": profiles,
+        "references": [serialize_reference(item) for item in references],
+        "settings": {
+            "stored": stored_config,
+            "storedFingerprint": newest.config_fingerprint if newest is not None else None,
+            "current": current_config,
+            "currentFingerprint": current_fingerprint,
+            "mismatch": bool(diff) and any(not item["matches"] for item in diff),
+            "diff": diff,
+        },
+    }
+
+
+@router.get("/v1/speakers/{speaker_id}/runs")
+def list_speaker_runs(request: Request, speaker_id: str):
+    """Enrollment runs that touched a speaker, with their settings and skips.
+
+    The catalog records what a speaker is; this is the record of the runs that
+    built it, so "why is this profile thin" has an answer once the job that
+    produced it is gone.
+    """
+    runtime = current_services(request.app.state.service_state)
+    repository = runtime.repository
+    try:
+        repository.speaker_record(speaker_id)
+    except SpeakerNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    runs = []
+    for run in repository.list_runs_for_speaker(speaker_id):
+        outcome = repository.list_run_outcome(run.id, speaker_id)
+        runs.append(
+            {
+                "runId": run.id,
+                "createdAt": run.created_at,
+                "sourceKind": run.source_kind,
+                "dataSourceId": run.data_source_id,
+                "dataSourceName": run.data_source_name,
+                "modelKey": run.model_key,
+                "settings": run.settings,
+                "status": outcome.status if outcome else None,
+                "isNew": outcome.is_new if outcome else False,
+                "fileCount": outcome.file_count if outcome else 0,
+                "speechDurationSeconds": (
+                    outcome.speech_duration_seconds if outcome else None
+                ),
+            }
+        )
+    return {
+        "speakerId": speaker_id,
+        "runs": runs,
+        "warnings": [
+            {
+                "runId": warning.run_id,
+                "sourceName": warning.source_name,
+                "reason": warning.reason,
+                "createdAt": warning.created_at,
+            }
+            for warning in repository.list_run_warnings(speaker_id)
+        ],
+    }
 
 
 @router.get("/v1/speakers/{speaker_id}/references")

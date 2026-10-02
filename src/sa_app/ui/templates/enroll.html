@@ -69,10 +69,16 @@
           <legend>{{ t('enr.pick_from_list') }}</legend>
           <div class="choice-grid">
             {% for item in inventory[:200] %}
-              <label class="choice">
-                <input type="checkbox" name="speaker_ids" value="{{ item.speakerId }}">
-                <span><strong>{{ item.speakerId }}</strong>{% if item.get('displayName') %}<small>{{ item.get('displayName') }}</small>{% endif %}<small>{{ item.fileCount }} {{ t('src.files') }} · {{ item.durationSeconds | record_duration }}</small></span>
-              </label>
+              {# The link sits outside the <label> on purpose: a nested link inside
+                 a label also activates the control the label wraps, so clicking
+                 the speaker id to read its record would tick its checkbox. #}
+              <div class="choice">
+                <label class="choice-label" for="enroll-speaker-{{ loop.index }}">
+                  <input id="enroll-speaker-{{ loop.index }}" type="checkbox" name="speaker_ids" value="{{ item.speakerId }}">
+                  <span><strong>{{ item.speakerId }}</strong>{% if item.get('displayName') %}<small>{{ item.get('displayName') }}</small>{% endif %}<small>{{ item.fileCount }} {{ t('src.files') }} · {{ item.durationSeconds | record_duration }}</small></span>
+                </label>
+                <a class="choice-detail" href="/ui/speakers/{{ item.speakerId | urlencode }}">{{ t('spk.open_detail') }}</a>
+              </div>
             {% endfor %}
           </div>
           {% if inventory|length > 200 %}<small class="muted">{{ t('enr.first_200') }}</small>{% endif %}

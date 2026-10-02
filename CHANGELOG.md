@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.86.0] - 2026-10-02
+
+- feat: Add a per-speaker detail page with the recordings, settings and skips behind each enrollment. A reference now records the source it came from, references and profiles expose their timestamps, and enrollment runs persist their resolved settings, per-speaker outcome and skip reasons, so a speaker's provenance outlives the job. GET /ui/speakers/{id}, GET /v1/speakers/{id} and /runs answer it; the catalog, the enroll screen and a finished run link to it.
+
 ## [0.85.1] - 2026-10-02
 
 - docs: Plan the enrolled-speaker detail page. Records what the catalog already stores per speaker and what it does not, and sequences the schema, repository, service, API and UI work needed for a per-speaker page listing the recordings used, the settings the run used and the recordings that were skipped.

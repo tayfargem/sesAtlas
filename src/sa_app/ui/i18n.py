@@ -731,6 +731,89 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "There is no reference record for this speaker.",
     },
 
+    # --- speaker detail ----------------------------------------------------
+    "spk.eyebrow": {"tr": "Konuşmacı detayı", "en": "Speaker detail"},
+    "spk.back_catalog": {"tr": "Kataloğa dön", "en": "Back to catalog"},
+    "spk.open_detail": {"tr": "Detayı aç", "en": "Open detail"},
+    "spk.inactive": {
+        "tr": "Bu konuşmacı silinmiş olarak işaretli. Birleştirme veya geri alma "
+        "kararından önce kaydı inceleyebilirsiniz.",
+        "en": "This speaker is marked deleted. Inspect the record before a merge or "
+        "restore decision.",
+    },
+    "spk.identity": {"tr": "Kimlik", "en": "Identity"},
+    "spk.created": {"tr": "Eklenme", "en": "Added"},
+    "spk.added": {"tr": "Eklenme", "en": "Added"},
+    "spk.updated": {"tr": "Güncelleme", "en": "Updated"},
+    "spk.profiles": {"tr": "Modeller", "en": "Models"},
+    "spk.dimension": {"tr": "Boyut", "en": "Dimension"},
+    "spk.active_model": {"tr": "Etkin model", "en": "Active model"},
+    "spk.other_model": {"tr": "Diğer model", "en": "Other model"},
+    "spk.no_profiles": {
+        "tr": "Bu konuşmacı için profil yok.",
+        "en": "There is no profile for this speaker.",
+    },
+    "spk.recordings_used": {
+        "tr": "Kullanılan kayıtlar",
+        "en": "Recordings used",
+    },
+    "spk.folder": {"tr": "Klasör", "en": "Folder"},
+    "spk.activity": {"tr": "Konuşma oranı", "en": "Activity"},
+    "spk.clipping": {"tr": "Kırpılma", "en": "Clipping"},
+    "spk.outside_source": {
+        "tr": "Kayıtlı bir kaynaktan değil (CLI veya yükleme).",
+        "en": "Not from a registered source (CLI or upload).",
+    },
+    "spk.path_missing": {
+        "tr": "(dosya artık yok)",
+        "en": "(file is no longer there)",
+    },
+    "spk.source_gone": {
+        "tr": "(kaynak kaldırılmış)",
+        "en": "(source has been removed)",
+    },
+    "spk.listen": {"tr": "Saklanan kayıtları dinle", "en": "Listen to retained audio"},
+    "spk.settings": {"tr": "Kayıt ayarları", "en": "Enrollment settings"},
+    "spk.settings_hint": {
+        "tr": "Bu konuşmacının en son referansı hangi ayarlarla kaydedildi? Karşılaştırma "
+        "o referansın kendi değerleriyle, çalışan yapılandırmaya karşı yapılır.",
+        "en": "Which settings this speaker's newest reference was enrolled under. "
+        "The comparison is that reference's own values against the running "
+        "configuration.",
+    },
+    "spk.mismatch": {
+        "tr": "Yapılandırma farklı",
+        "en": "Configuration differs",
+    },
+    "spk.matches": {"tr": "Yapılandırma uyuşuyor", "en": "Configuration matches"},
+    "spk.parameter": {"tr": "Parametre", "en": "Parameter"},
+    "spk.enrolled_with": {"tr": "Kayıtta kullanılan", "en": "Enrolled with"},
+    "spk.current": {"tr": "Şu anki", "en": "Current"},
+    "spk.differs": {"tr": "farklı", "en": "differs"},
+    "spk.no_settings": {
+        "tr": "Bu konuşmacı için kayıtlı ayar yok.",
+        "en": "There is no stored setting for this speaker.",
+    },
+    "spk.runs": {"tr": "Kayıt koşuları", "en": "Enrollment runs"},
+    "spk.when": {"tr": "Zaman", "en": "When"},
+    "spk.source": {"tr": "Kaynak", "en": "Source"},
+    "spk.files": {"tr": "Dosya", "en": "Files"},
+    "spk.new": {"tr": "yeni", "en": "new"},
+    "spk.no_runs": {
+        "tr": "Bu konuşmacıyı etkileyen kayıtlı koşu yok.",
+        "en": "There is no recorded run that touched this speaker.",
+    },
+    "spk.run_settings": {
+        "tr": "Bu koşunun tam ayarları ({when})",
+        "en": "This run's full settings ({when})",
+    },
+    "spk.skipped": {"tr": "Atlanan kayıtlar", "en": "Skipped recordings"},
+    "spk.reason": {"tr": "Gerekçe", "en": "Reason"},
+    "spk.no_skipped": {
+        "tr": "Bu konuşmacı için atlanan kayıt yok.",
+        "en": "There is no skipped recording for this speaker.",
+    },
+
     # --- administration ----------------------------------------------------
     "adm.settings": {"tr": "Ayarlar", "en": "Settings"},
     "adm.benchmarks": {"tr": "Benchmark geçmişi", "en": "Benchmark history"},
@@ -1109,6 +1192,12 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "job.refresh": {"tr": "Durumu yenile", "en": "Refresh status"},
     "job.raw_result": {"tr": "İş sonucu", "en": "Job result"},
+    "job.enrolled_speakers": {
+        "tr": "Kaydedilen konuşmacılar",
+        "en": "Enrolled speakers",
+    },
+    "job.enrolled_note": {"tr": "Not", "en": "Note"},
+    "job.skipped_count": {"tr": "kayıt atlandı", "en": "skipped"},
     "job.csv": {"tr": "CSV indir", "en": "Download CSV"},
     "job.results_soon": {
         "tr": "Sonuç hazırlanıyor; iş bitince bu kart güncellenir.",

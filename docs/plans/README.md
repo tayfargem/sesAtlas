@@ -10,7 +10,6 @@ reasoning.
 
 | Plan | Scope | State |
 |---|---|---|
-| [speaker-detail.md](speaker-detail.md) | Per-speaker detail page: recordings used, enrollment settings, skipped files | Not started |
 | [tts.md](tts.md) | Antalia 1 TTS integration: subprocess adapter, UI fragment, tests | Not started |
 
 Plans record intent and reasoning, not shipped behaviour. When a plan is executed, move what
