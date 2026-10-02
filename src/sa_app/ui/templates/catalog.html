@@ -215,7 +215,7 @@
           <thead><tr><th scope="col">{{ t('cat.ref.source') }}</th><th scope="col">{{ t('cat.ref.channel') }}</th><th scope="col">{{ t('cat.ref.duration') }}</th><th scope="col">{{ t('cat.ref.quality') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col"></th></tr></thead>
           <tbody>
             {% for reference in references %}
-              <tr><td>{{ reference.sourceName or '—' }}</td><td>{{ reference.channelIndex }}</td><td>{{ reference.speechDurationSeconds | duration }}</td><td>{{ reference.qualityScore }}</td><td>{{ t('cat.active') if reference.active else t('cat.inactive') }}</td><td><form method="post" action="/ui/catalog/speakers/{{ selected_speaker.speakerId | urlencode }}/references/{{ reference.id }}/delete" hx-confirm="{{ t('cat.delete_reference_confirm') }}"><button class="button danger compact-button" type="submit">{{ t('common.delete') }}</button></form></td></tr>
+              <tr><td>{{ reference.sourceName or '—' }}{% if reference.recordingId %} <small class="muted">({{ reference.recordingId }})</small>{% endif %}</td><td>{{ reference.channelIndex }}</td><td>{{ reference.speechDurationSeconds | duration }}</td><td>{{ reference.qualityScore }}</td><td>{{ t('cat.active') if reference.active else t('cat.inactive') }}</td><td><form method="post" action="/ui/catalog/speakers/{{ selected_speaker.speakerId | urlencode }}/references/{{ reference.id }}/delete" hx-confirm="{{ t('cat.delete_reference_confirm') }}"><button class="button danger compact-button" type="submit">{{ t('common.delete') }}</button></form></td></tr>
             {% endfor %}
           </tbody>
         </table>
