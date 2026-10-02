@@ -87,3 +87,26 @@ class JobStore:
                 "SELECT snapshot FROM jobs ORDER BY updated_at DESC LIMIT ?", (limit,)
             ).fetchall()
         return [json.loads(row[0]) for row in rows]
+
+    def fail_orphans(self, message: str) -> int:
+        """Mark still-running rows from a previous process as failed.
+
+        The single-slot job manager is in-process state, so any row left
+        ``running`` or ``paused`` when this store opens belongs to a process
+        that is gone. Returns how many rows were reaped.
+        """
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                "SELECT job_id, snapshot FROM jobs WHERE state IN ('running', 'paused')"
+            ).fetchall()
+        for job_id, encoded in rows:
+            snapshot = json.loads(encoded)
+            snapshot["state"] = "failed"
+            snapshot["error"] = message
+            self.save(
+                job_id,
+                str(snapshot.get("requestId") or "-"),
+                str(snapshot.get("kind") or "unknown"),
+                snapshot,
+            )
+        return len(rows)

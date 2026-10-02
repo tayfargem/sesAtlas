@@ -123,6 +123,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     state = ServiceState(selected)
     data_sources = DataSourceRegistry(selected.paths.data_sources)
     job_store = JobStore(selected.paths.database.with_name("jobs.db"))
+    job_store.fail_orphans("Job was interrupted by an application restart")
     job_manager = JobManager(job_store)
     playback = PlaybackStore(selected.api.playback_ttl_seconds)
 
