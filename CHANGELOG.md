@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.21] - 2026-10-02
+
+- maint: Move the enrollment routes into their own router. Single and batch uploads, recording registration, GSM analysis and enrollment, folder-source enrollment and the detected-speaker save (7 routes) move from create_app closures into sa_app/api/routers/enrollment.py together with their upload savers, checkpoint callbacks and batch helper, all parameterized by the state, job manager and data sources read from app.state. The batch-phase test patches enroll_batch on its new home. Paths, request models, response keys and status codes are unchanged.
+
 ## [0.83.20] - 2026-10-02
 
 - maint: Move the transcription route into its own router. POST /v1/transcribe moves from a create_app closure into sa_app/api/routers/stt.py. The shared inference dispatch (execute_request, run_inference) and the playback token attachment move into sa_app/api/runtime.py so the router and the remaining app.py analysis routes share one implementation; the app.py closures now delegate to it. Paths, request models, response keys and status codes are unchanged.
