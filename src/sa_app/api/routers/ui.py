@@ -2002,9 +2002,7 @@ def _registered_source_roots(
     would send an operator to a 404 for a file they can no longer judge.
     """
     wanted = {
-        str(reference["dataSourceId"])
-        for reference in references
-        if reference.get("dataSourceId")
+        str(reference["dataSourceId"]) for reference in references if reference.get("dataSourceId")
     }
     if not wanted:
         return {}

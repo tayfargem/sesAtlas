@@ -127,9 +127,10 @@ def test_migration_adds_provenance_columns_to_an_existing_database(tmp_path):
     assert "source_relative_path" in {
         item[1] for item in migrated.execute("PRAGMA table_info(speaker_references)")
     }
-    assert migrated.execute(
-        "SELECT value FROM metadata WHERE key='schema_version'"
-    ).fetchone()[0] == "5"
+    assert (
+        migrated.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone()[0]
+        == "5"
+    )
     migrated.close()
 
 
@@ -285,9 +286,7 @@ def test_detail_page_shows_recordings_settings_and_runs(demo_config, tmp_path):
         client.close()
 
 
-def test_detail_page_is_reachable_from_the_catalog_and_the_enroll_screen(
-    demo_config, tmp_path
-):
+def test_detail_page_is_reachable_from_the_catalog_and_the_enroll_screen(demo_config, tmp_path):
     client, source_id = _enrolled_client(demo_config, tmp_path)
     try:
         catalog = client.get("/ui/catalog?speaker=alice")
@@ -313,9 +312,7 @@ def test_detail_page_answers_404_for_an_unknown_speaker(demo_config):
         assert client.get("/ui/speakers/nobody").status_code == 404
 
 
-def test_detail_page_says_so_when_a_recorded_path_no_longer_exists(
-    demo_config, tmp_path
-):
+def test_detail_page_says_so_when_a_recorded_path_no_longer_exists(demo_config, tmp_path):
     """A recorded path is a snapshot; a moved file must not become a dead link."""
     client, _source_id = _enrolled_client(demo_config, tmp_path)
     try:
@@ -329,9 +326,7 @@ def test_detail_page_says_so_when_a_recorded_path_no_longer_exists(
         client.close()
 
 
-def test_detail_page_says_so_when_the_source_is_no_longer_registered(
-    demo_config, tmp_path
-):
+def test_detail_page_says_so_when_the_source_is_no_longer_registered(demo_config, tmp_path):
     """A removed source is reported as such, not as a missing file."""
     client, source_id = _enrolled_client(demo_config, tmp_path)
     try:
@@ -354,9 +349,7 @@ def test_detail_page_renders_an_inactive_speaker_with_a_notice(demo_config, tmp_
         assert "silinmiş olarak işaretli" in page.text
         # Restoring from the detail page returns to the detail page: an operator
         # who read one record should not be thrown back to the catalog.
-        restored = client.post(
-            "/ui/catalog/speakers/alice/restore?from=1", follow_redirects=False
-        )
+        restored = client.post("/ui/catalog/speakers/alice/restore?from=1", follow_redirects=False)
         assert restored.headers["location"] == "/ui/speakers/alice?notice=restored"
     finally:
         client.close()

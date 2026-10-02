@@ -53,9 +53,17 @@ def _require_gsm_root(root: str | Path) -> Path:
 
 
 def _audio_files(directory: Path) -> list[Path]:
+    """Every audio recording under one phone-number folder, however it is nested.
+
+    A call-recording export commonly keeps its files one level down — a
+    ``raw_wav_files``/``wav`` container under the phone number — so the walk is
+    recursive. Only the phone folder's own subtree is searched, so a recording
+    can never be attributed to the neighbouring number; the phone number is still
+    the first level, and the container directory is transparent.
+    """
     return sorted(
         path.resolve()
-        for path in directory.iterdir()
+        for path in directory.rglob("*")
         if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS
     )
 

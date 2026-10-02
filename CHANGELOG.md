@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.86.1] - 2026-10-02
+
+- fix: Walk GSM phone folders recursively so a nested raw_wav_files export is found. _audio_files used iterdir, so a phone_number/raw_wav_files layout reported no audio at all and every GSM mode raised or enrolled nothing. The walk is now recursive within the phone folder, so the container is transparent and a recording still cannot cross into the neighbouring number.
+
 ## [0.86.0] - 2026-10-02
 
 - feat: Add a per-speaker detail page with the recordings, settings and skips behind each enrollment. A reference now records the source it came from, references and profiles expose their timestamps, and enrollment runs persist their resolved settings, per-speaker outcome and skip reasons, so a speaker's provenance outlives the job. GET /ui/speakers/{id}, GET /v1/speakers/{id} and /runs answer it; the catalog, the enroll screen and a finished run link to it.
