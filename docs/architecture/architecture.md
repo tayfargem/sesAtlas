@@ -64,6 +64,16 @@ yeniden yazmaz; kaynak listeleme gibi ortak davranış `api/source_inventory.py`
 legacy sunum modülleri 0.50.0'de kaldırıldı; eski URL'ler yalnızca yeni sayfalara
 307 yönlendirme olarak korunur.
 
+REST yüzeyi aynı düzene uyar: `/v1/*` rotaları `api/routers/` altındaki konu bazlı
+router'larda (`analysis`, `enrollment`, `speakers`, `sources`, `system`, `stt`,
+`playback`) tanımlanır ve her rota çalışma anı durumunu (`service_state`,
+`job_manager`, `job_store`, `data_sources`, `playback`) `app.state` üzerinden
+okur; router'lar bileşim kökündeki yerel değişkenlere kapanış oluşturmaz.
+`api/app.py` yalnızca bileşim köküdür: `ServiceState`, middlewares, lifespan ve
+`include_router` çağrıları. HTTP isteği başına açılan runtime kirası
+`api/runtime.py` içindeki `request_lease` bağlam değişkeni üzerinden paylaşılır;
+websocket gibi middleware'den geçmeyen bağlantılar kendi kirasını açar.
+
 Aşağıdaki modüller **bilinçli olarak ayrı** tutulur; birbirinin kopyası değildir:
 
 - `sa_app/api/playback.py`: sunucu tarafında yüklenen sesi kısa ömürlü token'la saklayan depo.

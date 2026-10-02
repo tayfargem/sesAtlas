@@ -6,7 +6,7 @@ bulguların tarihçesi için git geçmişi esastır, uygulama ayrıntıları iç
 dokümanları geçerlidir.
 
 Durum doğrulaması: 0.57.0 çalışma ağacı (2026-09-26); `api/app.py` satır ve rota
-sayıları 0.82.0'de yeniden doğrulandı.
+sayıları 0.82.0'de yeniden doğrulandı; rota bölünmesi 0.83.22'de tamamlandı.
 
 ## Güvenlik ve veri yönetişimi
 
@@ -29,12 +29,10 @@ sayıları 0.82.0'de yeniden doğrulandı.
 
 ## Mimari ve eşzamanlılık
 
-- `api/app.py` (2.373 satır) 66 closure route, `ServiceState`, serileştirme ve
-  benchmark orkestrasyonunun bir bölümünü tek dosyada tutar; yeni operatör sunumu
-  `api/routers/ui.py`, Jinja şablonları ve ortak `api/workflows.py` yardımcılarına
-  ayrıldı. Kalan JSON rotalarını router'lara bölme planı
-  `docs/plans/api-router-split.md`'dedir. Benchmark/DataSource/Configuration uygulama
-  servislerine bölünmesi daha ileri bir bakım işidir.
+- `api/app.py` artık yalnızca bileşim köküdür (`ServiceState`, middlewares, lifespan,
+  `include_router` çağrıları); `/v1/*` rotaları konu bazlı `api/routers/`
+  modüllerindedir ve durumlarını `app.state` üzerinden okur. Benchmark/DataSource/Configuration
+  uygulama servislerine bölünmesi daha ileri bir bakım işidir.
 - Veri kaynağı registry'si SQLite kontrol düzlemi ve süreç içi `RLock` kullanır; bu
   güvenlik ve eşzamanlılık sınırı çok worker dağıtımında yeniden değerlendirilmelidir.
 - `JobManager` tek slotlu kalıcı `JobStore` ile çalışır; ilerleme, duraklatma/devam,

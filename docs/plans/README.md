@@ -11,7 +11,6 @@ reasoning.
 | Plan | Scope | State |
 |---|---|---|
 | [tts.md](tts.md) | Antalia 1 TTS integration: subprocess adapter, UI fragment, tests | Not started |
-| [api-router-split.md](api-router-split.md) | Split the remaining 66 REST routes out of `api/app.py` (Phase 5b) | Not started |
 
 Plans record intent and reasoning, not shipped behaviour. When a plan is executed, move what
 became true into the matching cluster document and delete the plan. `revizeUI.md` (the rejected
