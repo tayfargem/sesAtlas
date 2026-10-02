@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.91.0] - 2026-10-03
+
+- feat: Warm inference worker pool replaces the per-request child spawn. The subprocess executor keeps one supervised child alive that loads models once and serves newline-JSON requests on stdin; it is recycled on a config change, after api.inference_worker_idle_seconds (default 900s) idle, or on death, so a model load is no longer paid per request while crash isolation stays intact.
+
 ## [0.90.0] - 2026-10-03
 
 - feat: Watchdog frees a job slot wedged by a dead worker. JobManager releases a handle whose owning thread has died at the next begin or progress poll and reports it failed, and JobStore.fail_orphans marks still-running rows from a previous process as failed when the store opens, so a lost worker or a restart can no longer wedge every heavy operation behind JOB_BUSY.

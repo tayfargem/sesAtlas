@@ -2,10 +2,13 @@
 
 The API process never runs native model code for analysis calls:
 ``api.inference_executor.SubprocessExecutor`` (the ``api.inference_executor``
-config, which is the default) spawns this module with a JSON request envelope and
-a JSON output path. The worker rebuilds the application services from the config
-snapshot, runs exactly one pipeline operation, and writes either
-``{"ok": true, "payload": ...}`` or ``{"ok": false, "error": ...}``.
+config, which is the default) spawns this module with a JSON config snapshot.
+The worker rebuilds the application services from that snapshot **once** and
+then serves newline-delimited JSON requests on stdin with newline-delimited
+JSON outcomes on stdout, so one warm child answers many requests without
+paying a model load per request. Each outcome is either
+``{"ok": true, "payload": ...}`` or ``{"ok": false, "error": ...}``; a failed
+request never ends the loop, only stdin EOF (or process death) does.
 
 A segfault or CUDA abort here can only kill this child process — never the API
 worker that spawned it. ``faulthandler`` is enabled so a native crash still
@@ -103,51 +106,54 @@ def _json_default(value: Any) -> Any:
     raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
-def _write_json(path: Path, payload: dict[str, Any]) -> None:
-    path.write_text(json.dumps(payload, default=_json_default), encoding="utf-8")
+def _write_line(payload: dict[str, Any]) -> None:
+    sys.stdout.write(json.dumps(payload, default=_json_default) + "\n")
+    sys.stdout.flush()
+
+
+def _serve_one(runtime: ApplicationServices, line: str) -> dict[str, Any]:
+    try:
+        envelope = json.loads(line)
+        request_id_context.set(str(envelope.get("requestId") or ""))
+        payload = run_operation(
+            envelope["operation"],
+            runtime,
+            envelope["path"],
+            metric=envelope.get("metric"),
+            speaker_id=envelope.get("speakerId"),
+            filename=envelope.get("filename"),
+            include_embedding=bool(envelope.get("includeEmbedding", False)),
+        )
+        return {"ok": True, "payload": payload}
+    except Exception as exc:  # noqa: BLE001 - the parent maps every failure mode
+        return {
+            "ok": False,
+            "error": {
+                "type": type(exc).__name__,
+                "message": str(exc),
+                "diagnostics": getattr(exc, "diagnostics", None),
+            },
+        }
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point; run one request envelope and write the outcome file."""
+    """Serve newline-JSON requests against one config snapshot until stdin EOF."""
     faulthandler.enable()
     parser = argparse.ArgumentParser(description="SesAtlas isolated inference worker")
-    parser.add_argument("--request", required=True, help="Path to the request envelope JSON")
-    parser.add_argument("--output", required=True, help="Path to write the outcome JSON")
+    parser.add_argument("--config", required=True, help="Path to the config snapshot JSON")
     args = parser.parse_args(argv)
-    request_path = Path(args.request)
-    output_path = Path(args.output)
+    envelope = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    config = ApplicationConfig.model_validate(envelope["config"])
+    request_id_context.set(str(envelope.get("requestId") or ""))
+    runtime = create_services(config)
     try:
-        envelope = json.loads(request_path.read_text(encoding="utf-8"))
-        config = ApplicationConfig.model_validate(envelope["config"])
-        request_id_context.set(str(envelope.get("requestId") or ""))
-        runtime = create_services(config)
-        try:
-            payload = run_operation(
-                envelope["operation"],
-                runtime,
-                envelope["path"],
-                metric=envelope.get("metric"),
-                speaker_id=envelope.get("speakerId"),
-                filename=envelope.get("filename"),
-                include_embedding=bool(envelope.get("includeEmbedding", False)),
-            )
-        finally:
-            runtime.close()
-        _write_json(output_path, {"ok": True, "payload": payload})
-        return 0
-    except Exception as exc:  # noqa: BLE001 - the parent maps every failure mode
-        _write_json(
-            output_path,
-            {
-                "ok": False,
-                "error": {
-                    "type": type(exc).__name__,
-                    "message": str(exc),
-                    "diagnostics": getattr(exc, "diagnostics", None),
-                },
-            },
-        )
-        return 1
+        for line in sys.stdin:
+            stripped = line.strip()
+            if stripped:
+                _write_line(_serve_one(runtime, stripped))
+    finally:
+        runtime.close()
+    return 0
 
 
 if __name__ == "__main__":

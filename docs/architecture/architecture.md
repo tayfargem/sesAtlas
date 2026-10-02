@@ -142,15 +142,20 @@ this:
 
 1. The API process only does the `data_sources` safety validation, the temporary upload and
    `JobManager` scheduling.
-2. `SubprocessExecutor` writes a JSON snapshot of the current configuration and the request
-   parameters to a request file and starts the `sa_app.api.inference_worker` module in a
-   separate process (`PYTHONPATH` is set to include the package's physical location).
-3. The child process builds its own service tree with `create_services`, runs the
-   `run_operation` dispatch and writes the result/error to an output JSON file.
-4. The parent process waits up to `api.inference_timeout_seconds` (default 600 s) and maps
-   the result: healthy output → response; recognized domain errors → the matching status
-   code (422/503); signal/bad exit → `503 INFERENCE_CRASH`; timeout → `504
-   INFERENCE_TIMEOUT`; every error is correlated with the response `X-Request-ID` header.
+2. `SubprocessExecutor` keeps ONE warm `sa_app.api.inference_worker` child alive
+   (`PYTHONPATH` is set to include the package's physical location): the child starts
+   with a JSON config snapshot, builds its service tree with `create_services` **once**,
+   and then serves newline-delimited JSON requests on stdin, answering with
+   newline-delimited JSON outcomes on stdout.
+3. The parent sends the request parameters as one line and waits up to
+   `api.inference_timeout_seconds` (default 600 s) for the answer, mapping the result:
+   healthy output → response; recognized domain errors → the matching status code
+   (422/503); worker death → `503 INFERENCE_CRASH`; timeout → `504 INFERENCE_TIMEOUT`;
+   every error is correlated with the response `X-Request-ID` header.
+4. The warm child is recycled when the configuration fingerprint changes
+   (`/v1/config/apply`), after `api.inference_worker_idle_seconds` (default 900 s)
+   without a request, or when it dies; the next request then pays one replacement
+   spawn and model load.
 
 A segfault or CUDA abort can only kill the child process; the API worker stays up and
 keeps serving later requests normally (this closes the root of the `ERR_EMPTY_RESPONSE`
