@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.4] - 2026-10-02
+
+- maint: Gate coverage and publish per-package reports. Coverage now measures branch coverage and enforces a 72% fail_under threshold via [tool.coverage] in pyproject.toml, so CI and local runs fail on regressions instead of only uploading the report. scripts/coverage_summary.py prints a per-package statements/missing/percentage table plus the branch-aware total from coverage.json; make coverage and the CI tests job both run it, and coverage.json is added to the CI artifacts. CONTRIBUTING documents the new threshold, the JSON report, the summary step, and the fixed Windows command (it previously omitted sa_tts). A new unit test pins the sa_tts TTSConfig defaults so the reserved package appears in the report instead of being an empty row.
+
 ## [0.83.3] - 2026-10-02
 
 - docs: Fold the scratch list into the task list and fix the plans index and repository map. Audits the five items in the scratch note docs/plans/list: code-coverage HTML report already ships as make coverage and benchmark run controls landed in 0.83.0, so neither is carried over; the analyze-picker file-name/path duplication, the advanced settings form (172 fields across 14 groups with no filter) and the DeepSeek feedback review become task items, and the note is deleted. Also adds audit-remediation.md to the plans index, which was missing, and corrects the AGENTS.md repository map, which still pointed at the removed src/api/ tree and NiceGUI.

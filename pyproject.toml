@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "speaker-recognition-poc"
-version = "0.83.3"
+version = "0.83.4"
 description = "SesAtlas speaker recognition and voice analysis platform"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
@@ -79,6 +79,21 @@ packages = [
 testpaths = ["tests"]
 addopts = "-ra --basetemp=.pytest-tmp"
 markers = ["integration: tests requiring real model weights or optional runtimes"]
+
+[tool.coverage.run]
+branch = true
+
+[tool.coverage.report]
+precision = 1
+show_missing = true
+skip_covered = false
+fail_under = 72
+exclude_also = [
+  "if TYPE_CHECKING:",
+  "raise NotImplementedError",
+  "@overload",
+  "if __name__ == .__main__.:",
+]
 
 [tool.ruff]
 target-version = "py311"
