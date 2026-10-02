@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.19] - 2026-10-02
+
+- maint: Move the data source routes into their own router. Data source listing, inventory, per-source analysis, file listing and audio streaming, registration, speaker preview, path selection and browsing, update, deletion and the retained library recording listing (12 routes) move from create_app closures into sa_app/api/routers/sources.py, reading the registry and runtime state from app.state and calling the shared path guard with explicit allowed roots. The picker test patches select_local_path on its new home. Paths, request models, response keys and status codes are unchanged.
+
 ## [0.83.18] - 2026-10-02
 
 - maint: Move the speaker catalog routes into their own router. Speaker listing, config status, coherence, bulk actions, merge, duplicate detection with auto-merge, rename, tag, restore, reference listing and deletion, speaker deletion and the search-index rebuild (14 routes) move from create_app closures into sa_app/api/routers/speakers.py, reading the runtime through the shared request lease. Paths, request models, response keys and status codes are unchanged.
