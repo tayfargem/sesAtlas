@@ -8,7 +8,6 @@ import tempfile
 import time
 import uuid
 from contextlib import asynccontextmanager, contextmanager, suppress
-from contextvars import ContextVar
 from dataclasses import asdict
 from functools import partial
 from hashlib import sha256
@@ -141,6 +140,7 @@ from .persistent_jobs import JobStore
 from .playback import PlaybackStore, audio_media_type
 from .routers.ui import STATIC_DIR
 from .routers.ui import router as ui_router
+from .runtime import current_services, request_lease
 from .serializers import processing_payload, serialize, serialize_reference
 from .source_inventory import available_data_sources, directory_entries
 from .workflows import analyze_data_source_file, enroll_data_source
@@ -230,7 +230,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     job_store = JobStore(selected.paths.database.with_name("jobs.db"))
     job_manager = JobManager(job_store)
     playback = PlaybackStore(selected.api.playback_ttl_seconds)
-    request_lease: ContextVar[dict[str, Any] | None] = ContextVar("request_lease", default=None)
 
     def ensure_allowed_data_path(path: str | Path) -> Path:
         from .helpers import ensure_allowed_data_path as _helpers_ensure
@@ -277,6 +276,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     application.state.job_manager = job_manager
     application.state.job_store = job_store
     application.state.data_sources = data_sources
+    application.state.playback = playback
     if selected.api.cors_origins:
         application.add_middleware(
             CORSMiddleware,
@@ -370,15 +370,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             request_id_context.reset(token)
 
     def services() -> ApplicationServices:
-        holder = request_lease.get()
-        if holder is None:
-            return state.get()
-        runtime = holder.get("runtime")
-        if runtime is None:
-            manager = state.lease()
-            runtime = manager.__enter__()
-            holder.update(manager=manager, runtime=runtime)
-        return runtime
+        return current_services(state)
 
     def _execute_request(request: InferenceRequest) -> dict[str, Any]:
         """Run one analysis request through the configured (isolated) executor."""

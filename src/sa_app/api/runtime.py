@@ -1,0 +1,41 @@
+"""Request-scoped runtime access shared by the JSON surface.
+
+The request-id middleware opens one ``ServiceState`` lease per HTTP request
+and parks it in the module-level ``request_lease`` context variable. Route
+code reads the same runtime through :func:`current_services`, so a
+configuration apply can never retire a runtime an in-flight request is still
+using, while requests that never touch the runtime hold no lease at all.
+
+The variable lives at module level because every request runs in its own
+context: concurrent applications in one process each set and reset it inside
+their own request contexts and cannot observe each other's holder.
+"""
+
+from __future__ import annotations
+
+from contextvars import ContextVar
+from typing import TYPE_CHECKING, Any
+
+from sa_app.orchestration.services import ApplicationServices
+
+if TYPE_CHECKING:
+    from sa_app.api.app import ServiceState
+
+request_lease: ContextVar[dict[str, Any] | None] = ContextVar("request_lease", default=None)
+
+
+def current_services(state: ServiceState) -> ApplicationServices:
+    """Return this request's runtime, opening the lease on first use.
+
+    Outside a request (background sweeps, direct calls) there is no holder,
+    so the shared lazy runtime from ``state.get()`` is returned instead.
+    """
+    holder = request_lease.get()
+    if holder is None:
+        return state.get()
+    runtime = holder.get("runtime")
+    if runtime is None:
+        manager = state.lease()
+        runtime = manager.__enter__()
+        holder.update(manager=manager, runtime=runtime)
+    return runtime
