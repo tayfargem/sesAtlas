@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.15] - 2026-10-02
+
+- maint: Extract the request-lease runtime plumbing for the router split. The request-lease ContextVar and the lease-aware services accessor move from create_app locals into the new sa_app/api/runtime.py so the upcoming JSON routers can read the request-scoped runtime without closing over create_app state. The playback store is now exposed on app.state alongside the service state, job manager, job store and data sources. No route, request model, response key or status code changes; the api-router-split plan is marked in progress.
+
 ## [0.83.14] - 2026-10-02
 
 - fix: Tell same-named catalog references apart by their recording. The catalog's reference table showed only the bare source file name, so references from different recordings that happen to share a name rendered as indistinguishable duplicate rows. The table now shows the recording id next to the file name whenever the reference carries one, which the payload already exposed; references without a recording id keep their plain row. The change is made in the template rather than by packing the recording id into the serialized sourceName, so the JSON reference payload keeps its clean per-field shape.

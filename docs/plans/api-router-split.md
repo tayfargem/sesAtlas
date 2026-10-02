@@ -1,6 +1,6 @@
 # Plan: split `sa_app/api/app.py` into routers
 
-Status: not started
+Status: in progress (commit 1 of the shared runtime plumbing landed)
 Tracked as *Phase 5b* in [TODO.md](TODO.md)
 
 `create_app` registers every REST route as a closure over the local `state` object. It works
