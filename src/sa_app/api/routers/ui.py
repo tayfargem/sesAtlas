@@ -1106,9 +1106,9 @@ def _admin_page(
         )
         job_id = request.query_params.get("job", "").strip()
         context["benchmark_job"] = _stored_job(request, job_id) if job_id else None
-        context["benchmark_datasets"] = list_benchmark_datasets(
-            request.app.state.data_sources
-        )["datasets"]
+        context["benchmark_datasets"] = list_benchmark_datasets(request.app.state.data_sources)[
+            "datasets"
+        ]
         context["trashed_runs"] = list_deleted_benchmark_runs(
             state.config.benchmark.history_directory
         )
@@ -2538,9 +2538,7 @@ def _run_ui_benchmark(app: Any, dataset_path: str, options: dict[str, Any], hand
                 if not manifest.is_file() or manifest.suffix.lower() != ".csv":
                     handle.fail("A readable CSV datasetPath is required")
                     return
-                report = execute_benchmark(
-                    state.config, manager, manifest, options, handle=handle
-                )
+                report = execute_benchmark(state.config, manager, manifest, options, handle=handle)
             finally:
                 if generated is not None:
                     generated.unlink(missing_ok=True)

@@ -566,9 +566,7 @@ class FaissSearchBackend(CandidateSearchBackend):
             }
             sub_centers_by_speaker: dict[str, list[np.ndarray]] = {}
             for identifier, speaker_id in self._sub_center_by_id.items():
-                vector = np.asarray(
-                    self._centroid_index.reconstruct(identifier), dtype=np.float32
-                )
+                vector = np.asarray(self._centroid_index.reconstruct(identifier), dtype=np.float32)
                 sub_centers_by_speaker.setdefault(speaker_id, []).append(vector)
             profiles: list[SpeakerProfile] = []
             for identifier, item in metadata["profiles"].items():

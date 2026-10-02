@@ -15,7 +15,7 @@ DETAILS ?= Keep project and package version metadata synchronized.
 MODELS ?= default
 INSTALL_MODELS ?= false
 
-.PHONY: hooks install install-models test test-integration coverage lint type-check quality version-bump run run-demo benchmark benchmark-turkish rebuild-index docker-build demo clean
+.PHONY: hooks install install-models test test-integration coverage lint format type-check quality version-bump run run-demo benchmark benchmark-turkish rebuild-index docker-build demo clean
 hooks:
 	git config core.hooksPath .githooks
 install:
@@ -32,9 +32,11 @@ test-integration:
 	$(PYTHON) -m pytest tests/integration
 lint:
 	$(PYTHON) -m ruff check .
+format:
+	$(PYTHON) -m ruff format --check .
 type-check:
 	$(PYTHON) -m mypy
-quality: test lint type-check
+quality: test lint format type-check
 version-bump:
 	$(PYTHON) scripts/bump_version.py bump $(BUMP) --type $(TYPE) --description "$(DESCRIPTION)" --details "$(DETAILS)"
 run:
