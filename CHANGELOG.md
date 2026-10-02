@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.16] - 2026-10-02
+
+- maint: Move the playback routes into their own router. POST /v1/playback/retain and GET /v1/playback/{token} move from create_app closures into sa_app/api/routers/playback.py, the first router of the api-router-split plan. Both routes read the playback store and upload limits from app.state; paths, request models, response keys and status codes are unchanged.
+
 ## [0.83.15] - 2026-10-02
 
 - maint: Extract the request-lease runtime plumbing for the router split. The request-lease ContextVar and the lease-aware services accessor move from create_app locals into the new sa_app/api/runtime.py so the upcoming JSON routers can read the request-scoped runtime without closing over create_app state. The playback store is now exposed on app.state alongside the service state, job manager, job store and data sources. No route, request model, response key or status code changes; the api-router-split plan is marked in progress.

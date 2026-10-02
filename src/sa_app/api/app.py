@@ -138,6 +138,7 @@ from .jobs import JobHandle, JobManager
 from .local_path_picker import select_local_path
 from .persistent_jobs import JobStore
 from .playback import PlaybackStore, audio_media_type
+from .routers.playback import router as playback_router
 from .routers.ui import STATIC_DIR
 from .routers.ui import router as ui_router
 from .runtime import current_services, request_lease
@@ -334,6 +335,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     application.mount("/ui/assets", StaticFiles(directory=STATIC_DIR), name="ui_assets")
     application.include_router(ui_router)
+    application.include_router(playback_router)
     register_handlers(application)
 
     @application.middleware("http")
@@ -902,24 +904,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
         except (OSError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-    @application.post("/v1/playback/retain")
-    async def retain_playback(audio_file: Annotated[UploadFile, File()]):
-        async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
-            token = playback.retain(path)
-            return {"status": "RETAINED", "playbackToken": token}
-
-    @application.get("/v1/playback/{token}")
-    def serve_playback(token: str):
-        try:
-            path = playback.resolve(token)
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail="Playback is expired or missing") from exc
-        return FileResponse(
-            path,
-            media_type=audio_media_type(path.suffix),
-            headers={"Accept-Ranges": "bytes"},
-        )
 
     @application.post("/v1/data-sources")
     def add_data_source(payload: Annotated[dict[str, Any], Body()]):
