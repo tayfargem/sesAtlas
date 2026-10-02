@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.24] - 2026-10-02
+
+- fix: Repair the builtin smoke benchmark and surface it with controls. Three issues on the benchmark page: (1) the builtin smoke run failed with 'No usable speech...' because the synthetic 1 s clips were rejected by the production audio floors (config/base.yaml sets min_file_duration_seconds 60), so run_builtin_smoke_benchmark now relaxes the duration/size floors for its isolated run; (2) the settings panel rendered but stayed invisible because the form reused .workflow-form .operation-field, which the scoped-field CSS hides without an operation picker — the benchmark fields now use .bench-field, which shares the grid layout but is never hidden; (3) the queued benchmark job ran without pause/stop controls, so the loop now checkpoints at every manifest row (matching execute_benchmark) and the UI job is created with controllable=True, which makes the job card offer pause, resume and stop via the existing /ui/jobs/{id}/{action} endpoints.
+
 ## [0.83.23] - 2026-10-02
 
 - fix: Skip missing folders when listing benchmark datasets. list_benchmark_datasets called folder_inventory on every enabled folder source, so a registered source whose directory was deleted later broke the benchmark page and the /v1/benchmark-datasets endpoint with ValueError: Folder does not exist. The scan now skips sources whose folder inventory raises OSError or ValueError, so the page renders and only the usable datasets are offered; the underlying source record still surfaces its error where it is managed. A unit test pins the skip behaviour.

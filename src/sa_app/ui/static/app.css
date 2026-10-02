@@ -988,7 +988,8 @@ td small {
    visible where :has() is unsupported, so an old engine keeps a working form.
    `data-op` lists the operations that read the control, space-separated, and
    mirrors ANALYSIS_OPERATION_FIELDS. */
-.operation-field {
+.operation-field,
+.bench-field {
   display: grid;
   gap: .85rem;
 }
