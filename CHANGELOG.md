@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.82.2] - 2026-10-02
+
+- docs: Make docs/plans/TODO.md the single task list and retire the completed provenance plan. Removes todo.list and repoints every live reference at docs/plans/TODO.md (AGENTS.md, CONTRIBUTING.md, docs/README.md, docs/operations/README.md, known-limitations.md, plans/README.md, api-router-split.md, tts.md), so there is one authoritative checklist and completed items are removed from it. Retires .opencode/plans/embedding-config-provenance.md: all seven phases shipped long ago and the file now describes current behaviour, which the plans README forbids. Records the one part that never landed, compare_configs having no application caller, as a TODO item.
+
 ## [0.82.1] - 2026-10-02
 
 - docs: Turn the plans TODO into an itemized backlog and relocate its design content. docs/plans/TODO.md is now one checkbox per open item instead of an essay: the delivered-security history is gone, the router-split target layout and per-router rules moved to docs/plans/api-router-split.md, and the security section points at known-limitations.md and api-and-ui.md instead of restating them. Corrects the drifted app.py figures in both files (document said 2,354 lines / 69 routes, actual 2,373 / 66) and records two open items surfaced while building the duplicate-merge UI: orphaned retained-audio folders after a merge, and the store_reference_audio default.

@@ -1,7 +1,7 @@
 # Plan: split `sa_app/api/app.py` into routers
 
 Status: not started
-Tracked as *Phase 5b* in `todo.list`
+Tracked as *Phase 5b* in [TODO.md](TODO.md)
 
 `create_app` registers every REST route as a closure over the local `state` object. It works
 and is fully covered by the test suite, but it is the last structural item the engine split

@@ -85,7 +85,7 @@ Her commit'ten önce aşağıdaki kontrolleri uygulayın:
 - [ ] Configuration/API/CLI/artifact behavior changes are documented.
 - [ ] `python scripts/bump_version.py check` confirms project/package versions match and Semantic
   Versioning is appropriate.
-- [ ] The completed item is removed from `todo.list`.
+- [ ] The completed item is removed from `docs/plans/TODO.md`.
 - [ ] Commit type is one of `fix`, `feat`, `release`, `docs`, `test`, `maint`; subject contains
   `sesatlas <version>` and the commit has a short explanatory body.
 - [ ] No force-push is used.
@@ -129,7 +129,7 @@ Yeni bir commit gönderildiğinde önceki onay geçersiz sayılır ve tekrar inc
 
 ## Dokümantasyon düzeni
 
-- Canlı görev listesi kök dizindeki `todo.list` dosyasıdır; tamamlanan işler her commit'ten
+- Canlı görev listesi `docs/plans/TODO.md` dosyasıdır; tamamlanan işler her commit'ten
   önce bu listeden çıkarılır.
 - Açık teknik borç ve bilinen sınırların bağlamı `docs/operations/known-limitations.md`'de toplanır.
 - `docs/` beş kümeye ayrılır ve `docs/README.md` dizin görevi görür:
