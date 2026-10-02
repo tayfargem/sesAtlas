@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.85.1] - 2026-10-02
+
+- docs: Plan the enrolled-speaker detail page. Records what the catalog already stores per speaker and what it does not, and sequences the schema, repository, service, API and UI work needed for a per-speaker page listing the recordings used, the settings the run used and the recordings that were skipped.
+
 ## [0.85.0] - 2026-10-02
 
 - feat: Parametric scope limit kinds and compact benchmark settings. The sample scope now supports three limit kinds instead of only per-speaker N: per_speaker (N files per speaker, the old behaviour), max_files (at most M rows in total), and max_duration_seconds (stop collecting once the selected audio reaches a total duration budget); strategy chooses the within-speaker order and file duration/size filters still run first. validate_scope rejects unknown kinds, bad strategies and non-positive limits with a 422, and POST /v1/benchmarks/run accepts limitKind/limitValue next to the existing samplesPerSpeaker for backward compatibility. On the page the metric/threshold/margin fields and the scope fields are laid out with a bench-grid (auto-fit up to three columns), so all benchmark settings fit on one screen; the limit input label sits beside the strategy select. Unit tests cover all three kinds and the round-robin behaviour for totals, and the docs describe the new limit kinds.

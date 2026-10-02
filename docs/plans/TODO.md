@@ -17,6 +17,10 @@ When an item is done, remove it in the same commit.
 - [ ] Replace the global simhash cache with an instance-scoped one.
 - [ ] Decide the fate of the pre-existing dead code (`sa_stt/types.py`, `_top_indices`, `HUMAN_TAG`/`ROBOT_TAG`, unreachable guards, the legacy `float` union in `SpeakerVerifier`).
 
+## Enrolled speaker provenance
+
+- [ ] Per-speaker detail page: recordings used, enrollment settings, skipped files — [speaker-detail.md](speaker-detail.md)
+
 ## Decision-gated
 
 - [ ] Netgsm call queue — gated: is a recording-folder source sufficient?
