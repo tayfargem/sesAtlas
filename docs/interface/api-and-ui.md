@@ -28,6 +28,14 @@ per-IP windows are capped at `api.rate_limit_max_clients`; the least recently ac
 client is dropped first, so address churn cannot grow memory. Defaults keep CORS and
 rate limiting off in development/demo.
 
+Every JSON error response uses one shape: `{"error": <CODE>, "detail": <message>}`.
+Domain errors carry the exception class name or a fixed code (`JOB_BUSY`,
+`INFERENCE_TIMEOUT`, `RATE_LIMITED`, …) and may add keys such as `code` or
+`diagnostics`. Plain HTTP failures map their status to a code (`NOT_FOUND`,
+`METHOD_NOT_ALLOWED`, `VALIDATION_ERROR`, …), and request-validation failures report
+the field errors as the `detail` list. Details are English; the operator UI shows its
+own Turkish messages instead of forwarding API details.
+
 ## Web screens
 
 The operator UI is Jinja2 templates + packaged static assets. Navigation links are real

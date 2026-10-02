@@ -8,7 +8,6 @@ When an item is done, remove it in the same commit.
 - [ ] Review DeepSeek feedback.
 - [ ] Decide what happens to retained audio when a speaker is merged away.
 - [ ] Decide the default for `enrollment.store_reference_audio`.
-- [ ] Unify the JSON error shape (`{"error","detail"}` vs FastAPI's `{"detail"}`) and settle the language of API details.
 - [ ] Warm worker pool for the subprocess inference executor, which pays a model load per request today.
 - [ ] Watchdog that frees a job slot wedged by a dead worker.
 - [ ] Deduplicate the cross-package copies: waveform slicing, overlap resolution, numpy/faiss search mirroring.

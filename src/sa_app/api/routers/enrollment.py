@@ -445,13 +445,13 @@ def enroll_detected_speaker(request: Request, payload: Annotated[dict[str, Any],
     state = request.app.state.service_state
     source = payload.get("source")
     if not isinstance(source, dict):
-        raise HTTPException(status_code=422, detail="source gerekli")
+        raise HTTPException(status_code=422, detail="source is required")
     speaker_label = str(payload.get("speakerLabel") or "").strip()
     if not speaker_label:
-        raise HTTPException(status_code=422, detail="speakerLabel gerekli")
+        raise HTTPException(status_code=422, detail="speakerLabel is required")
     mode = str(payload.get("mode") or "").strip()
     if mode not in ("newPerson", "existing"):
-        raise HTTPException(status_code=422, detail="mode, newPerson veya existing olmalı")
+        raise HTTPException(status_code=422, detail="mode must be newPerson or existing")
     runtime = current_services(state)
     path = _resolve_process_source(request, source)
     try:
@@ -459,14 +459,14 @@ def enroll_detected_speaker(request: Request, payload: Annotated[dict[str, Any],
     except KeyError:
         raise HTTPException(
             status_code=422,
-            detail=f"Analizde '{speaker_label}' etiketli konuşmacı bulunamadı. "
-            "Sonuç eskiyse analizi yeniden çalıştırın.",
+            detail=f"No speaker labelled '{speaker_label}' was found in the analysis. "
+            "Re-run the analysis if the result is stale.",
         ) from None
     except NoSpeechDetectedError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     clips = extracted["clips"]
     if not clips:
-        raise HTTPException(status_code=422, detail="Seçili konuşmacı için ses segmenti yok")
+        raise HTTPException(status_code=422, detail="The selected speaker has no audio segments")
     sample_rate = extracted["sample_rate"]
     display_name = str(payload.get("displayName") or "").strip() or None
     generated = False
@@ -487,11 +487,11 @@ def enroll_detected_speaker(request: Request, payload: Annotated[dict[str, Any],
                 speaker_id = str(payload.get("speakerId") or "").strip()
                 if not speaker_id:
                     raise HTTPException(
-                        status_code=422, detail="existing modunda speakerId gerekli"
+                        status_code=422, detail="speakerId is required in existing mode"
                     )
                 if not runtime.repository.has_speaker(speaker_id):
                     raise HTTPException(
-                        status_code=404, detail=f"Kayıtlı konuşmacı bulunamadı: {speaker_id}"
+                        status_code=404, detail=f"Enrolled speaker was not found: {speaker_id}"
                     )
                 result = runtime.enrollment.enroll(
                     speaker_id,

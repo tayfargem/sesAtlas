@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.89.5] - 2026-10-03
+
+- fix: Unify the JSON error shape and settle English API details. Request-validation and plain HTTP failures now answer with the same error/detail JSON shape as domain errors, with status codes mapped to machine-readable codes; the Turkish details of /v1/process/enroll became English.
+
 ## [0.89.4] - 2026-10-03
 
 - fix: Bound rate-limiter tracking and settle its middleware ordering. The per-IP window map never evicted, so address churn grew memory without bound; the limiter now caps tracked clients (api.rate_limit_max_clients, least recently active dropped first). CORS moved outside bearer auth so preflights are answered without a token and 401/429 responses keep CORS headers.
