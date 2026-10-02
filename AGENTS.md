@@ -87,8 +87,9 @@ Run checks from the repository root with the project virtual environment when av
 
 - Unit tests: `.venv\\Scripts\\python -m pytest tests/unit`
 - Lint: `.venv\\Scripts\\python -m ruff check .`
+- Format: `.venv\\Scripts\\python -m ruff format --check .` (run `ruff format .` to fix)
 - Types: `.venv\\Scripts\\python -m mypy`
-- Full local quality gate: `make quality` (or run the three commands above on Windows)
+- Full local quality gate: `make quality` (or run the commands above on Windows)
 - Integration tests: `.venv\\Scripts\\python -m pytest tests/integration` only when their
   optional dependencies and model assets are installed.
 

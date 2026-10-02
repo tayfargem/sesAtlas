@@ -83,6 +83,7 @@ Her commit'ten önce aşağıdaki kontrolleri uygulayın:
 - [ ] Re-read `git status --short`; only intended files are staged.
 - [ ] `.venv\\Scripts\\python -m pytest tests/unit` passes.
 - [ ] `.venv\\Scripts\\python -m ruff check .` passes.
+- [ ] `.venv\\Scripts\\python -m ruff format --check .` passes (run `ruff format .` to fix).
 - [ ] `.venv\\Scripts\\python -m mypy` passes.
 - [ ] Relevant integration tests pass when optional runtimes/models are available.
 - [ ] New behavior and bug fixes have deterministic tests.

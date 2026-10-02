@@ -218,9 +218,7 @@ def execute_benchmark(
     if own_handle:
         if job_manager is None:
             raise ValueError("job_manager is required when handle is not provided")
-        handle = job_manager.begin(
-            "benchmark", 0, "Yapılandırma hazırlanıyor…", controllable=True
-        )
+        handle = job_manager.begin("benchmark", 0, "Yapılandırma hazırlanıyor…", controllable=True)
     assert handle is not None
     try:
         try:

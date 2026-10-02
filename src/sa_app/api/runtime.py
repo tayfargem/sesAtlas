@@ -65,9 +65,7 @@ def run_inference(
     never take this API worker down mid-request. The single-slot JobManager
     also serializes analysis against bulk enrollment.
     """
-    handle = job_manager.begin(
-        "analysis", 0, "Ses analizi çalışıyor…", controllable=True
-    )
+    handle = job_manager.begin("analysis", 0, "Ses analizi çalışıyor…", controllable=True)
     try:
         # A stop or pause issued while the request was queued takes effect
         # here; once the (single) inference call is running it runs to
