@@ -1,10 +1,9 @@
 # UI standard — as built
 
-Status: **this is the governing UI document.** It replaces the pre-implementation
-recommendation that previously stood here. The operator/admin UI described here is
+**Status:** this is the governing UI document. The operator/admin UI described here is
 implemented and live; this file records the rules it must keep obeying, not a proposal.
 
-Audience: **5–10 operators per company install, at most ~32.** Not a consumer product, not
+**Audience:** 5–10 operators per company install, at most ~32. Not a consumer product, not
 multi-tenant. Every rule below follows from that number.
 
 ## 1. The stack (decided, implemented, non-negotiable)
@@ -89,10 +88,6 @@ sa_core        audio I/O, VAD, diarization, shared types, exceptions, utils
 - Engines must never import `sa_app`, `fastapi`, `jinja2`, or any template/static asset.
 - Optional heavy backends (torch, onnxruntime, sherpa, faster-whisper, funasr) are imported
   **inside** the backend constructor, never at module import time.
-- The `speaker_recognition` compatibility package that re-exported the pre-split paths
-  during the migration has been deleted. `tests/unit/test_architecture_boundaries.py` fails
-  if the directory reappears, if any engine imports it, or if an undeclared top-level
-  package is added.
 - These rules are machine-checked by `tests/unit/test_architecture_boundaries.py`;
   `tests/unit/test_engine_import_isolation.py` additionally proves each engine imports with
   the heavy backends blocked.
@@ -103,15 +98,13 @@ sa_core        audio I/O, VAD, diarization, shared types, exceptions, utils
 |---|---|
 | Browser session auth / roles | Not implemented. JSON API keeps its bearer token. Acceptable on a trusted LAN; revisit before any install is shared beyond one company, and before a call-detail surface is added. |
 | Redis / Celery / RQ | Explicitly rejected. Single-slot `JobManager` + `BackgroundTasks` is the intended design for this scale. A general queue is not on the roadmap. |
-| Container image | `Dockerfile` + `config/application-docker.yaml` | Shipped and documented. Env relocation via `SPEAKER_DATA_DIR` / `SPEAKER_MODEL_DIR`. |
 | Kubernetes / managed deploy | Not part of this project's scope. |
 | ECharts, Bootstrap, Tailwind, Shadcn, component libraries | Rejected on merit. Chart.js and Pico are the choices. |
 | S3 / MinIO | Not planned. Local disk is sufficient at this scale. |
 | Vendored frontend assets | Open decision (§6). |
 
-A previous revision of this file asserted session-cookie auth and a Redis/Celery path as the
-"finalized stack". Neither exists and neither is planned; the table above is the accurate
-position.
+A container image (`Dockerfile` + `config/application-docker.yaml`) is shipped and
+documented, with path relocation via `SPEAKER_DATA_DIR` / `SPEAKER_MODEL_DIR`.
 
 ## 4a. Localisation (delivered, `0.58.0`)
 
@@ -188,20 +181,15 @@ persisted choice.
 - **Call-center surfaces** (call pool, NetGSM ingestion, live transcription UI, TTS lab)
   are gated on backend work and owner answers. They are not UI-only tasks and are tracked
   in [../plans/TODO.md](../plans/TODO.md) and [../plans/tts.md](../plans/tts.md), not here.
-- **Sidebar navigation — decided, shipped in `0.63.0`.** The condition this entry used to
-  set ("revisit a sidebar only if destinations grow well past this set") has been met: the
-  panel carries ten entries, because Speech to text and Emotion are destinations in their
-  own right. The 0.61.0 top bar was replaced by a fixed-width left panel, and as of `0.69.0`
-  the panel is the shell's only chrome: the brand, the live job/readiness status, the language
-  switch and the theme toggle moved into it and the top bar is gone. The shell is a two-column
-  CSS grid and collapses to
-  one column below 900px, where the panel lies flat above the page with the destinations as a
-  horizontally scrollable strip. The inventory lives in
-  `_NAV_ITEMS` in `api/routers/ui.py` rather than in the template, so an entry pointing at a
-  route that no longer exists fails `tests/unit/test_ui_shell.py` instead of 404-ing an
-  operator. The two operation entries deep-link into the analysis form with `?operation=`
-  preselected and mark *themselves* current, because the operator asked for a function
-  rather than for the screen that happens to host it.
+
+**Decided since:** primary navigation is a fixed left panel (`0.63.0`); since `0.69.0` it is
+the shell's only chrome, carrying the brand, the live job/readiness status, the language
+switch and the theme toggle. It is built from the `_NAV_ITEMS` inventory in
+`api/routers/ui.py` (a test fails if an entry points at a missing route), pairs an inline SVG
+with a visible label, marks the active entry with `aria-current`, keeps a 44px tap target,
+and collapses to a horizontal strip below 900px. The two operation entries (Speech to text,
+Emotion) deep-link into the analysis form with `?operation=` preselected and mark *themselves*
+current.
 
 ## 7. When a build step would be justified
 
@@ -224,34 +212,9 @@ delivered shares one contract with the API:
   UI paths are resolved and validated again at execution time.
 - Job results are JSON-safe and path-sanitized before durable persistence.
 - Source paths are shown only for explicitly managed source records.
-- The shell ships in Turkish (default) and English, presentation-only, switched by a
-  cookie-backed link that works without JavaScript (§4a).
-- The workspace header reports source readiness and catalog coverage beside the primary
-  action, and a grid card links to the newest completed result so an operator can resume
-  without opening Jobs.
-- The running job card is driven by the SSE stream (`GET /ui/jobs/{id}/events`) as a
-  notification channel: on a terminal state the client asks the server to re-render the
-  same HTMX partial, and if the stream cannot open or drops, a 1 s HTMX poll is restored.
-  The result card renders the payload richly — waveform, speaker timeline, identity
-  gauge, match table, score chart, emotion timeline and click-to-seek transcript — with
-  the raw JSON `<details>` kept as the no-JavaScript fallback.
-- The shell is denser and web-first: Pico's viewport-scaled root font is pinned to 100%,
-  `.sr-only` is defined so captions and column headers stay hidden, and a Jobs row action is
-  a bordered control that links to the `#job-panel` fragment so selecting a job is visibly
-  acknowledged.
-- Since `0.63.0` the primary navigation is a left panel rather than a top bar (§6), and since
-  `0.69.0` that panel is the shell's only chrome: it carries the brand, the live
-  job/readiness status, the language switch and the theme toggle as well as every destination,
-  and there is no top bar. It is
-  built from one router-side inventory, pairs an inline SVG with a visible label on every
-  entry, marks the active entry with `aria-current`, keeps a 44px tap target, and becomes a
-  horizontal strip below 900px. Speech to text and Emotion are reachable as panel entries
-  that preselect the matching analysis operation.
-
-**Compatibility and retirement.** Legacy `?tab=` links and old page URLs remain safe 307
-redirects. Retired CSS/JS URLs redirect to `/ui/assets/app.css` or `/ui/assets/app.js`. The
-old Python-generated HTML/CSS/JavaScript modules and their string-level tests were removed in
-`0.50.0`; the packaged templates and static assets are the only production UI presentation.
+- Legacy `?tab=` links and old page URLs remain safe 307 redirects. Retired CSS/JS URLs
+  redirect to `/ui/assets/app.css` or `/ui/assets/app.js`; the old Python-generated HTML/CSS/
+  JavaScript modules and their string-level tests were removed in `0.50.0`.
 
 **Verification baseline.** Deterministic route, workflow, job, sanitizer and retirement
 tests; the existing API/integration suite; Playwright coverage of the source → registration →
@@ -269,6 +232,5 @@ is unchanged), TTS implementation, and broader API/service decomposition.
 - `docs/architecture/architecture.md` — package map and why the modules are separated.
 - §4a of this document — the localisation contract: what is translated, what is not, and why
   it is server-side.
-- §8 of this document — delivered scope, verification baseline and explicit non-goals.
 - `docs/operations/known-limitations.md` — current open technical debt.
 - `docs/plans/TODO.md` — the decision-gated UI surfaces and the remaining structural work.
