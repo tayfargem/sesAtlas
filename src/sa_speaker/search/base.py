@@ -4,7 +4,12 @@ from collections.abc import Callable, Sequence
 import numpy as np
 
 from sa_speaker.config import SearchConfig
-from sa_speaker.matching import merge_candidate_terms, query_from_vector, score_speaker
+from sa_speaker.matching import (
+    SimhashCoder,
+    merge_candidate_terms,
+    query_from_vector,
+    score_speaker,
+)
 from sa_speaker.types import (
     QueryEmbeddingSet,
     SpeakerCandidate,
@@ -52,6 +57,7 @@ class CandidateSearchBackend(SpeakerSearchBackend):
         self.dimension = dimension
         self.config = config or SearchConfig(metric="cosine")
         self.revision = 0
+        self._coder = SimhashCoder(self.config.simhash_bits, self.config.simhash_seed)
         self._profiles_by_speaker: dict[str, SpeakerProfile] = {}
         self._profiles_by_internal: dict[int, str] = {}
         self._references_by_speaker: dict[str, list[SpeakerReference]] = {}
@@ -190,6 +196,7 @@ class CandidateSearchBackend(SpeakerSearchBackend):
                 selected_metric,
                 self.config,
                 sub_centers=profile.sub_centers or None,
+                coder=self._coder,
             )
             candidates.append(
                 SpeakerCandidate(

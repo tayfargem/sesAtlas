@@ -55,7 +55,11 @@ class NumPySearchBackend(CandidateSearchBackend):
             if self._reference_matrix.size:
                 for retrieval_metric in metrics:
                     scores, _ = metric_scores(
-                        query.windows, self._reference_matrix, retrieval_metric, self.config
+                        query.windows,
+                        self._reference_matrix,
+                        retrieval_metric,
+                        self.config,
+                        self._coder,
                     )
                     means = self._weighted_mean(scores, query.weights)
                     for column, identifier in enumerate(self._reference_ids):
@@ -68,6 +72,7 @@ class NumPySearchBackend(CandidateSearchBackend):
                         self._profile_matrix,
                         retrieval_metric,
                         self.config,
+                        self._coder,
                     )
                     for column, speaker_id in enumerate(self._profile_speakers):
                         centroid_means[retrieval_metric][speaker_id] = float(scores[0, column])
@@ -79,6 +84,7 @@ class NumPySearchBackend(CandidateSearchBackend):
                         self._sub_center_matrix,
                         retrieval_metric,
                         self.config,
+                        self._coder,
                     )
                     for column, speaker_id in enumerate(self._sub_center_speakers):
                         if (
