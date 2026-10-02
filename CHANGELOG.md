@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.88.1] - 2026-10-02
+
+- fix: Link every catalog speaker row to its detail page. The detail page worked but the catalog's speaker table never pointed at it: the only link sat inside the inline reference card, which renders solely when the URL carries ?speaker=<id>, so a scan of the catalog offered no route to a speaker's own record and reaching it took a second click. Each row now carries the Open detail link in its actions cell, in the shared speakers partial so the live search's swapped copy offers it too.
+
 ## [0.88.0] - 2026-10-02
 
 - feat: Select-all and deselect-all on every selectable list. A generic data-select-toggle binder (bound on load and after every HTMX swap) replaces per-list tooling: each button names its checkbox set with a selector, because the catalog's bulk boxes attach to their form via the form= attribute rather than nesting inside it. The catalog speaker table's bulk toolbar and the enroll screen's pick-from-list selector both get the Select all / Deselect all pair the duplicate report already had; the buttons act on whatever the live search or filter leaves rendered.

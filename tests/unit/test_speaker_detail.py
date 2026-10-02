@@ -292,6 +292,15 @@ def test_detail_page_is_reachable_from_the_catalog_and_the_enroll_screen(demo_co
         catalog = client.get("/ui/catalog?speaker=alice")
         assert 'href="/ui/speakers/alice"' in catalog.text
 
+        # The speaker table itself is the way in. The page used to be reachable
+        # only from the inline reference card behind the name link, so a scan of
+        # the catalog offered no route to a speaker's own record at all.
+        assert 'href="/ui/speakers/alice"' in client.get("/ui/catalog").text
+        # The live search swaps in the same table, so a filtered result offers
+        # the same link rather than dropping back to the inline card.
+        searched = client.get("/ui/catalog", params={"q": "alice", "speakersOnly": "1"})
+        assert 'href="/ui/speakers/alice"' in searched.text
+
         enroll = client.get("/ui/enroll", params={"source": source_id})
         assert 'href="/ui/speakers/alice"' in enroll.text
         # The link sits outside the checkbox's label: a link nested inside a label
