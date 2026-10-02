@@ -37,7 +37,26 @@ class EmbeddingDimensionMismatchError(SpeakerRecognitionError):
 
 
 class SearchIndexMismatchError(SpeakerRecognitionError):
-    pass
+    """The on-disk search index does not match the database or the configuration.
+
+    ``reason`` states which kind of divergence this is, so callers branch on a
+    value instead of recognising English wording inside a message. Rebuilding is
+    lossless for a format or model change but can discard a catalog the operator
+    expected to be authoritative, which is why the distinction has to be typed.
+    """
+
+    #: Required index files are absent, so there is nothing to compare against.
+    MISSING_FILES = "missing_files"
+    #: Files are readable but describe a different model, dimension or metric.
+    METADATA = "metadata"
+    #: The index was built for a different profile mode (centroid vs references).
+    PROFILE_MODE = "profile_mode"
+    #: The database and the index disagree on catalog revision or vector counts.
+    CATALOG_DIVERGENCE = "catalog_divergence"
+
+    def __init__(self, message: str, *, reason: str = METADATA) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 class DiarizationError(SpeakerRecognitionError):

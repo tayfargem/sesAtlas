@@ -201,6 +201,26 @@ exec python -m sa_app.cli.main --config config/base.yaml \
   benchmark --manifest data/manifests/test.csv "$@"
 ```
 
+## `embedding.model` ve sağlayıcı snapshot'ları
+
+`embedding.model` artık **her** sağlayıcıya ulaşır. Önceden yalnız ReDimNet2 bu değeri
+kullanırken CAM++ ve ECAPA kendi snapshot'larını sabit kodluyor, yani yazılan değer sessizce
+yok sayılıyordu. Karşılığı gelen klasör `scripts/download_models.py` ile indirilen snapshot'tır:
+
+| Sağlayıcı | `embedding.model` | Snapshot klasörü | `model_key` |
+|---|---|---|---|
+| `redimnet2` | `b2` (vb. varyant) | torch hub önbelleği | `redimnet2_b2` |
+| `campplus` | `3dspeaker_16k` (varsayılan) | `campplus/iic-speech_campplus_sv_zh-cn_16k-common` | `campplus_3dspeaker_16k` |
+| `ecapa` | `speechbrain_voxceleb` (varsayılan) | `ecapa/speechbrain-spkrec-ecapa-voxceleb` | `ecapa_speechbrain_voxceleb` |
+
+`config/base.yaml` ve daha önce kaydedilmiş yerel ayarlar `model: campplus_cn_common` ve ham
+snapshot klasör adını da taşıyor olabilir; ikisi de aynı modeli gösterdiği için **varsayılan
+varyanta çözülür** ve kurulum kırılmaz. Bilinmeyen bir değer sessizce yok sayılmaz: geçerli
+değerleri ve `python scripts/download_models.py <sağlayıcı>` komutunu söyleyen bir hata verir.
+
+`model_key` varyant adından türetildiği için iki farklı snapshot aynı anahtarı paylaşamaz;
+kullanıcılar arasında saklı profiller bu nedenle geçersizleşmez.
+
 ## Enrollment profilleme modu ve sub-center ayarları
 
 `enrollment.aggregation` üç değer alır (Pydantic + `config/base.yaml` varsayılanı, Ayarlar
