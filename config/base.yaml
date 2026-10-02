@@ -95,4 +95,4 @@ api:
   inference_executor: subprocess
   inference_timeout_seconds: 600
   thread_budget: null
-logging: {save_intermediate_results: false, save_embeddings: false}
+logging: {}  # deprecated and inert; kept only so saved configurations still load

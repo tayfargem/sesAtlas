@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.2] - 2026-10-02
+
+- fix: Land the non-conflicting audit quick wins. The Docker image now starts sa_app instead of the deleted speaker_recognition package; the CLI imports serialization helpers from sa_app.api.serializers so it no longer constructs the FastAPI app, jobs.db and a temp dir on every invocation; the advanced settings form rejects a missing non-checkbox key instead of silently resetting it to empty or None, and the inert logging switches are withheld from the form; the shipped base.yaml and the configuration doc stop offering the dead logging section, which stays in the schema as a documented deprecated placeholder so saved configurations keep loading; INSTALL and the installer stop referencing a nonexistent system-requirements.txt; README states the supported Python range. The bounded-upload fix in app.py is deferred until the concurrent app.py refactor lands.
+
 ## [0.83.1] - 2026-10-02
 
 - docs: Reduce the task list to bare items with plan links. docs/plans/TODO.md is now 23 single-line checkboxes under bare headings, with no prose, rationale or design detail. Items that already have a design link to it (Phase 5b to api-router-split.md, TTS to tts.md); the two gated items keep only their gate question. The header is a single line stating that a completed item is removed in the same commit.

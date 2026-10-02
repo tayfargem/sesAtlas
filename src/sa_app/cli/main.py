@@ -5,7 +5,7 @@ from typing import Any
 
 import numpy as np
 
-from sa_app.api.app import processing_payload, serialize
+from sa_app.api.serializers import processing_payload, serialize
 from sa_app.benchmark.comparison import compare_models
 from sa_app.benchmark.emotion import run_emotion_benchmark
 from sa_app.benchmark.runner import run_benchmark, run_scaling_benchmark

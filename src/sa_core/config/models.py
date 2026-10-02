@@ -2,7 +2,7 @@
 
 These models describe resources that are not owned by a single engine: the
 application mode, filesystem paths, the audio contract, the VAD and
-diarization backends, and the logging switches. Engine-specific sections live
+diarization backends. Engine-specific sections live
 next to their engine and are assembled into `ApplicationConfig` by the host
 layer, so the YAML keys under `config/*.yaml` stay unchanged.
 """
@@ -113,5 +113,12 @@ class DiarizationConfig(StrictModel):
 
 
 class LoggingConfig(StrictModel):
+    """Deprecated placeholder kept only so saved configurations still load.
+
+    Both switches are inert: nothing in the application reads them. The section
+    is absent from the shipped profiles and is removed from saved state the next
+    time the admin screen writes it.
+    """
+
     save_intermediate_results: bool = False
     save_embeddings: bool = False

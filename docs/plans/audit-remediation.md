@@ -5,18 +5,18 @@ Audit scope: full-tree review of `0.82.0`/`0.82.1` — core packages, `sa_app`, 
 scripts, configuration. Findings below are only the items this plan executes; anything not
 listed here was judged fine as-is, or is already tracked elsewhere.
 
-## Stage 1 — quick wins (`fix`)
+## Stage 1 — quick wins (`fix`) — landed in `0.82.4`, except the `app.py` row
 
 | Fix | Site |
 |---|---|
-| Docker image launches the deleted `speaker_recognition` package → `ModuleNotFoundError` | `Dockerfile` CMD |
-| Unbounded `await upload.read()` before the size check lets a client exhaust RAM before the 413 | `app.py` `save_batch_upload`, manifest/mapping reads in `_run_batch_enrollment` |
-| CLI imports `serialize`/`processing_payload` from `sa_app.api.app`, so every CLI call constructs the whole FastAPI app, `jobs.db` and a temp dir | `cli/main.py` (import from `sa_app.api.serializers`) |
-| Advanced-settings form coerces a missing text field to `""`, contradicting its own docstring | `ui/advanced_settings.py` `_coerce` |
-| `logging.save_intermediate_results` / `save_embeddings` are defined, shipped in `base.yaml`, read by no code, yet recommended by a doc | `sa_core/config/models.py`, `config/base.yaml`, `docs/architecture/configuration.md` |
-| Duplicate `## [0.80.2]` CHANGELOG entries | `CHANGELOG.md` |
-| `INSTALL.md`/`install_project.py` point at a nonexistent `system-requirements.txt` | both files |
-| README says "Requires Python 3.12" while the project supports 3.11+ | `README.md` |
+| ~~Docker image launches the deleted `speaker_recognition` package~~ | `Dockerfile` CMD — fixed |
+| Unbounded `await upload.read()` before the size check lets a client exhaust RAM before the 413 | `app.py` `save_batch_upload`, manifest/mapping reads in `_run_batch_enrollment` — **deferred: `app.py` is being refactored by a concurrent session** |
+| ~~CLI imports `serialize`/`processing_payload` from `sa_app.api.app`, constructing the whole FastAPI app per CLI call~~ | `cli/main.py` — fixed (imports from `sa_app.api.serializers`) |
+| ~~Advanced-settings form coerces a missing text field to `""`~~ | `ui/advanced_settings.py` — fixed (missing non-checkbox key is rejected) |
+| ~~`logging.save_intermediate_results` / `save_embeddings` read by no code yet recommended by a doc~~ | fixed: removed from `base.yaml` and the doc; schema section kept as a documented deprecated placeholder so saved configurations load, and the dead switches are withheld from the admin form |
+| ~~Duplicate `## [0.80.2]` CHANGELOG entries~~ | fixed in `0.82.3` |
+| ~~`INSTALL.md`/`install_project.py` point at a nonexistent `system-requirements.txt`~~ | fixed |
+| ~~README says "Requires Python 3.12"~~ | fixed |
 
 ## Stage 2 — concurrency (`fix`)
 

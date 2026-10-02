@@ -78,10 +78,6 @@ def check_system_deps() -> None:
         "  On Debian/Ubuntu run:  sudo apt-get install -y " + packages,
         file=sys.stderr,
     )
-    print(
-        "  Or install all at once: sudo xargs -a system-requirements.txt apt-get install -y",
-        file=sys.stderr,
-    )
 
 
 def run(command: Sequence[str]) -> None:
