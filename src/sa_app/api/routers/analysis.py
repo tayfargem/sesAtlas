@@ -1,0 +1,611 @@
+"""Analysis routes: inference, batch processing, job control and live stream.
+
+Reads runtime state from ``app.state`` rather than closing over the
+composition root, matching the other routers under ``sa_app/api/routers/``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import tempfile
+from contextlib import suppress
+from functools import partial
+from pathlib import Path
+from typing import TYPE_CHECKING, Annotated, Any, Literal
+
+from fastapi import (
+    APIRouter,
+    Body,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile as StarletteUploadFile
+
+from sa_app.api.analysis import (
+    ANALYSIS_METRICS,
+    batch_worker_operation,
+    resolve_batch_entries,
+    validate_json_batch,
+)
+from sa_app.api.helpers import (
+    batch_upload_destination,
+    ensure_allowed_data_path,
+    temp_upload_file,
+)
+from sa_app.api.inference_executor import (
+    InferenceCrashError,
+    InferenceRequest,
+    InferenceTimeoutError,
+)
+from sa_app.api.jobs import JobHandle, JobManager
+from sa_app.api.runtime import current_services, execute_request, run_inference, with_playback
+from sa_app.api.serializers import processing_payload, serialize
+from sa_app.api.workflows import analyze_data_source_file
+from sa_app.streaming.live_stream import TelephonyLiveStreamHandler, parse_stream_command
+from sa_core.exceptions import (
+    EnrollmentValidationError,
+    InvalidAudioError,
+    SpeakerRecognitionError,
+)
+
+if TYPE_CHECKING:
+    from sa_app.api.app import ServiceState
+
+router = APIRouter()
+
+
+def _allowed_path(state: ServiceState, raw: str | Path) -> Path:
+    return ensure_allowed_data_path(raw, state.config.api.allowed_data_roots)
+
+
+def _run_analysis_batch(
+    state: ServiceState,
+    handle: JobHandle,
+    entries: list[tuple[str, Path]],
+    operation: str,
+    *,
+    speaker_id: str | None = None,
+    metric: str | None = None,
+) -> dict[str, Any]:
+    """Run one operation over many audio files under a shared job handle.
+
+    Entries are ``(label, path)`` pairs; the label is the file name/relative
+    path shown in the UI. A per-file failure (invalid audio, worker crash or
+    timeout, missing model) becomes an ``ERROR`` row instead of aborting the
+    batch. A user stop surfaces as ``409 JOB_CANCELLED`` at the next
+    :meth:`JobHandle.checkpoint`. The batch loop runs the executor directly
+    so it can checkpoint between files instead of claiming the analysis slot
+    once per file like :func:`run_inference`.
+    """
+    results: list[dict[str, Any]] = []
+    for label, path in entries:
+        handle.checkpoint()
+        item: dict[str, Any] = {"file": label, "path": str(path), "sourcePath": label}
+        try:
+            payload = execute_request(
+                state,
+                InferenceRequest(
+                    operation=operation,
+                    path=str(path),
+                    metric=metric,
+                    speaker_id=speaker_id,
+                    filename=path.name,
+                ),
+            )
+            item.update({"status": "COMPLETED", **payload})
+        except (
+            SpeakerRecognitionError,
+            InferenceCrashError,
+            InferenceTimeoutError,
+            ValueError,
+            OSError,
+        ) as exc:
+            handle.advance(current=label, error=True)
+            item["status"] = "ERROR"
+            item["error"] = str(exc)
+        else:
+            handle.advance(current=label)
+        results.append(item)
+    completed = sum(1 for item in results if item["status"] == "COMPLETED")
+    return {
+        "total": len(results),
+        "completed": completed,
+        "failed": len(results) - completed,
+        "results": results,
+    }
+
+
+def _begin_analysis_batch(job_manager: JobManager, entries: list[tuple[str, Path]]) -> JobHandle:
+    return job_manager.begin(
+        "analysis", len(entries), "Sesler analiz ediliyor…", phase="analyze", controllable=True
+    )
+
+
+def _run_json_batch(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
+    """Run one JSON batch body (upload batches stay multipart).
+
+    Shared by ``POST /v1/analysis/batch`` (JSON bodies), the legacy
+    ``POST /v1/data-sources/{id}/process-batch`` and
+    ``POST /v1/library/process`` aliases so every batch task resolves
+    through the same validation, source resolution and worker operation.
+    """
+    state = request.app.state.service_state
+    operation, metric, speaker_id, all_metrics, source = validate_json_batch(payload)
+    entries = resolve_batch_entries(
+        source,
+        payload["paths"],
+        data_sources=request.app.state.data_sources,
+        ensure_allowed_data_path=partial(_allowed_path, state),
+        store_root=state.config.paths.enrollment.resolve(),
+    )
+    handle = _begin_analysis_batch(request.app.state.job_manager, entries)
+    try:
+        return _run_analysis_batch(
+            state,
+            handle,
+            entries,
+            batch_worker_operation(operation, all_metrics),
+            speaker_id=speaker_id,
+            metric=metric,
+        )
+    finally:
+        request.app.state.job_manager.finish()
+
+
+@router.post("/v1/data-sources/{source_id}/process")
+def process_data_source_audio(
+    source_id: str, request: Request, payload: Annotated[dict[str, Any], Body()]
+):
+    state = request.app.state.service_state
+    job_manager = request.app.state.job_manager
+    handle = job_manager.begin(
+        "analysis", 1, "Ses analizi çalışıyor…", phase="analyze", controllable=False
+    )
+    try:
+        return analyze_data_source_file(
+            current_services(state),
+            request.app.state.data_sources,
+            state.config,
+            source_id,
+            str(payload.get("relativePath", "")),
+            operation=str(payload.get("operation", "identify")),
+            metric=str(payload.get("metric") or "") or None,
+            speaker_id=str(payload.get("speakerId") or "").strip() or None,
+            handle=handle,
+        )
+    except (KeyError, OSError, SpeakerRecognitionError, ValueError) as exc:
+        handle.fail(str(exc))
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        handle.fail(str(exc))
+        raise
+    finally:
+        job_manager.finish()
+
+
+@router.post("/v1/data-sources/{source_id}/process-batch")
+def process_data_source_audio_batch(
+    source_id: str, request: Request, payload: Annotated[dict[str, Any], Body()]
+):
+    return _run_json_batch(request, {**payload, "source": {"type": "data-source", "id": source_id}})
+
+
+@router.post("/v1/library/process")
+def process_library_recordings(request: Request, payload: Annotated[dict[str, Any], Body()]):
+    return _run_json_batch(request, {**payload, "source": {"type": "library"}})
+
+
+@router.post("/v1/analysis/batch")
+async def batch_analysis(request: Request):
+    """Run one operation over many audio files.
+
+    Multipart bodies upload the audio (the folder source kind). JSON bodies
+    reference known paths in a registered data source or the enrollment
+    audio store — the same contract as the legacy
+    ``/v1/data-sources/{id}/process-batch`` and ``/v1/library/process``
+    aliases, which both funnel through :func:`_run_json_batch`.
+    """
+    state = request.app.state.service_state
+    job_manager = request.app.state.job_manager
+    if request.headers.get("content-type", "").startswith("application/json"):
+        try:
+            payload = await request.json()
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422, detail="JSON body is required for JSON batch analysis"
+            ) from exc
+        return await run_in_threadpool(_run_json_batch, request, payload)
+    form = await request.form()
+    operation = str(form.get("operation", "identify"))
+    all_metrics = str(form.get("all_metrics", "")).lower() in {"1", "true", "yes", "on"}
+    batch_worker_operation(operation, all_metrics)
+    raw_metric = form.get("metric")
+    metric = raw_metric if isinstance(raw_metric, str) else None
+    if metric not in ANALYSIS_METRICS:
+        raise HTTPException(status_code=422, detail="Unsupported metric")
+    audio_files = [
+        item for item in form.getlist("audio_files") if isinstance(item, StarletteUploadFile)
+    ]
+    relative_paths = [str(item) for item in form.getlist("relative_paths")]
+    raw_speaker_id = form.get("speaker_id")
+    speaker_id = raw_speaker_id if isinstance(raw_speaker_id, str) else None
+    if not audio_files:
+        raise HTTPException(status_code=422, detail="At least one audio file is required")
+    if len(audio_files) != len(relative_paths):
+        raise EnrollmentValidationError(
+            "audio_files and relative_paths must contain the same number of items"
+        )
+    if operation == "verify" and not str(speaker_id or "").strip():
+        raise HTTPException(status_code=422, detail="speaker_id is required for verify")
+    handle = job_manager.begin(
+        "analysis",
+        len(audio_files),
+        "Yüklemeler hazırlanıyor…",
+        phase="upload",
+        controllable=True,
+    )
+    try:
+        with tempfile.TemporaryDirectory(prefix="speaker-batch-analysis-") as temporary:
+            upload_root = Path(temporary)
+            entries: list[tuple[str, Path]] = []
+            for index, (upload, relative_path) in enumerate(
+                zip(audio_files, relative_paths, strict=True), start=1
+            ):
+                handle.update(done=index - 1, current=relative_path, phase="upload")
+                destination = batch_upload_destination(upload_root, relative_path)
+                payload = await upload.read(state.config.api.max_upload_bytes + 1)
+                if len(payload) > state.config.api.max_upload_bytes:
+                    raise HTTPException(
+                        status_code=413, detail="Uploaded audio exceeds max_upload_bytes"
+                    )
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(payload)
+                entries.append((relative_path, destination))
+            handle.update(done=len(audio_files), current="", phase="analyze")
+            worker_operation = batch_worker_operation(operation, all_metrics)
+            response = await run_in_threadpool(
+                _run_analysis_batch,
+                state,
+                handle,
+                entries,
+                worker_operation,
+                speaker_id=speaker_id,
+                metric=metric,
+            )
+            if worker_operation == "process":
+                # Keep the uploaded tree sliceable so the detected-speaker
+                # save actions can enroll from it after the request ends.
+                response["retentionToken"] = request.app.state.playback.retain_tree(upload_root)
+            return response
+    finally:
+        job_manager.finish()
+
+
+@router.get("/v1/jobs")
+def job_history(request: Request, limit: Annotated[int, Query(ge=1, le=200)] = 50):
+    return {"jobs": request.app.state.job_store.list(limit)}
+
+
+@router.get("/v1/jobs/active")
+def active_job(request: Request):
+    snapshot = request.app.state.job_manager.snapshot()
+    return snapshot if snapshot is not None else {"active": False}
+
+
+@router.post("/v1/jobs/pause")
+def pause_job(request: Request):
+    job_manager = request.app.state.job_manager
+    snapshot = job_manager.snapshot()
+    if snapshot is None:
+        raise HTTPException(status_code=409, detail="No active job to pause")
+    if not snapshot["controllable"]:
+        raise HTTPException(status_code=409, detail="This job does not support controls")
+    if snapshot["state"] != "running":
+        raise HTTPException(status_code=409, detail=f"Cannot pause a {snapshot['state']} job")
+    job_manager.pause()
+    return job_manager.snapshot()
+
+
+@router.post("/v1/jobs/resume")
+def resume_job(request: Request):
+    job_manager = request.app.state.job_manager
+    snapshot = job_manager.snapshot()
+    if snapshot is None:
+        raise HTTPException(status_code=409, detail="No active job to resume")
+    if not snapshot["controllable"]:
+        raise HTTPException(status_code=409, detail="This job does not support controls")
+    if snapshot["state"] != "paused":
+        raise HTTPException(status_code=409, detail=f"Cannot resume a {snapshot['state']} job")
+    job_manager.resume()
+    return job_manager.snapshot()
+
+
+@router.post("/v1/jobs/stop")
+def stop_job(request: Request):
+    job_manager = request.app.state.job_manager
+    snapshot = job_manager.snapshot()
+    if snapshot is None:
+        raise HTTPException(status_code=409, detail="No active job to stop")
+    if not snapshot["controllable"]:
+        raise HTTPException(status_code=409, detail="This job does not support controls")
+    job_manager.stop()
+    return job_manager.snapshot()
+
+
+@router.get("/v1/jobs/{job_id}")
+def job_detail(request: Request, job_id: str):
+    snapshot = request.app.state.job_store.get(job_id)
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return snapshot
+
+
+@router.post("/v1/embed")
+async def embed(
+    request: Request,
+    audio_file: Annotated[UploadFile, File()],
+    include_embedding: Annotated[bool, Query()] = False,
+):
+    state = request.app.state.service_state
+    if include_embedding and not state.config.api.expose_embeddings:
+        raise HTTPException(
+            status_code=403, detail="Embedding responses are disabled by configuration"
+        )
+    async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
+        return await run_in_threadpool(
+            run_inference,
+            state,
+            request.app.state.job_manager,
+            InferenceRequest(
+                operation="embed",
+                path=str(path),
+                include_embedding=include_embedding,
+            ),
+        )
+
+
+@router.post("/v1/verify")
+async def verify(
+    request: Request,
+    speaker_id: Annotated[str, Form()],
+    audio_file: Annotated[UploadFile, File()],
+    metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
+):
+    state = request.app.state.service_state
+    async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
+        payload = await run_in_threadpool(
+            run_inference,
+            state,
+            request.app.state.job_manager,
+            InferenceRequest(
+                operation="verify",
+                path=str(path),
+                speaker_id=speaker_id,
+                metric=metric,
+            ),
+        )
+        return with_playback(request.app.state.playback, payload, path)
+
+
+@router.post("/v1/identify")
+async def identify(
+    request: Request,
+    audio_file: Annotated[UploadFile, File()],
+    metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
+    all_metrics: Annotated[bool, Form()] = False,
+):
+    state = request.app.state.service_state
+    async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
+        payload = await run_in_threadpool(
+            run_inference,
+            state,
+            request.app.state.job_manager,
+            InferenceRequest(
+                operation="identify_metrics" if all_metrics else "identify",
+                path=str(path),
+                metric=metric,
+            ),
+        )
+        return with_playback(request.app.state.playback, payload, path)
+
+
+@router.post("/v1/diarize")
+async def diarize(request: Request, audio_file: Annotated[UploadFile, File()]):
+    state = request.app.state.service_state
+    async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
+        payload = await run_in_threadpool(
+            run_inference,
+            state,
+            request.app.state.job_manager,
+            InferenceRequest(operation="diarize", path=str(path)),
+        )
+        return with_playback(request.app.state.playback, payload, path)
+
+
+@router.post("/v1/process")
+async def process(
+    request: Request,
+    audio_file: Annotated[UploadFile, File()],
+    metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
+):
+    state = request.app.state.service_state
+    async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
+        payload = await run_in_threadpool(
+            run_inference,
+            state,
+            request.app.state.job_manager,
+            InferenceRequest(operation="process", path=str(path), metric=metric),
+        )
+        return with_playback(request.app.state.playback, payload, path)
+
+
+@router.post("/v1/emotion")
+async def analyze_emotion(request: Request, audio_file: Annotated[UploadFile, File()]):
+    state = request.app.state.service_state
+    async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
+        payload = await run_in_threadpool(
+            run_inference,
+            state,
+            request.app.state.job_manager,
+            InferenceRequest(operation="emotion", path=str(path)),
+        )
+        return with_playback(request.app.state.playback, payload, path)
+
+
+@router.websocket("/v1/stream")
+async def live_stream(websocket: WebSocket, emotion: bool = False):
+    state = websocket.app.state.service_state
+    await websocket.accept()
+    handler = TelephonyLiveStreamHandler(state.config.audio.max_duration_seconds)
+    emotion_active = emotion and state.config.emotion.enabled
+    emotion_queue: asyncio.Queue[tuple[int, int, float, float, bytes]] = asyncio.Queue(maxsize=1)
+    send_lock = asyncio.Lock()
+    dropped_windows = 0
+
+    async def send_json(payload: dict[str, Any]) -> None:
+        async with send_lock:
+            await websocket.send_json(payload)
+
+    async def emotion_worker() -> None:
+        nonlocal dropped_windows
+        while True:
+            generation, sequence, start, end, pcm = await emotion_queue.get()
+            path = None
+            try:
+                # A lease, not a bare services() read: HTTP middleware never
+                # runs for websockets, so without this an admin config apply
+                # could close the runtime while this window is being scored.
+                with state.lease() as runtime:
+                    if runtime.emotion is None:
+                        continue
+                    path = handler.window_path(pcm)
+                    result = await run_in_threadpool(
+                        partial(
+                            runtime.emotion.analyze_audio,
+                            path,
+                            channel_mode="split_channels",
+                        )
+                    )
+                if generation != handler.generation:
+                    continue
+                dropped = dropped_windows
+                dropped_windows = 0
+                await send_json(
+                    {
+                        "type": "emotion",
+                        "sequence": sequence,
+                        "startSeconds": start,
+                        "endSeconds": end,
+                        "droppedWindows": dropped,
+                        "tracks": serialize(result.tracks),
+                    }
+                )
+            except (SpeakerRecognitionError, ValueError) as exc:
+                if generation == handler.generation:
+                    await send_json(
+                        {"type": "error", "error": type(exc).__name__, "detail": str(exc)}
+                    )
+            finally:
+                if path is not None:
+                    path.unlink(missing_ok=True)
+                emotion_queue.task_done()
+
+    worker_task = asyncio.create_task(emotion_worker()) if emotion_active else None
+    await send_json(
+        {
+            "type": "ready",
+            "format": {
+                "encoding": "pcm_s16le",
+                "sampleRate": handler.sample_rate,
+                "channels": handler.channels,
+                "channelLayout": ["speaker_0", "speaker_1"],
+                "frameBytes": handler.frame_bytes,
+            },
+            "commands": ["process", "reset", "close"],
+            "emotion": {
+                "enabled": emotion_active,
+                "available": state.config.emotion.enabled,
+                "windowSeconds": state.config.emotion.window_seconds,
+                "hopSeconds": state.config.emotion.hop_seconds,
+            },
+        }
+    )
+    try:
+        while True:
+            message = await websocket.receive()
+            if message["type"] == "websocket.disconnect":
+                break
+            try:
+                if message.get("bytes") is not None:
+                    await send_json(handler.append(message["bytes"]))
+                    if emotion_active:
+                        for sequence, start, end, pcm in handler.emotion_windows(
+                            state.config.emotion.window_seconds,
+                            state.config.emotion.hop_seconds,
+                        ):
+                            if emotion_queue.full():
+                                emotion_queue.get_nowait()
+                                emotion_queue.task_done()
+                                dropped_windows += 1
+                            emotion_queue.put_nowait(
+                                (handler.generation, sequence, start, end, pcm)
+                            )
+                    continue
+                if message.get("text") is None:
+                    continue
+                command = parse_stream_command(message["text"])
+                control = json.loads(message["text"])
+                metric = control.get("metric") if isinstance(control, dict) else None
+                if metric not in {None, "cosine", "l2", "hamming", "hybrid"}:
+                    raise InvalidAudioError("Unsupported stream matching metric")
+                if command == "process":
+                    await emotion_queue.join()
+                    # Same lease requirement as the emotion worker: the
+                    # stream must not race a config apply onto a closed
+                    # runtime, and must not pin the runtime while idle.
+                    with state.lease() as runtime:
+                        with_emotion = emotion_active and runtime.emotion is not None
+                        if with_emotion:
+                            result, final_emotion = await run_in_threadpool(
+                                handler.process_with_emotion,
+                                runtime.pipeline,
+                                runtime.emotion,
+                                metric,
+                            )
+                        else:
+                            result = await run_in_threadpool(
+                                handler.process, runtime.pipeline, metric
+                            )
+                    if with_emotion:
+                        await send_json(
+                            {"type": "result", **processing_payload(result, final_emotion)}
+                        )
+                    else:
+                        await send_json({"type": "result", **processing_payload(result)})
+                elif command == "reset":
+                    handler.reset()
+                    while not emotion_queue.empty():
+                        emotion_queue.get_nowait()
+                        emotion_queue.task_done()
+                    await send_json({"type": "reset", "status": "ok"})
+                else:
+                    await send_json({"type": "closing"})
+                    await websocket.close()
+                    break
+            except (SpeakerRecognitionError, ValueError) as exc:
+                await send_json({"type": "error", "error": type(exc).__name__, "detail": str(exc)})
+    except WebSocketDisconnect:
+        pass
+    finally:
+        if worker_task is not None:
+            worker_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await worker_task
