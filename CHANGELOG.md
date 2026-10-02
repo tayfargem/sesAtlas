@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.13] - 2026-10-02
+
+- docs: Retire the executed audit remediation plan. All four stages of the 2026-10-02 audit plan have landed across 0.83.2 to 0.83.12, so the plan file is deleted and its index rows removed per the plans convention. The items the plan had deferred as owner decisions or larger refactors move to docs/plans/TODO.md: error-shape unification, the warm worker pool, the job-slot watchdog, cross-package deduplication, composition-root config mutation, the global simhash cache, dead-code disposal, centroid-mode re-enrollment semantics, CWD-relative defaults, the operator-UI auth model, and rate-limiter bounding. AGENTS.md's versioning section now names src/sa_app/__init__.py as the version marker and no longer describes the deleted speaker_recognition shim.
+
 ## [0.83.12] - 2026-10-02
 
 - fix: Stop bridging silent gaps in diarization and leaking JobStore connections. SherpaOnnxDiarizer now uses the shared postprocess.resolve_overlaps instead of a private copy that lacked its contiguity check, so two same-speaker segments separated by a silent gap stay two segments instead of merging into one that claims speech through the silence; a regression test covers the gap case. JobStore._connect becomes a context manager that commits and closes, so the per-operation connections it opens no longer stay open until garbage collection claims them.
