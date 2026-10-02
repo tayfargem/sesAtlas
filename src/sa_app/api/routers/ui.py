@@ -1081,6 +1081,143 @@ def _admin_settings_region(
     )
 
 
+def _benchmark_run_row(run: dict[str, Any]) -> dict[str, Any]:
+    """A history-table row: run identity plus its headline scores.
+
+    A ``single`` record carries its scores at the top of the report; a
+    ``model-comparison`` or ``scaling`` record holds one report per model or
+    per scale, so the best sub-run stands in for the headline and the detail
+    page shows every sub-report.
+    """
+    report = run.get("report") or {}
+    rows = report.get("models") or report.get("scales") or []
+    source = report
+    if rows:
+        source = max(rows, key=lambda row: float(row.get("top1Accuracy") or 0.0))
+    return {
+        "id": run.get("id"),
+        "kind": run.get("kind"),
+        "startedAt": run.get("startedAt"),
+        "durationSeconds": run.get("durationSeconds"),
+        "model": source.get("model"),
+        "files": source.get("files"),
+        "top1Accuracy": source.get("top1Accuracy"),
+        "unknownRejectionRate": source.get("unknownRejectionRate"),
+    }
+
+
+def _benchmark_settings_rows(
+    request: Request, configuration: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """The configuration values that decide a run's outcome, as label/value rows.
+
+    The stored scope holds the whole configuration dump; the detail page shows
+    the handful of keys an operator compares between runs up front, and the
+    full dump below it. Booleans are localised here so the template stays a
+    renderer.
+    """
+    metric = str((configuration.get("search") or {}).get("metric") or "cosine")
+    profile = ((configuration.get("identification") or {}).get("metric_profiles") or {}).get(
+        metric
+    ) or {}
+    embedding = configuration.get("embedding") or {}
+    search = configuration.get("search") or {}
+    benchmark = configuration.get("benchmark") or {}
+    on_off = {
+        True: _msg(request, "common.on"),
+        False: _msg(request, "common.off"),
+    }
+
+    def setting(label: str, value: Any) -> dict[str, Any]:
+        if value is None:
+            value = "—"
+        elif isinstance(value, bool):
+            value = on_off[value]
+        return {"label": label, "value": value}
+
+    return [
+        setting(_msg(request, "adm.embedding_provider"), embedding.get("provider")),
+        setting(_msg(request, "adm.embedding_model"), embedding.get("model")),
+        setting(_msg(request, "adm.search_backend"), search.get("backend")),
+        setting(_msg(request, "adm.search_metric"), metric),
+        setting(
+            _msg(request, "adm.bench.threshold"),
+            profile.get("similarity_threshold", (configuration.get("identification") or {}).get(
+                "similarity_threshold"
+            )),
+        ),
+        setting(
+            _msg(request, "adm.bench.margin"),
+            profile.get("min_top1_top2_margin", (configuration.get("identification") or {}).get(
+                "min_top1_top2_margin"
+            )),
+        ),
+        setting(_msg(request, "adm.group.vad"), (configuration.get("vad") or {}).get("enabled")),
+        setting(
+            _msg(request, "adm.group.diarization"),
+            (configuration.get("diarization") or {}).get("enabled"),
+        ),
+        setting(
+            _msg(request, "adm.group.emotion"),
+            (configuration.get("emotion") or {}).get("enabled"),
+        ),
+        setting(
+            _msg(request, "bench.set.sample_rate"),
+            (configuration.get("audio") or {}).get("target_sample_rate"),
+        ),
+        setting(_msg(request, "bench.set.warmup"), benchmark.get("warmup_runs")),
+    ]
+
+
+def _benchmark_detail_page(request: Request, run_id: str) -> Any:
+    state = request.app.state.service_state
+    record = load_benchmark_run(state.config.benchmark.history_directory, run_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Benchmark run was not found")
+    report = record.get("report") or {}
+    scope = record.get("scope") or {}
+    configuration = scope.get("configuration") or {}
+    sub_rows: list[dict[str, Any]] = []
+    if report.get("models"):
+        sub_rows = [{"label": row.get("model"), "report": row} for row in report["models"]]
+    elif report.get("scales"):
+        scales = scope.get("scales") or []
+        sub_rows = [
+            {
+                # The scale's file count is the label; it is also in the row, but
+                # the stored scope list is the authoritative order.
+                "label": scales[index] if index < len(scales) else row.get("files"),
+                "report": row,
+            }
+            for index, row in enumerate(report["scales"])
+        ]
+    coverage = (report.get("catalog") or {}).get("coverage") or {}
+    return _render(
+        request,
+        "benchmark_run.html",
+        context={
+            # The benchmarks screen is the panel entry this page opens from.
+            "active_page": "benchmark",
+            "run": {
+                "id": record.get("id"),
+                "kind": record.get("kind"),
+                "startedAt": record.get("startedAt"),
+                "completedAt": record.get("completedAt"),
+                "durationSeconds": record.get("durationSeconds"),
+            },
+            "report": report,
+            "sub_rows": sub_rows,
+            "per_speaker": report.get("perSpeaker") or [],
+            "confusions": report.get("topConfusions") or [],
+            "failed_files": report.get("failedFiles") or [],
+            "coverage": coverage,
+            "scope": scope,
+            "settings_rows": _benchmark_settings_rows(request, configuration),
+            "configuration": configuration,
+        },
+    )
+
+
 def _admin_page(
     request: Request,
     section: str,
@@ -1099,21 +1236,19 @@ def _admin_page(
         "error": error,
     }
     if section == "benchmarks":
-        run_id = request.query_params.get("run", "").strip()
-        context["benchmark_runs"] = list_benchmark_runs(
-            state.config.benchmark.history_directory, limit=100
-        )
-        context["selected_run"] = (
-            load_benchmark_run(state.config.benchmark.history_directory, run_id) if run_id else None
-        )
+        context["benchmark_runs"] = [
+            _benchmark_run_row(run)
+            for run in list_benchmark_runs(state.config.benchmark.history_directory, limit=100)
+        ]
         job_id = request.query_params.get("job", "").strip()
         context["benchmark_job"] = _stored_job(request, job_id) if job_id else None
         context["benchmark_datasets"] = list_benchmark_datasets(request.app.state.data_sources)[
             "datasets"
         ]
-        context["trashed_runs"] = list_deleted_benchmark_runs(
-            state.config.benchmark.history_directory
-        )
+        context["trashed_runs"] = [
+            _benchmark_run_row(run)
+            for run in list_deleted_benchmark_runs(state.config.benchmark.history_directory)
+        ]
         profile = state.config.identification.profile_for(state.config.search.metric)
         context["benchmark_defaults"] = {
             "metric": state.config.search.metric,
@@ -2039,14 +2174,7 @@ def admin_benchmarks_ui(request: Request):
 
 @router.get("/ui/admin/benchmarks/{run_id}", response_class=HTMLResponse, include_in_schema=False)
 def admin_benchmark_detail_ui(request: Request, run_id: str):
-    if (
-        load_benchmark_run(
-            request.app.state.service_state.config.benchmark.history_directory, run_id
-        )
-        is None
-    ):
-        raise HTTPException(status_code=404, detail="Benchmark run was not found")
-    return RedirectResponse(f"/ui/admin/benchmarks?{urlencode({'run': run_id})}", status_code=307)
+    return _benchmark_detail_page(request, run_id)
 
 
 @router.get("/ui/admin/system", response_class=HTMLResponse, include_in_schema=False)

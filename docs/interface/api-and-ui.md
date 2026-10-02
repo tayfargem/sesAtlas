@@ -354,9 +354,12 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   tek tıkla kalır.
 - `/ui/admin/settings`, `/ui/admin/settings/advanced`, `/ui/admin/benchmarks` ve
   `/ui/admin/system`: operatör akışından ayrılmış yönetim alanlarıdır. Ayarlar çalışma
-  zamanına uygulanır; benchmark ekranı geçmiş, detay, silme ve geri alma yönetir (koşu
-  başlatma kontrolleri ayrı bir servis sözleşmesi olarak ertelenmiştir); sistem ekranı
-  veritabanı, model, arama ve isteğe bağlı servis durumunu gösterir.
+  zamanına uygulanır; benchmark ekranı geçmişi koşu başına model, dosya sayısı ve skor
+  sütunlarıyla listeler, silme ve geri alma yönetir (koşu başlatma kontrolleri ayrı bir
+  servis sözleşmesi olarak ertelenmiştir); her koşum `/ui/admin/benchmarks/{id}`
+  detay sayfasını açar: skorlar, koşum ayarları (anahtar değerler + tam yapılandırma),
+  veri kapsamı, konuşmacı bazlı sonuçlar, karışanlar, okunamayan dosyalar ve ham rapor.
+  Sistem ekranı veritabanı, model, arama ve isteğe bağlı servis durumunu gösterir.
 - Ayarlar alanı iki alt sekmedir. **Servis ayarları** (`/ui/admin/settings`) sık kullanılan
   dokuz anahtarı düzenler; **gelişmiş ayarlar** (`/ui/admin/settings/advanced`) ise şemanın
   tamamını düzenler. Alt sekmeler düz bağlantılardır, JavaScript gerekmez.
