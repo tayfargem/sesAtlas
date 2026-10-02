@@ -47,10 +47,16 @@ class SearchIndexMismatchError(SpeakerRecognitionError):
 
     #: Required index files are absent, so there is nothing to compare against.
     MISSING_FILES = "missing_files"
-    #: Files are readable but describe a different model, dimension or metric.
+    #: Files are readable but were written by an older index format (scoring
+    #: version); rebuilding them is lossless and needs no operator decision.
     METADATA = "metadata"
     #: The index was built for a different profile mode (centroid vs references).
     PROFILE_MODE = "profile_mode"
+    #: Files are readable but describe a different model, dimension, metric or
+    #: index flavor than configured. Rebuilding is lossless, but an operator
+    #: running ``on_mismatch=fail`` asked to be told before the on-disk index
+    #: is replaced, so this reason is not silently rebuildable.
+    MODEL_CONFIG = "model_config"
     #: The database and the index disagree on catalog revision or vector counts.
     CATALOG_DIVERGENCE = "catalog_divergence"
 

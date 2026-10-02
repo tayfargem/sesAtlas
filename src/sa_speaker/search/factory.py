@@ -50,10 +50,13 @@ def create_search_backend(
             )
         faiss_backend.set_catalog(profiles, references or None)
     except SearchIndexMismatchError as exc:
-        # A format or model change is lossless to rebuild. Divergence from the
-        # catalog is not: on_mismatch=rebuild means the index follows the
+        # A format or profile-mode change is lossless to rebuild. Divergence from
+        # the catalog is not: on_mismatch=rebuild means the index follows the
         # database, on_mismatch=fail means the operator is told rather than have
-        # their index silently overwritten.
+        # their index silently overwritten. A model or metric change is lossless
+        # too, but it only rebuilds through the explicit rebuild_on_mismatch
+        # path (configuration apply) so a stale index can never be swapped out
+        # from under an operator who asked to be told.
         rebuildable = exc.reason in {
             SearchIndexMismatchError.MISSING_FILES,
             SearchIndexMismatchError.METADATA,
@@ -75,6 +78,7 @@ def create_search_backend(
                     "automatically, or archive data/indexes/speakers.faiss* files."
                 ) from exc
             raise
+        faiss_backend.rebuild(profiles, repository.catalog_revision, references or None)
     except Exception:
         # Not a typed divergence: a corrupt sidecar, an unreadable index or a
         # truncated file. Rebuilding is the only recovery, which is what this did
