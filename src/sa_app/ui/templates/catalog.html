@@ -206,7 +206,13 @@
   <section class="card speaker-detail-card">
     <div class="card-heading">
       <div><p class="eyebrow">{{ t('cat.references') }}</p><h2>{{ selected_speaker.displayName }}</h2><small>{{ selected_speaker.speakerId }}</small></div>
-      <a class="button secondary" href="/ui/catalog">{{ t('cat.close') }}</a>
+      <div class="button-row">
+        {# The quick view stays here; the full record — which folder each
+           recording came from, the settings the run used, the recordings it
+           skipped — is one click away rather than widening this card. #}
+        <a class="button secondary" href="/ui/speakers/{{ selected_speaker.speakerId | urlencode }}">{{ t('spk.open_detail') }}</a>
+        <a class="button secondary" href="/ui/catalog">{{ t('cat.close') }}</a>
+      </div>
     </div>
     {% if references %}
       <div class="table-wrap">

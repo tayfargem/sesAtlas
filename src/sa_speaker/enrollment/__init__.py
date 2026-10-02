@@ -15,10 +15,12 @@ from .gsm import (
     serialize_gsm_report,
     write_gsm_csv_report,
 )
+from .run_recorder import EnrollmentRunRecorder
 from .service import EnrollmentService, ensure_profile_sub_centers
 
 __all__ = [
     "BatchEnrollmentEntry",
+    "EnrollmentRunRecorder",
     "EnrollmentService",
     "analyze_gsm_folder",
     "analyze_named_gsm_folder",

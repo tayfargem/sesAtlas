@@ -57,6 +57,9 @@ CREATE TABLE IF NOT EXISTS speaker_references (
     updated_at TEXT NOT NULL,
     extraction_config TEXT,
     config_fingerprint TEXT,
+    source_relative_path TEXT,
+    data_source_id TEXT,
+    data_source_name TEXT,
     UNIQUE(speaker_id, model_key, audio_sha256, channel_index)
 );
 CREATE INDEX IF NOT EXISTS idx_speaker_references_model_active
@@ -72,13 +75,53 @@ CREATE TABLE IF NOT EXISTS speaker_sub_centers (
     embedding_sha256 TEXT NOT NULL,
     UNIQUE(profile_id, sub_index)
 );
+-- One row per enrollment run, so a speaker's detail page can report the settings
+-- the run actually used. The settings are the *resolved* configuration (record
+-- filters folded in), not the configuration file's defaults.
+CREATE TABLE IF NOT EXISTS enrollment_runs (
+    id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    source_kind TEXT NOT NULL,
+    data_source_id TEXT,
+    data_source_name TEXT,
+    settings TEXT NOT NULL,
+    model_key TEXT NOT NULL,
+    total_speakers INTEGER NOT NULL DEFAULT 0,
+    enrolled_count INTEGER NOT NULL DEFAULT 0,
+    failed_count INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS enrollment_run_speakers (
+    run_id TEXT NOT NULL REFERENCES enrollment_runs(id) ON DELETE CASCADE,
+    speaker_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    is_new INTEGER NOT NULL DEFAULT 0,
+    file_count INTEGER NOT NULL DEFAULT 0,
+    speech_duration_seconds REAL,
+    display_name TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(run_id, speaker_id)
+);
+CREATE INDEX IF NOT EXISTS idx_enrollment_run_speakers_speaker
+ON enrollment_run_speakers(speaker_id);
+-- The skip reasons enrollment already produced, kept after the job that produced
+-- them is gone. `reason` is the warning text verbatim and is only ever rendered.
+CREATE TABLE IF NOT EXISTS speaker_run_warnings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL REFERENCES enrollment_runs(id) ON DELETE CASCADE,
+    speaker_id TEXT NOT NULL,
+    source_name TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_speaker_run_warnings_speaker
+ON speaker_run_warnings(speaker_id);
 CREATE TABLE IF NOT EXISTS metadata (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
-INSERT OR IGNORE INTO metadata(key, value) VALUES ('schema_version', '4');
+INSERT OR IGNORE INTO metadata(key, value) VALUES ('schema_version', '5');
 INSERT OR IGNORE INTO metadata(key, value) VALUES ('catalog_revision', '0');
-UPDATE metadata SET value='4' WHERE key='schema_version';
+UPDATE metadata SET value='5' WHERE key='schema_version';
 """
 
 
@@ -111,6 +154,14 @@ class Database:
             cursor.execute(
                 "ALTER TABLE speaker_references ADD COLUMN snr_db REAL NOT NULL DEFAULT 0"
             )
+        # Where a reference's audio came from. Null for a reference enrolled outside
+        # a registered source (a CLI run, an upload), which the detail page says
+        # rather than rendering an empty path.
+        for column in ("source_relative_path", "data_source_id", "data_source_name"):
+            if column not in columns:
+                cursor.execute(
+                    f"ALTER TABLE speaker_references ADD COLUMN {column} TEXT"  # noqa: S608
+                )
         cursor.execute("PRAGMA table_info(speakers)")
         columns = {row[1] for row in cursor.fetchall()}
         if "speaker_type" not in columns:

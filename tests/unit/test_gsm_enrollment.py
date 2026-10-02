@@ -348,6 +348,7 @@ class _GsmEnrollmentStub:
         channel_indexes=None,
         recording_ids=None,
         rebuild_index: bool = True,
+        source_context=None,
     ) -> EnrollmentResult:
         return EnrollmentResult(
             speaker_id=speaker_id,

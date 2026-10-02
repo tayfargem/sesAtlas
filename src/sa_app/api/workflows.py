@@ -22,6 +22,7 @@ from sa_app.data_sources import DataSourceRegistry, folder_inventory
 from sa_app.orchestration.services import ApplicationServices
 from sa_app.record_filters import run_enrollment_overrides
 from sa_speaker.enrollment import (
+    EnrollmentRunRecorder,
     enroll_batch,
     entries_from_directory,
     entries_from_gsm_directory,
@@ -29,6 +30,7 @@ from sa_speaker.enrollment import (
     gsm_inventory,
     register_gsm_recordings_split,
 )
+from sa_speaker.types import EnrollmentSourceContext
 
 from .analysis import ANALYSIS_OPERATIONS
 from .helpers import ensure_allowed_data_path, selected_speaker_ids
@@ -151,6 +153,23 @@ def enroll_data_source(
         settings, base_audio = overrides
         enrollment = enrollment.with_audio_config(base_audio, settings)
 
+    # The settings the run actually applies, resolved: the source's saved record
+    # filters folded through the effective audio config. This is what the run
+    # recorder stores, so reading the live configuration back would record
+    # settings the run never used.
+    recorder = EnrollmentRunRecorder(runtime.repository)
+    run_settings: dict[str, Any] = {
+        "audio": enrollment.preprocessor.config.model_dump(mode="json"),
+        "enrollment": config.enrollment.model_dump(mode="json"),
+        "extractionConfig": enrollment.extraction_config,
+        "extractionFingerprint": enrollment.config_fingerprint,
+    }
+    source_context = EnrollmentSourceContext(
+        root=Path(source["path"]),
+        data_source_id=str(source["id"]),
+        data_source_name=str(source.get("name") or ""),
+    )
+
     if source["sourceType"] == "folder" and source.get("folderLayout") == "gsm":
         enrollment_config = config.enrollment
         if str(payload.get("gsmMode", "roles")) == "split":
@@ -201,6 +220,10 @@ def enroll_data_source(
                 progress_cb=lambda done, total, current: _checkpoint_update(
                     handle, done, total, current
                 ),
+                recorder=recorder,
+                source_context=source_context,
+                run_settings=run_settings,
+                source_kind="data_source",
             )
         )
 
@@ -228,6 +251,10 @@ def enroll_data_source(
                 progress_cb=lambda done, total, current: _checkpoint_update(
                     handle, done, total, current
                 ),
+                recorder=recorder,
+                source_context=source_context,
+                run_settings=run_settings,
+                source_kind="data_source",
             )
         )
 

@@ -109,6 +109,7 @@ def test_batch_continues_after_expected_speaker_failure(tmp_path):
             channel_indexes=None,
             recording_ids=None,
             rebuild_index=True,
+            source_context=None,
         ):
             if speaker_id == "CUSTOMER_002":
                 raise EnrollmentValidationError("not enough total speech")
@@ -211,6 +212,7 @@ def test_batch_cli_writes_json_report(tmp_path, monkeypatch):
             channel_indexes=None,
             recording_ids=None,
             rebuild_index=True,
+            source_context=None,
         ):
             return EnrollmentResult(
                 speaker_id=speaker_id,

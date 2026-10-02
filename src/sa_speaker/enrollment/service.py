@@ -37,6 +37,7 @@ from sa_speaker.persistence import SpeakerRepository
 from sa_speaker.search.base import SpeakerSearchBackend
 from sa_speaker.types import (
     EnrollmentResult,
+    EnrollmentSourceContext,
     PersonaEnrollmentItem,
     RecordingEnrollmentResult,
 )
@@ -661,6 +662,7 @@ class EnrollmentService:
         recording_ids: Sequence[str | None] | None = None,
         rebuild_index: bool = True,
         apply_hard_filter: bool = True,
+        source_context: EnrollmentSourceContext | None = None,
     ) -> EnrollmentResult:
         if not files:
             raise EnrollmentValidationError("Enrollment requires at least one audio file")
@@ -833,6 +835,13 @@ class EnrollmentService:
                     quality_score=item["quality"],
                     extraction_config=self.extraction_config,
                     config_fingerprint=self.config_fingerprint,
+                    source_relative_path=(
+                        source_context.relative_path(item["path"])
+                        if source_context is not None
+                        else None
+                    ),
+                    data_source_id=source_context.data_source_id if source_context else None,
+                    data_source_name=source_context.data_source_name if source_context else None,
                 )
                 added += int(inserted)
                 duplicates += int(not inserted)

@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from threading import RLock
+from typing import Any
 
 import numpy as np
 
@@ -11,8 +12,11 @@ from sa_core.exceptions import EmbeddingDimensionMismatchError, SpeakerNotFoundE
 from sa_core.utils.normalization import normalize_l2, normalize_l2_batch
 from sa_core.utils.speaker_tags import ROBOT_SPEAKER_ID
 from sa_speaker.types import (
+    EnrollmentRun,
+    EnrollmentRunSpeaker,
     SpeakerProfile,
     SpeakerReference,
+    SpeakerRunWarning,
 )
 
 from .database import Database
@@ -139,6 +143,9 @@ class SpeakerRepository:
         snr_db: float = 0.0,
         extraction_config: dict | None = None,
         config_fingerprint: str | None = None,
+        source_relative_path: str | None = None,
+        data_source_id: str | None = None,
+        data_source_name: str | None = None,
     ) -> tuple[SpeakerReference, bool]:
         value = normalize_l2(embedding)
         blob = _encode(value)
@@ -159,8 +166,9 @@ class SpeakerRepository:
                       audio_sha256, source_name, recording_id, channel_index,
                       speech_duration_seconds, vad_activity_ratio, snr_db, clipping_ratio,
                       quality_score, active, normalized, created_at, updated_at,
-                      extraction_config, config_fingerprint
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?)
+                      extraction_config, config_fingerprint,
+                      source_relative_path, data_source_id, data_source_name
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         speaker_id,
@@ -181,6 +189,9 @@ class SpeakerRepository:
                         timestamp,
                         _encode_config(extraction_config),
                         config_fingerprint,
+                        source_relative_path,
+                        data_source_id,
+                        data_source_name,
                     ),
                 )
             row = connection.execute(
@@ -493,7 +504,8 @@ class SpeakerRepository:
                 SELECT s.id AS internal_id, s.external_id, s.display_name,
                        p.id AS profile_id,
                        p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized,
-                       p.extraction_config, p.config_fingerprint
+                       p.extraction_config, p.config_fingerprint,
+                       p.created_at, p.updated_at
                 FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
                 WHERE s.external_id=? AND p.model_key=? AND s.active=1
                 """,
@@ -513,7 +525,8 @@ class SpeakerRepository:
                 SELECT s.id AS internal_id, s.external_id, s.display_name,
                        p.id AS profile_id,
                        p.embedding, p.dimension, p.model_key, p.reference_count, p.normalized,
-                       p.extraction_config, p.config_fingerprint
+                       p.extraction_config, p.config_fingerprint,
+                       p.created_at, p.updated_at
                 FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
                 WHERE p.model_key=? AND s.active=1 ORDER BY s.id
                 """,
@@ -786,6 +799,8 @@ class SpeakerRepository:
             extraction_config=_decode_config(row["extraction_config"]),
             config_fingerprint=row["config_fingerprint"],
             sub_centers=list(sub_centers) if sub_centers else [],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
         )
 
     @staticmethod
@@ -811,7 +826,229 @@ class SpeakerRepository:
             normalized=bool(row["normalized"]),
             extraction_config=_decode_config(row["extraction_config"]),
             config_fingerprint=row["config_fingerprint"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+            source_relative_path=row["source_relative_path"],
+            data_source_id=row["data_source_id"],
+            data_source_name=row["data_source_name"],
         )
+
+    def speaker_record(self, external_id: str) -> dict[str, Any]:
+        """One speaker's stored row, active or not.
+
+        :meth:`list_speakers` is the catalog's view and reads whole tables; the
+        detail page wants a single speaker and must still render one that was
+        soft-deleted, since an inactive speaker is worth inspecting before a
+        merge or a restore decision.
+        """
+        with self._lock:
+            row = self.db.connection.execute(
+                """SELECT external_id, display_name, speaker_type, active,
+                          created_at, updated_at
+                   FROM speakers WHERE external_id=?""",
+                (external_id,),
+            ).fetchone()
+        if row is None:
+            raise SpeakerNotFoundError(f"Speaker '{external_id}' was not found")
+        return dict(row)
+
+    def start_enrollment_run(
+        self,
+        run_id: str,
+        *,
+        source_kind: str,
+        settings: dict[str, Any],
+        model_key: str,
+        data_source_id: str | None = None,
+        data_source_name: str | None = None,
+    ) -> EnrollmentRun:
+        """Open an enrollment run row holding the settings it will use."""
+        timestamp = _now()
+        with self._lock, self.db.connection as connection:
+            connection.execute(
+                """INSERT OR REPLACE INTO enrollment_runs(
+                     id, created_at, source_kind, data_source_id, data_source_name,
+                     settings, model_key
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    run_id,
+                    timestamp,
+                    source_kind,
+                    data_source_id,
+                    data_source_name,
+                    json.dumps(settings, sort_keys=True, ensure_ascii=False),
+                    model_key,
+                ),
+            )
+        return EnrollmentRun(
+            id=run_id,
+            created_at=timestamp,
+            source_kind=source_kind,
+            settings=dict(settings),
+            model_key=model_key,
+            data_source_id=data_source_id,
+            data_source_name=data_source_name,
+        )
+
+    def record_enrollment_speaker(
+        self,
+        run_id: str,
+        speaker_id: str,
+        *,
+        status: str,
+        is_new: bool = False,
+        file_count: int = 0,
+        speech_duration_seconds: float | None = None,
+        display_name: str | None = None,
+    ) -> None:
+        """Record one speaker's outcome in a run."""
+        with self._lock, self.db.connection as connection:
+            connection.execute(
+                """INSERT OR REPLACE INTO enrollment_run_speakers(
+                     run_id, speaker_id, status, is_new, file_count,
+                     speech_duration_seconds, display_name, created_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    run_id,
+                    speaker_id,
+                    status,
+                    int(is_new),
+                    file_count,
+                    speech_duration_seconds,
+                    display_name,
+                    _now(),
+                ),
+            )
+
+    def record_run_warnings(
+        self, run_id: str, speaker_id: str, warnings: Sequence[tuple[str, str]]
+    ) -> None:
+        """Keep the per-file skip reasons a run produced.
+
+        ``warnings`` is ``(source_name, reason)``; the reason text is stored
+        verbatim because it is a historical record and is only ever rendered.
+        """
+        if not warnings:
+            return
+        timestamp = _now()
+        with self._lock, self.db.connection as connection:
+            connection.executemany(
+                """INSERT INTO speaker_run_warnings(
+                     run_id, speaker_id, source_name, reason, created_at
+                   ) VALUES (?, ?, ?, ?, ?)""",
+                [
+                    (run_id, speaker_id, str(name), str(reason), timestamp)
+                    for name, reason in warnings
+                ],
+            )
+
+    def finish_enrollment_run(
+        self, run_id: str, *, total_speakers: int, enrolled_count: int, failed_count: int
+    ) -> None:
+        """Write a run's outcome counters."""
+        with self._lock, self.db.connection as connection:
+            connection.execute(
+                """UPDATE enrollment_runs
+                   SET total_speakers=?, enrolled_count=?, failed_count=?
+                   WHERE id=?""",
+                (total_speakers, enrolled_count, failed_count, run_id),
+            )
+
+    def _row_to_run(self, row) -> EnrollmentRun:
+        return EnrollmentRun(
+            id=str(row["id"]),
+            created_at=str(row["created_at"]),
+            source_kind=str(row["source_kind"]),
+            settings=json.loads(row["settings"]),
+            model_key=str(row["model_key"]),
+            data_source_id=row["data_source_id"],
+            data_source_name=row["data_source_name"],
+            total_speakers=int(row["total_speakers"]),
+            enrolled_count=int(row["enrolled_count"]),
+            failed_count=int(row["failed_count"]),
+        )
+
+    def get_enrollment_run(self, run_id: str) -> EnrollmentRun | None:
+        with self._lock:
+            row = self.db.connection.execute(
+                "SELECT * FROM enrollment_runs WHERE id=?", (run_id,)
+            ).fetchone()
+        return self._row_to_run(row) if row is not None else None
+
+    def list_runs_for_speaker(self, external_id: str) -> list[EnrollmentRun]:
+        """Runs that touched a speaker, newest first, with their per-speaker rows."""
+        with self._lock:
+            run_rows = self.db.connection.execute(
+                """SELECT r.* FROM enrollment_runs r
+                   JOIN enrollment_run_speakers s ON s.run_id = r.id
+                   WHERE s.speaker_id=?
+                   ORDER BY r.created_at DESC, r.id DESC""",
+                (external_id,),
+            ).fetchall()
+            runs = [self._row_to_run(row) for row in run_rows]
+            if not runs:
+                return []
+            placeholders = ", ".join("?" for _ in runs)
+            speaker_rows = self.db.connection.execute(
+                f"""SELECT * FROM enrollment_run_speakers
+                    WHERE run_id IN ({placeholders}) AND speaker_id=?
+                    ORDER BY run_id""",  # noqa: S608 - placeholders are "?" per bound value
+                [*[run.id for run in runs], external_id],
+            ).fetchall()
+        outcomes: dict[str, EnrollmentRunSpeaker] = {}
+        for row in speaker_rows:
+            outcomes[str(row["run_id"])] = EnrollmentRunSpeaker(
+                run_id=str(row["run_id"]),
+                speaker_id=str(row["speaker_id"]),
+                status=str(row["status"]),
+                created_at=str(row["created_at"]),
+                is_new=bool(row["is_new"]),
+                file_count=int(row["file_count"]),
+                speech_duration_seconds=row["speech_duration_seconds"],
+                display_name=row["display_name"],
+            )
+        return [run for run in runs if run.id in outcomes]
+
+    def list_run_outcome(self, run_id: str, external_id: str) -> EnrollmentRunSpeaker | None:
+        with self._lock:
+            row = self.db.connection.execute(
+                "SELECT * FROM enrollment_run_speakers WHERE run_id=? AND speaker_id=?",
+                (run_id, external_id),
+            ).fetchone()
+        if row is None:
+            return None
+        return EnrollmentRunSpeaker(
+            run_id=str(row["run_id"]),
+            speaker_id=str(row["speaker_id"]),
+            status=str(row["status"]),
+            created_at=str(row["created_at"]),
+            is_new=bool(row["is_new"]),
+            file_count=int(row["file_count"]),
+            speech_duration_seconds=row["speech_duration_seconds"],
+            display_name=row["display_name"],
+        )
+
+    def list_run_warnings(self, external_id: str, *, limit: int = 200) -> list[SpeakerRunWarning]:
+        """A speaker's recorded skip reasons, newest run first."""
+        with self._lock:
+            rows = self.db.connection.execute(
+                """SELECT w.run_id, w.speaker_id, w.source_name, w.reason, w.created_at
+                   FROM speaker_run_warnings w
+                   JOIN enrollment_runs r ON r.id = w.run_id
+                   WHERE w.speaker_id=?
+                   ORDER BY r.created_at DESC, w.id DESC LIMIT ?""",
+                (external_id, int(limit)),
+            ).fetchall()
+        return [
+            SpeakerRunWarning(
+                run_id=str(row["run_id"]),
+                speaker_id=str(row["speaker_id"]),
+                source_name=str(row["source_name"]),
+                reason=str(row["reason"]),
+                created_at=str(row["created_at"]),
+            )
+            for row in rows
+        ]
 
     def close(self) -> None:
         self.db.close()

@@ -129,7 +129,10 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   `?source=<id>&job=<id>&notice=queued` ile dönülür; `job` sorgusu iş kartını bu
   sayfada da gösterir. Kayıt filtresi hızlı takımı, koşunun hangi kayıtları
   alacağını belirlediği için kayıt formundan önce gelir; başlat düğmesine geçmeden
-  önce okunacak yerde durur.
+  önce okunacak yerde durur. Konuşmacı listesindeki her kimlik, kayıtlı olduğu hâlde
+  `/ui/speakers/{id}` detay sayfasına bağlanır — bağlantı `<label>`in **dışında**
+  durur, çünkü bir `<label>` içine gömülü bağlantı sarmaladığı denetimi de tetikler
+  ve kaydı okumak konuşmacıyı bir sonraki koşuya dahil ederdi.
 - `/ui/analyze?source=<id>`: kaynak içinden göreli bir ses dosyası seçerek
   `identify`, `verify`, `process`, `emotion` veya `transcribe` işlemini başlatır.
   İşlem seçimi bir `<select>` değil, her kartında işlemin adı ve tek satırlık
@@ -289,6 +292,19 @@ simgeler ile etiketler tek bir sütun gibi hizada kalır.
   konuşmacı`) — yalnız eşleşen satırı saymak, katalogun kendisi kadar büyük
   görünürdü. Eşleşme bulunmayan bir arama boş katalogtan ayrı bir yanıt verir
   (`cat.nomatch.*`).
+- `/ui/speakers/{id}`: **tek konuşmacının kayıt kökeni**. Katalog "hangi referansları var"
+  diye cevaplar; bu sayfa geri kalanını verir: kimlik, model başına profil durumu,
+  **kullanılan kayıtlar** (dosya adı *ve* kaynak köküne göre yol, kanal, süre, aktivite,
+  kırpılma, kalite, eklenme zamanı, aktif/seçilmemiş), **kayıt ayarları** (konuşmacının en
+  son referansının kendi `extraction_config` değerleri güncel yapılandırmanın yanında,
+  farklı olanlar işaretli), **kayıt koşuları** (her koşunun çözülmüş ayarları ve bu
+  konuşmacıdaki sonucu) ve **atlanan kayıtlar** (koşunun verdiği gerekçeyle; iş kaydı
+  kaybolduktan sonra da kalır). Bilinmeyen kimlik 404 döner; pasif konuşmacı bir uyarıyla
+  çizilir. Kayıtlı yol bir anlık görüntüdür: dosya taşınmış ya da kaynak kaldırılmışsa
+  sayfa bağ değil düz metin gösterir, ve kayıtlı bir kaynaktan gelmeyen referans "kayıtlı
+  bir kaynaktan değil" der. Panel `catalog` girdisini işaretler (operatör oradan gelir).
+  Sayfa katalogdaki satır içi referans kartından, kayıt ekranındaki konuşmacı
+  listesinden ve biten bir kayıt işinin sonucundan açılır.
 - `/ui/catalog?duplicates=1`: katalogdaki **yinelenen konuşmacı denetimi**. Denetim her
   konuşmacı imzasını katalogla karşılaştırdığı için (her kişi `dedup_top_k` aday sorgusu)
   varsayılan sayfa çiziminde çalışmaz; operatör "Yinelenenleri denetle" düğmesiyle
@@ -460,6 +476,8 @@ kullanılır; alan hesaplama veya dosya erişimi tarayıcıya bırakılmaz.
 | `GET /v1/version` | Uygulama, algoritma sözleşmesi ve etkin backend sürüm/envanteri; `devices` alanında bileşen bazında çözümlenmiş cihaz (cpu/cuda) bilgisi. `resources` alanı tespit edilen `cpuBudget`, `memoryBudgetMb` ve `threadBudget` değerlerini raporlar. |
 | `GET /v1/speakers` | Aktif konuşmacıları listeleme; `includeInactive=true` silinmişleri de döndürür. Her satır `models` alanında kişi başına `{modelKey, dimension, profileCount, referenceCount}` dökümünü içerir. Aktif referansların embedding çıkarma yapılandırması mevcut ayarlardan sapıyorsa satır `configMismatch=true` döner. |
 | `GET /v1/speakers/config-status` | Güncel kritik embedding parametrelerini (`currentConfig`), parmak izini ve aktif ayarlardan sapan konuşmacı sayısı/listesini döndürür. |
+| `GET /v1/speakers/{id}` | Tek konuşmacı: kimlik, model başına profiller, referanslar ve `settings` (`stored`, `current`, `currentFingerprint`, `mismatch` ve anahtar anahtar `diff`). Yalnız veritabanı okur; `includeInactive=true` pasif konuşmacıyı da döndürür, aksi hâlde 404. |
+| `GET /v1/speakers/{id}/runs` | Konuşmacıya dokunan kayıt koşuları (yeni ek), her biri çözülmüş `settings`i ve konuşmacının o koşudaki sonucuyla; ayrıca `warnings` — koşunun atladığı kayıtlar ve gerekçeleri. İş kaydı kaybolduktan sonra da kalır. |
 | `GET /v1/coherence` | Ortak katalog sağlık raporu — kütüphane yönetim ekranının "Bütünlük" sekmeleri ve basit sorgular aynı veriyi birlikte tüketir. `checks=config,duplicates,thinSpeakers,coverage` (virgülle ayrılmış alt küme, varsayılan tümü) ve `minActiveReferences` (varsayılan 2) kabul eder. `config` eşleşmeyen parmak izindeki konuşmacıları, `duplicates` örtüşme kümelerini/önerilerini, `thinSpeakers` minimum referans altındaki kişileri, `coverage` model başına konuşmacı sayısı ve eksik model anahtarlarını döndürür. Yassı `issues` listesi her bulgu için `{kind, severity, speakerIds, detail, action}` taşır; bilinmeyen `checks` değeri 422 döner. |
 | `GET /v1/embedding-models` | Bilinen embedding modellerinin etiket/yaklaşım metadata'sı (imza çıkarım yöntemi açıklaması). |
 | `PATCH /v1/speakers/{id}` | Görünen adı günceller (`displayName`); metadata değişikliğidir, indeks rebuild gerektirmez. |
