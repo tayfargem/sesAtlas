@@ -1,433 +1,438 @@
-# Enrollment ve kalıcılık
+# Enrollment and persistence
 
-## Enrollment doğrulaması
+## Enrollment validation
 
-## Paket sınırı ve `SpeakerEngine`
+`EnrollmentService`, for every request:
 
-Bu dokümandaki tüm parçalar `sa_speaker` paketindedir ve yalnızca `sa_core` üzerine
-kurulur; başka bir motoru veya host katmanını içe aktarmazlar. Motorun başsız (headless)
-giriş noktası `SpeakerEngine` cephe sınıfıdır:
+1. Verifies that at least one audio file is present; it does not enforce a fixed file count.
+2. Passes every file through the audio preprocessor with the `enrollment` scope (pre-flight,
+   duration policy and analysis window apply only in this step).
+3. Checks the single-stream requirement.
+4. Computes the real speech duration in every file with VAD.
+5. Appends a file that fails a condition as a warning, logs it and skips it; the remaining
+   files continue (a single faulty file does not stop the enrollment).
+6. The speech lower bound (`min_total_speech_seconds`) must be met; when the upper bound
+   (`max_total_speech_seconds`) is exceeded, only the first `max_total_speech_seconds` of
+   speech is used (a constraint, not an enrollment error).
+7. Embeds the speech segments separately.
+8. Records the file name, SHA-256 and speech duration as metadata.
 
-```python
-from sa_speaker import create_speaker_engine
+The default total speech range is 20–180 seconds. A single file can be enough; when several
+files are uploaded the durations add up. Silence does not count towards the duration
+condition. Files skipped during enrollment (too short/small, over the duration limit,
+clipping, no usable speech in the embed) come back in the `EnrollmentResult.warnings` list as
+`{file_name}: {reason}`; if every file is skipped the enrollment is rejected with a "no
+usable audio" error.
 
-engine = create_speaker_engine(config)  # config: SpeakerSettings
-result = engine.process("call.wav")  # ProcessingResult
-engine.verify("call.wav", "SPK_001")  # VerificationResult
-engine.diarize("call.wav")  # list[DiarizedSegment]
-engine.enroll("SPK_002", ["a.wav", "b.wav"])  # EnrollmentResult
-engine.rebuild_index()  # katalog değişiminden sonra
-engine.close()
-```
+## Hard registration filtering
 
-`create_speaker_engine` motorun kendi bileşim köküdür (depo, embedder, arama backend'i,
-enrollment servisi). Host katmanı (`sa_app`) aynı motorun üstüne emotion, konuşmadan metne ve
-API'yi ekler; hiçbirini yeniden uygulamaz. `SpeakerPipeline` adı `SpeakerEngine` için takma
-ad olarak korunur, böylece ayrıştırma öncesi içe aktarma yolları çözülmeye devam eder.
+`enrollment.hard_filtering` (default `false`) hardens the pre-registration filter with a
+single switch and is designed to eliminate **tele-secretary/robot announcements** in phone
+call archives:
 
-Yapılandırma yüzeyi yapısal bir protokoldur (`sa_speaker.config.SpeakerSettings`): motor,
-bölümleri birleştiren `ApplicationConfig`'i içe aktarmak zorunda değildir.
-`tests/unit/test_architecture_boundaries.py` ve `tests/unit/test_engine_import_isolation.py`
-sınırı ve ağır backend'ler olmadan içe aktarılabilirliği doğrular.
+- Recordings shorter than `enrollment.hard_filter_min_seconds` (default `120`) are skipped
+  (reported in `EnrollmentResult.warnings` with a `TOO_SHORT` warning); short announcements
+  or empty recordings do not waste profile intake.
+- Only the last `enrollment.hard_filter_tail_seconds` (default `60`) of every remaining
+  recording is analyzed; real human speech is targeted instead of the robot speaking at the
+  start of the call.
 
+While the switch is on, the enrollment pipeline uses an effective window independent of the
+audio processing settings: `min_file_duration_seconds =
+max(audio.min_file_duration_seconds, hard_filter_min_seconds)`, `analysis_window_origin =
+tail`, `analysis_window_seconds = hard_filter_tail_seconds`. This effective window is applied
+through `enrollment.preprocessor` without modifying the audio processing settings themselves;
+the main analysis path (identify/verify/process) is never affected — the filter runs only
+during **speaker enrollment**. GSM folders, data sources, bulk enrollment and single uploads
+all use the same enrollment preprocessor, so they inherit the rule together. When it is off,
+the audio processing settings are used unchanged (behaviour does not change).
 
-`EnrollmentService` her istek için:
+The Enroll screen exposes this rule through its **quick settings** panel: in the single,
+bulk and multi-speaker registration modes a single "hard registration filtering" switch
+makes `hard_filter_min_seconds` (default 120) and `hard_filter_tail_seconds` (default 60)
+editable. The setting is not registration-type specific; it is an application setting valid
+for every enrollment path, and it is saved into the configuration with
+`POST /v1/config/save` and applied to the running application immediately. While an
+enrollment or benchmark job is running the panel is locked (a settings change waits for the
+job to finish), and when an enrollment fails the fields fall back to the saved values with
+the failure reason shown in the status line.
 
-1. En az bir ses dosyası bulunduğunu doğrular; sabit bir dosya sayısı şartı uygulamaz.
-2. Her dosyayı audio preprocessor'dan `enrollment` kapsamıyla geçirir (ön eleme, süre
-   politikası ve analiz penceresi yalnız bu adımda uygulanır).
-3. Tek stream şartını kontrol eder.
-4. VAD ile her dosyadaki gerçek konuşma süresini hesaplar.
-5. Koşulu sağlamayan bir dosyayı uyarı olarak ekler, loglar ve atlar; diğer dosyalarla devam
-   eder (kayıt hatalı tek dosya yüzünden durmaz).
-6. Toplam konuşmanın alt sınırı (`min_total_speech_seconds`) karşılanmalı; üst sınır
-   (`max_total_speech_seconds`) aşılırsa yalnızca ilk `max_total_speech_seconds` kadar konuşma
-   kullanılır (kayıt hatası yerine kısıtlama).
-7. Konuşma segmentlerini ayrı embed eder.
-8. Dosya adı, SHA-256 ve konuşma süresini metadata olarak kaydeder.
+A valid combination requires `hard_filter_min_seconds >= hard_filter_tail_seconds`;
+otherwise the configuration is rejected. While hard filtering is on, the embedding
+provenance fingerprint reflects the effective tail window; changing this setting shows a
+mismatch badge on existing enrollments (re-enrollment is required).
 
-Varsayılan toplam konuşma aralığı 20–180 saniyedir. Tek bir dosya yeterli olabilir; birden fazla
-dosya yüklenirse süreler toplanır. Sessizlik süre koşuluna dahil edilmez. Kayıt sırasında
-atlanan dosyalar (kısa/küçük dosya, süre sınırı, clipping, konuşma içermeyen embed) `EnrollmentResult.warnings`
-listesinde `{dosya_adı}: {neden}` biçiminde döner; tüm dosyalar atlanırsa kayıt "kullanılabilir
-ses yok" hatasıyla reddedilir.
+## Robot/IVR reserve profile
 
-## Sert kayıt filtreleme (hard filtering)
+A profile for a phone robot or IVR can be enrolled with `speaker_id=ROBOT`. This reserve
+identity is stored in the catalog automatically with the `ROBOT` label, separate from normal
+human profile labels. The label can be verified with `POST /v1/speakers/ROBOT/tag`; the
+reserve profile cannot be turned back into a `HUMAN` label. The label is the base metadata
+that will separate human speaker candidates from robot detection; without it, threshold and
+algorithm behaviour still uses the current matching rules.
 
-`enrollment.hard_filtering` (varsayılan `false`) tek bir anahtarla kayıt öncesi filtrelemeyi
-sertleştirir ve telefon çağrı arşivlerindeki **telesekreter/robot anonslarını** elemek için
-tasarlanmıştır:
+## Recording-based registration (multi-speaker split)
 
-- `enrollment.hard_filter_min_seconds` (varsayılan `120`) altında süren kayıtlar atlanır
-  (`TOO_SHORT` uyarısıyla `EnrollmentResult.warnings` içinde raporlanır); kısa anons veya boş
-  kayıtlar profil alımını boşa harcamaz.
-- Kalan her kaydın yalnız son `enrollment.hard_filter_tail_seconds` (varsayılan `60`) bölümü
-  analiz edilir; çağrının başındaki robot konuşması yerine gerçek insan sesi hedeflenir.
+When `enrollment.register_recordings_split` (default `false`) is on, a single audio recording
+is first passed through the VAD·diarization intersection via
+`EnrollmentService.enroll_recording`, and every detected speaker is enrolled as a separate
+"persona":
 
-Anahtar açıkken kayıt hattı ses işleme ayarlarından bağımsız bir etkin pencere kullanır:
-`min_file_duration_seconds = max(audio.min_file_duration_seconds, hard_filter_min_seconds)`,
-`analysis_window_origin = tail`, `analysis_window_seconds = hard_filter_tail_seconds`.
-Bu etkin pencere `enrollment.preprocessor` üzerinden, ses işleme ayarlarının kendileri
-değiştirilmeden uygulanır; ana analiz hattı (identify/verify/process) hiç etkilenmez — filtre
-yalnız **konuşmacı kaydında** çalışır. GSM klasörleri, veri kaynakları, toplu enrollment ve
-tekil yükleme dahil tüm kayıt yolları aynı enrollment preprocessor'ını kullandığı için kuralı
-birlikte devralır. Kapalıyken ses işleme ayarları aynen kullanılır (davranış değişmez).
+- Persona identities are derived deterministically from the recording: `544111_s1`,
+  `544111_s2`, … (`registration_id_suffix`, default `_s`). When only **one** speaker comes
+  out, `split_applied` is `false` and the plain recording id (`544111`) is used.
+- Personas are ordered by total speech duration; at most `registration_max_personas`
+  (default 4) speakers are enrolled, the rest are skipped and a warning is returned.
+- A persona whose total speech stays below `registration_min_persona_speech_seconds`
+  (default 2 s) or `min_reference_speech_seconds` is reported as `SKIPPED` (very short,
+  high-ambiguity moments do not pollute the profile).
+- Re-running the registration (`rerun`) with the same recording id **appends** to the
+  existing persona ids (references are appended to the same persona). When an id belongs to
+  another recording it falls to a unique `-xxxx` suffix. Centroid aggregation stores no
+  reference rows, so there the deterministic identity pattern itself documents ownership.
+- `registration_split_analysis` (default `tail`) selects the window the split analysis uses:
+  `tail` reuses the hard-filter window (skips short recordings, reads only the tail); `full`
+  analyzes the whole recording. This switch is independent of `hard_filtering`.
 
-Kütüphane › Kayıt sekmesi bu kuralı **Hızlı ayarlar** paneliyle sunar: Konuşmacı Kaydet,
-Toplu Kayıt ve Çok Konuşmacılı Kayıt modlarında tek "Sert kayıt filtreleme" anahtarı ile
-düzenlenebilir
-`hard_filter_min_seconds` (varsayılan 120) ve `hard_filter_tail_seconds` (varsayılan 60) alanları
-görünür. Bu ayar kayıt türüne özel değildir; tüm kayıt yolları için geçerli bir uygulama
-ayarıdır ve `POST /v1/config/save` ile yapılandırmaya kaydedilerek çalışan uygulamaya hemen
-uygulanır. Sistemde bir kayıt veya benchmark işi sürerken panel kilitlenir (ayar değişikliği
-işin bitmesini bekler), kayıt başarısız olursa alanlar kayıtlı değerlere geri döner ve durum
-satırında hata nedeni gösterilir.
+Registration uses the same core path everywhere:
 
-Geçerli bir kombinasyon için `hard_filter_min_seconds >= hard_filter_tail_seconds` olmalıdır;
-aksi halde yapılandırma reddedilir. Sert filtre etkinken embedding provenance parmak izi etkin
-kuyruk penceresini yansıtır; bu ayarın değiştirilmesi mevcut kayıtlarda uyumsuzluk rozeti
-gösterir (yeniden enrollment gerekir).
+- API: `POST /v1/enrollment/recording` (multipart: `audio_file`, optional `recording_id` and
+  `display_name`).
+- CLI: `register-recording <files…>` (a single file takes `--recording-id`; a folder
+  enrolls every audio inside it one by one under the file name stem as the recording id, and
+  the index is built once at the end).
+- GSM: the `enroll-gsm --split` command and `POST /v1/enrollment/gsm-enroll` with
+  `split: true` in the body; phone-based selection is preserved and every recording is split
+  into its own speakers under the `{phone}_{file_name}` id. The GSM inventory on the Data
+  Sources screen offers the same "registration mode" choice (`gsmMode: "split"`). A single
+  recording caught by the duration/size pre-flight or without speech does not stop the bulk
+  run: the reason is written into `warnings`, a report with an empty persona list is
+  returned, and the flow moves to the next file.
+- UI: the "Multi-speaker registration" mode posts a FormData to the same endpoint.
 
-## Robot/IVR rezerve profili
+When diarization is disabled or `diarization.max_stream_seconds` is exceeded, no split
+happens; the recording is enrolled as a single speaker under the plain id (`split_applied`
+is `false`).
 
-Telefon robotu veya IVR için `speaker_id=ROBOT` kullanılarak profil kaydedilebilir.
-Bu rezerve kimlik katalogda otomatik olarak `ROBOT` etiketiyle saklanır ve normal insan
-profili etiketinden ayrılır. `POST /v1/speakers/ROBOT/tag` isteğiyle etiket doğrulanabilir;
-rezerve profil `HUMAN` etiketine geri çevrilemez. Etiket, insan konuşmacı adaylarını ve robot
-tespitini ayırmak için kullanılacak temel metadata'dır; eşik/algoritma davranışı bu etiket
-olmadan da mevcut eşleşme kurallarını kullanır.
+## Bulk enrollment
 
+Bulk enrollment supports three input forms:
 
-`enrollment.register_recordings_split` (varsayılan `false`) açıkken tek bir ses kaydı
-`EnrollmentService.enroll_recording` ile önce VAD·diyarizasyon kesişiminden geçirilir ve her
-tespit edilen konuşmacı ayrı bir "persona" olarak kaydedilir:
+- Directory: the folder name directly under the root is the `speaker_id`, and the supported
+  audios inside it are that speaker's references. Sub-folders are scanned too.
+- CSV: uses the required `speaker_id,path` and optional `display_name` columns. Relative
+  audio paths are resolved against the directory the CSV lives in.
+- Registered data source: processes all, the first N, or user-selected speakers from a folder
+  or compatible SQLite source on the server side; nothing is re-uploaded to the browser.
+  While the inventory is scanned the list shows a "scanning" state and the submit button is
+  locked; on error the list can retry.
 
-- Persona kimlikleri kayıttan deterministik olarak türetilir: `544111_s1`, `544111_s2`, …
-  (`registration_id_suffix`, varsayılan `_s`). Yalnız **tek** konuşmacı çıkarsa `split_applied`
-  `false` olur ve düz kayıt kimliği (`544111`) kullanılır.
-- Personalar toplam konuşma süresine göre sıralanır; en fazla `registration_max_personas`
-  (varsayılan 4) kişi kaydedilir, fazlası atlanır ve sonuçta bir uyarı döner.
-- Toplam konuşması `registration_min_persona_speech_seconds` (varsayılan 2 sn) veya
-  `min_reference_speech_seconds` değerinin altında kalan persona `SKIPPED` olarak raporlanır
-  (yüksek belirsizlikli çok kısa anlardan profil kirletilmez).
-- Yeniden kayıt (`rerun`) aynı kayıt kimliği için mevcut persona kimliklerini **ekler**
-  (reference'lar aynı persona'ya append edilir). Kimlik başka bir kayda aitse benzersiz
-  `-xxxx` ekine düşer. Centroid birleştirmesi reference satırı saklamadığından, orada
-  deterministik kimlik kalıbının kendisi sahipliği belgeler.
-- `registration_split_analysis` (varsayılan `tail`) bölme analizinin penceresini seçer: `tail`
-  sert filtre penceresini yeniden kullanır (kısa kayıtları atlar, yalnız son bölümü okur);
-  `full` tüm kaydı analiz eder. Bu anahtar `hard_filtering`'den bağımsızdır.
+The same audio path cannot be assigned to two different speakers, and conflicting
+`display_name` values for the same speaker are rejected by manifest validation. Enrollment
+errors are reported per user; one user's error does not stop the others. The JSON report
+holds totals, successful and failed user counts, and each user's result.
 
-Registration her yerde aynı çekirdek hattı kullanır:
+Before a run starts the UI shows a **pre-flight summary**: how many speakers and files will
+be enrolled, the scope (uploaded folders / all speakers / alphabetical first N / selected
+speakers / GSM phones) and the first eight identities. Bulk enrollment asks for confirmation
+with this summary; in "pick from list" mode an empty selection or a scanning inventory blocks
+submission. The speaker list can hold thousands of people, so it offers a search box,
+"Select all" / "Deselect all" and a live selection counter; the GSM phone list uses the same
+controls. The selected files list shows the total size, the speaker folder count, the folder
+path, a per-file remove button and a note that unsupported files are skipped.
 
-- API: `POST /v1/enrollment/recording` (multipart: `audio_file`, isteğe bağlı
-  `recording_id` ve `display_name`).
-- CLI: `register-recording <dosya…>` (tek dosyada `--recording-id` ile kimlik verilebilir;
-  klasör verilirse içindeki tüm sesler teker teker kayıt kimliği olarak dosya adı köküyle
-  kaydedilir, indeks en sonda bir kez kurulur).
-- GSM: `enroll-gsm --split` komutu ve `POST /v1/enrollment/gsm-enroll` gövdesindeki
-  `split: true`; telefon bazlı seçim korunur ve her kayıt `{telefon}_{dosya_adı}` kimliğiyle
-  kendi konuşmacılarına ayrılır. Veri Kaynakları ekranındaki GSM envanteri aynı "kayıt
-  biçimi" seçimini sunar (`gsmMode: "split"`).
-  Süre/boyut ön elemesine takılan ya da konuşma içermeyen tek bir kayıt toplu kaydı
-  durdurmaz: gerekçesi `warnings` içine yazılır, boş persona listeli bir rapor döner ve
-  sıradaki dosyaya geçilir.
-- Kullanıcı arayüzü: "Çok Konuşmacılı Kayıt" modu aynı uca FormData ile gider.
+Large bulk runs can be stopped and paused: the enrollment pipeline takes a
+`JobHandle.checkpoint()` between speakers. The **job strip** in the fixed header on every
+page shows the phase label, progress and Pause/Resume/Stop controls; the controls are applied
+to the job record through `/v1/jobs/pause|resume|stop` and switching page or tab does not
+hide them. During the upload phase the controls are disabled; they activate at the first
+checkpoint. A job with `controllable=false` returns `409` for these controls. A paused job
+waits at the next checkpoint (no new heavy job can start), a stopped job closes at the next
+checkpoint with `409 JOB_CANCELLED`; the speakers completed until then stay enrolled in the
+catalog, the rest are not processed. `/v1/enrollment/batch` reports the file-upload and
+speaker-enrollment phases as separate `phase` values (`upload`, `enroll`), so the percentage
+bar does not jump backwards between the two phases.
 
-Diyarizasyon devre dışıysa veya `diarization.max_stream_seconds` aşılıyorsa bölme yapılmaz;
-kayıt tek konuşmacı olarak düz kimlikle kaydedilir (`split_applied` `false`).
+## GSM stereo folder enrollment
 
-## Toplu enrollment
+GSM call archives consist of phone-number-named sub-folders (for example `05559112233`) and
+the stereo recordings inside them. Recording file names carry a direction token:
+`…_gelen_…` (incoming), `…_giden_…` (outgoing) or `…_bilinmiyor_…` (unknown).
 
-Toplu enrollment üç giriş biçimini destekler:
+The phone folder is walked **recursively**, because a call-recording export usually keeps its
+files in a sub-directory (`05559112233/raw_wav_files/…`). The container directory is
+transparent: the recording is still written to the phone number, and no speaker is produced
+for the container's name. Every phone folder is searched within its own subtree, so a
+recording cannot be assigned to a neighbouring number. Only the first-level phone folders
+matter.
 
-- Dizin: kökün hemen altındaki klasör adı `speaker_id`, klasör içindeki desteklenen sesler o
-  konuşmacının referanslarıdır. Alt klasörler de taranır.
-- CSV: zorunlu `speaker_id,path`, isteğe bağlı `display_name` sütunlarını kullanır. Göreli ses
-  yolları CSV'nin bulunduğu dizine göre çözülür.
-- Kayıtlı veri kaynağı: klasör veya uyumlu SQLite kaynağından tüm, ilk N ya da kullanıcı
-  tarafından seçilen konuşmacıları sunucu tarafında işler; tarayıcıya yeniden yükleme gerekmez.
-  Envanter taranırken liste "taranıyor" durumunda ve gönderim düğmesi kilitlidir; hata
-  durumunda liste üzerinden yeniden denenir.
+The default enrollment mode is **channel selection by file-name token** (while channel
+separation is off):
 
-Aynı ses yolu iki farklı konuşmacıya atanamaz ve aynı konuşmacı için çelişkili `display_name`
-değerleri manifest doğrulamasında reddedilir. Enrollment hataları kullanıcı bazında raporlanır;
-bir kullanıcının hatası kalan kullanıcıların işlenmesini durdurmaz. JSON raporu toplam, başarılı
-ve başarısız kullanıcı sayılarını ve her kullanıcıya ait sonucu içerir.
+- `gelen` (incoming) → left channel (0) is the **customer**, right channel (1) is the call
+  center.
+- `giden` (outgoing) → right channel (1) is the **customer**, left channel (0) is the call
+  center.
+- Files with `bilinmiyor` (unknown) or no direction token are skipped.
 
-Kayıt başlatılmadan önce arayüz bir **ön kontrol özeti** gösterir: kaç konuşmacı ve kaç dosya
-kaydedileceği, kapsam (yüklenen klasörler / tüm kişiler / alfabetik ilk N / seçili kişiler /
-GSM telefonları) ve ilk sekiz kimlik. Toplu kayıt bu özetle birlikte onay ister; "Listeden seç"
-kipinde seçim boşken ya da envanter taranırken gönderim engellenir. Konuşmacı listesi binlerce
-kişiyi barındırabildiği için arama kutusu, "Tümünü seç" / "Seçimi kaldır" ve canlı seçim
-sayacı sunar; GSM telefon listesi aynı denetimleri kullanır. Seçilen dosyalar listesi toplam
-boyutu, konuşmacı klasörü sayısını, klasör yolunu, dosya başına çıkarma düğmesini ve
-desteklenmeyen dosyaların atlandığını gösterir.
+This way all `gelen` and `giden` files of one phone number collect into the **same customer**
+speaker (from different physical channels); by default only the customer is enrolled. The
+call-center side (`cc`) is enrolled only when `cc` is added to `enrollment.gsm_extract_roles`
+(the default of `gsm_extract_roles` is `["customer"]`).
 
-Büyük toplu kayıtlar durdurulabilir ve duraklatılabilir: kayıt hattı her konuşmacı arasında
-`JobHandle.checkpoint()` alır. Tüm sayfalarda sabit başlıktaki **iş şeridi** aşama etiketi,
-ilerleme ve Duraklat/Devam/Durdur denetimlerini gösterir; denetimler
-`/v1/jobs/pause|resume|stop` üzerinden iş kaydına uygulanır ve sayfa/sekme değiştirmek
-onları gizlemez. Yükleme aşamasında bu denetimler devre dışıdır; ilk checkpoint'te
-etkinleşir. `controllable=false` olan bir iş için bu denetimler `409` döndürür. Duraklatılan
-iş sonraki checkpoint'te bekler (yeni ağır iş başlatılamaz), durdurulan iş sonraki
-checkpoint'te `409 JOB_CANCELLED` ile kapanır; o ana kadar tamamlanan
-konuşmacılar katalogda kayıtlıdır, geri kalanlar işlenmez. `/v1/enrollment/batch` dosya
-yükleme ve konuşmacı kaydı aşamalarını ayrı `phase` değerleriyle (`upload`, `enroll`)
-bildirdiğinden yüzde çubuğu iki aşama arasında geri sıçramaz.
+**Enrollment** (`entries_from_gsm_directory`, default mode): for every labelled stereo file
+the customer channel is appended to the `{phone}_customer` entry and the call-center channel
+to `{phone}_cc` (`channel_index` is 0 or 1 depending on the file). The `recording_id` is
+written as `{phone}/{file}`. Unlabelled/mono/unreadable files are skipped as
+`SKIPPED_UNKNOWN` / `MONO_SKIP` / `ERROR`.
 
-## GSM stereo klasör enrollment
+The optional **channel-separation mode** (`enrollment.gsm_use_channel_sides: true`) is the
+legacy behaviour. Left/right channels are separated by a majority vote across the folder;
+valid recordings collect into the `{phone}_left_{role}` and `{phone}_right_{role}` speakers.
+Recordings with `|correlation| >=` `gsm_max_correlation` count as `CROSSTALK`, files with
+two or fewer channels as `MONO`, unreadable ones as `ERROR`. When the
+`audio.min_file_duration_seconds` / `audio.min_file_size_bytes` pre-flight rules apply,
+skipped recordings are written into the report with `TOO_SHORT` / `SMALL_FILE` status (a
+skip, not an error).
 
-GSM çağrı arşivleri telefon numarası adlı alt klasörler (örn. `05559112233`) ve bunların içindeki
-stereo kayıtlardan oluşur. Kayıt dosyalarının adı yön etiketi taşır: `…_gelen_…`, `…_giden_…`
-veya `…_bilinmiyor_…`.
+`CROSSTALK` recordings are not dropped: both channels carry the same conversation, so there
+is no side to separate — the channel index is `None`, the entry is appended to the
+`{phone}_mono` speaker, and `AudioPreprocessor.streams` merges the tied channels to mono (see
+[audio-and-vad.md](audio-and-vad.md)). `MONO` and `ERROR` recordings are not enrolled.
 
-Telefon klasörü **özyinelemeli** taranır, çünkü bir çağrı kaydı dışa aktarımı dosyalarını çoğu
-zaman bir alt dizinde tutar (`05559112233/raw_wav_files/…`). Kapsayıcı dizin şeffaftır: kayıt
-yine telefon numarasına yazılır, kapsayıcının adıyla bir konuşmacı üretilmez. Her telefon
-klasörü kendi alt ağacında arandığı için bir kayıt komşu numaraya atanamaz. Yalnızca ilk düzey
-telefon klasörleri önemlidir.
+CSV report columns: `phone_number,file,direction,left_energy,right_energy,
+left_speech_seconds,right_speech_seconds,correlation,status,vote,left_role,right_role,note`
+(`direction`: gelen/giden).
 
-Varsayılan kayıt modu **dosya adı etiketine göre kanal seçimidir** (kanal
-ayrımı kapalıyken):
-
-- `gelen` → sol kanal (0) **müşteri**, sağ kanal (1) çağrı merkezi.
-- `giden` → sağ kanal (1) **müşteri**, sol kanal (0) çağrı merkezi.
-- `bilinmiyor` veya yön etiketi olmayan dosyalar atlanır.
-
-Böylece bir telefon numarasındaki `gelen` ve `giden` dosyalarının tamamı **aynı müşteri**
-konuşmacısına (farklı fiziksel kanallardan) toplanır; varsayılan olarak yalnız müşteri enroll
-edilir. Çağrı merkezi tarafı (cc), yalnızca `enrollment.gsm_extract_roles` içine `cc` eklenirse
-enroll edilir (`gsm_extract_roles` varsayılanı `["customer"]`).
-
-**Kayıt** (`entries_from_gsm_directory`, varsayılan mod): her etiketli stereo dosya için müşteri
-kanalı `{telefon}_customer`, çağrı merkezi kanalı `{telefon}_cc` girişine eklenir
-(`channel_index` dosyaya göre 0 veya 1). `recording_id` olarak `{telefon}/{dosya}` yazılır.
-Etiketsiz/mono/okunamaz dosyalar `SKIPPED_UNKNOWN` / `MONO_SKIP` / `ERROR` olarak atlanır.
-
-İsteğe bağlı **kanal ayrımı modu** (`enrollment.gsm_use_channel_sides: true`): bu eski davranıştır.
-Sol/sağ kanallar klasör genelinde çoğunluk oylamasıyla ayrılır; geçerli kayıtlar
-`{telefon}_left_{rol}` ve `{telefon}_right_{rol}` konuşmacılarına toplanır. `|korelasyon| >=`
-`gsm_max_correlation` kayıtlar `CROSSTALK`, iki veya daha az kanallı dosyalar `MONO`,
-okunamayanlar `ERROR` sayılır. `audio.min_file_duration_seconds` / `audio.min_file_size_bytes`
-ön eleme kuralları geçerliyse, atlanan kayıtlar `TOO_SHORT` / `SMALL_FILE` durumuyla rapora
-işlenir (hata değil, atlama).
-
-`CROSSTALK` kayıtlar atılmaz: iki kanal da aynı konuşmayı taşıdığı için ayrılacak bir taraf
-yoktur, bu yüzden kanal indeksi `None` ile `{telefon}_mono` konuşmacısına eklenir ve
-`AudioPreprocessor.streams` bu ilişkili kanalları mono'ya indirger (bkz. `audio-and-vad.md`).
-`MONO` ve `ERROR` kayıtlar enroll edilmez.
-
-CSV raporu sütunları: `phone_number,file,direction,left_energy,right_energy,left_speech_seconds,
-right_speech_seconds,correlation,status,vote,left_role,right_role,note` (`direction`: gelen/giden).
-
-CLI (varsayılan mod):
+CLI (default mode):
 
 ```bash
 speaker-recognition --config config/base.yaml analyze-gsm --directory data/gsm \
     --output reports/gsm-analysis.csv
 speaker-recognition --config config/base.yaml enroll-gsm --directory data/gsm \
     --output reports/gsm-enrollment.json
-# çağrı merkezi tarafını da enroll et:
+# enroll the call-center side too:
 speaker-recognition enroll-gsm --directory data/gsm --extract-roles customer,cc
-# eski kanal ayrımı modu:
+# legacy channel-separation mode:
 speaker-recognition enroll-gsm --directory data/gsm --use-channel-sides
 ```
 
-API: `POST /v1/enrollment/gsm-analyze` (`directory`, isteğe bağlı `csvOutput`) ve
-`POST /v1/enrollment/gsm-enroll` (`directory`, isteğe bağlı `phoneNumbers` seçimi). Her iki uç da
-`api.allowed_data_roots` kısıtına tabidir. `split: true` ile aynı uç kanal yerine diyarlaşarak
-kaydeder (bkz. "Kayıt bazlı registration"); CLI karşılığı `enroll-gsm --split`'dir.
+API: `POST /v1/enrollment/gsm-analyze` (`directory`, optional `csvOutput`) and
+`POST /v1/enrollment/gsm-enroll` (`directory`, optional `phoneNumbers` selection). Both
+endpoints are subject to the `api.allowed_data_roots` restriction. With `split: true` the
+same endpoint registers by diarization instead of channels (see "Recording-based
+registration"); the CLI counterpart is `enroll-gsm --split`.
 
-### Veri kaynakları entegrasyonu (folderLayout)
+### Data-source integration (folderLayout)
 
-GSM klasörleri Veri Kaynakları ekranından da doğrudan yönetilebilir. Klasör kaynağı kaydında
-`folderLayout` alanı yapuyı belirler:
+GSM folders can also be managed directly from the Data Sources screen. The `folderLayout`
+field of a folder source record decides the layout:
 
-- `flat`: mevcut davranış; her alt klasör tek konuşmacı.
-- `gsm`: alt klasörler telefon numarası; her kayıt dosya adındaki gelen/giden etiketiyle
-  müşteri/çağrı merkezi kanalını seçer (varsayılan mod). `gsm_use_channel_sides: true` ise
-  stereo sol/sağ kanallar ayrı konuşmacı sayılır.
-- `auto` ("Otomatik algıla"): önizleme sırasında ilk alt klasörlerin ses başlıkları ile kısa
-  bir kanal-korelasyon örneği incelenir; bunun yanı sıra dosya adlarında `gelen`/`giden`/
-  `bilinmiyor` etiketi aranır. İncelenebilir alt klasörlerin %80'i farklı konuşmacılı stereo
-  **veya** isim etiketli ise `gsm`, aksi halde `flat` önerilir. Seçilen somut değer kayda yazılır.
+- `flat`: current behaviour; every sub-folder is one speaker.
+- `gsm`: sub-folders are phone numbers; every recording picks the customer/call-center
+  channel from the gelen/giden token in its file name (default mode). With
+  `gsm_use_channel_sides: true` the stereo left/right channels count as separate speakers.
+- `auto` ("detect automatically"): during preview, the audio headers of the first
+  sub-folders and a short channel-correlation sample are inspected, and the file names are
+  searched for `gelen`/`giden`/`bilinmiyor` tokens. When ≥80% of the inspectable sub-folders
+  are stereo with distinct speakers **or** name-labelled, `gsm` is recommended; otherwise
+  `flat`. The chosen concrete value is written to the record.
 
-Kayıt istatistiklerinde GSM kaynakları için `phoneCount` raporlanır ve `speakerCount` telefon sayısına eşit verilir (varsayılan yalnız müşteri çıkarılır; `gsm_extract_roles` ikisini de
-içeriyorsa tahmini iki katına çıkar). Kesin geçerli/atlanan sayıları Önizle veya envanter ucunda
-çalışan GSM analiziyle üretilir. Tek kaynakta yalnızca seçilen yerleşim işlenir: etiketsiz/mono
-alt klasörler enrollment dışı bırakılıp uyarı listesinde gösterilir.
+Registration statistics report `phoneCount` for GSM sources, and `speakerCount` equals the
+phone count (by default only the customer is extracted; when `gsm_extract_roles` includes
+both, the estimate doubles). Exact valid/skipped counts are produced by the GSM analysis
+running behind the Preview or inventory endpoint. Within one source only the selected layout
+is processed: unlabelled/mono sub-folders are left out of enrollment and shown in the
+warning list.
 
-İlgili uçlar: `GET /v1/data-sources/preview-speakers?layout=auto|flat|gsm`,
-`GET /v1/data-sources/{id}/inventory` (GSM'de `phones` + `warnings` döner),
-`POST /v1/data-sources/{id}/enroll` (seçim telefona göredir) ve
-`POST /v1/data-sources` / `PATCH /v1/data-sources/{id}` gövdesindeki `folderLayout` alanı.
+Related endpoints: `GET /v1/data-sources/preview-speakers?layout=auto|flat|gsm`,
+`GET /v1/data-sources/{id}/inventory` (returns `phones` + `warnings` for GSM),
+`POST /v1/data-sources/{id}/enroll` (the selection is per phone) and the `folderLayout`
+field in the `POST /v1/data-sources` / `PATCH /v1/data-sources/{id}` bodies.
 
-Her klasör kaynağı ayrıca bir **kayıt filtresi hızlı takımı** taşıyabilir
-(`recordFilters` kayıt alanı: `minDurationSeconds`, `minSizeBytes`,
-`maxDurationSeconds`, `overDurationPolicy`, `cropOrigin`, `cropSeconds`). Boş
-alanlar genel `audio` yapılandırmasını izler; kaydedilen değerler kaynak kaydında
-saklanır ve o kaynaktan başlatılan her `enroll` koşusuna uygulanır. Takım, taban
-`audio` değerlerinin yerine geçer; standart enrollment kıvrımları
-(`effective_audio_config`'in katı filtre tabanı ve zorunlu kuyruk penceresi)
-yine üstte önceliğini korur. `/ui/enroll` ekranı bu takımı düzenler (`POST
-/ui/enroll/filters`) ve form değerlerinin net etkisini canlı önizler.
+Every folder source can additionally carry a **record-filter quick set** (`recordFilters` on
+the source record: `minDurationSeconds`, `minSizeBytes`, `maxDurationSeconds`,
+`overDurationPolicy`, `cropOrigin`, `cropSeconds`). Empty fields follow the global `audio`
+configuration; the saved values are stored on the source record and applied to every
+enrollment run started from that source. The quick set replaces the base `audio` values; the
+standard enrollment folds (`effective_audio_config`'s hard-filter base and forced tail
+window) still take priority on top. The `/ui/enroll` screen edits this quick set
+(`POST /ui/enroll/filters`) and previews the net effect of the form values live.
 
-Uzun çağrı kayıtları için `audio.over_duration_policy: truncate` önerilir; aksi halde sınırı aşan
-dosyalar `ERROR` sayılır. Bir GSM numarasının tek bir kanalı çok sayıda uzun çağrı
-içerdiğinde `enrollment.max_total_speech_seconds` (varsayılan 180 sn) üst sınıra ulaşılır.
+For long call recordings `audio.over_duration_policy: truncate` is recommended; otherwise
+files exceeding the limit count as `ERROR`. When a single channel of a GSM number holds many
+long calls, the `enrollment.max_total_speech_seconds` upper bound (default 180 s) is reached.
 
-Çok dosyalı bir konuşmacıda (örn. bir GSM kanalı) `enrollment.spread_sampling` açıksa ses
-yayılmalı olarak toplanır: her dosyanın ilk `enrollment.spread_window_seconds` (varsayılan 30 sn)
-bölümünden en fazla `enrollment.spread_per_file_seconds` (varsayılan 12 sn) gerçek konuşma
-alınır ve bu örnekler dosyalar arasında sırayla (round-robin) döndürülür. Böylece 180 sn'lik
-bütçe, mümkün olduğunca çok dosyadan azar azar örnekleyerek dolar; bütçe ilk turda dolmazsa
-sıradaki pencerelerden (örn. her dosyanın 30–60. saniyeleri) devam edilir. Tek dosyalı
-kayıtlarda ise tüm dosya kullanılır ve yalnızca son dosya 180 sn'e sığdırılacak şekilde
-kısaltılır.
+On a speaker with many files (for example a GSM channel), when
+`enrollment.spread_sampling` is on the audio is collected in a spread manner: at most
+`enrollment.spread_per_file_seconds` (default 12 s) of real speech is taken from the first
+`enrollment.spread_window_seconds` (default 30 s) of every file, and these samples rotate
+round-robin across the files. The 180-second budget fills by sampling little and often from
+as many files as possible; when the budget is not filled in the first round, the run
+continues with the next windows (for example each file's seconds 30–60). For single-file
+speakers the whole file is used, and only the last file is shortened to fit 180 s.
 
-## İki seviyeli centroid
+## Two-level centroid
 
-Bir referans dosyasındaki segment embeddingleri konuşma süresiyle ağırlıklı ortalanır:
+The segment embeddings of one reference file are averaged with speech-duration weights:
 
 ```text
 reference_centroid = normalize(sum(duration_i × embedding_i) / sum(duration_i))
 ```
 
-Farklı referans centroidleri konuşma süreleriyle ağırlıklı ortalanıp tekrar normalize edilir:
+The different reference centroids are averaged with speech-duration weights and normalized
+again:
 
 ```text
 speaker_profile = normalize(sum(reference_duration_i × reference_centroid_i) / total_duration)
 ```
 
-Bu tasarım, aynı kaydı çok sayıda kısa dosyaya bölmenin profil ağırlığını yapay biçimde artırmasını
-önler. Alternatif olarak kalite skoru, SNR veya model uncertainty ile ağırlıklandırma yapılabilir;
-bunun için güvenilir bir kalite ölçüsü ve kalibrasyon gerekir.
+This design prevents splitting one recording into many short files from artificially
+increasing the profile's weight. Weighting by quality score, SNR or model uncertainty is a
+possible alternative, but it needs a reliable quality measure and calibration.
 
-`enrollment.aggregation=multi_reference` reference embeddinglerini saklar, kalite/çeşitlilik
-seçimiyle aktif alt kümeyi belirler ve aramada reference + centroid kanıtını birleştirir.
-`aggregation=centroid` ise yalnız konuşma süresi ağırlıklı kişi centroidini saklar; eski
-reference-level kanıtları siler ve indeks centroid kanıtıyla çalışır.
+`enrollment.aggregation=multi_reference` stores the reference embeddings, determines the
+active subset with quality/diversity selection, and combines reference + centroid evidence
+during search. `aggregation=centroid` stores only the speech-duration-weighted speaker
+centroid; it deletes the old reference-level evidence and the index works with centroid
+evidence only.
 
-## Sub-center profilleme
+## Sub-center profiling
 
-`enrollment.aggregation=sub_center` multi_reference gibi tüm reference embeddinglerini saklar ve
-arama sırasında bunların üzerine **alt merkezler** kurar. Aktif referanslar deterministik olarak
-en uzak-çift (farthest-pair) yöntemiyle bölümlenir; her bölüm için konuşma süresi ağırlıklı,
-L2-normalize bir alt merkez centroidi hesaplanır:
+`enrollment.aggregation=sub_center` stores all reference embeddings like `multi_reference`
+and builds **sub-centres** on top of them during search. The active references are partitioned
+deterministically with the farthest-pair method; for every partition a speech-duration
+weighted, L2-normalized sub-centre centroid is computed:
 
 ```text
-sub_center_i = normalize(sum(duration_j × embedding_j) / sum(duration_j))   (j ∈ bölüm i)
+sub_center_i = normalize(sum(duration_j × embedding_j) / sum(duration_j))   (j ∈ partition i)
 ```
 
-Bölme, konuşmacı başına en fazla `enrollment.max_sub_centers` (varsayılan 3, sınır 1–8) alt merkez
-üretir. Bir bölümün çapı (1 − en yakın çift benzerliği) `enrollment.sub_center_split_threshold`
-(varsayılan 0.15) değerinin altına düştüğünde veya bölümde tek embedding kaldığında bölme durur.
-Referanslar yeterince ayrışmıyorsa tek merkeze dönülür; bu durum güvenli fallbacktir ve aramayı
-deterministik tutar. Aynı girdi her zaman aynı alt merkezleri üretir.
+The partitioning produces at most `enrollment.max_sub_centers` (default 3, range 1–8)
+sub-centres per speaker. Splitting stops when a partition's diameter (1 − the closest pair
+similarity) falls below `enrollment.sub_center_split_threshold` (default 0.15) or when a
+partition holds a single embedding. When the references do not separate enough, it falls
+back to one centre; this is a safe fallback and keeps the search deterministic. The same
+input always produces the same sub-centres.
 
-Alt merkezler `speaker_sub_centers` tablosunda `sub_index` sırasıyla saklanır, yazımda L2
-normalleştirilir ve `upsert_sub_centers` yalnız gerçek değişimde `catalog_revision` arttırır
-(aynı alt merkezler yeniden yazılırsa no-op). `select_active_references`, `upsert_profile`,
-birleştirme ve referans silme aktif referans kümesini değiştirdiğinde alakasız alt merkezleri
-atomik olarak temizler; indeks yeniden kurulurken `ensure_profile_sub_centers` bunları güncel aktif
-referanslardan yeniden üretir. Salt okunur `get_profile`/`list_profiles` revision'ı değiştirmez.
+Sub-centres are stored in the `speaker_sub_centers` table ordered by `sub_index`,
+L2-normalized on write, and `upsert_sub_centers` increments `catalog_revision` only on real
+change (rewriting identical sub-centres is a no-op). When `select_active_references`,
+`upsert_profile`, a merge or a reference deletion changes the active reference set, stale
+sub-centres are cleaned atomically; on index rebuild `ensure_profile_sub_centers` regenerates
+them from the current active references. Read-only `get_profile`/`list_profiles` do not
+change the revision.
 
-Arama sırasında alt merkezler centroid indeksine aday vektör olarak eklenir, konuşmacıya birleştirilir
-ve centroid kanıtı konuşmacının en iyi alt merkez skoru olarak hesaplanır (bkz.
-`similarity-and-search.md`). FAISS `scoring_version=3` ve `profile_mode` metadata'sı taşır; diskteki
-indeksin profilleme modu yapılandırmayla uyuşmazsa indeks otomatik yeniden kurulur.
-`aggregation=sub_center` dışındaki modlara dönüldüğünde saklanan alt merkezler `clear_sub_centers`
-ile temizlenir ve indeks yeniden kurulur.
+During search the sub-centres are added to the centroid index as candidate vectors, merged
+into their speaker, and the centroid evidence is computed as the speaker's best sub-centre
+score (see [similarity-and-search.md](similarity-and-search.md)). FAISS carries
+`scoring_version=3` and the `profile_mode` metadata; when the on-disk index's profiling mode
+disagrees with the configuration the index is rebuilt automatically. When returning to a mode
+other than `aggregation=sub_center`, the stored sub-centres are cleared with
+`clear_sub_centers` and the index is rebuilt.
 
-## SQLite şeması
+## SQLite schema
 
-| Tablo | Amaç |
+| Table | Purpose |
 |---|---|
-| `speakers` | Stabil internal ID, external ID, görünen ad ve active durumu |
-| `speaker_profiles` | Model anahtarı, boyut, normalized float32 embedding BLOB, checksum ve referans sayısı |
-| `enrollment_samples` | Kaynak adı, ses SHA-256 ve konuşma süresi; varsayılan olarak ham ses değil |
-| `speaker_references` | Çoklu referans embeddingi, kalite/aktivite/clipping ölçüleri, aktif seçim ve sesin geldiği kaynak (`source_relative_path`, `data_source_id`, `data_source_name`) |
-| `speaker_sub_centers` | Alt merkez embeddingleri (`profile_id`, `sub_index`, BLOB SHA-256) |
-| `enrollment_runs` | Bir kayıt koşusunun kimliği, kaynağı ve **çözümlenmiş** ayarları |
-| `enrollment_run_speakers` | Koşu içindeki konuşmacı sonucu (`status`, `is_new`, dosya/conuşma sayısı) |
-| `speaker_run_warnings` | Koşunun atladığı kayıtlar ve gerekçeleri; iş kaydı kaybolduktan sonra da kalır |
-| `metadata` | `schema_version` ve `catalog_revision` |
+| `speakers` | Stable internal ID, external ID, display name and active state |
+| `speaker_profiles` | Model key, dimension, normalized float32 embedding BLOB, checksum and reference count |
+| `enrollment_samples` | Source name, audio SHA-256 and speech duration; no raw audio by default |
+| `speaker_references` | Multi-reference embeddings, quality/activity/clipping measures, active selection and the source the audio came from (`source_relative_path`, `data_source_id`, `data_source_name`) |
+| `speaker_sub_centers` | Sub-centre embeddings (`profile_id`, `sub_index`, BLOB SHA-256) |
+| `enrollment_runs` | Identity and source of an enrollment run and its **resolved** settings |
+| `enrollment_run_speakers` | Per-speaker outcome inside the run (`status`, `is_new`, file/speech counts) |
+| `speaker_run_warnings` | Recordings the run skipped, with reasons; survives after the job record is gone |
+| `metadata` | `schema_version` and `catalog_revision` |
 
-Embedding little-endian `float32` BLOB olarak saklanır ve BLOB SHA-256 ile korunur. Şema sürümü
-`5`tir; sürüm 4 veritabanlarına yalnızca ek kolonlar ve yeni tablolar eklenir (sürüm 3'te
-`speaker_sub_centers` güvenle eklenir — alt merkezler ilk `sub_center` modu başlangıcında aktif
-referanslardan otomatik üretilir). SQLite dosyası Git'e eklenmez; biyometrik profil içerir.
+Embeddings are stored as little-endian `float32` BLOBs protected by BLOB SHA-256. The schema
+version is `5`; version-4 databases only gain extra columns and new tables (on version 3,
+`speaker_sub_centers` is added safely — sub-centres are generated automatically from the
+active references at the first `sub_center`-mode start). The SQLite file is never added to
+Git; it holds biometric profiles.
 
-`source_relative_path` sesin kaynak köküne göre POSIX biçimindeki yoludur; kayıtlı bir kaynaktan
-gelmeyen bir referansta (CLI, yükleme) üç kolon da boştur ve konuşmacı detay sayfası bunu
-"kayıtlı bir kaynaktan değil" diye söyler. Yol kayıt anındaki bir anlık görüntüdür: dosya
-taşınmışsa veya kaynak kaldırılmışsa sayfa bağ değil düz metin gösterir.
+`source_relative_path` is the audio's POSIX-style path relative to the source root; on a
+reference that did not come from a registered source (CLI, upload) all three columns are
+empty and the speaker detail page says "not from a registered source". The path is a snapshot
+from enrollment time: when the file has moved or the source was removed, the page shows plain
+text, not a link.
 
-`enrollment_runs.settings` **çözülmüş** ayarları tutar: kaynağın kayıt filtreleri
-(`run_enrollment_overrides`) katlanmış, sonra `effective_audio_config` uygulanmış hâli. Canlı
-yapılandırmayı geri okumak, koşunun kullanmadığı ayarları kaydeder. Bu bir çoğaltılabilirlik
-vaadi değildir: model veya bağımlılık değiştiyse aynı ayarlarla yeniden koşmak özgün vektörleri
-üretmez.
+`enrollment_runs.settings` holds the **resolved** settings: the source's record filters
+(`run_enrollment_overrides`) folded in, then `effective_audio_config` applied. Reading back
+the live configuration would record settings the run did not use. This is not a
+reproducibility promise: with a changed model or dependencies, re-running with the same
+settings does not reproduce the original vectors.
 
-## Embedding provenance (çıkarım yapılandırması)
+## Embedding provenance (extraction configuration)
 
-Enrollment sırasında embeddingi doğrudan etkileyen kritik parametreler (pencereleme
-`window_seconds`/`window_hop_seconds`/`max_query_windows`/`min_segment_seconds`, ön işleme
+During enrollment the critical parameters that directly affect the embedding (windowing
+`window_seconds`/`window_hop_seconds`/`max_query_windows`/`min_segment_seconds`, pre-processing
 `target_sample_rate`/`channel_mode`, VAD `threshold`/`min_speech_duration_ms`/
-`min_silence_duration_ms`) JSON olarak `extraction_config` kolonuna yazılır; kısa bir parmak izi de
-`config_fingerprint` kolonuna saklanır. Konuşmacı kataloğu bu parmak izini güncel yapılandırmayla
-karşılaştırır ve uyuşmazlıkta `/ui/catalog` sayfasında satır bazında ⚠ rozeti ve sayfa üstünde
-uyarı bandı gösterir. Eski kayıtlarda kolonlar boştur ve uyumlu sayılır; uyarıyı temizlemek için
-kişiyi güncel ayarlarla yeniden kaydetmek gerekir.
+`min_silence_duration_ms`) are written as JSON into the `extraction_config` column, and a
+short fingerprint into `config_fingerprint`. The speaker catalog compares this fingerprint
+with the current configuration and, on mismatch, shows a per-row ⚠ badge on `/ui/catalog`
+plus a warning band at the top of the page. On old enrollments the columns are empty and
+count as compatible; clearing the warning requires re-enrolling the person with current
+settings.
 
-`extraction_config_diff` (aynı modül) saklanan ile güncel yapılandırmayı **anahtar anahtar**
-karşılaştırır: `mismatched_speaker_ids` yalnızca "uyumsuz" diyor, bu farklı **parametreleri**
-söyler. Artık yapılandırmada olmayan ama saklanmış bir anahtar da `current` değeri olmadan
-listelenir, böylece bir ayarın kaldırılması görünür olur. `/v1/speakers/{id}` ve konuşmacı detay
-sayfası bu tabloyu gösterir.
+`extraction_config_diff` (same module) compares the stored and current configurations
+**key by key**: `mismatched_speaker_ids` only says "mismatch", this one tells *which*
+parameters differ. A key stored but no longer present in the configuration is also listed
+without a `current` value, so removing a setting stays visible. `/v1/speakers/{id}` and the
+speaker detail page show this table.
 
-## Konuşmacı detay sayfası
+## Speaker detail page
 
-`/ui/speakers/{id}` tek bir konuşmacının kayıt kökenini gösterir: kimlik, model başına profil
-durumu, **kullanılan kayıtlar** (dosya adı *ve* kaynak köküne göre yolu, kanal, süre, aktivite,
-kırpılma, kalite, eklenme zamanı, aktif/seçilmemiş), **kayıt ayarları** (o konuşmacının en son
-referansının kendi `extraction_config` değerleri, güncel yapılandırma yanında ve farklılar
-işaretli), **kayıt koşuları** ve **atlanan kayıtlar** (koşunun verdiği gerekçeyle).
+`/ui/speakers/{id}` shows one speaker's enrollment provenance: identity, per-model profile
+status, **the recordings used** (file name *and* path relative to the source root, channel,
+duration, activity, clipping, quality, added-at, active/unselected), **enrollment settings**
+(that speaker's latest reference's own `extraction_config` values next to the current
+configuration, with differences flagged), **enrollment runs** and **skipped recordings**
+(with the reason the run gave). A stored path is a snapshot: when the file has moved or the
+source was removed the page shows plain text instead of a link, and a reference that did not
+come from a registered source says "not from a registered source".
 
-Bilinen bir konuşmacı 404 döner. Pasif (soft-delete) konuşmacı bir uyarıyla render edilir:
-birleştirme veya geri alma kararından önce kaydı incelemek değerlidir. Sayfa bir gezinme girdisi
-değildir; katalogdan, kayıt ekranından ve biten bir işin sonucundan açılır. Katalogdaki satır içi
-referans kartı hızlı görünüm olarak kalır ve detay sayfasına bağlanır.
+An unknown speaker returns 404. A passive (soft-deleted) speaker renders with a warning:
+reviewing the enrollment is valuable before a merge or restore decision. The page is not a
+navigation entry; it is opened from the catalog, the enroll screen and a finished job's
+result. The catalog's inline reference card remains a quick view and links to the detail
+page.
 
-Panel `catalog` girdisini işaretler, çünkü operatör oradan gelir.
+The side panel marks the `catalog` entry, because the operator arrives from there.
 
-## Yeniden enrollment ve model güvenliği
+## Re-enrollment and model safety
 
-Aynı external ID ve aynı `model_key` ile enrollment atomik olarak profili ve sample metadata'yı
-değiştirir. Farklı model ayrı profil satırıdır. Bir modelin embeddingi başka model uzayına
-dönüştürülmez; model değişikliğinde yeniden enrollment gerekir.
+Enrollment with the same external ID and the same `model_key` atomically replaces the profile
+and the sample metadata. A different model is a separate profile row. One model's embedding is
+never converted into another model's space; switching models requires re-enrollment.
 
-Silme soft-delete ile `speakers.active=0` yapar, sonra arama indeksi aktif profillerden yeniden
-kurulur. Verinin fiziksel olarak yok edilmesi gereken üretim senaryosu için ayrı hard-delete ve
-retention politikası gerekir.
+Deletion is a soft delete setting `speakers.active=0`, after which the search index is rebuilt
+from the active profiles. Production scenarios that need physical destruction of the data
+need a separate hard-delete and retention policy.
 
-## Arama tutarlılığı
+## Search consistency
 
-Her profil değişiminde `catalog_revision` artar. FAISS sidecar bu revision'ı taşır. Başlangıçta
-model, boyut, metric, normalizasyon, vektör sayısı ve revision birlikte kontrol edilir. Yalnız
-FAISS dosyasını rebuild etmek eksik model profilini oluşturmaz.
+Every profile change increments `catalog_revision`. The FAISS sidecar carries this revision.
+At startup the model, dimension, metric, normalization, vector count and revision are checked
+together. Rebuilding only the FAISS file does not create a missing model profile.
 
-## Ham ses saklama
+## Raw audio storage
 
-`store_reference_audio=false` varsayılandır. Açılırsa speaker ID doğrudan klasör adı yapılmaz;
-SHA-256'dan türetilmiş klasöre model bazında kopyalanır. Bu özellik açık olsa bile erişim kontrolü,
-şifreleme ve silme süresi PoC tarafından sağlanmaz.
+`store_reference_audio=false` is the default. When enabled, the speaker ID is not used
+directly as the folder name; files are copied into a SHA-256-derived folder, per model. Even
+with this feature on, access control, encryption and deletion time are not provided by the
+PoC.
 
-## Alternatif persistence tasarımları
+## Alternative persistence designs
 
-- PostgreSQL + `pgvector`: çok süreçli servis ve merkezi transaction ihtiyacı.
-- Obje depolama + metadata DB: ham referansların ayrı lifecycle ile tutulması.
-- Şifreli BLOB / OS key store: cihaz kaybı riskine karşı.
-- HSM/TEE tabanlı matching: yüksek güvenlikli biyometri senaryoları.
-- Event log + yeniden indeksleme: audit ve çok servisli mimari; PoC için gereksiz karmaşık.
+- PostgreSQL + `pgvector`: multi-process service and central transaction needs.
+- Object storage + metadata DB: keeping raw references with a separate lifecycle.
+- Encrypted BLOB / OS key store: against device-loss risk.
+- HSM/TEE-based matching: high-security biometric scenarios.
+- Event log + re-indexing: audit and multi-service architecture; unnecessary complexity for
+  the PoC.
+
+## Package boundary
+
+See [README.md](README.md#package-boundary-and-the-speakerengine-facade) for the
+`sa_speaker` package boundary and the `SpeakerEngine` facade.

@@ -25,27 +25,27 @@ All wrappers (`speaker-recognition`, `scripts/rebuild_index.py`, `scripts/calibr
 `SPEAKER_CONFIG` still selects a file; `.gui-local.json` (UI “Save and apply”) is auto-preferred
 unless `SPEAKER_CONFIG` is set (`loader.py: _resolve_default_config`).
 
-## Çağrı merkezi (call-center) profili
+## Call-center profile
 
-`config/application-callcenter.yaml`, `base.yaml` üzerine şu farkları uygular:
+`config/application-callcenter.yaml` applies these deltas on top of `base.yaml`:
 
-- `audio.channel_mode: mono` + `audio.prefer_channel_separation: false` — kanal ayrımına güvenilmez;
-  kayıt tek akışa indirilir.
-- `audio.mono_merge: energy_select` — stereo kanallardan her pencerede daha parlak olanı seçilir;
-  kanal sınırları değişse bile çapraz konuşma kaybolmaz.
-- `audio.analysis_window_origin: tail` + `audio.analysis_window_seconds: 180` — çağrı başındaki
-  robot/IVR eleme amacıyla yalnız son 3 dakika işlenir.
-- `audio.max_duration_seconds: 1800` + `over_duration_policy: truncate` — 30 dakikaya kadar kayıt,
-  kesme politikası son çare olarak kalır.
-- `diarization.enabled: true`, `min_speakers: 2`, `max_speakers: 6` — her kayıttaki konuşmacılar
-  diyarlama ile ayrıştırılır; kanal bazlı kimlik varsayımı yoktur.
+- `audio.channel_mode: mono` + `audio.prefer_channel_separation: false` — channel separation
+  is not trusted; the recording is downmixed to a single stream.
+- `audio.mono_merge: energy_select` — the louder channel is picked in every window; crosstalk
+  is not lost even if channel ownership changes.
+- `audio.analysis_window_origin: tail` + `audio.analysis_window_seconds: 180` — only the last
+  3 minutes are processed, to cut the robot/IVR at the start of the call.
+- `audio.max_duration_seconds: 1800` + `over_duration_policy: truncate` — recordings up to 30
+  minutes; the truncation policy remains the last resort.
+- `diarization.enabled: true`, `min_speakers: 2`, `max_speakers: 6` — speakers in every
+  recording are separated with diarization; there is no per-channel identity assumption.
 
-Bu profildeki `analysis_window_*`, `max_duration_seconds`/`over_duration_policy` ve
-`min_file_duration_seconds`/`min_file_size_bytes`/`skip_policy` değerleri yalnız **konuşmacı
-kaydı** sırasında uygulanır; benchmark, tek dosya inference ve duygu analizi dosyanın tamamını
-bu kurallar olmadan işler.
+The `analysis_window_*`, `max_duration_seconds`/`over_duration_policy` and
+`min_file_duration_seconds`/`min_file_size_bytes`/`skip_policy` values in this profile apply
+only during **speaker enrollment**; the benchmark, single-file inference and emotion analysis
+process the whole file without these rules.
 
-Eşdeğer tek satır:
+Equivalent one-liner:
 
 ```bash
 speaker-recognition --config config/application-callcenter.yaml identify sample.wav
@@ -201,80 +201,85 @@ exec python -m sa_app.cli.main --config config/base.yaml \
   benchmark --manifest data/manifests/test.csv "$@"
 ```
 
-## `embedding.model` ve sağlayıcı snapshot'ları
+## `embedding.model` and provider snapshots
 
-`embedding.model` artık **her** sağlayıcıya ulaşır. Önceden yalnız ReDimNet2 bu değeri
-kullanırken CAM++ ve ECAPA kendi snapshot'larını sabit kodluyor, yani yazılan değer sessizce
-yok sayılıyordu. Karşılığı gelen klasör `scripts/download_models.py` ile indirilen snapshot'tır:
+`embedding.model` now reaches **every** provider. Previously only ReDimNet2 consumed this
+value while CAM++ and ECAPA hard-coded their own snapshots, so a configured value was
+silently ignored. The matching folder is the snapshot downloaded with
+`scripts/download_models.py`:
 
-| Sağlayıcı | `embedding.model` | Snapshot klasörü | `model_key` |
+| Provider | `embedding.model` | Snapshot folder | `model_key` |
 |---|---|---|---|
-| `redimnet2` | `b2` (vb. varyant) | torch hub önbelleği | `redimnet2_b2` |
-| `campplus` | `3dspeaker_16k` (varsayılan) | `campplus/iic-speech_campplus_sv_zh-cn_16k-common` | `campplus_3dspeaker_16k` |
-| `ecapa` | `speechbrain_voxceleb` (varsayılan) | `ecapa/speechbrain-spkrec-ecapa-voxceleb` | `ecapa_speechbrain_voxceleb` |
+| `redimnet2` | `b2` (or another variant) | torch hub cache | `redimnet2_b2` |
+| `campplus` | `3dspeaker_16k` (default) | `campplus/iic-speech_campplus_sv_zh-cn_16k-common` | `campplus_3dspeaker_16k` |
+| `ecapa` | `speechbrain_voxceleb` (default) | `ecapa/speechbrain-spkrec-ecapa-voxceleb` | `ecapa_speechbrain_voxceleb` |
 
-`config/base.yaml` ve daha önce kaydedilmiş yerel ayarlar `model: campplus_cn_common` ve ham
-snapshot klasör adını da taşıyor olabilir; ikisi de aynı modeli gösterdiği için **varsayılan
-varyanta çözülür** ve kurulum kırılmaz. Bilinmeyen bir değer sessizce yok sayılmaz: geçerli
-değerleri ve `python scripts/download_models.py <sağlayıcı>` komutunu söyleyen bir hata verir.
+`config/base.yaml` and previously saved local settings may still carry `model:
+campplus_cn_common` or a raw snapshot folder name; both resolve to the **default variant**
+because they point at the same model, so setup does not break. An unknown value is not
+silently ignored: it raises an error naming the valid values and the
+`python scripts/download_models.py <provider>` command.
 
-`model_key` varyant adından türetildiği için iki farklı snapshot aynı anahtarı paylaşamaz;
-kullanıcılar arasında saklı profiller bu nedenle geçersizleşmez.
+Because `model_key` is derived from the variant name, two different snapshots cannot share
+the same key; saved profiles across users therefore stay valid.
 
-## Enrollment profilleme modu ve sub-center ayarları
+## Enrollment profiling mode and sub-center settings
 
-`enrollment.aggregation` üç değer alır (Pydantic + `config/base.yaml` varsayılanı, Ayarlar
-ekranında seçim listesi):
+`enrollment.aggregation` takes three values (Pydantic + the `config/base.yaml` default is
+`multi_reference`, a select box on the Settings screen):
 
 ```yaml
 enrollment:
-  aggregation: sub_center        # centroid | multi_reference | sub_center
-  max_sub_centers: 3             # 1–8, konuşmacı başına üst sınır
-  sub_center_split_threshold: 0.15  # cosine uzaklığı (0–1); bölüm çapı altında bölme durur
+  aggregation: sub_center        # centroid | multi_reference (default) | sub_center
+  max_sub_centers: 3             # 1–8, per-speaker ceiling
+  sub_center_split_threshold: 0.15  # cosine distance (0–1); splitting stops at the partition diameter
 ```
 
-`aggregation=multi_reference` ve `sub_center` referans embeddinglerini saklar; `centroid`
-yalnız konuşma süresi ağırlıklı tek centroidi tutar. `sub_center` modu aktif referanslardan en
-fazla `max_sub_centers` adet deterministik alt merkez üretir ve bunları arama indeksine katar.
-Mod değişiklikleri servis başlangıcında algılanır: sub_center için eksik alt merkezler yeniden
-üretilir (`ensure_profile_sub_centers`), diğer modlara dönüşte saklanan alt merkezler temizlenir
-ve FAISS indeks `profile_mode` uyuşmazlığında otomatik yeniden kurulur. Geçersiz seçimler
-(`centroid` + limit dışı alt merkez parametreleri) Pydantic validation'da reddedilir; API
-yanıtları aktif `aggregation` ve parametreleri döndürür.
+`aggregation=multi_reference` and `sub_center` store the reference embeddings; `centroid`
+keeps only the single speech-duration-weighted centroid. `sub_center` mode deterministically
+produces at most `max_sub_centers` sub-centers from the active references and adds them to
+the search index. Mode changes are detected at service start: missing sub-centers are
+regenerated for sub_center (`ensure_profile_sub_centers`), stored sub-centers are cleared on
+return to other modes, and the FAISS index is automatically rebuilt on a `profile_mode`
+mismatch. Invalid combinations (`centroid` + out-of-range sub-center parameters) are
+rejected by Pydantic validation; API responses return the active `aggregation` and its
+parameters.
 
-## Yinelenen konuşmacı tespiti ve birleştirme ayarları
+## Duplicate speaker detection and merge settings
 
-Kütüphane → Katalog sekmesindeki "Yinelenenleri bul…" aracının eşikleri `speaker_management` bölümünde
-ayarlanır (Ayarlar → Operasyon → Konuşmacı yönetimi):
+The thresholds of the "Find duplicates…" tool on the Library → Catalog tab live in the
+`speaker_management` section (Settings → Operations → Speaker management):
 
 ```yaml
 speaker_management:
-  dedup_enabled: true              # kopya tespitini açar/kapar
-  duplicate_score_threshold: 0.95   # üzerindeki çiftler otomatik birleştirme grubu (0–1)
-  suggestion_score_threshold: 0.80  # bu ile duplicate eşiği arası manuel öneri (0–1)
+  dedup_enabled: true              # enable/disable duplicate detection
+  duplicate_score_threshold: 0.95   # pairs above this are an auto-merge group (0–1)
+  suggestion_score_threshold: 0.80  # between this and the duplicate threshold: manual suggestion (0–1)
   dedup_metric: auto               # auto | cosine | l2 | hamming | hybrid
-  dedup_top_k: 20                  # kişi başına taranan en yakın aday sayısı
+  dedup_top_k: 20                  # nearest candidates scanned per person
 ```
 
-`duplicate_score_threshold` en az `suggestion_score_threshold` olmalıdır. Tarama mevcut arama
-backend'ini (dolayısıyla aynı `search.metric` ölçeğini) kullanır; skorlar ham benzerliktir,
-calibrasyon kapalıyken olasılık değildir.
+`duplicate_score_threshold` must be at least `suggestion_score_threshold`. The scan uses the
+current search backend (hence the same `search.metric` scale); scores are raw similarities,
+not probabilities while calibration is off.
 
-## Karar kayıtları (config tasarımı)
+## Decision records (config design)
 
-- **Harici merge bağımlılığı — reddedildi:** `deepmerge` önerisi kabul edilmedi. Config
-  merge'inin tek belirleyici kuralı "mapping'leri özyinelemeli birleştir, liste dahil diğer her
-  değeri değiştir"dir; yerel uygulama küçük, tipli ve cycle-testlidir ve projeye özgü politikayı
-  yine de gerektirecek davranış için ekstra runtime bağımlılığı eklemez.
-- **Kamuya açık profil dosyalarının kaldırılması — reddedildi:** Mevcut profil yolları CLI
-  örnekleri, script'ler, testler, Docker ve kullanıcı otomasyonunda referanslıdır. Silmek veya
-  örtük bir ortam anahtarına geçmek kırıcı ve daha az tekrarlanabilir bir arayüz olur; profiller
-  küçük hiyerarşik override'lar olarak korunur, Türkçe benchmark ortak benchmark profilini
-  genişletir.
-- **Profil dizin taşıması — ertelendi:** Mevcut `config/application-*.yaml` adları kararlı
-  kalır; içerikleri önerilen base-plus-overrides modelini uygular. Bir sonraki major sürüm
-  deprecation penceresiyle `profiles/` altına taşıyabilir; tek başına dizin düzeni şu an
-  belgelenmiş yolları kırmayı gerekçelendirmez.
+- **External merge dependency — rejected:** the `deepmerge` proposal was not accepted. The
+  single decisive rule for config merge is "merge mappings recursively, replace every other
+  value including lists"; the local implementation is small, typed and cycle-tested, and the
+  profile-specific policy the project still needs would add a runtime dependency without
+  removing the invariants.
+- **Removing public profile files — rejected:** existing profile paths are referenced in CLI
+  examples, scripts, tests, Docker and user automation. Deleting them or moving to an
+  implicit environment variable would be a breaking and less reproducible interface; the
+  profiles are kept as small hierarchical overrides. The Turkish benchmark is not a separate
+  profile file; it is a `--set` override set on top of `base.yaml` (see "Benchmark Turkish"
+  above).
+- **Profile directory move — deferred:** existing `config/application-*.yaml` names stay
+  stable; their contents apply the recommended base-plus-overrides model. The next major
+  release may move them under `profiles/` with a deprecation window; the directory layout
+  alone does not currently justify breaking the documented paths.
 
 ## Migration notes (1.0 breaking)
 

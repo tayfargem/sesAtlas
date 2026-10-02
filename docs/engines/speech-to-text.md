@@ -1,23 +1,25 @@
-# Türkçe konuşmayı metne çevirme (STT)
+# Turkish speech-to-text (STT)
 
-STT isteğe bağlıdır ve varsayılan olarak kapalıdır. `stt.enabled: true` yapıldıktan sonra API,
-ayarlar ekranında seçilen sağlayıcı ve model kimliğini kullanır. Ağır çalışma zamanları tembel
-yüklenir; STT kapalıyken çekirdek servis bunlara ihtiyaç duymaz.
+STT is optional and disabled by default. After `stt.enabled: true`, the API uses the
+provider and model id selected on the Settings screen. Heavy runtimes are loaded lazily; the
+core service does not need them while STT is off.
 
-| Sağlayıcı | Varsayılan model | Kurulum | Kullanım |
+| Provider | Default model | Install | Use |
 |---|---|---|---|
-| `faster_whisper` | `ogulcanakca/faster-whisper-small-tr` | `pip install -e ".[stt]"` | Dengeli varsayılan |
-| `wav2vec2` | `mpoyraz/wav2vec2-xls-r-300m-cv7-turkish` | `pip install -e ".[stt-wav2vec]"` | CTC/araştırma |
-| `noisy_whisper` | `Cosmobillian/turkish_whisper_for_noisy_datas_v1` | `pip install -e ".[stt-noisy]"` | Gürültülü ses |
+| `faster_whisper` | `ogulcanakca/faster-whisper-small-tr` | `pip install -e ".[stt]"` | Balanced default |
+| `wav2vec2` | `mpoyraz/wav2vec2-xls-r-300m-cv7-turkish` | `pip install -e ".[stt-wav2vec]"` | CTC/research |
+| `noisy_whisper` | `Cosmobillian/turkish_whisper_for_noisy_datas_v1` | `pip install -e ".[stt-noisy]"` | Noisy audio |
 
-`POST /v1/transcribe`, `audio_file` adlı multipart ses dosyasını kabul eder. Arayüzde
-“Konuşmayı Metne Çevir” işlemi aynı uç noktayı kullanır. Sonuç; tam metin, zamanlı segmentler,
-model kimliği ve işlem süresini içerir.
+`POST /v1/transcribe` accepts a multipart audio file named `audio_file`. The "Transcribe
+speech" action in the interface uses the same endpoint. The result contains the full text,
+timed segments, the model id and the processing duration.
 
-Her başarılı koşu `stt.output_directory/YYYY-MM-DD/<time>-<run-id>/` altında iki dosya üretir:
+Every successful run produces two files under
+`stt.output_directory/YYYY-MM-DD/<time>-<run-id>/`:
 
-- `transcript.txt`: UTF-8 düz metin;
-- `result.json`: kaynak dosya adı, UTC zaman, model ve segment metadatası.
+- `transcript.txt`: UTF-8 plain text;
+- `result.json`: source file name, UTC time, model and segment metadata.
 
-Yüklenen ham ses geçici dosyadan işlenir ve yanıt sonrasında silinir. Wav2Vec doğal zaman damgası
-üretmediği için tek, bütün-kayıt segmenti döndürür. Streaming bu sürümde desteklenmez.
+The uploaded raw audio is processed from a temporary file and deleted after the response.
+Wav2Vec returns a single whole-recording segment because it does not produce native
+timestamps. Streaming is not supported in this release.

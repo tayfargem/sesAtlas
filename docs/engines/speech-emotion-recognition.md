@@ -1,60 +1,62 @@
-# Akustik duygu analizi (SER)
+# Acoustic emotion analysis (SER)
 
-## Uygulanan yöntem
+## Implemented method
 
-SesAtlas, FunASR üzerinden yerel Emotion2Vec+ sınıflandırıcısını kullanır. CPU profili
-`emotion2vec_plus_base`, yüksek kapasiteli profil `emotion2vec_plus_large` modelini seçer.
-Dış sözleşme dokuz sınıf döndürür: `angry`, `disgusted`, `fearful`, `happy`, `neutral`, `other`,
-`sad`, `surprised`, `unknown`. İncelenen Base snapshot'ındaki bazı token'lar `unuse_*`
-olduğundan desteklenmeyen ayrıntılı sınıflar sıfır/`unknown` altında normalize edilir. Tam dokuz
-sınıf ayrımı gereken değerlendirmede Large profil ayrıca ölçülmelidir.
+SesAtlas uses the local Emotion2Vec+ classifier through FunASR. The CPU profile selects the
+`emotion2vec_plus_base` model, the high-capacity profile `emotion2vec_plus_large`. The
+external contract returns nine classes: `angry`, `disgusted`, `fearful`, `happy`, `neutral`,
+`other`, `sad`, `surprised`, `unknown`. Because some tokens in the inspected Base snapshot
+are `unuse_*`, unsupported fine-grained classes are normalized under zero/`unknown`. For
+evaluation requiring a full nine-class separation, the Large profile must be measured
+separately.
 
-Bu çıktı söylenen metnin görüşünü veya konuşmacının gerçek ruhsal durumunu kanıtlamaz. API'deki
-sentiment alanı yalnız şu akustik eşlemeden türetilir:
+This output does not prove the opinion in the spoken text or the speaker's real mental
+state. The `sentiment` field in the API is derived only from this acoustic mapping:
 
 - positive: happy
 - negative: angry, disgusted, fearful, sad
 - neutral: neutral
 - uncertain: surprised, other, unknown
 
-## Kurulum ve offline model
+## Setup and offline model
 
 ```powershell
 python scripts/install_project.py
 python -m sa_app.cli.main --config config/base.yaml emotion call.wav
 ```
 
-Bu kurulum SER bağımlılıklarıyla birlikte varsayılan Emotion2Vec+ Base ve CAM++ snapshot'larını
-indirir. Yalnız SER modellerini hazırlamak için `--skip-dependencies --models ser` kullanılabilir.
+This setup downloads the default Emotion2Vec+ Base and CAM++ snapshots together with the SER
+dependencies. To prepare only the SER models use `--skip-dependencies --models ser`.
 
-Large modeli ayrıca indirmek veya iki profili hazırlamak için:
+To also download the Large model or prepare both profiles:
 
 ```powershell
 python scripts/install_project.py --skip-dependencies --models emotion2vec_plus_large
 python scripts/install_project.py --skip-dependencies --models ser
 ```
 
-İndirici sabit Hugging Face revision'larını kullanır ve dosya SHA-256 değerlerini
-`models/model-manifest.json` içine yazar. Çıkarım yerel klasörü ve `disable_update=True`
-kullanır; çalışma anında model indirmez.
+The downloader uses fixed Hugging Face revisions and writes the file SHA-256 values into
+`models/model-manifest.json`. Inference uses a local folder and `disable_update=True`; it
+does not download models at run time.
 
-## API ve canlı telefon akışı
+## API and the live telephone stream
 
-`POST /v1/emotion` multipart `audio_file` alanı kabul eder. Sonuç, kanal veya diarization
-etiketi başına özet ile 10 saniye pencere / 5 saniye adımlı zaman çizelgesini içerir.
-`POST /v1/process`, SER etkin olduğunda aynı sonucu ek `emotion` alanında döndürür.
+`POST /v1/emotion` accepts the multipart `audio_file` field. The result contains a summary
+per channel or diarization label and a timeline with a 10-second window / 5-second step.
+`POST /v1/process` returns the same result in an additional `emotion` field when SER is
+enabled.
 
-Mevcut WebSocket istemcileri değişmez. Periyodik sonuç için açıkça opt-in gerekir:
+Existing WebSocket clients are unchanged. Periodic results require a clear opt-in:
 
 ```text
 ws://127.0.0.1:8000/v1/stream?emotion=true
 ```
 
-İlk `emotion` olayı 10. saniyede, sonrakiler 5 saniyelik adımlarla gelir. Olaylar kanal başına
-skor taşır. İşleme çıkarımdan yavaş kalırsa bekleyen eski pencere atılır ve
-`droppedWindows` alanında bildirilir.
+The first `emotion` event arrives at the 10th second, the next ones in 5-second steps. Events
+carry per-channel scores. If processing lags behind inference, the pending old window is
+dropped and reported in the `droppedWindows` field.
 
-## CREMA-D telefon smoke testi
+## CREMA-D telephone smoke test
 
 ```powershell
 python scripts/download_ser_samples.py
@@ -63,45 +65,46 @@ python -m sa_app.cli.main --config config/base.yaml `
   ser-benchmark --manifest data/ser-smoke/manifest.csv --output reports/ser-smoke.json
 ```
 
-İndirme aracı iki CREMA-D konuşmacısından altı duygu için 12 sabit dosyayı checksum ile
-doğrular ve temiz, G.711 A-law, G.711 mu-law koşullarında 36 satırlık manifest üretir. Bu küçük,
-oynanmış veri yalnız wiring ve telefon codec duyarlılığı smoke testidir; üretim doğruluğu iddiası
-değildir.
+The downloader verifies 12 fixed files for six emotions from two CREMA-D speakers by
+checksum and produces a 36-row manifest under clean, G.711 A-law and G.711 mu-law conditions.
+This small, artificial dataset is only a wiring and telephone-codec smoke test, not a
+production-accuracy claim.
 
-Rapor accuracy, balanced accuracy, macro-F1, sınıf metrikleri, confusion matrix, sentiment
-doğruluğu, koşul farkları, P50/P95 gecikme ve RTF içerir.
+The report contains accuracy, balanced accuracy, macro-F1, per-class metrics, the confusion
+matrix, sentiment accuracy, condition differences, P50/P95 latency and RTF.
 
-## Daha güçlü benchmark sırası
+## A stronger benchmark plan
 
-1. **IEMOCAP:** Yaygın dört sınıflı akademik karşılaştırma; oturum/konuşmacı bağımsız split
-   kullanılmalıdır.
-2. **MSP-Podcast / SERB:** Büyük ve doğal konuşma benchmark'ı. Akademik lisans gerektirir ve
-   telefon bantlı kayıtları özellikle dışlar.
-3. **Temsili Türkçe çağrılar:** Üretim kararının zorunlu son adımıdır. Gerçek codec, gürültü,
-   kanal sahipliği ve insan etiketleme protokolüyle ölçülmelidir.
+1. **IEMOCAP:** the common four-class academic comparison; a session/speaker-independent
+   split should be used.
+2. **MSP-Podcast / SERB:** a large, natural-speech benchmark. It requires an academic
+   licence and especially excludes telephone-band recordings.
+3. **Representative Turkish calls:** the mandatory final step of the production decision.
+   It must be measured with the real codec, noise, channel ownership and a human-labelling
+   protocol.
 
-MSP-Podcast baseline ve sürekli leaderboard:
+MSP-Podcast baseline and the continuous leaderboard:
 
 - https://github.com/msplabresearch/MSP-Podcast_Challenge
 - https://lab-msp.com/MSP-Podcast_Competition/SERB/
 
-SenseVoice aynı toolkit içinde ASR+SER sunar ancak resmî dil kapsamı Türkçeyi içermez. Alan
-etiketleri sağlandığında Emotion2Vec veya WavLM tabanlı fine-tuning, sıfır-atış model değişiminden
-daha anlamlı bir sonraki adımdır.
+SenseVoice offers ASR+SER in the same toolkit, but its official language coverage does not
+include Turkish. When domain labels are available, Emotion2Vec- or WavLM-based fine-tuning is
+a more meaningful next step than a zero-shot model change.
 
-## Paket sınırı
+## Package boundary
 
-`sa_emotion` yalnızca `sa_core` üzerine kurulur ve başka bir motoru içe aktarmaz. Konuşma
-etkinliği algılama ve konuşmacı ayrımı **isteğe bağlı enjekte edilen** iş ortaklarıdır: servis
-`VoiceActivityDetector` ve `SpeakerDiarizer` arayüzlerine yalnız tip düzeyinde bağlıdır ve ikisi
-verilmezse kanal başına saf numpy pencerelemesiyle çalışır. Somut backend'leri (`create_vad`,
-`create_diarizer`) seçmek host katmanının işidir:
+`sa_emotion` builds only on `sa_core` and does not import another engine. Speech activity
+detection and speaker diarization are **optionally injected** collaborators: the service
+depends only at the type level on the `VoiceActivityDetector` and `SpeakerDiarizer`
+interfaces, and when neither is provided it works with pure per-channel NumPy windowing.
+Choosing the concrete backends (`create_vad`, `create_diarizer`) is the host layer's job:
 
 ```python
-from sa_app.orchestration import create_emotion_service  # yapılandırmayı okur, backend kurar
-from sa_emotion import EmotionAnalysisService  # motor, yalnız sa_core'a bağlı
+from sa_app.orchestration import create_emotion_service  # reads config, builds backends
+from sa_emotion import EmotionAnalysisService  # engine, depends only on sa_core
 ```
 
-`create_emotion_service` ve `analyze_audio` bu yüzden `sa_emotion` değil `sa_app.orchestration`
-içindedir. `tests/unit/test_engine_import_isolation.py`, `sa_emotion`'un torch, funasr,
-onnxruntime, sherpa-onnx ve web framework'leri bloklanmış halde içe aktarılabildiğini doğrular.
+`create_emotion_service` and `analyze_audio` therefore live in `sa_app.orchestration`, not in
+`sa_emotion`. `tests/unit/test_engine_import_isolation.py` verifies that `sa_emotion` can be
+imported with torch, funasr, onnxruntime, sherpa-onnx and the web frameworks blocked.

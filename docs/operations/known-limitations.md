@@ -1,75 +1,79 @@
-# Bilinen sınırlar ve açık teknik borç
+# Known limitations and open technical debt
 
-Bu dosya, uygulamanın **hâlâ geçerli** açık teknik borcunu ve sınırlarını bağlamıyla birlikte
-tek yerde toplar. Tamamlanmamış işlerin listesi `docs/plans/TODO.md`'dedir; tamamlanan
-bulguların tarihçesi için git geçmişi esastır, uygulama ayrıntıları için kod ve modül
-dokümanları geçerlidir.
+This file collects the application's **still valid** open technical debt and limitations in
+one place, with context. The list of unfinished work is in `docs/plans/TODO.md`; the history
+of resolved findings lives in git history; the code and module documents are the authority
+for implementation details.
 
-Durum doğrulaması: 0.57.0 çalışma ağacı (2026-09-26); `api/app.py` satır ve rota
-sayıları 0.82.0'de yeniden doğrulandı; rota bölünmesi 0.83.22'de tamamlandı.
+Status verified: 0.89.1 working tree (2026-10-02); the `api/app.py` line and route counts
+were verified at 0.82.0, the router split at 0.83.22; the endpoint inventory, the
+configuration schema and the document comparison were re-verified at 0.89.1.
 
-## Güvenlik ve veri yönetişimi
+## Security and data governance
 
-- `api.auth_required`, `api.rate_limit_requests` ve `api.cors_origins` ile API
-  güvenlik kontrolleri yapılandırılabilir; varsayılan demo profilinde bunlar kapalıdır.
-  Tarayıcı session-cookie kimlik doğrulaması ve rol zorunluluğu henüz yoktur.
-  Docker imajı `0.0.0.0` adresine bağlanabildiğinden uygulama güvenilmeyen ağa
-  doğrudan açılmamalı; reverse proxy veya özel ağ sınırında çalıştırılmalıdır.
-- `api.allow_local_file_dialog` masaüstü kullanım kolaylığı için varsayılan `true` gelir;
-  güvenilmeyen kurulumlarda kapatılmalıdır. Yerel yol erişimi `api.allowed_data_roots`
-  (varsayılan `data/`) beyaz listesiyle sınırlıdır.
-- Retention/hard-delete politikası ve encryption-at-rest yoktur; request audit
-  kaydı ile konuşmacı silme doğrulaması vardır, ancak biyometrik veri saklama
-  politikası ve işlemler arası hukuki/operasyonel yönetişüm eklenmelidir.
-- SQLite kaynak aktarımı yalnız aktif modele ait uyumlu centroid profillerini kopyalar;
-  reference embedding ve kalite geçmişini taşımaz. Bu, "profil kopyası/aktarımı" olarak
-  etiketlenmelidir (semantik için `docs/architecture/architecture.md`). Tam aktarım, transaction içinde
-  speaker/profile/reference/sample tablolarının model ve checksum doğrulamasıyla
-  kopyalanmasını gerektirir.
+- `api.auth_required`, `api.rate_limit_requests` and `api.cors_origins` configure the API
+  security controls; they are off in the default demo profile. Browser session-cookie
+  authentication and role enforcement do not exist yet. Because the Docker image can bind to
+  `0.0.0.0`, the application must not be exposed to an untrusted network directly; it should
+  run behind a reverse proxy or a private-network boundary.
+- `api.allow_local_file_dialog` defaults to `true` for desktop convenience; it must be turned
+  off on untrusted setups. Local path access is limited to the `api.allowed_data_roots`
+  (default `data/`) whitelist.
+- There is no retention/hard-delete policy and no encryption-at-rest; request audit logging
+  and speaker-deletion verification exist, but the biometric data retention policy and the
+  legal/operational governance between systems still need to be added.
+- SQLite source migration copies only the compatible centroid profiles of the active model;
+  it does not carry the reference embedding or the quality history. This should be labelled
+  a "profile copy/transfer" (for the semantics see `docs/architecture/architecture.md`). A
+  full transfer requires copying the speaker/profile/reference/sample tables in a
+  transaction with model and checksum validation.
 
-## Mimari ve eşzamanlılık
+## Architecture and concurrency
 
-- `api/app.py` artık yalnızca bileşim köküdür (`ServiceState`, middlewares, lifespan,
-  `include_router` çağrıları); `/v1/*` rotaları konu bazlı `api/routers/`
-  modüllerindedir ve durumlarını `app.state` üzerinden okur. Benchmark/DataSource/Configuration
-  uygulama servislerine bölünmesi daha ileri bir bakım işidir.
-- Veri kaynağı registry'si SQLite kontrol düzlemi ve süreç içi `RLock` kullanır; bu
-  güvenlik ve eşzamanlılık sınırı çok worker dağıtımında yeniden değerlendirilmelidir.
-- `JobManager` tek slotlu kalıcı `JobStore` ile çalışır; ilerleme, duraklatma/devam,
-  iptal ve terminal hata/sonuç snapshot'ları vardır. UI işleri `BackgroundTasks` ile
-  başlatılır; dış kuyruk, restart sonrası worker claim mekanizması ve dağıtık
-  kilit yoktur. Ağır JSON API işleri hâlâ senkron istek olarak çalışır.
+- `api/app.py` is now only the composition root (`ServiceState`, middlewares, lifespan,
+  `include_router` calls); the `/v1/*` routes live in topical `api/routers/` modules and read
+  their state from `app.state`. Splitting the Benchmark/DataSource/Configuration application
+  services further is a later maintenance task.
+- The data-source registry uses a SQLite control plane and an in-process `RLock`; this
+  security and concurrency boundary must be re-evaluated in a multi-worker deployment.
+- `JobManager` runs with a persistent single-slot `JobStore`; it has progress, pause/resume,
+  cancel and terminal error/result snapshots. UI jobs start with `BackgroundTasks`; there is
+  no external queue, no post-restart worker claim mechanism and no distributed lock. Heavy
+  JSON API jobs still run as synchronous requests.
 
-## Arama ve eşleştirme
+## Search and matching
 
-- Random SimHash yerine öğrenilmiş ikili kodlar (triplet loss / product quantization),
-  hybrid/evidence ağırlıklarının validation verisiyle otomatik ayarı (optuna /
-  scikit-optimize) ve reference/centroid evidence için öğrenilmiş non-linear birleştirme
-  (logistic/MLP) değerlendirilmeli.
-## Çağrı merkezi (takip)
+- Learned binary codes instead of random SimHash (triplet loss / product quantization),
+  automatic tuning of the hybrid/evidence weights with validation data (optuna /
+  scikit-optimize), and a learned non-linear fusion for the reference/centroid evidence
+  (logistic/MLP) should be evaluated.
+## Call center (tracked)
 
-- `analysis_window_seconds` önerisinin (120–180 sn) gerçek çağrı kayıtlarıyla doğrulanması.
-- Transfer/sayıcı tespiti için ayrı ses analiz modülü.
+- Validating the `analysis_window_seconds` recommendation (120–180 s) against real call
+  recordings.
+- A separate audio analysis module for transfer/counter detection.
 
-## Konfigürasyon
+## Configuration
 
-- Mevcut `config/application-*.yaml` adları kararlı kalır (base-plus-overrides modeli).
-  Profillerin `profiles/` altına taşınması bir sonraki major sürüm için deprecation
-  penceresiyle düşünülür; yalnızca dizin düzeni belgelenmiş yolları kırmayı gerekçelendirmez.
+- The existing `config/application-*.yaml` names stay stable (base-plus-overrides model).
+  Moving the profiles under `profiles/` is considered for the next major release with a
+  deprecation window; the directory layout alone does not justify breaking the documented
+  paths.
 
-## Taşınabilirlik ve bakım
+## Portability and maintenance
 
-## Test ve gözlemlenebilirlik
+## Testing and observability
 
-- Uyumsuz model ve bozuk vektör içe aktarma entegrasyon testleri eklendi.
-- Benchmark geçici dosya temizleme hata testi eklendi.
-- Playwright responsive kabuk, legacy redirect ve kaynak → kayıt → analiz akışı
-  smoke testleri eklendi.
-- Request ID ile benchmark/enrollment job ID korelasyonu ve yapılandırılmış audit logu eklendi.
+- Integration tests for incompatible models and corrupt-vector import were added.
+- A benchmark temp-file cleanup error test was added.
+- Playwright responsive-shell, legacy-redirect and source → enroll → analyze smoke tests
+  were added.
+- Request-ID ↔ benchmark/enrollment job-ID correlation and structured audit logging were
+  added.
 
-## Araştırma ve deney (gerçek veri gerektirir)
+## Research and experiment (requires real data)
 
-Domain kalibrasyonu, klasör benchmark veri sızıntısı, stereo eşik ölçümü, zengin kalite
-ölçüsü, pencere örnekleme, Hybrid ablation ve SER frame-level birleştirme varsayılan
-davranışa alınmadı. Ayrıntılı risk listesi ve önerilen doğrulama matrisi:
-[docs/operations/benchmark-and-datasets.md](benchmark-and-datasets.md).
+Domain calibration, folder-benchmark data leakage, stereo-threshold measurement, a richer
+quality measure, window sampling, Hybrid ablation and SER frame-level fusion were not moved
+into the default behaviour. For the detailed risk list and the recommended verification
+matrix: [docs/operations/benchmark-and-datasets.md](benchmark-and-datasets.md).

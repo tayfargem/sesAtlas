@@ -180,8 +180,10 @@ persisted choice.
 
 ## 6. Open decisions
 
-- **Air-gapped or not?** If installs must work offline, htmx and Alpine must be vendored
-  too, not just wavesurfer/Chart/regions. This widens the vendoring step and must be
+- **Air-gapped or not?** If installs must work offline, the libraries must be vendored. Today
+  **none** of them are — all five (Pico, HTMX, Alpine, wavesurfer, Chart.js) load from a CDN —
+  so a vendoring step must include htmx and Alpine as well, not just the optional
+  wavesurfer/Chart enhancements. This widens the vendoring step and must be
   answered before it starts.
 - **Call-center surfaces** (call pool, NetGSM ingestion, live transcription UI, TTS lab)
   are gated on backend work and owner answers. They are not UI-only tasks and are tracked

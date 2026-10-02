@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.89.2] - 2026-10-02
+
+- docs: English documentation pass: translate, deduplicate, and fill gaps. Every reference document (architecture, engines, interface, operations, artifacts) is now in English, matching docs/README.md. The SpeakerEngine package-boundary section lives once in engines/README.md instead of being copy-pasted into four engine docs; the call-center and Platt-calibration paragraphs in diarization/identification now link to their home sections; the subprocess-inference and thread-budget paragraphs in api-and-ui.md link to architecture.md. The hybrid similarity metric is explained (SimHash binary codes, hamming similarity, hybrid formula and FAISS/NumPy parity), additional search.* keys (rerank_top_m, reference_top_k, centroid_top_k, max_candidate_speakers, simhash_bits/seed, l2_transform, require_calibration) and the startup calibration artifact are documented, and known-limitations.md carries the Status verified stamp.
+
 ## [0.89.1] - 2026-10-02
 
 - maint: Ruff format gate before commits and a formatted codebase. The agent rules (AGENTS.md verification section and the CONTRIBUTING.md pre-commit checklist) now require ruff format --check before every commit, and the four files that drifted from the format were reformatted (line wrapping and quote style only, no semantic change).
