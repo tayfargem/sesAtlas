@@ -3,7 +3,8 @@
 [TODO.md](TODO.md) is the live task list and the only authoritative one: one checkbox per open
 item, and a completed item is removed from it in the commit that finishes the work.
 
-The other files here are **designed but not implemented**. Nothing in this folder describes
+The other files here are **designed but not implemented** (and [issues.md](issues.md) records
+documentation claims the repository does not yet satisfy). Nothing in this folder describes
 current behaviour; if any of it disagrees with the code, the code is right and the plan is
 stale. An item graduates from `TODO.md` into a plan file here once it needs more than a line of
 reasoning.
@@ -11,6 +12,7 @@ reasoning.
 | Plan | Scope | State |
 |---|---|---|
 | [tts.md](tts.md) | Antalia 1 TTS integration: subprocess adapter, UI fragment, tests | Not started |
+| [issues.md](issues.md) | Documentation claims that the repository does not satisfy; each needs an owner decision | Open |
 
 Plans record intent and reasoning, not shipped behaviour. When a plan is executed, move what
 became true into the matching cluster document and delete the plan. `revizeUI.md` (the rejected

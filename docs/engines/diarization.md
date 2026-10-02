@@ -1,91 +1,91 @@
-# Diarization ve çoklu konuşmacı
+# Diarization and multiple speakers
 
-## Amaç
+## Purpose
 
-Diarization, bir kaydı zamansal olarak homojen speaker parçalarına ayırır ve “kim ne zaman
-konuştu?” sorusunun **kayıt içi** kısmını yanıtlar. `SPEAKER_00` gibi etiketler gerçek kimlik
-değildir. Gerçek external ID ancak her geçici speaker centroidi kayıtlı profillerde arandıktan
-sonra oluşur.
+Diarization splits a recording into temporally homogeneous speaker segments and answers the
+**within-recording** half of "who spoke when?". Labels such as `SPEAKER_00` are not real
+identities. A real external ID only appears after each temporary speaker centroid is searched
+against the registered profiles.
 
-## Mevcut sherpa-onnx hattı
+## Current sherpa-onnx pipeline
 
-`SherpaOnnxDiarizer` şu iki modeli kullanır:
+`SherpaOnnxDiarizer` uses two models:
 
-1. pyannote segmentation 3.0 ONNX: speaker aktivitesi ve segmentasyon.
-2. 3D-Speaker ERes2Net ONNX: clustering için speaker embedding.
+1. pyannote segmentation 3.0 ONNX: speaker activity and segmentation.
+2. 3D-Speaker ERes2Net ONNX: speaker embedding for clustering.
 
-Sherpa-ONNX offline diarization; segmentation, embedding extractor ve fast clustering
-bileşenlerini tek config altında çalıştırır. Resmi API:
+Sherpa-ONNX offline diarization runs the segmentation, embedding extractor and fast
+clustering components under a single config. Official API:
 [sherpa-onnx Offline Speaker Diarization](https://k2-fsa.github.io/sherpa/onnx/c-api/html/speaker_diarization.html).
 
-Uygulama `min_duration_on=0.3`, `min_duration_off=0.5` ve YAML'daki clustering threshold ile
-çalışır.
+The implementation runs with `min_duration_on=0.3`, `min_duration_off=0.5` and the YAML
+clustering threshold.
 
-## Konuşmacı sayısı
+## Speaker count
 
-- `expected_speakers` verilirse doğrudan `num_clusters` olur.
-- Verilmezse `num_clusters=-1` ve threshold tabanlı clustering çalışır.
-- İlk sonuçtaki speaker sayısı `min_speakers` altındaysa minimum cluster sayısıyla bir kez daha
-  çalışır.
-- `max_speakers` üstündeyse maksimum cluster sayısıyla bir kez daha çalışır.
+- When `expected_speakers` is given it becomes `num_clusters` directly.
+- When it is not given, `num_clusters=-1` and threshold-based clustering runs.
+- If the first result has fewer speakers than `min_speakers`, it runs once more with the
+  minimum cluster count.
+- If it has more than `max_speakers`, it runs once more with the maximum cluster count.
 
-Bu sınırlar kalite garantisi değil, iş alanı bilgisini clustering'e yansıtan guardrail'lerdir.
+These bounds are guardrails that feed domain knowledge into clustering, not quality
+guarantees.
 
-## Uzun kayıt tavanı
+## Long-recording ceiling
 
-`diarization.max_stream_seconds` (varsayılan `0` = sınırsız) tek bir akışın diarization'a
-girebileceği en uzun süreyi belirler. Tüm dosyada çalışan sherpa offline diarization en ağır
-yerel adım olduğundan, bu tavan aşılan bir akış diarization atlayıp VAD konuşma aralıklarıyla
-(akış etiketi altında) segmentlenir; işlem kırılmaz, sonuca
-`processing.warnings` içinde bir not eklenir. Özellikle sabit diskten okunan uzun GSM kayıtları
-için değerlidir.
+`diarization.max_stream_seconds` (default `0` = unlimited) bounds how long a single stream
+may enter diarization. Because sherpa offline diarization over the whole file is the heaviest
+native step, a stream that exceeds the ceiling skips diarization and is segmented with the VAD
+speech intervals (under the stream label); the operation does not break, and a note is added
+to `processing.warnings`. This is especially valuable for long GSM recordings read from disk.
 
-## VAD ve zaman çizgisi
+## VAD and the timeline
 
-Diarizer tam mono dalga biçimini alır. VAD açıksa diarization sonucu daha sonra VAD konuşma
-aralıklarıyla kesiştirilir. Bu sıra, VAD segmentlerini birleştirip orijinal zaman koordinatını
-bozmayı önler.
+The diarizer receives the full mono waveform. When VAD is enabled, the diarization result is
+afterwards intersected with the VAD speech intervals. This ordering avoids merging VAD
+segments and breaking the original time coordinates.
 
 ## Overlap
 
-`overlap_detection=true` sherpa'nın çakışan segmentlerini korur. Kapalıysa pipeline segment
-sınırlarından atomik aralıklar üretir ve her aralığı:
+`overlap_detection=true` keeps sherpa's overlapping segments. When it is off, the pipeline
+produces atomic intervals from the segment boundaries and assigns each interval:
 
-1. toplam çevre konuşma süresi en uzun etikete,
-2. eşitlikte alfabetik/stabil speaker etiketine
+1. to the label with the longest total surrounding speech,
+2. on ties, to the alphabetically/stable speaker label.
 
-atar. Bu deterministiktir fakat gerçek overlap bilgisini kaybettirir.
+This is deterministic but loses the real overlap information.
 
-## Stereo kanal ayrımı
+## Stereo channel separation
 
-`channel_mode=auto`, tam iki kanal ve `prefer_channel_separation=true` olduğunda her kanalı ayrı
-speaker stream olarak işler ve diarization'ı atlar. Ayrı mikrofon/telefon taraflarının kanallara
-doğru yazıldığı kayıtlarda bu yöntem clustering'den daha güvenilirdir. Karışık stereo müzik veya
-aynı ortam mikrofonlarında bu varsayım geçersiz olabilir.
+`channel_mode=auto` with exactly two channels and `prefer_channel_separation=true` processes
+each channel as a separate speaker stream and skips diarization. On recordings where the
+separate microphone/telephone sides are correctly written to the channels, this is more
+reliable than clustering. On mixed stereo music or shared-room microphones the assumption may
+not hold.
 
-Çağrı merkezi kayıtları için önerilen yol bunun tersidir: `config/application-callcenter.yaml`
-kanal ayrımını kapatır (`channel_mode: mono`, `prefer_channel_separation: false`), stereo'yu
-pencere bazlı enerji seçimiyle (`mono_merge: energy_select`) tek akışa indirir ve konuşmacıları
-`min_speakers: 2`, `max_speakers: 6` ile diyarlamaya bırakır. Böylece kanalların transfer
-sırasında yer değiştirmesi veya bir kanalda birden çok kişinin (ör. robot + operatör) konuşması
-kimlik kararını bozmaz.
+For call-center recordings the recommended path is the opposite — see the
+[call-center profile](../architecture/configuration.md), which disables channel separation,
+merges stereo to a single stream with windowed energy selection, and leaves separating the
+speakers to diarization, so a channel swap during transfer or multiple people on one channel
+(a robot plus an operator) cannot corrupt the identity decision.
 
-## Alternatifler
+## Alternatives
 
-| Alternatif | Yaklaşım | Ne zaman düşünülür? |
+| Alternative | Approach | When to consider it |
 |---|---|---|
-| pyannote.audio pipeline | Segmentation + embedding + clustering, zengin hazır pipeline | GPU, Hugging Face erişim koşulları ve domain kalibrasyonu kabul edilebiliyorsa |
-| NVIDIA NeMo MSDD | MarbleNet VAD + TitaNet + Multi-Scale Diarization Decoder | Kısa dönüşlerin önemli olduğu, GPU/NeMo ortamı bulunan sistemler |
-| 3D-Speaker diarization recipe | VAD, segmentation, embedding, clustering ve opsiyonel overlap | ModelScope ekosistemiyle uçtan uca standardizasyon istenirse |
-| EEND / EEND-EDA | Konuşmacı aktivitelerini neural end-to-end tahmin | Overlap yoğun toplantılar; eğitim ve inference maliyeti daha yüksek |
-| Spectral/AHC clustering | Speaker embeddinglerini klasik kümeleme | Bileşenleri ayrı ayarlamak ve açıklanabilir clustering gerektiğinde |
+| pyannote.audio pipeline | Segmentation + embedding + clustering, rich ready-made pipeline | If GPU, Hugging Face access conditions and domain calibration are acceptable |
+| NVIDIA NeMo MSDD | MarbleNet VAD + TitaN + Multi-Scale Diarization Decoder | Short turns matter and a GPU/NeMo environment exists |
+| 3D-Speaker diarization recipe | VAD, segmentation, embedding, clustering and optional overlap | End-to-end standardization with the ModelScope ecosystem is wanted |
+| EEND / EEND-EDA | Neural end-to-end estimation of speaker activities | Overlap-heavy meetings; higher training and inference cost |
+| Spectral/AHC clustering | Classic clustering of speaker embeddings | When components must be tuned separately and clustering must be explainable |
 
-3D-Speaker resmi deposu diarization hattının VAD, segmentasyon, embedding, clustering ve
-opsiyonel overlap bileşenlerinden oluştuğunu açıklar:
+The official 3D-Speaker repository explains that the diarization pipeline consists of VAD,
+segmentation, embedding, clustering and optional overlap components:
 [modelscope/3D-Speaker](https://github.com/modelscope/3D-Speaker).
 
-## Ölçüm
+## Measurement
 
-RTTM ground truth varsa DER; speaker confusion, missed speech ve false alarm bileşenleriyle
-ölçülmelidir. Identification doğruluğu yüksek olsa bile diarization sınırları hatalı olabilir;
-iki metrik ayrı raporlanmalıdır.
+With RTTM ground truth, DER should be measured with its speaker confusion, missed speech and
+false alarm components. Even with high identification accuracy the diarization boundaries can
+be wrong; the two metrics must be reported separately.

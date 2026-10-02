@@ -1,102 +1,118 @@
-# Mimari ve işlem hattı
+# Architecture and the processing pipeline
 
-## Tasarım hedefi
+## Design goal
 
-Uygulama tek Python sürecinde çalışan, sağlayıcıları yapılandırmayla değiştirilebilen bir
-operasyon/geliştirme sürümüdür. REST API, web arayüzü, CLI ve benchmark aynı servis
-fabrikasını ve aynı domain modellerini kullanır. Model adaptörleri ihtiyaç edilene kadar
-import edilmez.
+The application is an operations/development release that runs as a single Python process,
+with providers switchable through configuration. The REST API, the web UI, the CLI and the
+benchmark all use the same service factory and the same domain models. Model adapters are
+not imported until needed.
 
-## Katmanlar
+## Layers
 
-Uygulama `sa_*` paketlerine ayrıştırılmıştır: her paket tek bir sorumluluk taşır ve bağımlılık
-yönü tek yönlüdür. Sınırlar `tests/unit/test_architecture_boundaries.py` ile makine tarafından
-doğrulanır:
+The application is split into `sa_*` packages: each package carries a single responsibility
+and dependencies point one way only. The boundaries are machine-verified by
+`tests/unit/test_architecture_boundaries.py`:
 
 ```text
 sa_app   →  sa_core  +  sa_speaker  +  sa_stt  +  sa_emotion  +  sa_tts
 sa_speaker / sa_stt / sa_emotion / sa_tts  →  sa_core
-sa_core  →  (başka hiçbir sa_* paketi yoktur)
+sa_core  →  (no other sa_* package)
 ```
 
-| Paket                 | Sahibi                                                                                                                                                                                                                                            | Durum                                |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `sa_core`             | Ortak ilkeller: `audio` (okuma, süre sınırı, resampling, kanal kararı, G.711), `vad` (konuşma aralıkları), `diarization` (geçici konuşmacı segmentleri), `utils`, `exceptions`, `types`, `config` (paths/audio/vad/diarization/logging bölümleri) | Taşındı                              |
-| `sa_app` | Host/denetim katmanı: `api/` (FastAPI + router'lar), `ui/` (Jinja şablonları ve statik varlıklar), `cli/`, `benchmark/`, `application/`, `orchestration/` (`create_services`), `config/` (`assembly.py` + `loader.py`), `streaming/` (telefoni/IVR), `data_sources.py`, `resources.py`, `versions.py`, `_assets/` | Taşındı |
-| `sa_speaker`          | Konuşmacı motoru: `embedding`, `search`, `matching`, `calibration`, `identification`, `enrollment`, `persistence`, sonuç tipleri (`types.py`), yapılandırma bölümleri (`config.py`) ve `speaker_engine.py` içindeki `SpeakerEngine` cephe sınıfı  | Taşındı                              |
-| `sa_stt`              | Konuşmadan metne: motor ABC'si, sağlayıcı adaptörleri, artifact yazan servis, `stt` yapılandırma bölümü                                                                                                                                           | Taşındı                              |
-| `sa_emotion`          | Akustik duygu ve sentiment: motor ABC'si, Emotion2Vec/fake analizörler, pencere servisi, sonuç tipleri (`types.py`), `emotion` yapılandırma bölümü                                                                                                | Taşındı                              |
-| `sa_tts` | Konuşma sentezi: yalnız `TTSConfig` bölümü ve paket dokümanı; uygulama `docs/plans/tts.md` kapsamında sonraki fazda | Yer tutucu (kapsam sınırı testi zaten geçerli) |
+| Package       | Ownership                                                                                                                                                                                                                                         | Status |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `sa_core`     | Shared primitives: `audio` (reading, duration limits, resampling, channel decision, G.711), `vad` (speech intervals), `diarization` (temporary speaker segments), `utils`, `exceptions`, `types`, `config` (paths/audio/vad/diarization/logging sections) | Moved  |
+| `sa_app`      | Host/orchestration layer: `api/` (FastAPI + routers), `ui/` (Jinja templates and static assets), `cli/`, `benchmark/`, `application/`, `orchestration/` (`create_services`), `config/` (`assembly.py` + `loader.py`), `streaming/` (telephony/IVR), `data_sources.py`, `resources.py`, `versions.py`, `_assets/` | Moved |
+| `sa_speaker`  | Speaker engine: `embedding`, `search`, `matching`, `calibration`, `identification`, `enrollment`, `persistence`, result types (`types.py`), configuration sections (`config.py`) and the `SpeakerEngine` facade class in `speaker_engine.py` | Moved |
+| `sa_stt`      | Speech-to-text: the engine ABC, provider adapters, the artifact-writing service, the `stt` configuration section | Moved |
+| `sa_emotion`  | Acoustic emotion and sentiment: the engine ABC, Emotion2Vec/fake analyzers, the window service, result types (`types.py`), the `emotion` configuration section | Moved |
+| `sa_tts`      | Text-to-speech: only the `TTSConfig` section and the package document; the productization is the next phase in `docs/plans/tts.md` | Placeholder (the scope-boundary test already applies) |
 
-Aşağıdaki sıralama katmanları ve bugünkü hedef paketlerini birlikte anlatır:
+The order below explains the layers and today's target packages together:
 
-1. `config/`: YAML yükleme ve Pydantic doğrulaması. Bölüm bölüm sahibindedir: `sa_core.config.models` (paylaşılan), `sa_speaker.config`, `sa_emotion.config`, `sa_stt.config`; `sa_app/config/assembly.py` hepsini `ApplicationConfig` içinde birleştirir, `sa_app/config/loader.py` YAML'ı okur.
-2. `domain/`: Ses, segment, aday ve sonuç veri modelleri (`sa_core/types` + `sa_speaker/types` + `sa_emotion/types`).
-3. `audio/`: Dosya okuma, süre sınırı, resampling ve kanal kararı (`sa_core/audio`).
-4. `vad/`: Konuşma zaman aralıkları (`sa_core/vad`).
-5. `diarization/`: Bir kayıttaki geçici konuşmacı segmentleri (`sa_core/diarization`).
-6. `embedding/`: Dalga biçiminden konuşmacı vektörü (`sa_speaker`).
-7. `enrollment/` ve `persistence/`: Referans doğrulama, centroid ve SQLite profilleri (`sa_speaker`).
-8. `search/` ve `identification.py`: En yakın adaylar ile açık-küme kararı (`sa_speaker`).
-9. `pipeline.py`: Host bileşim kökü (`sa_app/orchestration/services.py`). Uçtan uca işleme (`process`, `diarize`, `verify`, `identify`, `embed`) `sa_speaker.speaker_engine.SpeakerEngine` içindedir; `create_services` yalnızca motorun üstüne emotion ve konuşmadan metne ekler.
-10. `emotion/`: Pencere bazlı akustik duygu ve türetilmiş sentiment analizi (`sa_emotion`); VAD/diarization isteğe bağlı enjekte edilen iş ortaklarıdır, backend seçimi `sa_app.orchestration`'a aittir.
-11. `data_sources.py` (`sa_app`): Yerel klasör/SQLite kaynak kataloğu, envanter ve güvenli dosya çözümleme.
-12. `api/` (REST + FastAPI web arayüzü), `ui/` (Jinja şablonları, statik varlıklar ve geçişteki eski sayfa varlıkları), `cli/`, `benchmark/` (`sa_app`): Dış kullanım yüzeyleri.
+1. `config/`: YAML loading and Pydantic validation. Sections are owned per package:
+   `sa_core.config.models` (shared), `sa_speaker.config`, `sa_emotion.config`,
+   `sa_stt.config`; `sa_app/config/assembly.py` joins them all in `ApplicationConfig`,
+   `sa_app/config/loader.py` reads the YAML.
+2. `domain/`: audio, segment, candidate and result data models (`sa_core/types` +
+   `sa_speaker/types` + `sa_emotion/types`).
+3. `audio/`: file reading, duration limits, resampling and the channel decision
+   (`sa_core/audio`).
+4. `vad/`: speech time intervals (`sa_core/vad`).
+5. `diarization/`: temporary speaker segments in one recording (`sa_core/diarization`).
+6. `embedding/`: speaker vector from the waveform (`sa_speaker`).
+7. `enrollment/` and `persistence/`: reference validation, centroid and SQLite profiles
+   (`sa_speaker`).
+8. `search/` and `identification.py`: nearest candidates and the open-set decision
+   (`sa_speaker`).
+9. `pipeline.py`: the host composition root (`sa_app/orchestration/services.py`). End-to-end
+   processing (`process`, `diarize`, `verify`, `identify`, `embed`) lives inside
+   `sa_speaker.speaker_engine.SpeakerEngine`; `create_services` only adds emotion and
+   speech-to-text on top of the engine.
+10. `emotion/`: window-based acoustic emotion and derived sentiment analysis
+    (`sa_emotion`); VAD/diarization are optionally injected collaborators, backend selection
+    belongs to `sa_app.orchestration`.
+11. `data_sources.py` (`sa_app`): local folder/SQLite source catalog, inventory and safe
+    file resolution.
+12. `api/` (REST + FastAPI web UI), `ui/` (Jinja templates, static assets and transitional
+    legacy page assets), `cli/`, `benchmark/` (`sa_app`): the external surfaces.
 
-`sa_app.streaming.live_stream` (telefoni/IVR kare işleyicisi) `sa_core` içinde kalamaz: hem
-konuşmacı işlem hattını hem duygu servisini sürdürdüğü için host katmanına aittir. `sa_core`
-başka hiçbir `sa_*` paketini içe aktarmaz.
+`sa_app.streaming.live_stream` (the telephony/IVR frame handler) cannot stay in `sa_core`:
+it drives both the speaker pipeline and the emotion service, so it belongs to the host
+layer. `sa_core` imports no other `sa_*` package.
 
-## Yerleşim ve birleştirme kararları
+## Layout and merge decisions
 
-Kaynak yerleşimi 0.13.1'de sadeleştirildi: `pipeline.py` ve `identification.py` tek kök modül
-oldu; web UI varlıkları `api/*_ui.py` yerine üst seviye `ui/` paketine taşındı; `vad`,
-`diarization` ve `emotion` fabrikaları paket `__init__` içine alındı; `config/fingerprint.py`
-`config.models` içine, `enrollment/aggregation.py` + `sub_centers.py` `enrollment/centroids.py`
-içine birleştirildi; `management/dedup.py` `enrollment/` altına taşındı; `benchmark/metrics.py`
-`runner.py` içine alındı. `config/loader.py` şema/yükleme ayrımı olarak ayrı kalır.
+The source layout was simplified in 0.13.1: `pipeline.py` and `identification.py` became
+single root modules; the web UI assets moved from `api/*_ui.py` into the top-level `ui/`
+package; the `vad`, `diarization` and `emotion` factories moved into the package `__init__`;
+`config/fingerprint.py` into `config.models`; `enrollment/aggregation.py` + `sub_centers.py`
+into `enrollment/centroids.py`; `management/dedup.py` under `enrollment/`;
+`benchmark/metrics.py` into `runner.py`. `config/loader.py` stays separate as the
+schema/loading split.
 
-Operatör arayüzü artık `api/routers/ui.py` içinde FastAPI rotaları, `ui/templates/`
-içinde Jinja şablonları ve `ui/static/` içinde CDN dışı paket varlıklarıyla
-sunulur. Bu sunum katmanı `DataSourceRegistry`, `JobStore` ve `/v1/*` servislerini
-yeniden yazmaz; kaynak listeleme gibi ortak davranış `api/source_inventory.py`
-üzerinden paylaşılır. Eski Python string sayfaları, inline asset rotaları ve
-legacy sunum modülleri 0.50.0'de kaldırıldı; eski URL'ler yalnızca yeni sayfalara
-307 yönlendirme olarak korunur.
+The operator interface is now served by FastAPI routes in `api/routers/ui.py`, Jinja
+templates in `ui/templates/` and CDN-independent package assets in `ui/static/`. This
+presentation layer does not rewrite `DataSourceRegistry`, `JobStore` or the `/v1/*`
+services; shared behaviour such as source listing goes through `api/source_inventory.py`.
+The old Python string pages, inline asset routes and legacy presentation modules were
+removed in 0.50.0; old URLs are kept only as 307 redirects to the new pages.
 
-REST yüzeyi aynı düzene uyar: `/v1/*` rotaları `api/routers/` altındaki konu bazlı
-router'larda (`analysis`, `enrollment`, `speakers`, `sources`, `system`, `stt`,
-`playback`) tanımlanır ve her rota çalışma anı durumunu (`service_state`,
-`job_manager`, `job_store`, `data_sources`, `playback`) `app.state` üzerinden
-okur; router'lar bileşim kökündeki yerel değişkenlere kapanış oluşturmaz.
-`api/app.py` yalnızca bileşim köküdür: `ServiceState`, middlewares, lifespan ve
-`include_router` çağrıları. HTTP isteği başına açılan runtime kirası
-`api/runtime.py` içindeki `request_lease` bağlam değişkeni üzerinden paylaşılır;
-websocket gibi middleware'den geçmeyen bağlantılar kendi kirasını açar.
+The REST surface follows the same layout: `/v1/*` routes are defined in topical routers
+under `api/routers/` (`analysis`, `enrollment`, `speakers`, `sources`, `system`, `stt`,
+`playback`) and each route reads its run-time state (`service_state`, `job_manager`,
+`job_store`, `data_sources`, `playback`) from `app.state`; routers do not close over
+locals from the composition root. `api/app.py` is only the composition root:
+`ServiceState`, middlewares, lifespan and the `include_router` calls. The runtime lease
+opened per HTTP request is shared through the `request_lease` context variable in
+`api/runtime.py`; connections that do not pass through middleware (like websockets) open
+their own lease.
 
-Aşağıdaki modüller **bilinçli olarak ayrı** tutulur; birbirinin kopyası değildir:
+The following modules are kept **deliberately separate**; they are not duplicates of each
+other:
 
-- `sa_app/api/playback.py`: sunucu tarafında yüklenen sesi kısa ömürlü token'la saklayan depo.
-  `sa_app/ui/static/app.js`: native audio denetimlerini koruyan, isteğe bağlı dalga ve grafik
-  geliştirmelerini yükleyen sunum katmanı.
-- `sa_speaker/embedding/factory.py`: yapılandırmaya göre embedder üretir.
-  `sa_speaker/embedding/registry.py`: yalnız statik köken (provenance) meta verisi tutar, ağır
-  bağımlılık yüklemez.
-- `sa_core/exceptions.py`: domain hata tipleri.
-  `sa_app/api/exception_handlers.py`: bu tiplerin HTTP durum kodlarına eşlenmesi.
-- `sa_speaker/search/factory.py` ve `sa_stt/factory.py`: sağlayıcı seçimi paket `__init__`
-  yerine ayrı dosyada tutulur; gerçek backend sayısı artarsa genişletilir.
-- `sa_app/orchestration/emotion_factory.py` ve `sa_app/orchestration/services.py`: somut
-  backend seçimi ve host bileşimi. `sa_speaker/speaker_engine.py` motorun kendi bileşim
-  köküdür; `sa_app` yalnızca onun üstüne emotion ve konuşmadan metne ekler.
-- `src/speaker_recognition/`: ayrıştırma sırasında eski içe aktarma yollarını taşıyan geçici
-  uyumluluk paketiydi; faz 7'de **silindi**. Artık `src/` altında yalnız `sa_*` paketleri var ve
-  `tests/unit/test_architecture_boundaries.py` yeni bir üst düzey paketin eklenmesini
-  reddederek bunu kalıcı kılar.
+- `sa_app/api/playback.py`: a server-side store that keeps loaded audio under a short-lived
+  token. `sa_app/ui/static/app.js`: the presentation layer that keeps native audio
+  controls and lazy-loads the optional waveform and chart enhancements.
+- `sa_speaker/embedding/factory.py`: builds the embedder from configuration.
+  `sa_speaker/embedding/registry.py`: holds only static provenance metadata, no heavy
+  dependency loads.
+- `sa_core/exceptions.py`: domain error types.
+  `sa_app/api/exception_handlers.py`: mapping those types to HTTP status codes.
+- `sa_speaker/search/factory.py` and `sa_stt/factory.py`: provider selection lives in a
+  separate file instead of the package `__init__`; it is extended as the real backend count
+  grows.
+- `sa_app/orchestration/emotion_factory.py` and `sa_app/orchestration/services.py`: concrete
+  backend selection and host composition. `sa_speaker/speaker_engine.py` is the engine's own
+  composition root; `sa_app` only adds emotion and speech-to-text on top.
+- `src/speaker_recognition/`: the temporary compatibility package that carried the old
+  import paths during the split; **deleted** in phase 7. Only `sa_*` packages remain under
+  `src/`, and `tests/unit/test_architecture_boundaries.py` makes this permanent by rejecting
+  any new top-level package.
 
-## Servis oluşturma
+## Service construction
 
-`sa_app.orchestration.create_services` şu bağımlılıkları oluşturur:
+`sa_app.orchestration.create_services` builds these dependencies:
 
 ```text
 ApplicationConfig
@@ -108,115 +124,130 @@ ApplicationConfig
  ├─ SpeakerDiarizer (sherpa-onnx / fake / single-speaker)
  ├─ SpeakerIdentifier + SpeakerVerifier
  ├─ SpeakerEngine (`process`, `diarize`, `verify`, `identify`, `embed`)
- ├─ EmotionAnalysisService (Emotion2Vec+ / fake, isteğe bağlı)
+ ├─ EmotionAnalysisService (Emotion2Vec+ / fake, optional)
  └─ EnrollmentService
 ```
 
-Web ayar ekranındaki **Uygula** işlemi yeni servis ağacını önce tamamen oluşturur. Başarılı
-olursa eski servisle atomik olarak yer değiştirir; oluşturma başarısızsa çalışan servis korunur.
+The **Apply** action on the web settings screen first builds the new service tree
+completely. On success it swaps the old service atomically; on failure the running service
+is preserved.
 
-## Inference izolasyonu (subprocess)
+## Inference isolation (subprocess)
 
-Analiz uçları (`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/diarize`, `/v1/emotion`,
-`/v1/transcribe`, `/v1/embed` ve veri kaynağı `/process`) ağır yerel model kodunu
-(native onnxruntime / sherpa-onnx / ctranslate2) **varsayılan olarak API sürecinde
-çalıştırmaz**. `api.inference_executor=subprocess` olduğunda her analiz isteği şöyle akar:
+The analysis endpoints (`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/diarize`,
+`/v1/emotion`, `/v1/transcribe`, `/v1/embed` and the data-source `/process`) by default do
+**not** run heavy local model code (native onnxruntime / sherpa-onnx / ctranslate2) in the
+API process. When `api.inference_executor=subprocess`, every analysis request flows like
+this:
 
-1. API süreci yalnızca `data_sources` güvenlik doğrulaması, geçici yükleme ve `JobManager`
-   sıralamasını yapar.
-2. `SubprocessExecutor`, mevcut yapılandırmanın JSON anlık görüntüsünü ve istek parametrelerini
-   bir request dosyasına yazar ve `sa_app.api.inference_worker` modülünü ayrı bir
-   süreçte başlatır (`PYTHONPATH`, paketin fiziksel konumunu içerecek şekilde ayarlanır).
-3. Alt süreç `create_services` ile kendi servis ağacını kurar, `run_operation` dağıtımını
-   çalıştırır ve sonucu/hatayı bir çıktı JSON dosyasına yazar.
-4. Ana süreç `api.inference_timeout_seconds` (varsayılan 600 sn) boyunca bekler ve sonucu eşler:
-   - başarılı çıktı → yanıt; tanınan domain hataları → ilgili durum kodu (422/503);
-   - sinyal/kötü çıkış → `503 INFERENCE_CRASH`; zaman aşımı → `504 INFERENCE_TIMEOUT`;
-   - tüm hatalar yanıt `X-Request-ID` başlığıyla ilişkilendirilir.
+1. The API process only does the `data_sources` safety validation, the temporary upload and
+   `JobManager` scheduling.
+2. `SubprocessExecutor` writes a JSON snapshot of the current configuration and the request
+   parameters to a request file and starts the `sa_app.api.inference_worker` module in a
+   separate process (`PYTHONPATH` is set to include the package's physical location).
+3. The child process builds its own service tree with `create_services`, runs the
+   `run_operation` dispatch and writes the result/error to an output JSON file.
+4. The parent process waits up to `api.inference_timeout_seconds` (default 600 s) and maps
+   the result: healthy output → response; recognized domain errors → the matching status
+   code (422/503); signal/bad exit → `503 INFERENCE_CRASH`; timeout → `504
+   INFERENCE_TIMEOUT`; every error is correlated with the response `X-Request-ID` header.
 
-Bir segfault veya CUDA abort yalnızca alt süreci öldürebilir; API worker'ı ayakta kalır ve
-sonraki istekleri normal şekilde servis eder (`ERR_EMPTY_RESPONSE` senaryosunun kökü bu
-izolasyonla kapanır). `api.inference_executor=inline` (testler ve çocuk süreç
-başlatamayan ortamlar için demo profilinde aktif) tarihsel süreç-içi davranışı korur ve
-`create_services` yerine mevcut `ServiceState` servis ağacını kullanır; iki mod aynı
-`run_operation` dağıtımını paylaştığı için yanıtlar birebir aynıdır.
+A segfault or CUDA abort can only kill the child process; the API worker stays up and
+keeps serving later requests normally (this closes the root of the `ERR_EMPTY_RESPONSE`
+scenario). `api.inference_executor=inline` (active in the demo profile, for tests and
+environments that cannot spawn a child process) keeps the historical in-process behaviour and
+uses the existing `ServiceState` service tree instead of `create_services`; the two modes
+share the same `run_operation` dispatch, so responses are identical.
 
-Bilinçli kapsam: eğitim (`/v1/enrollment`, toplu kayıt) ve canlı `WS /v1/stream` duygu kolları
-gerçek zamanlı/küçük pencere işleri oldukları için süreç içinde kalır; takip konusudur.
-Diarization'ı tüm dosyada sınırsız çalıştıran tek aşama olduğundan `diarization.max_stream_seconds`
-ile tavanlanır (bkz. `docs/engines/diarization.md`).
+Deliberate scope: enrollment (`/v1/enrollment`, bulk registration) and the live `WS
+/v1/stream` emotion branches stay in-process because they are real-time/small-window jobs;
+tracked. Diarization is the only stage that runs on the whole file without bounds, so it is
+capped with `diarization.max_stream_seconds` (see `docs/engines/diarization.md`).
 
-## Kaynak bütçesi (thread)
+## Resource budget (threads)
 
-`os.cpu_count()` konağın çekirdeğini raporlar; Docker `--cpus` / `--cpuset-cpus` sınırı yalnızca
-cgroup kotası veya CPU affinity olarak görünür. `sa_app.resources` bu sinyallerden
-çekirdek bütçesini tespit eder (cgroup v2 `cpu.max` → v1 `quota/period` → affinity → `cpu_count`),
-bellek bütçesini MiB olarak raporlar ve çalıştırma komutuna makineye özgü `--workers`/thread
-argümanı verme ihtiyacını ortadan kaldırır:
+`os.cpu_count()` reports the host's core count; the Docker `--cpus` / `--cpuset-cpus` limit
+is visible only as a cgroup quota or CPU affinity. `sa_app.resources` detects the core budget
+from these signals (cgroup v2 `cpu.max` → v1 `quota/period` → affinity → `cpu_count`),
+reports the memory budget in MiB, and removes the need to pass machine-specific
+`--workers`/thread arguments to the run command:
 
-- `api/__init__.py` otomatik thread bütçesini (`detect_thread_budget`: konteyner çekirdeğinden
-  `headroom` çıkarılmış değer) **NumPy/OpenBLAS yüklenmeden önce** `OMP_NUM_THREADS`,
-  `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS` olarak dışa aktarır; mevcut
-  işletimci ortam değerleri ezilmez.
-- `api.thread_budget` (varsayılan `null`) açıkça verilirse her analiz alt sürecinin ortamında
-  zorlanır (`SubprocessExecutor._child_env`); alt süreç varsayılan olarak ana sürecin uyguladığı
-  bütçeyi miras alır.
-- `/v1/version` yanıtındaki `resources` alanı `cpuBudget`, `memoryBudgetMb` ve `threadBudget`
-  değerlerini raporlar.
+- `api/__init__.py` exports the automatic thread budget (`detect_thread_budget`: the
+  container cores minus `headroom`) as `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`,
+  `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS` **before NumPy/OpenBLAS load**; existing
+  environment values are not overwritten.
+- When `api.thread_budget` (default `null`) is set explicitly it is enforced in every
+  analysis child process's environment (`SubprocessExecutor._child_env`); by default the
+  child inherits the budget the parent applied.
+- The `resources` field of the `/v1/version` response reports `cpuBudget`, `memoryBudgetMb`
+  and `threadBudget`.
 
-Ağır iş tek yuvalı `JobManager` üzerinde serileştirildiği için tek süreç tuşları bozmaz; amaç
-tek uvicorn süreci + bir inference alt sürecinin çekirdekleri paylaşırken API'nin yanıt vermeye
-devam etmesidir.
+Because heavy work is serialized on the single-slot `JobManager`, a single process does not
+corrupt the lock; the goal is that one uvicorn process plus one inference child can share the
+cores while the API stays responsive.
 
-## Ortak veri kaynağı akışı
+## Shared data-source flow
 
-`DataSourceRegistry`, uygulama veritabanından ayrı bir kontrol düzlemi olarak
-`data/data-sources.db` içinde yalnız kaynak kimliği, türü, yolu, etkinlik durumu ve özet
-istatistikleri tutar. Aynı dizindeki eski `data-sources.json` boş bir veritabanı açılışında
-otomatik aktarılır (dosya `.migrated` olarak arşivlenir, bozuksa `.corrupt` olarak karantinaya
-alınır). WAL modu ve `busy_timeout`, birden çok uvicorn çalışanının kayıt defterini eşzamanlı
-paylaşmasını sağlar. Ses dosyalarını kopyalamaz. Etkin klasör kaynakları üç tüketiciye açılır:
+`DataSourceRegistry` keeps a control plane separate from the application database, holding
+only source id, type, path, active state and summary statistics in
+`data/data-sources.db`. The old `data-sources.json` in the same directory is migrated
+automatically when an empty database opens (the file is archived as `.migrated`, quarantined
+as `.corrupt` if broken). WAL mode and `busy_timeout` let several uvicorn workers share the
+registry concurrently. It does not copy audio files. Active folder sources are exposed to
+three consumers:
 
-1. Toplu enrollment, ilk klasör seviyesini `speaker_id` kabul ederek tüm/ilk N/seçili kişileri
-   doğrudan işler.
-2. Benchmark dashboard klasörden geçici manifest üretir; manifest koşu kaydına hash ve kapsam
-   olarak yazıldıktan sonra silinir.
-3. Tekil ses işlemleri registry kimliği + göreli yol kullanır. Sunucu çözümlediği yolun kayıtlı
-   kökün dışına çıkmadığını ve desteklenen bir ses uzantısı taşıdığını doğrular.
+1. Bulk enrollment processes all/first N/selected speakers by treating the first folder
+   level as `speaker_id`.
+2. The benchmark dashboard generates a manifest in a temporary file; it is deleted after the
+   hash and scope are written to the run record.
+3. Single audio operations use the registry id + relative path. The server verifies the
+   resolved path stays under the registered root and carries a supported audio extension.
 
-SQLite kaynak aktarımı yalnız aktif embedding modeline ait uyumlu centroid profillerini içe
-aktarır. Farklı `model_key` kayıtları dönüştürülmez ve `INCOMPATIBLE_MODEL` olarak raporlanır.
-Bu aktarım ham referans sesini veya reference embedding geçmişini yeniden üretmez.
+SQLite source transfer only imports compatible centroid profiles of the active embedding
+model. Records with a different `model_key` are not converted and are reported as
+`INCOMPATIBLE_MODEL`. Transfer does not re-generate raw reference audio or the reference
+embedding history.
 
-## `process` akışı
+## The `process` flow
 
-1. `soundfile` dosyayı `float32`, kanal-öncelikli `[channels, samples]` biçiminde okur.
-2. Süre politikası uygulanır ve gerekirse `resample_poly` ile hedef örnekleme oranına çevrilir.
-3. Kanal yapılandırması mono veya bağımsız akışlar üretir.
-4. Her akışta VAD konuşma aralıklarını çıkarır.
-5. Tek akış ve diarization açıksa sherpa-onnx geçici speaker segmentleri üretir.
-6. Segmentler geçici speaker etiketine göre gruplanır.
-7. Yeterince uzun her segment ayrı embed edilir.
-8. Segment embeddingleri centroid olarak birleştirilip tekrar L2 normalize edilir.
-9. Arama backend'i Top-K profili döndürür.
-10. Threshold ve Top1–Top2 farkı MATCH/UNKNOWN kararını verir.
-11. Aşama süreleri ve kararlar yapılandırılmış sonuç olarak döner.
+1. `soundfile` reads the file in `float32`, channel-first `[channels, samples]`.
+2. The duration policy applies and the signal is resampled to the target rate with
+   `resample_poly` when needed.
+3. The channel configuration produces mono or independent streams.
+4. VAD extracts the speech intervals in every stream.
+5. When there is a single stream and diarization is on, sherpa-onnx produces temporary
+   speaker segments.
+6. Segments are grouped by temporary speaker label.
+7. Every segment long enough is embedded separately.
+8. The segment embeddings are merged into a centroid and L2-normalized again.
+9. The search backend returns the Top-K profiles.
+10. The threshold and the Top1–Top2 margin produce the MATCH/UNKNOWN decision.
+11. Stage durations and decisions are returned as a structured result.
 
-SER etkinse aynı ön işleme/VAD/kanal kararı kullanılarak ayrıca 10 saniyelik kayan duygu pencereleri üretilir. Mono diarization etiketleri veya stereo kanal etiketleri duygu track'lerine korunarak aktarılır. Bu kol konuşmacı embeddingi ve kimlik kararından bağımsızdır.
+When SER is enabled, independent 10-second sliding emotion windows are also produced with the
+same pre-processing/VAD/channel decision. Mono diarization labels or stereo channel labels
+are carried onto the emotion tracks. This branch is independent of the speaker embedding and
+the identity decision.
 
-## Bilinçli kapsam sınırları
+## Deliberate scope limits
 
-- Tek Uvicorn worker ve süreç içi `RLock`; dağıtık kilit yoktur. Uvicorn varsayılan olarak tek
-  süreç çalıştırır; yerel thread bütçeleri `resources` tespitiyle otomatik olduğundan komutta
-  `--workers`/thread argümanı gerekmez (bkz. "Kaynak bütçesi").
-- Model ağırlıkları çalışma imajına veya Git deposuna gömülmez.
-- Mevcut bearer-token API doğrulaması ve temel API güvenlik kontrolleri kapsamdadır;
-  tarayıcı session-cookie kimlik doğrulaması, rol zorunluluğu ve encryption-at-rest
-  bu sunum göçünün sonraki aşamalarına bırakılmıştır.
-- Embedding bir biyometrik veridir; ham ses saklanmasa bile hassas kabul edilmelidir.
-- Transcription varsayılan olarak kapalıdır; STT sağlayıcısı seçilirse ayrı servis kolunda çalışır.
-- Veri kaynağı yolları yerel dosya sistemi yetkisidir; API internete açık çalıştırılmamalıdır.
+- A single Uvicorn worker and an in-process `RLock`; no distributed lock. Uvicorn runs as a
+  single process by default; local thread budgets are automatic through `resources`
+  detection, so no `--workers`/thread argument is required in the command (see "Resource
+  budget").
+- Model weights are not bundled into the runtime image or the Git repository.
+- Covered by the current bearer-token API authentication and basic API security controls;
+  browser session-cookie authentication, role enforcement and encryption-at-rest are left to
+  later phases of the presentation migration.
+- The embedding is biometric data; even when raw audio is not stored it must be treated as
+  sensitive.
+- Transcription is off by default; when an STT provider is selected it runs as a separate
+  service branch.
+- Data-source paths are a local filesystem capability; the API must not be run exposed to the
+  internet.
 
-## Genişletme noktaları
+## Extension points
 
-Yeni sağlayıcılar `SpeakerEmbedder`, `VoiceActivityDetector`, `SpeakerDiarizer` veya `SpeakerSearchBackend` ABC'lerinden birini uygulayıp ilgili fabrikaya eklenir. Pipeline bu değişiklikten etkilenmez.
+New providers implement one of the `SpeakerEmbedder`, `VoiceActivityDetector`,
+`SpeakerDiarizer` or `SpeakerSearchBackend` ABCs and are added to the matching factory. The
+pipeline is unaffected by this change.

@@ -1,8 +1,8 @@
-# FAISS indeks uyuşmazlığından kurtarma
+# Recovering from a FAISS index mismatch
 
-## Belirti
+## Symptom
 
-Ayarlar kaydedilirken veya uygulanırken aşağıdaki türde bir hata görülebilir:
+When settings are saved or applied, an error of the following kind may appear:
 
 ```text
 catalog revision or vector count differs between database
@@ -10,35 +10,34 @@ catalog revision or vector count differs between database
 (revision 1, 4 vectors, 1 centroids)
 ```
 
-Bu, konuşmacı verisinin bozulduğu anlamına gelmez. SQLite veritabanı (`paths.database`)
-konuşmacı profilleri ve referanslarının **kaynak doğrusu**dur. `speakers.faiss` ve yan
-dosyaları (`.centroids`, `.binary`, `.centroid-binary`, `.meta.json`) bu katalogdan yeniden
-üretilebilen arama hızlandırıcılarıdır.
+This does not mean the speaker data is corrupted. The SQLite database (`paths.database`)
+is the **source of truth** for speaker profiles and references. `speakers.faiss` and its
+sidecar files (`.centroids`, `.binary`, `.centroid-binary`, `.meta.json`) are search
+accelerators that can be regenerated from this catalog.
 
-Örnekte SQLite katalog revision'ı 25 iken disk üzerindeki indeks revision'ı 1'dir; ayrıca
-25 profil ve 276 referansa karşı yalnız 4 referans vektörü ile 1 centroid vardır. Bu değerler,
-indeks dosyalarının eski veya eksik kaldığını gösterir.
+In the example the SQLite catalog revision is 25 while the on-disk index revision is 1;
+there are also 25 profiles and 276 references against only 4 reference vectors and 1
+centroid. These values indicate the index files are stale or incomplete.
 
-## Güvenli çözüm
+## Safe fix
 
-1. Ayarlar ekranında **İndeks uyuşmazlığı** alanını `rebuild` yapın.
-2. Ayarları kaydedip uygulayın. Uygulama, seçili embedding modeline uygun aktif SQLite
-   profillerinden FAISS indeksini yeniden kurar.
-3. İşlem sonrasında ayarı isterseniz yeniden `fail` yapabilirsiniz. `fail` varsayılanı,
-   beklenmedik katalog/indeks farklılıklarını görünür kıldığı için korunur.
+1. In the Settings screen set the **Index mismatch** field to `rebuild`.
+2. Save and apply the settings. The application rebuilds the FAISS index from the active
+   SQLite profiles that fit the selected embedding model.
+3. Afterwards you may set the option back to `fail`. The `fail` default is kept because it
+   makes unexpected catalog/index differences visible.
 
-Alternatif olarak, servis kapalıyken `data/indexes/speakers.faiss*` dosyalarını silmek yerine
-başka bir klasöre **arşivleyin** ve servisi yeniden başlatın. Eksik indeks, SQLite katalog
-boş değilse seçili yeniden kurma politikasıyla yeniden oluşturulur.
+Alternatively, while the service is stopped, **archive** the `data/indexes/speakers.faiss*`
+files into another folder instead of deleting them, and restart the service. A missing index
+is rebuilt with the selected rebuild policy when the SQLite catalog is not empty.
 
-## Neden önceki servis çalışmaya devam eder?
+## Why does the previous service keep running?
 
-Ayarları Uygula/Kaydet işlemi yeni servis ağacını önce tamamen kurar. Yeni arama indeksi
-oluşturulamazsa bu geçici ağaç atılır ve çalışan servis atomik olarak değiştirilmez. Bu nedenle
-ekrandaki "Önceki servis çalışmaya devam ediyor" mesajı, başarısız ayarın canlı arama servisini
-kesmediğini anlatır.
+Applying/saving settings first builds the new service tree completely. If the new search
+index cannot be created, this temporary tree is discarded and the running service is not
+replaced atomically. So the on-screen "Previous service keeps running" message means a failed
+setting change did not interrupt the live search service.
 
-`search.on_mismatch=rebuild` açıkça seçildiğinde veya embedding/profil yaklaşımı değiştiğinde
-indeks, veritabanından tekrar üretilir. Yalnız FAISS dosyalarını yeniden oluşturmak kayıp
-SQLite profillerini geri getirmez; bu nedenle önce veritabanının erişilebilir olduğundan emin
-olun.
+When `search.on_mismatch=rebuild` is explicitly selected, or the embedding/profile approach
+changes, the index is regenerated from the database. Rebuilding only the FAISS files cannot
+restore lost SQLite profiles; make sure the database is reachable first.
