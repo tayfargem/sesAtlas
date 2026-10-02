@@ -4,7 +4,6 @@ When an item is done, remove it in the same commit.
 
 ## Maintenance
 
-- [ ] Phase 5b: split `api/app.py` into routers — [api-router-split.md](api-router-split.md)
 - [ ] Compact the advanced settings form and add a field filter.
 - [ ] Review DeepSeek feedback.
 - [ ] Decide what happens to retained audio when a speaker is merged away.

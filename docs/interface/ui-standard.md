@@ -269,5 +269,4 @@ is unchanged), TTS implementation, and broader API/service decomposition.
   it is server-side.
 - §8 of this document — delivered scope, verification baseline and explicit non-goals.
 - `docs/operations/known-limitations.md` — current open technical debt.
-- `docs/plans/TODO.md` — the one structural item the separation left behind (splitting
-  `sa_app/api/app.py` into routers) and the decision-gated UI surfaces.
+- `docs/plans/TODO.md` — the decision-gated UI surfaces and the remaining structural work.

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.26] - 2026-10-02
+
+- docs: Retire the executed api-router-split plan. The plan file is deleted and its TODO and plans-index rows removed now that every JSON route lives in a topic router under sa_app/api/routers/ and create_app is a pure composition root. The architecture document records the new layout and the shared request lease, the known-limitations entry about the 2,373-line app.py is replaced by the current composition-root description, and ui-standard no longer lists the split as the one outstanding structural item.
+
 ## [0.83.25] - 2026-10-02
 
 - fix: Rebuild swallowed index mismatches and keep model switches visible in fail mode. The typed search-mismatch refactor in 0.83.8 split the factory's single except branch in two and dropped the rebuild call from the typed half, so rebuildable mismatches, stale indexes over empty catalogs and on_mismatch=rebuild mode all returned a backend whose on-disk index and in-memory catalog were never refreshed. The rebuild is restored. Model, dimension, metric and index-flavor mismatches now carry a distinct MODEL_CONFIG reason that is not silently rebuildable: an operator running on_mismatch=fail is told before the on-disk index is replaced, while the configuration-apply path keeps rebuilding through its explicit rebuild_on_mismatch flag, which is the pre-0.83.8 contract the faiss parity tests encode. The real-model integration test also moves off the removed 'default' model ids onto the reviewed campplus and ecapa snapshots, which repairs the two test_real_models failures 0.83.8 left behind.
