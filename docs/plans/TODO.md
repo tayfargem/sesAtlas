@@ -30,7 +30,6 @@ When an item is done, remove it in the same commit.
 - [ ] Upload/retention policy with hard delete.
 - [ ] Encryption at rest for the catalog and reference vectors.
 - [ ] Decide the operator UI's auth model — the bearer-token middleware locks browser sessions out of `/ui/*`.
-- [ ] Bound or evict the rate limiter's per-IP tracking and settle its middleware ordering.
 
 ## Matching quality
 

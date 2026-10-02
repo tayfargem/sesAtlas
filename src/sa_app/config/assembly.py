@@ -59,6 +59,11 @@ class ApiConfig(StrictModel):
     cors_origins: list[str] = Field(default_factory=list)
     rate_limit_requests: int = Field(0, ge=0)
     rate_limit_window_seconds: float = Field(60.0, gt=0)
+    rate_limit_max_clients: int = Field(
+        10_000,
+        ge=1,
+        description="Cap on per-IP rate-limit windows; least recently active client drops first",
+    )
     auth_required: bool = False
     auth_token_env: str = "SESATLAS_API_TOKEN"
     # Where native inference runs. "subprocess" isolates every analysis call in
