@@ -279,24 +279,35 @@ def test_l2_exponential_provides_stronger_separation():
     assert float(score_exp[0, 0]) < float(score_linear[0, 0])
 
 
-def test_simhash_cache_returns_identical_results():
-    from sa_speaker.matching import simhash_codes
+def test_simhash_coder_instances_return_identical_results():
+    from sa_speaker.matching import SimhashCoder
 
     vectors = np.random.default_rng(42).standard_normal((5, 128)).astype(np.float32)
-    first = simhash_codes(vectors, 256, 1701)
-    second = simhash_codes(vectors, 256, 1701)
+    first = SimhashCoder(256, 1701).codes(vectors)
+    second = SimhashCoder(256, 1701).codes(vectors)
+    assert first.shape == (5, 32)
     np.testing.assert_array_equal(first, second)
 
 
-def test_simhash_cache_is_thread_safe():
+def test_simhash_coder_reuses_cached_codes():
+    from sa_speaker.matching import SimhashCoder
+
+    coder = SimhashCoder(256, 1701)
+    vectors = np.random.default_rng(3).standard_normal((4, 64)).astype(np.float32)
+
+    assert coder.codes(vectors) is coder.codes(vectors)
+
+
+def test_simhash_coder_is_thread_safe():
     from concurrent.futures import ThreadPoolExecutor
 
-    from sa_speaker.matching import simhash_codes
+    from sa_speaker.matching import SimhashCoder
 
+    coder = SimhashCoder(256, 1701)
     vectors = np.random.default_rng(7).standard_normal((4, 64)).astype(np.float32)
-    expected = simhash_codes(vectors, 256, 1701)
+    expected = coder.codes(vectors)
     with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(lambda _: simhash_codes(vectors, 256, 1701), range(32)))
+        results = list(pool.map(lambda _: coder.codes(vectors), range(32)))
     for result in results:
         np.testing.assert_array_equal(result, expected)
 

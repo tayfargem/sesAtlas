@@ -14,10 +14,7 @@ from sa_core.exceptions import (
 )
 from sa_core.utils.normalization import normalize_l2_batch
 from sa_speaker.config import SearchConfig
-from sa_speaker.matching import (
-    hybrid_retrieval_score,
-    simhash_codes,
-)
+from sa_speaker.matching import hybrid_retrieval_score
 from sa_speaker.types import (
     QueryEmbeddingSet,
     SpeakerProfile,
@@ -149,7 +146,7 @@ class FaissSearchBackend(CandidateSearchBackend):
     ) -> None:
         if index.ntotal == 0:
             return
-        codes = simhash_codes(queries, self.config.simhash_bits, self.config.simhash_seed)
+        codes = self._coder.codes(queries)
         distances, identifiers = index.search(codes, min(count, index.ntotal))
         for row_idx, (row_distances, row_ids) in enumerate(
             zip(distances, identifiers, strict=True)
@@ -193,9 +190,7 @@ class FaissSearchBackend(CandidateSearchBackend):
     ) -> None:
         if index.ntotal == 0:
             return
-        codes = simhash_codes(
-            query.reshape(1, -1), self.config.simhash_bits, self.config.simhash_seed
-        )
+        codes = self._coder.codes(query.reshape(1, -1))
         distances, identifiers = index.search(codes, min(index.ntotal, self.config.centroid_top_k))
         for distance, identifier in zip(distances[0], identifiers[0], strict=True):
             speaker_id = self._speaker_id_for(int(identifier))
@@ -339,7 +334,7 @@ class FaissSearchBackend(CandidateSearchBackend):
                     np.stack([item.embedding for item in selected_references])
                 )
                 ids = np.asarray([item.internal_id for item in selected_references], dtype=np.int64)
-                codes = simhash_codes(vectors, self.config.simhash_bits, self.config.simhash_seed)
+                codes = self._coder.codes(vectors)
                 self._index = self._new_float_index(vectors)
                 self._binary_index = self._new_binary_index(codes)
                 self._index.add_with_ids(vectors, ids)
@@ -375,9 +370,7 @@ class FaissSearchBackend(CandidateSearchBackend):
                     if not sub_ids
                     else np.concatenate([profile_ids, np.asarray(sub_ids, dtype=np.int64)])
                 )
-                codes = simhash_codes(
-                    profile_vectors, self.config.simhash_bits, self.config.simhash_seed
-                )
+                codes = self._coder.codes(profile_vectors)
                 self._centroid_index = self._new_float_index(profile_vectors)
                 self._centroid_binary_index = self._new_binary_index(codes)
                 self._centroid_index.add_with_ids(profile_vectors, centroid_ids)

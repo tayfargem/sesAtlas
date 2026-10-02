@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.89.7] - 2026-10-03
+
+- maint: Replace the global simhash cache with an instance-scoped coder. SimhashCoder owns the result cache per search backend so concurrent index instances and tests can no longer observe each other's entries; simhash_codes stays as the pure uncached computation and metric_scores and score_speaker accept an optional coder.
+
 ## [0.89.6] - 2026-10-03
 
 - maint: Deduplicate waveform slicing, segment intersection and search backend copies. sa_core.audio.slice_samples replaces the three private slicers; the emotion service reuses intersect_diarization instead of its inline copy; the NumPy and FAISS backends share add_or_update, remove and the candidate ranking tail through CandidateSearchBackend.
