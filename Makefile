@@ -27,6 +27,7 @@ test:
 coverage:
 	$(PYTHON) -m pytest tests/unit --cov=sa_app --cov=sa_core --cov=sa_emotion --cov=sa_speaker --cov=sa_stt --cov=sa_tts --cov-report=term-missing --cov-report=xml --cov-report=html --cov-report=json
 	$(PYTHON) scripts/coverage_summary.py coverage.json
+	$(PYTHON) scripts/theme_htmlcov.py htmlcov
 test-integration:
 	$(PYTHON) -m pytest tests/integration
 lint:

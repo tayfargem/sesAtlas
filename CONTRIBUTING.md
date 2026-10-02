@@ -55,9 +55,11 @@ make coverage
 
 `make coverage` yalnız deterministik birim testlerini çalıştırır; terminalde eksik satırları
 gösterir, makine tüketimi için `coverage.xml` ve `coverage.json`, tarayıcıda inceleme için
-`htmlcov/index.html` oluşturur ve sonunda paket paket özet tablosu basar. Branch kapsamı
-lardan eklenir ve branch-aware toplamın `72%` altına düşmesi kapıyı kırar (bkz.
-`[tool.coverage]` pyproject.toml içinde). Bu çalışma çıktıları Git tarafından izlenmez.
+`htmlcov/index.html` oluşturur ve sonunda paket paket özet tablosu basar. Özet tablosu terminalde renklidir: satır yüzdesi %90+ yeşil, %60–90 turuncu, %60 altı
+kırmızı basılır (`NO_COLOR=1` ile kapatılır). HTML raporundaki satır ve hücre renkleri
+ayni eşiklerle `scripts/theme_htmlcov.py` tarafından uygulanır. Branch kapsamı lardan eklenir ve
+branch-aware toplamın `72%` altına düşmesi kapıyı kırar (bkz. `[tool.coverage]`
+pyproject.toml içinde). Bu çalışma çıktıları Git tarafından izlenmez.
 
 Windows üzerinde `make` yoksa eşdeğer komutlar şunlardır:
 
