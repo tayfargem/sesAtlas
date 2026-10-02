@@ -60,6 +60,15 @@
                  is not kept, so this is the only length the catalog can report. #}
               <td>{{ speaker.speechDurationSeconds | record_duration }}</td>
               <td>
+                {# The row opens the speaker's own record — which recordings it was
+                   enrolled from, the settings the run used, the ones it skipped.
+                   Without this the page was reachable only through the inline
+                   reference card, so finding it took a second click from here.
+                   It lives in this partial so the live search's swapped copy
+                   offers the same link. #}
+                <div class="button-row compact">
+                  <a class="button secondary compact-button" href="/ui/speakers/{{ speaker.speakerId | urlencode }}">{{ t('spk.open_detail') }}</a>
+                </div>
                 <details class="row-actions">
                   <summary>{{ t('cat.edit') }}</summary>
                   <form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/rename" class="stack-form compact-form">
