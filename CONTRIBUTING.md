@@ -54,8 +54,10 @@ make coverage
 ```
 
 `make coverage` yalnız deterministik birim testlerini çalıştırır; terminalde eksik satırları
-gösterir, makine tüketimi için `coverage.xml` ve tarayıcıda inceleme için `htmlcov/index.html`
-oluşturur. Coverage bu aşamada eşik uygulamaz. Bu çalışma çıktıları Git tarafından izlenmez.
+gösterir, makine tüketimi için `coverage.xml` ve `coverage.json`, tarayıcıda inceleme için
+`htmlcov/index.html` oluşturur ve sonunda paket paket özet tablosu basar. Branch kapsamı
+lardan eklenir ve branch-aware toplamın `72%` altına düşmesi kapıyı kırar (bkz.
+`[tool.coverage]` pyproject.toml içinde). Bu çalışma çıktıları Git tarafından izlenmez.
 
 Windows üzerinde `make` yoksa eşdeğer komutlar şunlardır:
 
@@ -63,7 +65,8 @@ Windows üzerinde `make` yoksa eşdeğer komutlar şunlardır:
 python -m pytest tests/unit
 python -m ruff check .
 python -m mypy
-python -m pytest tests/unit --cov=sa_app --cov=sa_core --cov=sa_emotion --cov=sa_speaker --cov=sa_stt --cov-report=term-missing --cov-report=xml --cov-report=html
+python -m pytest tests/unit --cov=sa_app --cov=sa_core --cov=sa_emotion --cov=sa_speaker --cov=sa_stt --cov=sa_tts --cov-report=term-missing --cov-report=xml --cov-report=html --cov-report=json
+python scripts/coverage_summary.py coverage.json
 ```
 
 Unit testler ağ erişimi, gerçek model ağırlığı veya kalıcı kullanıcı verisi gerektirmemelidir.
