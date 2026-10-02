@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.8] - 2026-10-02
+
+- fix: Honour embedding.model for every provider and type the search mismatch. create_embedder forwarded embedding.model only to RedimNet2 while CAM++ and ECAPA hardcoded their snapshot, so the typed knob was silently ignored for two of three real providers; both now resolve the configured model to a snapshot folder, keep their previous model_key and snapshot as the default, accept the names earlier configurations carried, and refuse an unknown value with the valid list and the download command instead of ignoring it. The search factory decided rebuild-vs-fail by matching English wording inside exception messages; SearchIndexMismatchError now carries a reason, the factory raises and branches on it, and a corrupt index still rebuilds rather than crashing startup.
+
 ## [0.83.7] - 2026-10-02
 
 - fix: Type the missing-source distinction instead of matching message text. SourceNotFoundError, a SourcePathError subclass, now marks the case where a retained process-save source resolved correctly but its file is gone; the API maps it to 404 while every other source-path problem stays 422, so the status no longer depends on the Turkish wording of the error message. Also reformats app.py to satisfy the pre-push ruff format check.

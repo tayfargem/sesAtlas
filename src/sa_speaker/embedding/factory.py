@@ -18,9 +18,9 @@ def create_embedder(config: EmbeddingConfig, models_dir=None) -> SpeakerEmbedder
     if config.provider == "campplus":
         from .campplus import CampPlusEmbedder
 
-        return CampPlusEmbedder(models_dir, device)
+        return CampPlusEmbedder(models_dir, device, model=config.model)
     if config.provider == "ecapa":
         from .ecapa import EcapaEmbedder
 
-        return EcapaEmbedder(models_dir, device)
+        return EcapaEmbedder(models_dir, device, model=config.model)
     raise ValueError(f"Unsupported embedding provider: {config.provider}")

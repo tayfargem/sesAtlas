@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Final
 
 import numpy as np
 
@@ -8,19 +9,49 @@ from sa_core.utils.normalization import normalize_l2
 
 from .base import SpeakerEmbedder
 
+#: The CAM++ variant used when ``embedding.model`` says nothing, paired with the
+#: snapshot folder ``scripts/download_models.py`` creates for it.
+DEFAULT_CAMPLUS_MODEL: Final = "3dspeaker_16k"
+
+#: Configured ``embedding.model`` value -> (variant name, snapshot folder). The
+#: variant name is what goes into ``model_key``, so two different snapshots can
+#: never be stored under one key. ``campplus_cn_common`` is the name shipped
+#: configurations carried while this knob was ignored; it meant this snapshot, so
+#: it resolves here rather than becoming a startup failure for an existing install.
+_CAMPLUS_SNAPSHOTS: Final[dict[str, tuple[str, str]]] = {
+    DEFAULT_CAMPLUS_MODEL: (DEFAULT_CAMPLUS_MODEL, "iic-speech_campplus_sv_zh-cn_16k-common"),
+    "campplus_cn_common": (
+        DEFAULT_CAMPLUS_MODEL,
+        "iic-speech_campplus_sv_zh-cn_16k-common",
+    ),
+    "iic-speech_campplus_sv_zh-cn_16k-common": (
+        DEFAULT_CAMPLUS_MODEL,
+        "iic-speech_campplus_sv_zh-cn_16k-common",
+    ),
+}
+
 
 class CampPlusEmbedder(SpeakerEmbedder):
     """Adapter around the official ModelScope 3D-Speaker inference pipeline."""
 
-    def __init__(self, models_dir: Path, device: str = "cpu"):
-        self.model_dir = models_dir / "campplus" / "iic-speech_campplus_sv_zh-cn_16k-common"
+    def __init__(self, models_dir: Path, device: str = "cpu", *, model: str | None = None):
+        selected = (model or DEFAULT_CAMPLUS_MODEL).strip()
+        resolved = _CAMPLUS_SNAPSHOTS.get(selected)
+        if resolved is None:
+            raise ModelUnavailableError(
+                f"Unknown campplus model {selected!r}. Known values: "
+                f"{sorted(_CAMPLUS_SNAPSHOTS)}. "
+                "Run: python scripts/download_models.py campplus"
+            )
+        self._variant, snapshot = resolved
+        self.model_dir = models_dir / "campplus" / snapshot
         self.device = device
         self._pipeline = None
         self._dimension: int | None = None
 
     @property
     def model_key(self) -> str:
-        return "campplus_3dspeaker_16k"
+        return f"campplus_{self._variant}"
 
     def _load(self):
         if self._pipeline is not None:

@@ -516,7 +516,10 @@ class FaissSearchBackend(CandidateSearchBackend):
             self.metadata_path,
         ]
         if not all(path.is_file() for path in required):
-            raise SearchIndexMismatchError("FAISS hybrid index files are missing")
+            raise SearchIndexMismatchError(
+                "FAISS hybrid index files are missing",
+                reason=SearchIndexMismatchError.MISSING_FILES,
+            )
         metadata = json.loads(self.metadata_path.read_text(encoding="utf-8"))
         expected = {
             "scoring_version": self.scoring_version,
@@ -533,10 +536,12 @@ class FaissSearchBackend(CandidateSearchBackend):
                 if key == "profile_mode":
                     raise SearchIndexMismatchError(
                         f"FAISS profile mode differs: index '{metadata.get(key)}' "
-                        f"!= configured '{value}'"
+                        f"!= configured '{value}'",
+                        reason=SearchIndexMismatchError.PROFILE_MODE,
                     )
                 raise SearchIndexMismatchError(
-                    f"FAISS metadata mismatch for {key}: {metadata.get(key)!r} != {value!r}"
+                    f"FAISS metadata mismatch for {key}: {metadata.get(key)!r} != {value!r}",
+                    reason=SearchIndexMismatchError.METADATA,
                 )
         # The file reads and metadata checks above are pure; everything below
         # swaps live index state, so it takes the same lock every other mutator
