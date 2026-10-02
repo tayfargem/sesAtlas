@@ -1387,3 +1387,43 @@ def test_enroll_filter_quick_set_swaps_region_without_full_reload(
             if item["id"] == source_id
         )
         assert stored["recordFilters"] is None
+
+
+def test_catalog_references_distinguish_same_named_recordings(demo_config):
+    """Two recordings with the same file name must not render as duplicate rows.
+
+    The reference table shows the bare source name, so references from
+    different recordings that happen to share a file name are told apart by
+    their recording id, which the payload already carries.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        with client.app.state.service_state.lease() as runtime:
+            # One bare reference (the pre-recording-id era) and two that share a
+            # file name across different recordings.
+            for source_name, recording_id in (
+                ("eskimiş.wav", None),
+                ("kayıt.wav", "544111"),
+                ("kayıt.wav", "544222"),
+            ):
+                runtime.repository.add_reference(
+                    "ALICE",
+                    "Alice",
+                    runtime.embedder.model_key,
+                    np.ones(4, dtype=np.float32),
+                    audio_sha256=f"{source_name}-{recording_id}-hash",
+                    source_name=source_name,
+                    recording_id=recording_id,
+                    channel_index=0,
+                    speech_duration_seconds=1.0,
+                    vad_activity_ratio=1.0,
+                    clipping_ratio=0.0,
+                    quality_score=1.0,
+                )
+        page = client.get("/ui/catalog", params={"speaker": "ALICE"}).text
+
+    # The bare reference keeps its plain row; the two same-named references each
+    # name the recording they came from, so the rows cannot be mistaken for
+    # each other.
+    assert "eskimiş.wav <small" not in page
+    assert 'kayıt.wav <small class="muted">(544111)</small>' in page
+    assert 'kayıt.wav <small class="muted">(544222)</small>' in page

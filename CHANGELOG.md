@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.83.14] - 2026-10-02
+
+- fix: Tell same-named catalog references apart by their recording. The catalog's reference table showed only the bare source file name, so references from different recordings that happen to share a name rendered as indistinguishable duplicate rows. The table now shows the recording id next to the file name whenever the reference carries one, which the payload already exposed; references without a recording id keep their plain row. The change is made in the template rather than by packing the recording id into the serialized sourceName, so the JSON reference payload keeps its clean per-field shape.
+
 ## [0.83.13] - 2026-10-02
 
 - docs: Retire the executed audit remediation plan. All four stages of the 2026-10-02 audit plan have landed across 0.83.2 to 0.83.12, so the plan file is deleted and its index rows removed per the plans convention. The items the plan had deferred as owner decisions or larger refactors move to docs/plans/TODO.md: error-shape unification, the warm worker pool, the job-slot watchdog, cross-package deduplication, composition-root config mutation, the global simhash cache, dead-code disposal, centroid-mode re-enrollment semantics, CWD-relative defaults, the operator-UI auth model, and rate-limiter bounding. AGENTS.md's versioning section now names src/sa_app/__init__.py as the version marker and no longer describes the deleted speaker_recognition shim.
