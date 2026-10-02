@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.82.3] - 2026-10-02
+
+- docs: Record the 2026-10-02 audit as a staged remediation plan. The plan covers four execution stages (quick wins, concurrency, config and error-contract integrity, test-gate quality) plus deferred items that conflict with concurrent work or need an owner decision; the duplicated short 0.80.2 changelog entry is removed so each version appears once.
+
 ## [0.82.2] - 2026-10-02
 
 - docs: Make docs/plans/TODO.md the single task list and retire the completed provenance plan. Removes todo.list and repoints every live reference at docs/plans/TODO.md (AGENTS.md, CONTRIBUTING.md, docs/README.md, docs/operations/README.md, known-limitations.md, plans/README.md, api-router-split.md, tts.md), so there is one authoritative checklist and completed items are removed from it. Retires .opencode/plans/embedding-config-provenance.md: all seven phases shipped long ago and the file now describes current behaviour, which the plans README forbids. Records the one part that never landed, compare_configs having no application caller, as a TODO item.
@@ -17,10 +21,6 @@ All notable changes to SesAtlas are documented here. The format follows the proj
 ## [0.81.0] - 2026-10-01
 
 - feat: Score filter and select-all tools for the duplicate match table. The catalog duplicate report gains a minimum-similarity filter that actually removes rows rather than only unticking them, so select-all and deselect-all mean within what is currently shown. Auto is the duplicate threshold, so the default view is only the matches the detector itself would auto-merge and weaker suggestions stay one click away instead of pre-ticked into an irreversible bulk merge. The filter is a GET form outside the merge form, is clamped to 0-1, and falls back to auto on a non-numeric value.
-
-## [0.80.2] - 2026-10-01
-
-- fix: Keep non-dedicated stereo enrollable and skip short files instead of failing a GSM run. Crosstalk recordings enrolled as {phone}_mono with a None channel index so AudioPreprocessor.streams merges correlated channels instead of the channel-sides mode dropping them; split registration logs and steps over a file the preprocessor rejects rather than failing the batch.
 
 ## [0.80.2] - 2026-10-01
 
