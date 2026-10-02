@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 import sa_speaker.speaker_engine as engine_module
+from sa_core.audio import slice_samples
 from sa_core.exceptions import NoSpeechDetectedError
 from sa_core.types import (
     AudioData,
@@ -17,7 +18,6 @@ from sa_speaker.speaker_engine import (
     SpeakerEngine,
     _intersect_diarization,
     _resolve_overlaps,
-    _slice,
 )
 from sa_speaker.types import SpeakerResult
 
@@ -94,7 +94,7 @@ def _pipeline(config, vad, diarizer):
 def test_slice_clamps_segment_to_stream_boundaries():
     stream = AudioStream("mono", np.arange(10, dtype=np.float32), 10)
 
-    result = _slice(stream, SpeechSegment(-0.2, 1.4))
+    result = slice_samples(stream, -0.2, 1.4)
 
     np.testing.assert_array_equal(result, stream.samples)
 

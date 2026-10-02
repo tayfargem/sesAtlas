@@ -5,8 +5,9 @@ from typing import Literal
 
 import numpy as np
 
-from sa_core.audio import AudioPreprocessor, load_audio
+from sa_core.audio import AudioPreprocessor, load_audio, slice_samples
 from sa_core.diarization.base import SpeakerDiarizer
+from sa_core.diarization.postprocess import intersect_diarization
 from sa_core.types import AudioStream, SpeechSegment
 from sa_core.vad.base import VoiceActivityDetector
 
@@ -77,12 +78,11 @@ def _intersections(segments: list[SpeechSegment], start: float, end: float) -> l
 
 
 def _waveform(stream: AudioStream, segments: list[SpeechSegment]) -> np.ndarray:
-    chunks = []
+    chunks: list[np.ndarray] = []
     for segment in segments:
-        start = max(0, round(segment.start_seconds * stream.sample_rate))
-        end = min(stream.samples.size, round(segment.end_seconds * stream.sample_rate))
-        if end > start:
-            chunks.append(stream.samples[start:end])
+        waveform = slice_samples(stream, segment.start_seconds, segment.end_seconds)
+        if waveform.size:
+            chunks.append(waveform)
     return (
         np.concatenate(chunks).astype(np.float32, copy=False) if chunks else np.empty(0, np.float32)
     )
@@ -132,12 +132,8 @@ class EmotionAnalysisService:
             diarizer = self.diarizer if self.diarization_enabled else None
             if diarizer is not None and len(streams) == 1 and speech:
                 grouped: dict[str, list[SpeechSegment]] = defaultdict(list)
-                for item in diarizer.diarize(stream):
-                    for active in speech:
-                        start = max(item.start_seconds, active.start_seconds)
-                        end = min(item.end_seconds, active.end_seconds)
-                        if end > start:
-                            grouped[item.speaker_label].append(SpeechSegment(start, end))
+                for item in intersect_diarization(diarizer.diarize(stream), speech):
+                    grouped[item.speaker_label].append(item)
                 tracks.extend((stream, label, items) for label, items in sorted(grouped.items()))
             else:
                 tracks.append((stream, stream.label, speech))
