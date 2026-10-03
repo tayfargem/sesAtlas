@@ -1,7 +1,9 @@
 # Engines
 
-One document per engine, named to match the packages `sa_core`, `sa_speaker`, `sa_stt`,
-`sa_emotion` and `sa_tts`. The package import rules are stated once, in
+One document per capability area. The documents cover `sa_core`, `sa_speaker`, `sa_stt` and
+`sa_emotion`; `sa_tts` is still a placeholder package (only `TTSConfig`) and intentionally
+has no engine document — its plan lives in [../plans/tts.md](../plans/tts.md). The package
+import rules are stated once, in
 "Package boundary and the `SpeakerEngine` facade" below; they are enforced by
 `tests/unit/test_architecture_boundaries.py`, not by convention. See
 [../architecture/architecture.md](../architecture/architecture.md) for how the packages fit

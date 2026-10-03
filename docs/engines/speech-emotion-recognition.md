@@ -54,7 +54,11 @@ ws://127.0.0.1:8000/v1/stream?emotion=true
 
 The first `emotion` event arrives at the 10th second, the next ones in 5-second steps. Events
 carry per-channel scores. If processing lags behind inference, the pending old window is
-dropped and reported in the `droppedWindows` field.
+dropped and reported in the `droppedWindows` field. Note the boundary behaviour: periodic
+WebSocket events only fire at window edges, so a stream shorter than one window
+(`emotion.window_seconds`, default 10 s) produces **no** periodic event. The REST
+`POST /v1/emotion` endpoint is the short-clip path — it still returns a single partial
+window when the stream has at least `emotion.min_speech_seconds` (default 1 s) of speech.
 
 ## CREMA-D telephone smoke test
 

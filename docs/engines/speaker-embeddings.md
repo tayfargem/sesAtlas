@@ -62,8 +62,9 @@ norm. The dimension is never hard-coded.
 5. The mean centroid is L2-normalized again.
 
 Enrollment applies two-level aggregation: segments within one reference are merged with
-duration weighting, and different reference files are merged with equal weight. A single long
-reference therefore cannot dominate the whole profile.
+duration weighting, and the selected references are merged again with quality-score
+weights. The weighting details and their rationale are in
+[enrollment-and-persistence.md](enrollment-and-persistence.md#two-level-centroid).
 
 ## Multi-model state: what exists today
 

@@ -12,7 +12,10 @@ contract:
 
 The preprocessor applies the pre-flight rules first. Files below either
 `min_file_duration_seconds` or `min_file_size_bytes` are skipped according to `skip_policy`
-(`skip` → `AudioSkippedError`, `error` → `InvalidAudioError`). Then — when no explicit
+(`skip` → `AudioSkippedError`, `error` → `InvalidAudioError`). `AudioSkippedError` is an
+internal control-flow exception: the enrollment loop catches it per file, records the file
+in `EnrollmentResult.warnings` and moves on — it never reaches the API as an error.
+Then — when no explicit
 analysis window is set — the duration policy applies: `reject` stops a long file with an
 error; `truncate` cuts only from the head of the original timeline. When
 `analysis_window_origin` is `head`/`tail` it takes precedence over the explicit window
@@ -24,8 +27,10 @@ Finally `scipy.signal.resample_poly` resamples to the target rate, 16 kHz by def
 This pre-flight, duration policy and analysis window apply only to **speaker enrollment**
 (the `enrollment` scope); single-file identification/verification, emotion analysis and
 benchmark call `AudioPreprocessor.preprocess(..., scope="inference")`, apply none of these
-rules and process the whole file. A file caught by a rule during enrollment does not stop the
-run: it is appended to the `EnrollmentResult.warnings` list and skipped. The channel decision
+rules and process the whole file. `/v1/transcribe` is unaffected as well: the STT engines
+decode the uploaded file themselves and never pass through this preprocessor. A file caught
+by a rule during enrollment does not stop the run: it is appended to the
+`EnrollmentResult.warnings` list and skipped. The channel decision
 (`channel_mode`, `prefer_channel_separation`, `mono_merge`, `energy_select`,
 `merge_window_seconds`) is shared by both scopes.
 
@@ -68,8 +73,8 @@ is 16 kHz.
 
 Configuration effects:
 
-- `threshold`: speech probability threshold. Raising it may reduce false positives, but quiet
-  or noisy speech can be lost.
+- `threshold` (default `0.5`): speech probability threshold. Raising it may reduce false
+  positives, but quiet or noisy speech can be lost.
 - `min_speech_duration_ms`: very short activations do not count as speech.
 - `min_silence_duration_ms`: the silence required to separate adjacent speech chunks.
 - `enabled=false`: `PassThroughVad` accepts the whole stream as a single speech segment.
@@ -81,8 +86,8 @@ Source: [Silero VAD official repository](https://github.com/snakers4/silero-vad)
 The default `vad.robustness` policy inspects the audio level before VAD, on a copy used only
 for the decision. Peak, total RMS, the 95th percentile of 20 ms frame RMS and the clipping
 ratio are measured. When the frame level is below `-23 dBFS`, at most `+20 dB` of gain is
-applied; the result is bounded by the `-1 dBFS` ceiling. The stream that reaches the
-embedder is not modified.
+applied; the result is bounded by the `-1 dBFS` ceiling. This ceiling caps the boosted
+**decision copy** only: the stream that reaches the embedder is not modified.
 
 If the first call returns nothing and the recording is not silent, Silero is retried at the
 `0.40` and `0.30` thresholds in that order. This is not a VAD bypass: the recording must
@@ -94,9 +99,10 @@ applied gain, the thresholds tried, the attempt count, the segment count and a r
 the same information is logged with the request id. The Silero VAD sample rate can only be
 8 or 16 kHz.
 
-`audio.channel_mode=auto` merges only strongly **positively** correlated stereo channels.
-Anti-phase channels are processed separately; this prevents phase cancellation caused by mono
-downmixing.
+`audio.channel_mode=auto` merges only strongly **positively** correlated stereo channels
+(stereo channels whose waveform correlation is at least `0.95`, and non-finite correlation
+counts as separable). Anti-phase or weakly correlated channels are processed separately;
+this prevents phase cancellation caused by mono downmixing.
 
 ## Relation to diarization
 

@@ -112,11 +112,21 @@ The default layout uses `IndexFlatIP + IndexIDMap2`:
 
 - `IndexFlatIP`: exact inner-product search over all vectors
 - `IndexIDMap2`: preserves the SQLite `int64` internal IDs
-- the `.faiss` file and its JSON sidecar are written through atomic temporary-file exchange
-- the metadata carries the model key, dimension, metric, normalization, index type, vector
-  count, profiling mode (`profile_mode`) and `catalog_revision`; `scoring_version=3`
+- four data files per model — `.faiss` (reference float index), `.centroids` (profile
+  centroid index), `.binary` (reference binary codes), `.centroids.binary` (centroid binary
+  codes) — all written through atomic temporary-file exchange
+- the `.json` metadata sidecar carries the model key, dimension, metric, normalization,
+  index type, vector/sub-centre counts, profiling mode (`profile_mode`) and
+  `catalog_revision`; `scoring_version=3`
 - in sub-center mode, every profile's sub-centres are added to the centroid index with
   negative IDs
+
+The `scoring_version=3` above versions the **retrieval index format** (what the on-disk
+index contains and how it is queried). It is a different counter from the calibration
+artifact's `scoringVersion` (2), which versions the **threshold-calibration fingerprint**
+(windowing, evidence weights, simhash parameters, rerank depth, calibration profiles). The
+two are checked at different moments — index compatibility at every search, calibration
+compatibility at engine startup — and are bumped independently.
 
 `search.faiss.index_type` takes three values; the binary side follows the float selection:
 
@@ -150,7 +160,8 @@ Both backends use a **weighted average** (not a max) when determining candidate 
 which limits the risk of a single outlier window corrupting the ranking. Retrieval asks the
 backend for up to `search.reference_top_k` reference vectors and `search.centroid_top_k`
 centroid vectors per query, and at most `search.max_candidate_speakers` candidate speakers
-survive.
+survive. The survivors are those with the highest combined candidate score; ties break by
+speaker id, so the truncation is deterministic for a given catalog.
 
 Both backends share one combined candidate formula:
 
@@ -285,6 +296,7 @@ All matching weights are configurable through YAML:
 | `search.reference_top_k` | 200 | reference vectors requested per query |
 | `search.centroid_top_k` | 50 | centroid vectors requested per query |
 | `search.max_candidate_speakers` | 100 | candidate ceiling after retrieval |
+| `search.duration_saturation_seconds` | 10.0 | reference duration at which the quality weight saturates (synced from `enrollment.duration_saturation_seconds`) |
 | `search.simhash_bits` | 256 | SimHash code length in bits (fixed) |
 | `search.simhash_seed` | 1701 | SimHash hyperplane seed (deterministic codes) |
 | `search.l2_transform` | linear | L2 distance-to-similarity transform (linear/exponential/squared) |
