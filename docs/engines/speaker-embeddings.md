@@ -1,5 +1,7 @@
 # Speaker features and embedding models
 
+Status verified: 0.91.1 working tree (2026-10-03)
+
 ## How is the "speaker character" extracted?
 
 This project does not extract hand-picked pitch, formant, age or gender fields. During

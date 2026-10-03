@@ -1,5 +1,7 @@
 # Recovering from a FAISS index mismatch
 
+Status verified: 0.91.1 working tree (2026-10-03)
+
 ## Symptom
 
 When settings are saved or applied, an error of the following kind may appear:

@@ -1,5 +1,7 @@
 # Turkish speech-to-text (STT)
 
+Status verified: 0.91.1 working tree (2026-10-03)
+
 STT is optional and disabled by default. After `stt.enabled: true`, the API uses the
 provider and model id selected on the Settings screen. Heavy runtimes are loaded lazily; the
 core service does not need them while STT is off.

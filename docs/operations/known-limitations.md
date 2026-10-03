@@ -5,9 +5,9 @@ one place, with context. The list of unfinished work is in `docs/plans/TODO.md`;
 of resolved findings lives in git history; the code and module documents are the authority
 for implementation details.
 
-Status verified: 0.89.1 working tree (2026-10-02); the `api/app.py` line and route counts
-were verified at 0.82.0, the router split at 0.83.22; the endpoint inventory, the
-configuration schema and the document comparison were re-verified at 0.89.1.
+Status verified: 0.91.1 working tree (2026-10-03); re-verified after the rate-limiter,
+error-shape, watchdog and warm-worker changes of 0.89.4–0.91.0. The per-release history of
+earlier checks lives in git.
 
 ## Security and data governance
 

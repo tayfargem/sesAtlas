@@ -1,5 +1,7 @@
 # Architecture and the processing pipeline
 
+Status verified: 0.91.1 working tree (2026-10-03)
+
 ## Design goal
 
 The application is an operations/development release that runs as a single Python process,
