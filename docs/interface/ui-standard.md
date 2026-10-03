@@ -1,5 +1,7 @@
 # UI standard — as built
 
+Status verified: 0.91.1 working tree (2026-10-03)
+
 **Status:** this is the governing UI document. The operator/admin UI described here is
 implemented and live; this file records the rules it must keep obeying, not a proposal.
 

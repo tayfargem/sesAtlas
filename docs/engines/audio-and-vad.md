@@ -1,5 +1,7 @@
 # Audio processing and VAD
 
+Status verified: 0.91.1 working tree (2026-10-03)
+
 ## Internal audio format
 
 `audio/loader.py` reads the file with libsndfile-based `soundfile` and produces this

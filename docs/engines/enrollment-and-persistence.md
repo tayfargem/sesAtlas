@@ -1,5 +1,7 @@
 # Enrollment and persistence
 
+Status verified: 0.91.1 working tree (2026-10-03)
+
 ## Enrollment validation
 
 `EnrollmentService`, for every request:

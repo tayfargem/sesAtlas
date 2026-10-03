@@ -1,5 +1,7 @@
 # Diarization and multiple speakers
 
+Status verified: 0.91.1 working tree (2026-10-03)
+
 ## Purpose
 
 Diarization splits a recording into temporally homogeneous speaker segments and answers the

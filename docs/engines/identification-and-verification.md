@@ -1,5 +1,7 @@
 # Speaker identification and verification
 
+Status verified: 0.91.1 working tree (2026-10-03)
+
 ## Three different problems
 
 | Operation | Question | Comparison |

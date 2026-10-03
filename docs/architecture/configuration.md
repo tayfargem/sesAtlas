@@ -1,5 +1,7 @@
 # Configuration Profiles (shipped yaml layout)
 
+Status verified: 0.91.1 working tree (2026-10-03)
+
 > **Shipped files:** `config/base.yaml` (full schema), `config/application-docker.yaml`
 > (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`),
 > `config/application-callcenter.yaml` (robust call-center telephony) and

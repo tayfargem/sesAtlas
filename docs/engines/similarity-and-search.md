@@ -1,5 +1,7 @@
 # Similarity scoring and vector search
 
+Status verified: 0.91.1 working tree (2026-10-03)
+
 ## Cosine similarity
 
 For two embeddings the cosine similarity is:

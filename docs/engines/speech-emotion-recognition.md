@@ -1,5 +1,7 @@
 # Acoustic emotion analysis (SER)
 
+Status verified: 0.91.1 working tree (2026-10-03)
+
 ## Implemented method
 
 SesAtlas uses the local Emotion2Vec+ classifier through FunASR. The CPU profile selects the

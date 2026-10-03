@@ -1,5 +1,7 @@
 # REST API, web interface and configuration
 
+Status verified: 0.91.1 working tree (2026-10-03)
+
 ## Persistent background jobs
 
 Heavy analysis, enrollment and bulk jobs are stored as a job record in the SQLite table at
@@ -298,9 +300,10 @@ guilty key (422). The fields derive from the `ApplicationConfig` schema
 
 `app.mode` is **not offered** in the form but stays in the schema: no code path reads it and
 strict validation rejects unknown keys, so withheld-and-saved is safer than deleting it.
-Only two YAML files ship: `config/base.yaml` and `config/application-docker.yaml`; older
-profiles are CLI `--set` override sets on `base.yaml` (see
-[../architecture/configuration.md](../architecture/configuration.md)). `extends: base.yaml`
+Four YAML files ship (`config/base.yaml`, `config/application-docker.yaml`,
+`config/application-callcenter.yaml`, `config/demo.yaml` — the authoritative list is in
+[../architecture/configuration.md](../architecture/configuration.md)); older profile
+names are CLI `--set` override sets on `base.yaml`. `extends: base.yaml`
 still works with deep-merged mappings and wholesale list/scalar replacement.
 
 `api.allowed_data_roots` (default `data/`) bounds what can be registered as a source;
