@@ -11,9 +11,12 @@ catalog revision or vector count differs between database
 ```
 
 This does not mean the speaker data is corrupted. The SQLite database (`paths.database`)
-is the **source of truth** for speaker profiles and references. `speakers.faiss` and its
-sidecar files (`.centroids`, `.binary`, `.centroid-binary`, `.meta.json`) are search
-accelerators that can be regenerated from this catalog.
+is the **source of truth** for speaker profiles and references. The search index is four
+regenerable files per model — `speakers.faiss` (reference float index),
+`speakers.faiss.centroids` (profile centroid index), `speakers.faiss.binary` (reference
+binary codes), `speakers.faiss.centroids.binary` (centroid binary codes) — plus the
+`speakers.faiss.json` metadata sidecar that carries the model key, dimension, metric,
+index type, vector counts, `profile_mode`, `catalog_revision` and `scoring_version=3`.
 
 In the example the SQLite catalog revision is 25 while the on-disk index revision is 1;
 there are also 25 profiles and 276 references against only 4 reference vectors and 1

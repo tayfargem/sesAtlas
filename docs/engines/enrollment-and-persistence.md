@@ -84,12 +84,18 @@ is first passed through the VAD·diarization intersection via
 - Personas are ordered by total speech duration; at most `registration_max_personas`
   (default 4) speakers are enrolled, the rest are skipped and a warning is returned.
 - A persona whose total speech stays below `registration_min_persona_speech_seconds`
-  (default 2 s) or `min_reference_speech_seconds` is reported as `SKIPPED` (very short,
-  high-ambiguity moments do not pollute the profile).
+  (default 2 s) or `min_reference_speech_seconds` (default `enrollment.min_reference_speech_seconds`
+  = 2 s) is reported as `SKIPPED` (very short, high-ambiguity moments do not pollute the
+  profile).
 - Re-running the registration (`rerun`) with the same recording id **appends** to the
   existing persona ids (references are appended to the same persona). When an id belongs to
   another recording it falls to a unique `-xxxx` suffix. Centroid aggregation stores no
   reference rows, so there the deterministic identity pattern itself documents ownership.
+  **Caveat:** because the persona numbers follow the speech-duration ranking, a rerun
+  whose clustering changes can rank a *different* person first; that person would then be
+  merged into the previous `_s1`. Review the personas list after re-running a split
+  enrollment — anchoring clusters to previously stored sub-centres before assigning ids
+  is a tracked design option, see `docs/plans/issues.md`.
 - `registration_split_analysis` (default `tail`) selects the window the split analysis uses:
   `tail` reuses the hard-filter window (skips short recordings, reads only the tail); `full`
   analyzes the whole recording. This switch is independent of `hard_filtering`.
@@ -189,7 +195,7 @@ written as `{phone}/{file}`. Unlabelled/mono/unreadable files are skipped as
 The optional **channel-separation mode** (`enrollment.gsm_use_channel_sides: true`) is the
 legacy behaviour. Left/right channels are separated by a majority vote across the folder;
 valid recordings collect into the `{phone}_left_{role}` and `{phone}_right_{role}` speakers.
-Recordings with `|correlation| >=` `gsm_max_correlation` count as `CROSSTALK`, files with
+Recordings with `|correlation| >=` `gsm_max_correlation` (default `0.95`) count as `CROSSTALK`, files with
 two or fewer channels as `MONO`, unreadable ones as `ERROR`. When the
 `audio.min_file_duration_seconds` / `audio.min_file_size_bytes` pre-flight rules apply,
 skipped recordings are written into the report with `TOO_SHORT` / `SMALL_FILE` status (a
@@ -280,16 +286,21 @@ The segment embeddings of one reference file are averaged with speech-duration w
 reference_centroid = normalize(sum(duration_i × embedding_i) / sum(duration_i))
 ```
 
-The different reference centroids are averaged with speech-duration weights and normalized
-again:
+The different selected reference embeddings are averaged with **quality-score weights**
+(the same active subset used for search) and normalized again:
 
 ```text
-speaker_profile = normalize(sum(reference_duration_i × reference_centroid_i) / total_duration)
+speaker_profile = normalize(Σ(quality_i × reference_centroid_i) / Σ quality_i)
 ```
 
-This design prevents splitting one recording into many short files from artificially
-increasing the profile's weight. Weighting by quality score, SNR or model uncertainty is a
-possible alternative, but it needs a reliable quality measure and calibration.
+In `aggregation=centroid` mode there is no reference-level step at all: the usable
+segment embeddings are aggregated once, weighted by speech duration, and stored as the
+single speaker centroid. The reference-level quality weighting then applies separately in
+`multi_reference`/`sub_center` modes, where re-enrollment appends references and
+`select_active_references` recomputes both the active set and the centroid from it.
+Because the two levels weigh different things, one long GSM call does not dominate a
+multi-reference profile (quality gates first), and file splitting does not inflate it
+(the active-set selection and the quality weights cap that).
 
 `enrollment.aggregation=multi_reference` stores the reference embeddings, determines the
 active subset with quality/diversity selection, and combines reference + centroid evidence
@@ -346,10 +357,12 @@ other than `aggregation=sub_center`, the stored sub-centres are cleared with
 | `metadata` | `schema_version` and `catalog_revision` |
 
 Embeddings are stored as little-endian `float32` BLOBs protected by BLOB SHA-256. The schema
-version is `5`; version-4 databases only gain extra columns and new tables (on version 3,
-`speaker_sub_centers` is added safely — sub-centres are generated automatically from the
-active references at the first `sub_center`-mode start). The SQLite file is never added to
-Git; it holds biometric profiles.
+version is `5`. Upgrades are additive and applied at open time (`database.py:_migrate`):
+a missing `extraction_config` / `config_fingerprint` on `speaker_profiles` and
+`speaker_references`, a missing `snr_db` or `source_relative_path` / `data_source_id` /
+`data_source_name` on `speaker_references`, a missing `speaker_type` on `speakers`, and
+missing tables such as `speaker_sub_centers` are added in place; no rows are dropped. The
+SQLite file is never added to Git; it holds biometric profiles.
 
 `source_relative_path` is the audio's POSIX-style path relative to the source root; on a
 reference that did not come from a registered source (CLI, upload) all three columns are
@@ -403,7 +416,12 @@ The side panel marks the `catalog` entry, because the operator arrives from ther
 ## Re-enrollment and model safety
 
 Enrollment with the same external ID and the same `model_key` atomically replaces the profile
-and the sample metadata. A different model is a separate profile row. One model's embedding is
+and the sample metadata. In `aggregation=centroid` mode the fit also clears the speaker's
+reference rows (`speaker_references` / sub-centres are recomputed); in
+`multi_reference`/`sub_center` modes re-enrollment **appends** references and
+`select_active_references` re-selects the active set and recomputes the centroid — the old
+references are not purged, so a re-enrollment cannot silently drop stored samples. A
+different model is a separate profile row. One model's embedding is
 never converted into another model's space; switching models requires re-enrollment.
 
 Deletion is a soft delete setting `speakers.active=0`, after which the search index is rebuilt
