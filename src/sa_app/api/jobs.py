@@ -77,6 +77,14 @@ class JobHandle:
         self._lock = threading.Lock()
         self._condition = threading.Condition(self._lock)
 
+    def claim_ownership(self) -> None:
+        """
+        Claim ownership of this job handle by setting the owner thread ID.
+        If already owned by the current thread, this is a no-op.
+        """
+        if threading.get_ident() != self.owner_ident:
+            self.owner_ident = threading.get_ident()
+
     def _persist(self) -> None:
         if self._store is not None:
             self._store.save(self.job_id, self.request_id, self.kind, self.snapshot())

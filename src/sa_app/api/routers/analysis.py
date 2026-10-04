@@ -89,6 +89,7 @@ def _run_analysis_batch(
     source can serve its own files, turns each label into the playable URL
     the progress card offers for the file under processing.
     """
+    handle.claim_ownership()
     results: list[dict[str, Any]] = []
     for label, path in entries:
         handle.checkpoint()

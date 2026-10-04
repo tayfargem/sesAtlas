@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.91.4] - 2026-10-04
+
+- fix: Hand durable job ownership to the worker thread. Async endpoints begin jobs on the event-loop thread while run_in_threadpool workers and background tasks run the heavy work elsewhere, so a worker that died mid-job left the single slot wedged behind JOB_BUSY: the wedge watch still saw the alive event-loop owner. JobHandle.claim_ownership moves the watched owner to the executing thread (a no-op when already owned), and the analysis batch, the UI background workers and the enrollment threadpool dispatches claim it at entry. Tests cover the same-thread no-op, release after the claimed worker dies, and JOB_BUSY while it lives.
+
 ## [0.91.3] - 2026-10-04
 
 - test: Parallel-execution verification tests and the session issue log. Session 1 of the review plan: E2E verification of the warm inference worker pool on CPU (happy path, concurrency, kill/timeout/shutdown semantics, cross-executor payload parity) with findings recorded in ISSUES.md, plus targeted unit tests for the uncovered parallel blocks: unmapped domain-error wrapping, dead-worker recycling and the kept-dying retry, the real worker protocol (empty and malformed lines, single-sample audio, EOF shutdown), run_inference slot semantics, JobHandle terminal-state controls, JobStore lookups, the torch-missing CUDA probe, and ServiceState failure recovery and close-with-active-lease.

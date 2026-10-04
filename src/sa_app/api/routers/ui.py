@@ -1464,6 +1464,7 @@ def _enroll_page(
 def _run_ui_enrollment(app: Any, source_id: str, payload: dict[str, Any], handle: Any) -> None:
     """Run a source enrollment after the response and persist its result."""
 
+    handle.claim_ownership()
     state = app.state.service_state
     manager = app.state.job_manager
     try:
@@ -1499,6 +1500,7 @@ def _run_ui_analysis(
 ) -> None:
     """Run one source-relative analysis operation after the response."""
 
+    handle.claim_ownership()
     state = app.state.service_state
     manager = app.state.job_manager
     try:
@@ -2883,6 +2885,7 @@ _BENCHMARK_JOB_REGION = "benchmark-job-region"
 def _run_ui_benchmark(app: Any, dataset_path: str, options: dict[str, Any], handle: Any) -> None:
     """Run one dashboard benchmark after the response and finish its job."""
 
+    handle.claim_ownership()
     state = app.state.service_state
     manager = app.state.job_manager
     try:
