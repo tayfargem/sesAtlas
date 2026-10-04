@@ -295,6 +295,59 @@ def test_job_manager_snapshot_releases_wedged_slot_and_marks_it_failed(tmp_path)
     assert snapshot["error"] == "Job was wedged by a dead worker thread and has been released"
 
 
+def test_job_handle_claim_ownership_is_noop_for_current_owner():
+    handle = JobHandle("enroll", 1)
+    owner = handle.owner_ident
+
+    handle.claim_ownership()
+    handle.claim_ownership()
+
+    assert handle.owner_ident == owner
+
+
+def test_job_manager_releases_slot_after_handoff_to_dead_worker():
+    manager = JobManager()
+    handle = manager.begin("benchmark", 3)
+    claimed = threading.Event()
+
+    def worker() -> None:
+        handle.claim_ownership()
+        claimed.set()
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    assert claimed.wait(timeout=5), "worker must claim ownership"
+    thread.join(timeout=5)
+    assert thread.is_alive() is False
+
+    fresh = manager.begin("enroll", 1)
+    assert fresh.snapshot()["kind"] == "enroll"
+    manager.finish()
+
+
+def test_job_manager_keeps_slot_while_claimed_worker_is_alive():
+    manager = JobManager()
+    handle = manager.begin("benchmark", 3)
+    claimed = threading.Event()
+    release = threading.Event()
+
+    def worker() -> None:
+        handle.claim_ownership()
+        claimed.set()
+        release.wait(timeout=5)
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    assert claimed.wait(timeout=5), "worker must claim ownership"
+
+    with pytest.raises(JobBusyError):
+        manager.begin("enroll", 1)
+
+    release.set()
+    thread.join(timeout=5)
+    manager.finish()
+
+
 def test_job_handle_control_calls_on_terminal_states_change_nothing():
     handle = JobHandle("enroll", 1)
     handle.complete()

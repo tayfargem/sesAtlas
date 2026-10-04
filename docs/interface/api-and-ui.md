@@ -14,8 +14,10 @@ are never written to the snapshot.
 
 The single job slot is watched: a handle whose owning thread has died is released at the
 next `begin` or progress poll and reported `failed`, so a lost worker cannot wedge every
-later heavy operation behind `JOB_BUSY`. Still-running rows left by a previous process are
-marked `failed` when the store opens after a restart.
+later heavy operation behind `JOB_BUSY`. Async endpoints hand the handle to the worker
+thread that runs the heavy work (`JobHandle.claim_ownership`, a no-op when already
+owned), so the watched owner is the thread that can actually die mid-job. Still-running
+rows left by a previous process are marked `failed` when the store opens after a restart.
 
 The `sa_app.api.audit` logger also writes every HTTP request as a JSON audit record
 (`requestId`, method, path, status, duration, `jobId` when present). Records contain no

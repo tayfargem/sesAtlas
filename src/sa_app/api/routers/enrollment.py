@@ -41,6 +41,8 @@ from sa_core.exceptions import (
 )
 from sa_core.utils.speaker_ids import generate_unique_speaker_id
 from sa_speaker.enrollment import (
+    BatchEnrollmentEntry,
+    EnrollmentService,
     analyze_gsm_folder,
     analyze_named_gsm_folder,
     enroll_batch,
@@ -53,6 +55,7 @@ from sa_speaker.enrollment import (
     serialize_gsm_report,
     write_gsm_csv_report,
 )
+from sa_speaker.types import BatchEnrollmentResult, RecordingEnrollmentResult
 
 router = APIRouter()
 
@@ -68,6 +71,27 @@ def _checkpoint_advance(handle: JobHandle, done: int, total: int, current: str) 
 def _checkpoint_update(handle: JobHandle, done: int, total: int, current: str) -> None:
     handle.checkpoint()
     handle.update(done=done, total=total, current=current)
+
+
+def _run_enroll_batch(
+    handle: JobHandle,
+    service: EnrollmentService,
+    entries: list[BatchEnrollmentEntry],
+    source: str,
+) -> BatchEnrollmentResult:
+    handle.claim_ownership()
+    return enroll_batch(service, entries, source, progress_cb=partial(_checkpoint_advance, handle))
+
+
+def _run_enroll_recording(
+    handle: JobHandle,
+    service: EnrollmentService,
+    recording_id: str,
+    path: Path,
+    display_name: str | None,
+) -> RecordingEnrollmentResult:
+    handle.claim_ownership()
+    return service.enroll_recording(recording_id, path, display_name=display_name)
 
 
 def _resolve_process_source(request: Request, source: dict[str, Any]) -> Path:
@@ -257,11 +281,11 @@ async def _run_batch_enrollment(
         handle.update(done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll")
         runtime = current_services(state)
         result = await run_in_threadpool(
-            enroll_batch,
+            _run_enroll_batch,
+            handle,
             runtime.enrollment,
             entries,
             source,
-            progress_cb=partial(_checkpoint_advance, handle),
         )
         return serialize(result)
 
@@ -288,10 +312,12 @@ async def enroll_recording_endpoint(
             if not effective_id:
                 raise HTTPException(status_code=422, detail="recording_id is required")
             result = await run_in_threadpool(
-                current_services(state).enrollment.enroll_recording,
+                _run_enroll_recording,
+                handle,
+                current_services(state).enrollment,
                 effective_id,
                 path,
-                display_name=display_name,
+                display_name,
             )
             return serialize(result)
     except (EnrollmentValidationError, SpeakerRecognitionError) as exc:
