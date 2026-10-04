@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from sa_core.exceptions import ModelUnavailableError
@@ -21,3 +23,10 @@ def test_explicit_unavailable_cuda_is_rejected(monkeypatch):
 
     with pytest.raises(ModelUnavailableError, match="CUDA-enabled PyTorch"):
         device.resolve_device("cuda")
+
+
+def test_cuda_is_available_is_false_when_torch_cannot_be_imported(monkeypatch):
+    # A None entry makes `import torch` raise ImportError inside the helper.
+    monkeypatch.setitem(sys.modules, "torch", None)
+
+    assert device.cuda_is_available() is False

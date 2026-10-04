@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.91.3] - 2026-10-04
+
+- test: Parallel-execution verification tests and the session issue log. Session 1 of the review plan: E2E verification of the warm inference worker pool on CPU (happy path, concurrency, kill/timeout/shutdown semantics, cross-executor payload parity) with findings recorded in ISSUES.md, plus targeted unit tests for the uncovered parallel blocks: unmapped domain-error wrapping, dead-worker recycling and the kept-dying retry, the real worker protocol (empty and malformed lines, single-sample audio, EOF shutdown), run_inference slot semantics, JobHandle terminal-state controls, JobStore lookups, the torch-missing CUDA probe, and ServiceState failure recovery and close-with-active-lease.
+
 ## [0.91.2] - 2026-10-03
 
 - docs: Reference documents carry Status verified stamps. Every content document in architecture/, engines/ and interface/ now names the release it was checked against (0.91.1 working tree: engines via the cross-document review, architecture and interface re-verified today); known-limitations updates its stamp after the 0.89.4-0.91.0 changes; api-and-ui.md's stale claim that only two YAML files ship now lists the four shipped profiles; the resolved issue is removed from plans/issues.md.

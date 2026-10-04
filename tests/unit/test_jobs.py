@@ -293,3 +293,29 @@ def test_job_manager_snapshot_releases_wedged_slot_and_marks_it_failed(tmp_path)
     assert snapshot is not None
     assert snapshot["state"] == "failed"
     assert snapshot["error"] == "Job was wedged by a dead worker thread and has been released"
+
+
+def test_job_handle_control_calls_on_terminal_states_change_nothing():
+    handle = JobHandle("enroll", 1)
+    handle.complete()
+
+    handle.pause()
+    assert handle.snapshot()["state"] == "completed"
+    handle.resume()
+    assert handle.snapshot()["state"] == "completed"
+
+    handle.stop()
+    handle.stop()
+    final = handle.snapshot()
+    assert final["state"] == "cancelled"
+    assert final["paused"] is False
+
+
+def test_job_handle_update_with_empty_current_keeps_the_previous_file():
+    handle = JobHandle("analysis", 2, current="first.wav")
+
+    handle.update(current="", done=1)
+
+    snapshot = handle.snapshot()
+    assert snapshot["currentFile"] == "first.wav"
+    assert snapshot["done"] == 1

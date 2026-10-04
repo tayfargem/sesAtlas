@@ -2,6 +2,8 @@ from importlib import import_module
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from sa_app.api.app import ServiceState
 from sa_app.config.assembly import ApplicationConfig
 
@@ -69,5 +71,39 @@ def test_apply_defers_close_until_active_lease_finishes(monkeypatch):
         assert leased is previous
         state.apply(updated)
         previous.close.assert_not_called()
+
+    previous.close.assert_called_once_with()
+
+
+def test_get_records_failure_and_raises_then_recovers(monkeypatch):
+    state = ServiceState(ApplicationConfig())
+    attempts: list[int] = []
+    sentinel = SimpleNamespace(close=Mock())
+
+    def flaky(config, **kwargs):  # type: ignore[no-untyped-def]
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise RuntimeError("model load failed")
+        return sentinel
+
+    monkeypatch.setattr(api_module, "create_services", flaky)
+    with pytest.raises(RuntimeError, match="model load failed"):
+        state.get()
+    assert state.error == "model load failed"
+
+    # The next caller retries construction instead of caching the failure.
+    assert state.get() is sentinel
+    assert state.error is None
+
+
+def test_close_with_active_lease_defers_until_the_lease_ends():
+    state = ServiceState(ApplicationConfig())
+    previous = SimpleNamespace(close=Mock(), embedder=SimpleNamespace(model_key="campplus"))
+    state.services = previous
+
+    with state.lease():
+        state.close()
+        previous.close.assert_not_called()
+        assert state.services is None
 
     previous.close.assert_called_once_with()
