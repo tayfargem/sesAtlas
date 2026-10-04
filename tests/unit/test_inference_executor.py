@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from sa_app.api import inference_executor as executor_module
 from sa_app.api.inference_executor import (
     InferenceCrashError,
     InferenceRequest,
@@ -40,6 +42,7 @@ from sa_speaker.types import (
     ProcessingResult,
     SpeakerResult,
 )
+from sa_stt import STTResult, TranscriptSegment
 
 
 def _request(**overrides) -> InferenceRequest:
@@ -128,6 +131,80 @@ def test_subprocess_signal_death_described():
 def test_subprocess_timeout_kills_child():
     with pytest.raises(InferenceTimeoutError, match="0.3s timeout"):
         _run(_script("import time; time.sleep(30)"), timeout=0.3)
+
+
+def test_unmapped_domain_error_type_is_wrapped_as_crash():
+    """Documents the executor divergence for unmapped domain errors.
+
+    SpeakerNotFoundError is not in the executor's domain-error map, so the
+    subprocess executor wraps it as InferenceCrashError (503 INFERENCE_CRASH)
+    while the inline executor maps it to 404. The wrapped outcome also
+    recycles a healthy worker, which the warm-recycle test below covers.
+    """
+    with pytest.raises(InferenceCrashError, match="SpeakerNotFoundError"):
+        _run(
+            _script(
+                _serve_once(
+                    "{'ok': False, 'error': {'type': 'SpeakerNotFoundError', "
+                    "'message': 'no active profile'}}"
+                )
+            )
+        )
+
+
+def test_dead_pool_worker_is_recycled_for_the_next_request():
+    command = _script(_SERVING_COUNTER)
+
+    assert _run(command)["served"] == 1
+    with executor_module._pool_lock:
+        worker = executor_module._pool
+    assert worker is not None
+    worker.kill()
+    deadline = time.monotonic() + 10
+    while worker.alive and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert worker.alive is False
+
+    # The pool notices the dead worker, shuts it down and spawns a replacement
+    # that answers from a fresh counter.
+    assert _run(command)["served"] == 1
+
+
+def test_repeatedly_dead_worker_reports_kept_dying(monkeypatch):
+    shutdowns: list[str] = []
+
+    class DeadWorker:
+        def __init__(self, worker_command, config):  # type: ignore[no-untyped-def]
+            self.command = tuple(worker_command)
+
+        @property
+        def alive(self) -> bool:
+            return False
+
+        def idle_for(self) -> float:
+            return 0.0
+
+        def run(self, request, *, timeout_seconds):  # type: ignore[no-untyped-def]
+            raise AssertionError("a dead worker must never serve a request")
+
+        def shutdown(self) -> None:
+            shutdowns.append("shutdown")
+
+    monkeypatch.setattr(executor_module, "_WarmWorker", DeadWorker)
+    with pytest.raises(InferenceCrashError, match="kept dying"):
+        executor_module._warm_run(
+            _request(),
+            config=ApplicationConfig(),
+            timeout_seconds=5,
+            worker_command=["unused"],
+            idle_seconds=900,
+        )
+    assert shutdowns == ["shutdown", "shutdown"]
+
+
+def test_exit_and_signal_descriptions():
+    assert executor_module._describe_exit(3) == "exit code 3"
+    assert executor_module._describe_exit(-11) == "SIGSEGV"
 
 
 _SERVING_COUNTER = (
@@ -276,6 +353,25 @@ def test_dispatch_emotion_and_transcribe_unavailable():
         run_operation("emotion", _StubRuntime(), "a.wav")
     with pytest.raises(ModelUnavailableError, match="disabled"):
         run_operation("transcribe", _StubRuntime(), "a.wav")
+
+
+def test_dispatch_transcribe_serializes_result_and_artifacts():
+    result = STTResult(
+        text="merhaba",
+        segments=[TranscriptSegment(0.0, 1.2, "merhaba", 0.9)],
+        language="tr",
+        model_name="fake",
+    )
+    transcription = SimpleNamespace(
+        transcribe=lambda path, source_name: (result, {"transcript": "out.json"})
+    )
+    payload = run_operation(
+        "transcribe", _StubRuntime(transcription=transcription), "a.wav", filename="a.wav"
+    )
+    assert payload["transcript"]["text"] == "merhaba"
+    assert payload["transcript"]["segments"][0]["startSeconds"] == 0.0
+    assert payload["transcript"]["segments"][0]["confidence"] == 0.9
+    assert payload["artifacts"] == {"transcript": "out.json"}
 
 
 def test_dispatch_emotion_enabled():

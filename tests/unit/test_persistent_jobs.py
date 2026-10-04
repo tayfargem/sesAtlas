@@ -80,3 +80,9 @@ def test_job_store_fail_orphans_marks_running_rows_from_a_dead_process(tmp_path)
     assert orphaned["state"] == "failed"
     assert orphaned["error"] == "Job was interrupted by an application restart"
     assert store.get(done.job_id)["state"] == "completed"
+
+
+def test_job_store_get_returns_none_for_unknown_id(tmp_path):
+    store = JobStore(tmp_path / "jobs.db")
+
+    assert store.get("no-such-job") is None
