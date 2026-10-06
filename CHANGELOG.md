@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.91.6] - 2026-10-07
+
+- fix: Surface centroid re-enrollment replaces and honor the rebuild flag. Centroid aggregation replaces the stored voiceprint with the current run's audio; the enrollment result now warns how many previously stored samples stopped contributing instead of dropping them silently. The centroid path also honors rebuild_index=False so batch enrollment rebuilds the search index once at the end instead of once per speaker.
+
 ## [0.91.5] - 2026-10-07
 
 - fix: Isolate the worker protocol channel and map every domain error. The inference worker now duplicates the protocol pipe onto a private handle and reroutes fd 1 to stderr, so third-party prints (funasr et al.) can never corrupt the newline-JSON protocol (ISSUES S1-1); boot failures report their typed error through the protocol instead of dying as INFERENCE_CRASH (S1-4). The executor's domain-error map is built from every SpeakerRecognitionError subclass and restores typed attributes, so unmapped errors no longer wrap as crashes that recycle a healthy worker (S1-2).

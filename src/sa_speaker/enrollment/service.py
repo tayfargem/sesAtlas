@@ -1,6 +1,7 @@
 import logging
 import shutil
 from collections.abc import Iterator, Sequence
+from contextlib import suppress
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
@@ -865,6 +866,17 @@ class EnrollmentService:
                 (item["path"].name, item["audio_hash"], item["speech_seconds"])
                 for item in processed
             ]
+            if isinstance(self.repository, SpeakerRepository):
+                # Centroid aggregation replaces the stored voiceprint: the new
+                # profile is derived from this run's audio alone, so surface
+                # the dropped evidence instead of replacing it silently.
+                with suppress(SpeakerNotFoundError):
+                    previous = self.repository.get_profile(speaker_id, self.embedder.model_key)
+                    warnings.append(
+                        "centroid aggregation replaces the previous voiceprint: "
+                        f"{previous.reference_count} previously stored sample(s) "
+                        "no longer contribute to this speaker's profile"
+                    )
             profile = self.repository.upsert_profile(
                 speaker_id,
                 display_name,
@@ -877,7 +889,8 @@ class EnrollmentService:
             )
             if isinstance(self.repository, SpeakerRepository):
                 self.repository.delete_references(speaker_id, self.embedder.model_key)
-                self.rebuild_search_index()
+                if rebuild_index:
+                    self.rebuild_search_index()
             else:
                 self.search.add_or_update(profile)
                 if hasattr(self.search, "revision"):

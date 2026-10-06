@@ -23,6 +23,7 @@ from sa_speaker.config import (
     extract_extraction_config,
 )
 from sa_speaker.enrollment.service import EnrollmentService
+from sa_speaker.persistence import SpeakerRepository
 from sa_speaker.types import SpeakerProfile
 
 
@@ -46,7 +47,7 @@ def _profile() -> SpeakerProfile:
     )
 
 
-def _build_service(tmp_path, config, streams, segments):
+def _build_service(tmp_path, config, streams, segments, repository=None):
     preprocessor = MagicMock()
     preprocessor.preprocess.side_effect = lambda audio, **kwargs: audio
     preprocessor.streams.return_value = streams
@@ -55,7 +56,8 @@ def _build_service(tmp_path, config, streams, segments):
     embedder = MagicMock()
     embedder.model_key = "unit_test"
     embedder.embed.return_value = np.array([1.0, 0.0], dtype=np.float32)
-    repository = MagicMock()
+    if repository is None:
+        repository = MagicMock()
     repository.catalog_revision = 7
     repository.upsert_profile.return_value = _profile()
     search = MagicMock()
@@ -77,6 +79,7 @@ def _enrollment_config(
     minimum=0.1,
     maximum=10.0,
     spread_sampling=None,
+    aggregation=None,
 ):
     if "min_total_speech_seconds" in EnrollmentConfig.model_fields:
         kwargs = dict(
@@ -86,6 +89,8 @@ def _enrollment_config(
         )
         if spread_sampling is not None:
             kwargs["spread_sampling"] = spread_sampling
+        if aggregation is not None:
+            kwargs["aggregation"] = aggregation
         return EnrollmentConfig(**kwargs)
     return EnrollmentConfig(
         min_reference_count=1,
@@ -446,3 +451,37 @@ def test_with_audio_config_keeps_hard_filter_fold_precedence(demo_config, tmp_pa
     assert effective.min_file_duration_seconds == 9.0
     assert effective.analysis_window_origin == "tail"
     assert effective.analysis_window_seconds == 4.0
+
+
+def test_centroid_reenrollment_warns_and_honors_rebuild_flag(tmp_path, monkeypatch):
+    """Centroid aggregation replaces the stored voiceprint, so a re-enrollment
+    must say so in its warnings instead of dropping the previous evidence
+    silently, and ``rebuild_index=False`` must suppress the per-speaker index
+    rebuild (the batch caller rebuilds once at the end)."""
+    audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
+    stream = AudioStream("mono", audio.samples[0], 16000)
+    repository = MagicMock(spec=SpeakerRepository)
+    service, repository, _ = _build_service(
+        tmp_path,
+        _enrollment_config(aggregation="centroid"),
+        [stream],
+        [SpeechSegment(0.0, 0.5)],
+        repository=repository,
+    )
+    repository.get_profile.return_value = _profile()
+    rebuild = MagicMock()
+    monkeypatch.setattr(service, "rebuild_search_index", rebuild)
+    source = tmp_path / "reference.wav"
+    source.write_bytes(b"reference-audio")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll("CUSTOMER_001", [source], rebuild_index=False)
+
+    assert any("replaces the previous voiceprint" in item for item in result.warnings)
+    assert any("1 previously stored sample" in item for item in result.warnings)
+    rebuild.assert_not_called()
+    repository.delete_references.assert_called_once_with("CUSTOMER_001", "unit_test")
+
+    service.enroll("CUSTOMER_001", [source])
+
+    rebuild.assert_called_once()
