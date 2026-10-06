@@ -170,12 +170,20 @@ speaker-recognition --config config/base.yaml \
   ser-benchmark --manifest data/manifests/ser.csv
 ```
 
-### Docker (unchanged file, env relocation)
+### Docker (deployment profile, env relocation + hardening)
 
 ```bash
 docker run --rm -p 8000:8000 -v "$PWD/models:/models" -v "$PWD/data:/data" speaker-recognition-poc
 # inside image: SPEAKER_CONFIG=/app/config/application-docker.yaml (paths via SPEAKER_DATA_DIR/MODEL_DIR)
 ```
+
+The container profile is hardened deliberately, unlike the local-first `base.yaml`:
+
+- `api.auth_required: true` — every request except `/health`, `/ready`, `/docs`
+  and `/openapi.json` must carry `Authorization: Bearer $SESATLAS_API_TOKEN`.
+  With the env var unset the server starts but answers 401 (fail closed).
+- `api.rate_limit_requests: 100` per client per 60 s window — the limiter is
+  off (`0`) in `base.yaml`; raise it for API-heavy consumers.
 
 ### GUI persistence
 

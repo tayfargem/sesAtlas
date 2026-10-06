@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.92.1] - 2026-10-07
+
+- fix: Align schema defaults with base.yaml, repair model comparison keys, harden the docker profile. Three default repairs. (1) audio.max_duration_seconds schema default 25->300 matches the shipped base.yaml policy and stops bare AudioConfig users from hitting a restrictive 25s reject at enrollment scope; emotion.enabled defaults to true, fixing the only section whose code default contradicted base.yaml; the permissive min-file gates stay and are now documented as deliberate (pinned by test_audio_model_defaults_are_conservative). (2) compare_models passed embedding.model='default', which the campplus/ecapa embedders reject, so the builtin model comparison crashed before running; it now selects the canonical variants 3dspeaker_16k / speechbrain_voxceleb. (3) application-docker.yaml turns on bearer auth (fail closed: unset SESATLAS_API_TOKEN answers 401, health endpoints exempt) and a 100 req/min per-client rate limit, keeping base.yaml local-first; the faiss nlist/nprobe field descriptions now carry the sqrt(N) scaling rule.
+
 ## [0.92.0] - 2026-10-07
 
 - feat: Calibrate the default verification thresholds on Turkish trials. scripts/calibrate_threshold.py at a 1% target FAR on VoxForge Turkish trials (312 same / 320 different pairs, campplus_3dspeaker_16k, EER 0.32%) replaces the guessed verification defaults: cosine 0.70->0.54, l2 0.613->0.52, hamming 0.70->0.685, hybrid 0.82->0.73 (measured FAR 0.63%, FRR 0%, hamming FRR 2.2%); the old 0.70 sat above the EER point and rejected valid pairs. Identification thresholds deliberately stay at the catalog-scale operating point: a 40-speaker benchmark sweep showed the calibrated hybrid 0.73 triples the false-identification rate (8.5%->15.1%) for +1.8pp known recall and the curve is flat 0.80-0.82, so pairwise calibration does not transfer to open-set search. Provenance and the telephony-domain caveat are documented in identification-and-verification.md.

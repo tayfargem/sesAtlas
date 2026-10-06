@@ -48,12 +48,15 @@ class AudioConfig(StrictModel):
     target_sample_rate: int = Field(16000, gt=0)
     channel_mode: Literal["auto", "mono", "split_channels"] = "auto"
     prefer_channel_separation: bool = True
-    max_duration_seconds: float = Field(25.0, gt=0)
+    max_duration_seconds: float = Field(300.0, gt=0)
     over_duration_policy: Literal["reject", "truncate"] = "reject"
     analysis_window_origin: Literal["full", "head", "tail"] = "full"
     analysis_window_seconds: float | None = Field(None, ge=0)
     mono_merge: Literal["mean", "energy_select"] = "mean"
     merge_window_seconds: float = Field(1.0, gt=0)
+    # Schema defaults stay permissive (no gates): operational policy lives in
+    # config/base.yaml (60s / 3MiB there). Pinned by
+    # test_audio_model_defaults_are_conservative.
     min_file_duration_seconds: float = Field(0.0, ge=0)
     min_file_size_bytes: int = Field(0, ge=0)
     skip_policy: Literal["skip", "error"] = "skip"
