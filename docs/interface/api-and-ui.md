@@ -287,6 +287,15 @@ WAV container, resamples to 16 kHz and processes both channels; the buffer is cl
 the result. `{"type":"reset"}` clears without processing, `{"type":"close"}` ends the
 session. This release accepts chunks, but inference runs in batch on `process`.
 
+HTTP middleware never runs for WebSocket connections, so the stream applies the API policy
+itself. With `api.auth_required: true` the handshake must carry
+`Authorization: Bearer <token>` or a `?token=<token>` query parameter (browsers cannot set
+headers on a WebSocket handshake); an unauthorized socket is answered with one
+`{"type":"error","error":"UNAUTHORIZED"}` message and closed with code `4401`. Each
+connection also counts against the per-IP rate limit (`api.rate_limit_requests`); a limited
+socket receives `{"type":"error","error":"RATE_LIMITED","retryAfterSeconds":…}` and close
+code `4429`.
+
 ## Settings endpoints
 
 - `GET /v1/config`: the running config.
@@ -311,7 +320,10 @@ still works with deep-merged mappings and wholesale list/scalar replacement.
 `api.allowed_data_roots` (default `data/`) bounds what can be registered as a source;
 `api.allow_local_file_dialog` (default on) gates the "open folders" picker — close it when
 the UI is exposed to an untrusted network. `api.playback_ttl_seconds` (default 1800) sets the
-upload retention for re-listening. All three apply immediately via Apply/Save.
+upload retention for re-listening, and `api.playback_max_entries` (default 64) caps how many
+uploads are retained at once: the least recently inserted entry is evicted to make room and
+expired entries are swept lazily on every retain, so the store cannot grow without bound
+between restarts. All four apply immediately via Apply/Save.
 
 The main profile uses CAM++ and `embedding.device=auto` (CUDA when the same Python
 environment can actually use it, else CPU). Changing the embedding model rebuilds the index

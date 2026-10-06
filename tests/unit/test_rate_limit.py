@@ -33,7 +33,9 @@ def test_limited_request_reports_retry_after_from_the_oldest_timestamp():
     limiter = RateLimiter()
 
     assert _check(limiter, "a", 100.0, limit=1) is None
-    assert _check(limiter, "a", 110.0, limit=1) == 70
+    # Limited 10s into a 60s window: the oldest timestamp leaves the window
+    # in 50s, so Retry-After is 50 — not 70 (window + age).
+    assert _check(limiter, "a", 110.0, limit=1) == 50
 
 
 def test_clients_are_tracked_independently():

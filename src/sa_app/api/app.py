@@ -1,6 +1,6 @@
-import hmac
 import logging
 import os
+import re
 import time
 import uuid
 from contextlib import asynccontextmanager, contextmanager
@@ -24,6 +24,7 @@ from sa_app.orchestration.services import ApplicationServices, create_services
 from sa_core.utils.request_context import request_id_context
 
 from .audit import emit_audit_event
+from .auth import bearer_authorized, bearer_from_authorization
 from .exception_handlers import register_handlers
 from .inference_executor import shutdown_inference_pool
 from .jobs import JobManager
@@ -42,6 +43,10 @@ from .routers.ui import router as ui_router
 from .runtime import request_lease
 
 logger = logging.getLogger("sa_app.api")
+
+# Client-supplied correlation ids are echoed into logs and audit events, so
+# they must be short, plain ASCII without control characters (log forging).
+_REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 class ServiceState:
@@ -126,7 +131,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     job_store = JobStore(selected.paths.database.with_name("jobs.db"))
     job_store.fail_orphans("Job was interrupted by an application restart")
     job_manager = JobManager(job_store)
-    playback = PlaybackStore(selected.api.playback_ttl_seconds)
+    playback = PlaybackStore(
+        selected.api.playback_ttl_seconds,
+        max_entries=selected.api.playback_max_entries,
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -143,6 +151,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     application.state.data_sources = data_sources
     application.state.playback = playback
     rate_limiter = RateLimiter()
+    application.state.rate_limiter = rate_limiter
 
     @application.middleware("http")
     async def rate_limit_middleware(request: Request, call_next):
@@ -176,10 +185,9 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
             "/docs",
         }:
             return await call_next(request)
-        expected = os.environ.get(state.config.api.auth_token_env, "")
-        authorization = request.headers.get("Authorization", "")
-        supplied = authorization.removeprefix("Bearer ").strip()
-        if not expected or not supplied or not hmac.compare_digest(supplied, expected):
+        expected_check = state.config.api
+        supplied = bearer_from_authorization(request.headers.get("Authorization", ""))
+        if not bearer_authorized(supplied, expected_check):
             return JSONResponse(
                 status_code=401,
                 content={"error": "UNAUTHORIZED", "detail": "A valid bearer token is required"},
@@ -209,7 +217,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @application.middleware("http")
     async def request_id_middleware(request: Request, call_next):
-        request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
+        supplied_id = request.headers.get("X-Request-ID", "")
+        request_id = (
+            supplied_id if _REQUEST_ID_PATTERN.fullmatch(supplied_id) else str(uuid.uuid4())
+        )
         started = time.perf_counter()
         token = request_id_context.set(request_id)
         holder: dict[str, Any] = {}
