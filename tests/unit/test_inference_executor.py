@@ -29,9 +29,12 @@ from sa_app.api.inference_worker import run_operation
 from sa_app.config.assembly import ApplicationConfig
 from sa_app.resources import THREAD_ENV_VARS
 from sa_core.exceptions import (
+    AudioSkippedError,
     InvalidAudioError,
     ModelUnavailableError,
     NoSpeechDetectedError,
+    SearchIndexMismatchError,
+    SpeakerNotFoundError,
 )
 from sa_core.types import (
     DiarizedSegment,
@@ -133,15 +136,14 @@ def test_subprocess_timeout_kills_child():
         _run(_script("import time; time.sleep(30)"), timeout=0.3)
 
 
-def test_unmapped_domain_error_type_is_wrapped_as_crash():
-    """Documents the executor divergence for unmapped domain errors.
-
-    SpeakerNotFoundError is not in the executor's domain-error map, so the
-    subprocess executor wraps it as InferenceCrashError (503 INFERENCE_CRASH)
-    while the inline executor maps it to 404. The wrapped outcome also
-    recycles a healthy worker, which the warm-recycle test below covers.
+def test_speaker_not_found_maps_to_domain_error_not_crash():
+    """S1-2 regression guard: domain errors outside the old hardcoded map
+    (SpeakerNotFoundError and friends) used to be wrapped as
+    InferenceCrashError (503 INFERENCE_CRASH) while the inline executor
+    mapped them to their typed status code, and the wrap also recycled a
+    healthy worker. Every SpeakerRecognitionError subclass must reraise.
     """
-    with pytest.raises(InferenceCrashError, match="SpeakerNotFoundError"):
+    with pytest.raises(SpeakerNotFoundError, match="no active profile"):
         _run(
             _script(
                 _serve_once(
@@ -150,6 +152,31 @@ def test_unmapped_domain_error_type_is_wrapped_as_crash():
                 )
             )
         )
+
+
+def test_domain_error_attributes_survive_the_roundtrip():
+    """Typed attributes (skip code, index-mismatch reason) are serialized by
+    the worker and restored on the reconstructed exception."""
+    with pytest.raises(AudioSkippedError) as skipped:
+        _run(
+            _script(
+                _serve_once(
+                    "{'ok': False, 'error': {'type': 'AudioSkippedError', "
+                    "'message': 'too short', 'code': 'TOO_SHORT'}}"
+                )
+            )
+        )
+    assert skipped.value.code == "TOO_SHORT"
+    with pytest.raises(SearchIndexMismatchError) as mismatch:
+        _run(
+            _script(
+                _serve_once(
+                    "{'ok': False, 'error': {'type': 'SearchIndexMismatchError', "
+                    "'message': 'index diverged', 'reason': 'catalog_divergence'}}"
+                )
+            )
+        )
+    assert mismatch.value.reason == SearchIndexMismatchError.CATALOG_DIVERGENCE
 
 
 def test_dead_pool_worker_is_recycled_for_the_next_request():

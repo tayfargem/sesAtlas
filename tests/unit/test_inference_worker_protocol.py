@@ -8,6 +8,7 @@ shutdown and edge-case inputs are exercised end to end without model weights.
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import queue
 import subprocess
@@ -18,6 +19,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 import soundfile as sf
+
+from sa_app.api import inference_worker as worker_module
+from sa_core.exceptions import ModelUnavailableError
 
 
 class _WorkerProcess:
@@ -144,3 +148,62 @@ def test_worker_exits_cleanly_on_stdin_eof(demo_config, tmp_path):
     proc = _WorkerProcess(demo_config, tmp_path)
     exit_code = proc.close()
     assert exit_code == 0
+
+
+def test_protocol_channel_isolation_moves_stray_stdout_writes_to_stderr():
+    """S1-1 regression guard: fd 1 is the protocol pipe, so a library (funasr)
+    printing to stdout used to corrupt the newline-JSON protocol. After
+    isolation, raw fd-1 writes and Python prints must land on stderr while
+    the protocol handle keeps the pipe clean."""
+    code = (
+        "from sa_app.api.inference_worker import isolate_protocol_channel\n"
+        "import os\n"
+        "protocol = isolate_protocol_channel()\n"
+        "os.write(1, b'stray-native-print\\n')\n"
+        "print('stray-python-print')\n"
+        "protocol.write('{\"ok\": true}\\n')\n"
+        "protocol.flush()\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0
+    assert proc.stdout.strip() == '{"ok": true}'
+    assert "stray-native-print" in proc.stderr
+    assert "stray-python-print" in proc.stderr
+
+
+def test_worker_boot_failure_reports_domain_error_not_crash(monkeypatch, demo_config, tmp_path):
+    """S1-4 regression guard: a boot failure (for example an unavailable model
+    backend) is reported through the protocol channel as a typed error, so the
+    parent maps it to its real status code instead of 503 INFERENCE_CRASH."""
+    snapshot = tmp_path / "boot.config.json"
+    snapshot.write_text(
+        json.dumps({"requestId": "boot", "config": demo_config.model_dump(mode="json")}),
+        encoding="utf-8",
+    )
+    lines: list[str] = []
+
+    class _Protocol:
+        def write(self, text: str) -> None:
+            lines.append(text)
+
+        def flush(self) -> None:
+            pass
+
+    def _fail(config):  # type: ignore[no-untyped-def]
+        raise ModelUnavailableError("CUDA was selected, but the runtime cannot use it")
+
+    monkeypatch.setattr(worker_module, "isolate_protocol_channel", lambda: _Protocol())
+    monkeypatch.setattr(worker_module, "create_services", _fail)
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    exit_code = worker_module.main(["--config", str(snapshot)])
+
+    assert exit_code == 1
+    outcome = json.loads(lines[0])
+    assert outcome["ok"] is False
+    assert outcome["error"]["type"] == "ModelUnavailableError"
+    assert "CUDA" in outcome["error"]["message"]

@@ -44,16 +44,13 @@ from pathlib import Path
 from typing import Any
 
 import sa_app
+import sa_core.exceptions
 from sa_app.config.assembly import ApplicationConfig
 from sa_app.orchestration.services import ApplicationServices
 from sa_app.resources import child_thread_env
 from sa_core.exceptions import (
-    DiarizationError,
-    EmotionAnalysisError,
-    InvalidAudioError,
-    ModelUnavailableError,
     NoSpeechDetectedError,
-    TranscriptionError,
+    SpeakerRecognitionError,
 )
 from sa_core.utils.request_context import request_id_context
 
@@ -88,20 +85,18 @@ class InferenceExecutor(ABC):
 
 
 # Known domain errors the worker can report; anything else is treated as a crash
-# (503) rather than leaking a raw internal exception to the client.
+# (503) rather than leaking a raw internal exception to the client. Every
+# SpeakerRecognitionError subclass is registered by walking sa_core.exceptions,
+# so a new domain error is mapped automatically instead of silently becoming a
+# false INFERENCE_CRASH that recycles a healthy worker.
 _DOMAIN_ERRORS: dict[str, type[Exception]] = {
     cls.__name__: cls
-    for cls in (
-        InvalidAudioError,
-        NoSpeechDetectedError,
-        ModelUnavailableError,
-        DiarizationError,
-        EmotionAnalysisError,
-        TranscriptionError,
-        ValueError,
-        OSError,
-    )
+    for cls in vars(sa_core.exceptions).values()
+    if isinstance(cls, type)
+    and issubclass(cls, SpeakerRecognitionError)
+    and cls.__module__ == "sa_core.exceptions"
 }
+_DOMAIN_ERRORS.update({"ValueError": ValueError, "OSError": OSError})
 
 
 def _tail(text: str, lines: int = 8) -> str:
@@ -154,7 +149,14 @@ def _raise_domain_error(error: dict[str, Any], request: InferenceRequest) -> Non
         )
     if cls is NoSpeechDetectedError:
         raise cls(message, error.get("diagnostics") or {})
-    raise cls(message)
+    raised = cls(message)
+    # Typed attributes the worker serializes alongside the message; absent on
+    # errors that never carry them.
+    for attribute in ("diagnostics", "code", "reason"):
+        value = error.get(attribute)
+        if value is not None:
+            setattr(raised, attribute, value)
+    raise raised
 
 
 class _WarmWorker:
