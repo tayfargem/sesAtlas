@@ -14,7 +14,7 @@ from sa_core.utils.device import DevicePreference
 
 
 class EmotionConfig(StrictModel):
-    enabled: bool = False
+    enabled: bool = True
     provider: Literal["emotion2vec", "fake"] = "emotion2vec"
     model: Literal["emotion2vec_plus_base", "emotion2vec_plus_large"] = "emotion2vec_plus_base"
     device: DevicePreference = "auto"

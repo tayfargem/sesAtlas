@@ -16,10 +16,13 @@ def _select_model(config: ApplicationConfig, key: str) -> None:
         config.embedding.model = key.removeprefix("redimnet2_")
     elif key == "campplus":
         config.embedding.provider = "campplus"
-        config.embedding.model = "default"
+        # Canonical variant name; the embedder resolves it to the snapshot
+        # folder scripts/download_models.py creates (see the model table in
+        # docs/architecture/configuration.md).
+        config.embedding.model = "3dspeaker_16k"
     elif key == "ecapa":
         config.embedding.provider = "ecapa"
-        config.embedding.model = "default"
+        config.embedding.model = "speechbrain_voxceleb"
     elif key == "fake_deterministic":
         config.embedding.provider = "fake"
         config.embedding.model = "deterministic"

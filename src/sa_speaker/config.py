@@ -47,9 +47,20 @@ class FaissConfig(StrictModel):
     index_type: Literal["flat_ip", "ivf_flat", "hnsw"] = "flat_ip"
     use_gpu: bool = False
     nlist: int = Field(
-        64, ge=1, description="IVF cluster count for approximate float/binary indices"
+        64,
+        ge=1,
+        description=(
+            "IVF cluster count for approximate indices; rule of thumb is "
+            "sqrt(N)..4*sqrt(N) for N indexed vectors, so 64 suits catalogs up "
+            "to roughly 10k vectors — grow it with the catalog. Exact flat_ip "
+            "search is unaffected"
+        ),
     )
-    nprobe: int = Field(4, ge=1, description="IVF clusters probed per query")
+    nprobe: int = Field(
+        4,
+        ge=1,
+        description="IVF clusters probed per query; higher improves recall at latency cost",
+    )
 
     @model_validator(mode="after")
     def validate_index_clusters(self) -> "FaissConfig":
