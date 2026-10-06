@@ -152,11 +152,20 @@ class SearchConfig(StrictModel):
 
 
 class IdentificationMetricProfile(StrictModel):
-    similarity_threshold: float = Field(0.7, ge=-1, le=1)
+    similarity_threshold: float = Field(0.70, ge=-1, le=1)
     min_top1_top2_margin: float = Field(0.05, ge=0, le=2)
 
 
 def _identification_profiles() -> dict[str, IdentificationMetricProfile]:
+    # Deliberately NOT the verification-calibrated values: open-set
+    # identification compares a query against the whole catalog, so the
+    # pairwise 1% FAR operating point multiplies across candidates. A
+    # benchmark sweep on the VoxForge Turkish catalog (40 speakers) showed
+    # the calibrated hybrid threshold 0.73 triples the false-identification
+    # rate (8.5% -> 15.1%) for +1.8pp known recall, and the curve is flat
+    # from 0.80 to 0.82. These values stay at the catalog-scale operating
+    # point until identification is recalibrated on target-domain trials.
+    # See docs/engines/identification-and-verification.md.
     return {
         "cosine": IdentificationMetricProfile(similarity_threshold=0.70, min_top1_top2_margin=0.05),
         "l2": IdentificationMetricProfile(similarity_threshold=0.613, min_top1_top2_margin=0.03),
@@ -170,7 +179,7 @@ def _identification_profiles() -> dict[str, IdentificationMetricProfile]:
 class IdentificationConfig(StrictModel):
     enabled: bool = True
     open_set: bool = True
-    similarity_threshold: float = Field(0.7, ge=-1, le=1)
+    similarity_threshold: float = Field(0.70, ge=-1, le=1)
     min_top1_top2_margin: float = Field(0.05, ge=0, le=2)
     metric_profiles: dict[str, IdentificationMetricProfile] = Field(
         default_factory=_identification_profiles
@@ -195,20 +204,24 @@ class IdentificationConfig(StrictModel):
 
 
 class VerificationMetricProfile(StrictModel):
-    similarity_threshold: float = Field(0.7, ge=-1, le=1)
+    similarity_threshold: float = Field(0.54, ge=-1, le=1)
 
 
 def _verification_profiles() -> dict[str, VerificationMetricProfile]:
+    # Calibrated on the VoxForge Turkish trials (312 same / 320 different
+    # pairs, campplus_3dspeaker_16k) at a 1% target FAR — the pairwise
+    # surface verification actually operates on. Identification keeps
+    # separate, higher thresholds; see _identification_profiles.
     return {
-        "cosine": VerificationMetricProfile(similarity_threshold=0.70),
-        "l2": VerificationMetricProfile(similarity_threshold=0.613),
-        "hamming": VerificationMetricProfile(similarity_threshold=0.70),
-        "hybrid": VerificationMetricProfile(similarity_threshold=0.82),
+        "cosine": VerificationMetricProfile(similarity_threshold=0.54),
+        "l2": VerificationMetricProfile(similarity_threshold=0.52),
+        "hamming": VerificationMetricProfile(similarity_threshold=0.685),
+        "hybrid": VerificationMetricProfile(similarity_threshold=0.73),
     }
 
 
 class VerificationConfig(StrictModel):
-    similarity_threshold: float = Field(0.7, ge=-1, le=1)
+    similarity_threshold: float = Field(0.54, ge=-1, le=1)
     metric_profiles: dict[str, VerificationMetricProfile] = Field(
         default_factory=_verification_profiles
     )
