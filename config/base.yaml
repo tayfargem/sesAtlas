@@ -60,7 +60,7 @@ search:
   on_mismatch: fail
   faiss: {index_type: flat_ip, use_gpu: false, nlist: 64, nprobe: 4}
 identification: {enabled: true, open_set: true, similarity_threshold: 0.7, min_top1_top2_margin: 0.05}
-verification: {similarity_threshold: 0.7}
+verification: {similarity_threshold: 0.54}
 enrollment:
   aggregation: multi_reference
   max_sub_centers: 3

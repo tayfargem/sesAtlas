@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.92.0] - 2026-10-07
+
+- feat: Calibrate the default verification thresholds on Turkish trials. scripts/calibrate_threshold.py at a 1% target FAR on VoxForge Turkish trials (312 same / 320 different pairs, campplus_3dspeaker_16k, EER 0.32%) replaces the guessed verification defaults: cosine 0.70->0.54, l2 0.613->0.52, hamming 0.70->0.685, hybrid 0.82->0.73 (measured FAR 0.63%, FRR 0%, hamming FRR 2.2%); the old 0.70 sat above the EER point and rejected valid pairs. Identification thresholds deliberately stay at the catalog-scale operating point: a 40-speaker benchmark sweep showed the calibrated hybrid 0.73 triples the false-identification rate (8.5%->15.1%) for +1.8pp known recall and the curve is flat 0.80-0.82, so pairwise calibration does not transfer to open-set search. Provenance and the telephony-domain caveat are documented in identification-and-verification.md.
+
 ## [0.91.9] - 2026-10-07
 
 - fix: Fix the model-installing Docker build and the benchmark manifest paths. The Dockerfile now copies scripts/model_catalog.py next to download_models.py, so INSTALL_MODELS=true builds no longer die with ModuleNotFoundError; a simulated image-script layout verified both the failure and the fix. The make benchmark targets and the configuration docs point at the tracked data/manifests/test.example.csv instead of the untracked test.csv, so a fresh clone works, and the empty 'Portability and maintenance' section was removed from known-limitations.

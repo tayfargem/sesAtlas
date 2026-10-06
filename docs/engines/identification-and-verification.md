@@ -105,6 +105,29 @@ determined on domain-specific validation data. The contract, the per-metric prof
 startup calibration artifact are documented in
 [similarity-and-search.md](similarity-and-search.md).
 
+## Varsayılan eşiklerin kalibrasyonu
+
+**Verification** eşikleri (cosine 0.54, l2 0.52, hamming 0.685, hybrid 0.73) VoxForge
+Türkçe denemeleri üzerinde `scripts/calibrate_threshold.py --target-far 0.01` ile ölçüldü:
+40 konuşmacıdan 312 aynı / 320 farklı konuşmacı çifti, `campplus_3dspeaker_16k`, EER %0.32
+(hamming %1.74). Hedef operasyon noktası %1 FAR; ölçülen FAR %0.63, FRR %0 (hamming %2.2).
+Eski varsayılan 0.70 EER noktasının (0.595) bile üzerindeydi, yani doğrulama kararları
+gereksiz yere reddediyordu.
+
+**Identification** eşikleri (cosine 0.70, l2 0.613, hamming 0.70, hybrid 0.82) bilinçli
+olarak eski değerlerinde kaldı: açık-küme kimliklendirme sorguyu bütün katalogla
+karşılaştırır, dolayısıyla çift bazlı %1 FAR operasyon noktası aday sayısıyla çarpılır.
+Katalog ölçekli benchmark (40 konuşmacı, 1141 sorgu) kalibre hybrid eşiğinin (0.73) yanlış
+kimliklendirme oranını üçe katladığını (%8.5 → %15.1), 0.80–0.82 aralığında eğrinin düz
+kaldığını gösterdi; kimliklendirme hedef-domain denemeleriyle yeniden kalibre edilene kadar
+katalog ölçekli operasyon noktası korunur. Margin kuralları çift karşılaştırmayla
+ölçülemediği için değişmedi.
+
+**Uyarı — domain kayması:** kalibrasyon kaynağı temiz okuma konuşmasıdır; telefon bandı
+(8 kHz, codec, kanal gürültüsü) benzerlik skorlarını düşürür. Çağrı merkezi dağıtımı için
+kendi telefon denemelerinizle `scripts/calibrate_threshold.py` çalıştırıp eşikleri
+`--set verification...` / `--set identification...` ile güncelleyin.
+
 ## Package boundary
 
 See [README.md](README.md#package-boundary-and-the-speakerengine-facade) for the
