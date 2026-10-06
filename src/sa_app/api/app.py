@@ -27,6 +27,7 @@ from .audit import emit_audit_event
 from .auth import bearer_authorized, bearer_from_authorization
 from .exception_handlers import register_handlers
 from .inference_executor import shutdown_inference_pool
+from .instance_guard import InstanceGuard
 from .jobs import JobManager
 from .persistent_jobs import JobStore
 from .playback import PlaybackStore
@@ -128,6 +129,11 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     selected = config or load_config()
     state = ServiceState(selected)
     data_sources = DataSourceRegistry(selected.paths.data_sources)
+    # Enforce the single-process architecture before anything touches durable
+    # state: a second process would reap this instance's running jobs and
+    # double the warm inference pool.
+    guard = InstanceGuard(selected.paths.database.with_name("api-instance.json"))
+    guard.acquire()
     job_store = JobStore(selected.paths.database.with_name("jobs.db"))
     job_store.fail_orphans("Job was interrupted by an application restart")
     job_manager = JobManager(job_store)
@@ -143,6 +149,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         playback.close()
         state.close()
         shutdown_inference_pool()
+        guard.release()
 
     application = FastAPI(title="SesAtlas", version=__version__, lifespan=lifespan)
     application.state.service_state = state

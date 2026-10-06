@@ -86,3 +86,35 @@ def test_job_store_get_returns_none_for_unknown_id(tmp_path):
     store = JobStore(tmp_path / "jobs.db")
 
     assert store.get("no-such-job") is None
+
+
+def test_job_store_fail_orphans_spares_rows_owned_by_a_live_process(tmp_path):
+    """A running row whose writer process is still alive belongs to another
+    live instance, not to a dead one — reaping it underneath that instance is
+    exactly the corruption the single-instance guard exists to prevent."""
+    import json
+    import subprocess
+    import sys
+
+    worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        store = JobStore(tmp_path / "jobs.db")
+        snapshot = json.dumps({"state": "running", "requestId": "req-live", "kind": "enroll"})
+        with store._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO jobs(job_id, request_id, kind, state, created_at,
+                                 updated_at, snapshot, owner_pid)
+                VALUES ('live-job', 'req-live', 'enroll', 'running', 1.0, 1.0, ?, ?)
+                """,
+                (snapshot, worker.pid),
+            )
+
+        assert store.fail_orphans("restart") == 0
+        assert store.get("live-job")["state"] == "running"
+    finally:
+        worker.kill()
+        worker.wait()
+
+    assert store.fail_orphans("restart") == 1
+    assert store.get("live-job")["state"] == "failed"
