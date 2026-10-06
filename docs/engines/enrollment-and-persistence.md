@@ -419,7 +419,8 @@ The side panel marks the `catalog` entry, because the operator arrives from ther
 
 Enrollment with the same external ID and the same `model_key` atomically replaces the profile
 and the sample metadata. In `aggregation=centroid` mode the fit also clears the speaker's
-reference rows (`speaker_references` / sub-centres are recomputed); in
+reference rows (`speaker_references` / sub-centres are recomputed) and the enrollment result
+carries a warning naming how many previously stored samples stopped contributing; in
 `multi_reference`/`sub_center` modes re-enrollment **appends** references and
 `select_active_references` re-selects the active set and recomputes the centroid — the old
 references are not purged, so a re-enrollment cannot silently drop stored samples. A
