@@ -56,6 +56,10 @@ class ApiConfig(StrictModel):
     allow_local_file_dialog: bool = True
     allowed_data_roots: list[Path] = Field(default_factory=lambda: [Path("data")])
     playback_ttl_seconds: int = Field(1800, gt=0)
+    # Hard cap on concurrently retained playback entries so unauthenticated
+    # clients cannot fill the temp filesystem; the least recently inserted
+    # entry is evicted to make room.
+    playback_max_entries: int = Field(64, ge=1)
     cors_origins: list[str] = Field(default_factory=list)
     rate_limit_requests: int = Field(0, ge=0)
     rate_limit_window_seconds: float = Field(60.0, gt=0)

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.91.7] - 2026-10-07
+
+- fix: Close the websocket auth gap and bound the playback store. HTTP middleware never runs for websockets, so /v1/stream now applies the bearer policy itself (Authorization header or ?token= query parameter, close code 4401) and counts each connection against the per-IP rate limit (close code 4429). The playback store is bounded by the new api.playback_max_entries (default 64) with lazy expiry sweeps, the bearer comparison tolerates non-ASCII input instead of answering 500, X-Request-ID values are sanitized before entering logs and audit events, and the rate limiter reports the correct remaining Retry-After instead of window-plus-age.
+
 ## [0.91.6] - 2026-10-07
 
 - fix: Surface centroid re-enrollment replaces and honor the rebuild flag. Centroid aggregation replaces the stored voiceprint with the current run's audio; the enrollment result now warns how many previously stored samples stopped contributing instead of dropping them silently. The centroid path also honors rebuild_index=False so batch enrollment rebuilds the search index once at the end instead of once per speaker.

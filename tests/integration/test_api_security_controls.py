@@ -80,3 +80,58 @@ def test_bearer_auth_is_opt_in_and_keeps_health_public(demo_config, monkeypatch)
             assert client.get("/health").status_code == 200
         response = client.get("/health", headers={"Origin": "https://other.example"})
         assert "access-control-allow-origin" not in response.headers
+
+
+def test_request_id_header_is_sanitized(demo_config):
+    """A client-controlled X-Request-ID is echoed into logs and audit events,
+    so control characters and oversized values must be replaced, not passed
+    through (log forging)."""
+    from uuid import UUID
+
+    with TestClient(create_app(demo_config)) as client:
+        forged = "x" * 100 + " forged value"
+        response = client.get("/health", headers={"X-Request-ID": forged})
+        echoed = response.headers["x-request-id"]
+        assert echoed != forged
+        UUID(echoed)  # an opaque generated id, not the client's payload
+
+        valid = "operator-correlation-42"
+        assert (
+            client.get("/health", headers={"X-Request-ID": valid}).headers["x-request-id"] == valid
+        )
+
+
+def test_websocket_stream_requires_a_token_when_auth_enabled(demo_config, monkeypatch):
+    """HTTP middleware never runs for websockets, so /v1/stream applies the
+    bearer policy itself: header or ?token= query parameter."""
+    demo_config.api.auth_required = True
+    demo_config.api.auth_token_env = "SESATLAS_TEST_TOKEN"
+    monkeypatch.setenv("SESATLAS_TEST_TOKEN", "secret-value")
+
+    with TestClient(create_app(demo_config)) as client:
+        with client.websocket_connect("/v1/stream") as socket:
+            rejection = socket.receive_json()
+            assert rejection["type"] == "error"
+            assert rejection["error"] == "UNAUTHORIZED"
+
+        with client.websocket_connect("/v1/stream?token=secret-value") as socket:
+            assert socket.receive_json()["type"] == "ready"
+
+        with client.websocket_connect(
+            "/v1/stream", headers={"Authorization": "Bearer secret-value"}
+        ) as socket:
+            assert socket.receive_json()["type"] == "ready"
+
+
+def test_websocket_stream_applies_the_rate_limit(demo_config):
+    demo_config.api.rate_limit_requests = 1
+    demo_config.api.rate_limit_window_seconds = 60
+
+    with TestClient(create_app(demo_config)) as client:
+        with client.websocket_connect("/v1/stream") as socket:
+            assert socket.receive_json()["type"] == "ready"
+        with client.websocket_connect("/v1/stream") as socket:
+            rejection = socket.receive_json()
+            assert rejection["type"] == "error"
+            assert rejection["error"] == "RATE_LIMITED"
+            assert rejection["retryAfterSeconds"] >= 1

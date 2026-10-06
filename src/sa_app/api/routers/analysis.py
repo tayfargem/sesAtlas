@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import tempfile
+import time
 from contextlib import suppress
 from functools import partial
 from pathlib import Path
@@ -36,6 +37,7 @@ from sa_app.api.analysis import (
     resolve_batch_entries,
     validate_json_batch,
 )
+from sa_app.api.auth import bearer_authorized, bearer_from_authorization
 from sa_app.api.helpers import (
     batch_upload_destination,
     ensure_allowed_data_path,
@@ -479,6 +481,45 @@ async def analyze_emotion(request: Request, audio_file: Annotated[UploadFile, Fi
 @router.websocket("/v1/stream")
 async def live_stream(websocket: WebSocket, emotion: bool = False):
     state = websocket.app.state.service_state
+    # HTTP middleware never runs for websockets, so the stream has to apply
+    # the auth and rate-limit policy itself; without this an `auth_required`
+    # deployment would keep full inference open over the socket.
+    settings = state.config.api
+    if settings.auth_required:
+        supplied = bearer_from_authorization(websocket.headers.get("Authorization"))
+        if supplied is None:
+            # Browsers cannot set headers on a WebSocket handshake, so the
+            # token may also arrive as a query parameter.
+            supplied = websocket.query_params.get("token")
+        if not bearer_authorized(supplied, settings):
+            await websocket.accept()
+            await websocket.send_json(
+                {"type": "error", "error": "UNAUTHORIZED", "detail": "A valid token is required"}
+            )
+            await websocket.close(code=4401)
+            return
+    if settings.rate_limit_requests > 0:
+        limiter = websocket.app.state.rate_limiter
+        client = websocket.client.host if websocket.client else "unknown"
+        retry_after = limiter.check(
+            client,
+            time.monotonic(),
+            limit=settings.rate_limit_requests,
+            window_seconds=settings.rate_limit_window_seconds,
+            max_clients=settings.rate_limit_max_clients,
+        )
+        if retry_after is not None:
+            await websocket.accept()
+            await websocket.send_json(
+                {
+                    "type": "error",
+                    "error": "RATE_LIMITED",
+                    "detail": "Too many connections",
+                    "retryAfterSeconds": retry_after,
+                }
+            )
+            await websocket.close(code=4429)
+            return
     await websocket.accept()
     handler = TelephonyLiveStreamHandler(state.config.audio.max_duration_seconds)
     emotion_active = emotion and state.config.emotion.enabled

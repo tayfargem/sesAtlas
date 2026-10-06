@@ -40,13 +40,36 @@ def audio_media_type(suffix: str) -> str:
 
 
 class PlaybackStore:
-    """Retain uploaded audio files under unguessable tokens with a TTL."""
+    """Retain uploaded audio files under unguessable tokens with a TTL.
 
-    def __init__(self, ttl_seconds: int = DEFAULT_TTL_SECONDS):
+    The store is bounded in two dimensions so an unauthenticated client cannot
+    fill the temp filesystem: entries expire after ``ttl_seconds`` and at most
+    ``max_entries`` are retained (the least recently inserted is evicted to
+    make room). Expired entries are also swept lazily on every retain, not
+    only at shutdown.
+    """
+
+    def __init__(self, ttl_seconds: int = DEFAULT_TTL_SECONDS, *, max_entries: int = 64):
         self.ttl_seconds = int(ttl_seconds)
+        self.max_entries = max(int(max_entries), 1)
         self._root = Path(tempfile.mkdtemp(prefix="sesatlas-playback-"))
         self._lock = threading.RLock()
         self._entries: dict[str, tuple[Path, float]] = {}
+
+    def _evict_locked(self) -> None:
+        """Drop expired and overflow entries; the caller holds the lock."""
+        now = time.monotonic()
+        expired = [
+            token
+            for token, (_path, created) in self._entries.items()
+            if now - created > self.ttl_seconds
+        ]
+        for token in expired:
+            self._remove(self._entries.pop(token)[0])
+        while len(self._entries) >= self.max_entries:
+            # dicts preserve insertion order; the first key is the oldest entry.
+            token = next(iter(self._entries))
+            self._remove(self._entries.pop(token)[0])
 
     def retain(self, source: Path) -> str:
         """Copy ``source`` into the store and return its playback token."""
@@ -54,6 +77,7 @@ class PlaybackStore:
         destination = self._root / f"{token}{source.suffix or ''}"
         shutil.copy2(source, destination)
         with self._lock:
+            self._evict_locked()
             self._entries[token] = (destination, time.monotonic())
         return token
 
@@ -67,6 +91,7 @@ class PlaybackStore:
         destination = self._root / token
         shutil.copytree(root, destination)
         with self._lock:
+            self._evict_locked()
             self._entries[token] = (destination, time.monotonic())
         return token
 

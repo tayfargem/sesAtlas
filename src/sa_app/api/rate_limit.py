@@ -35,7 +35,10 @@ class RateLimiter:
                 item for item in self._windows.get(client, []) if item > now - window_seconds
             ]
             if len(timestamps) >= limit:
-                return max(1, int(now - timestamps[0] + window_seconds))
+                # Remaining time until the oldest in-window request expires,
+                # so a client limited `age` seconds into the window waits
+                # `window - age`, not `window + age`.
+                return max(1, int(window_seconds - (now - timestamps[0])))
             timestamps.append(now)
             self._windows.pop(client, None)
             self._windows[client] = timestamps
