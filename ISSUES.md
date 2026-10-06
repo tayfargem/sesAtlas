@@ -52,69 +52,27 @@ conflicts live separately in `docs/plans/issues.md`.
   significant digits across four runs.
 - **CUDA refusal**: inline → 503 `ModelUnavailableError` with the actionable
   "CUDA was selected, but the installed PyTorch runtime cannot use a CUDA
-  GPU" message; subprocess → see S1-4.
+  GPU" message; subprocess → fixed with S1-4 (boot failures now report the
+  typed error through the protocol channel).
 
 ## Session 1 — findings
 
-### 🔴 S1-1 funasr prints to stdout and corrupts the worker protocol
+### 🔴 S1-1 funasr prints to stdout and corrupts the worker protocol — FIXED
 
-With the default configuration (`emotion.enabled: true`), the first emotion
-analysis makes `funasr` (emotion2vec stack) write notice lines to the
-worker child's **stdout** — the same pipe that carries the newline-JSON
-request/response protocol:
+Fixed in the worker-protocol hardening commit: the worker now duplicates the
+protocol pipe onto a private handle at startup and reroutes fd 1 to stderr
+(`isolate_protocol_channel`), so third-party prints can never interleave with
+protocol frames. Regression guard:
+`test_protocol_channel_isolation_moves_stray_stdout_writes_to_stderr`.
 
-```
-Notice: ffmpeg is not installed. torchaudio is used to load audio
-If you want to use ffmpeg backend to load audio, please install it by:
-	sudo apt install ffmpeg # ubuntu
-	# brew install ffmpeg # mac
-funasr version: 1.4.16.
-```
+### 🔴 S1-2 Unmapped domain errors become INFERENCE_CRASH and recycle a healthy worker — FIXED
 
-Source: funasr 1.4.16 (`funasr/utils/load_utils.py` ffmpeg probe and module
-import side effects), reached via `sa_emotion/emotion2vec.py` (`from funasr
-import AutoModel` at first `predict`).
-
-Consequences, all reproduced end-to-end:
-
-1. The parent (`src/sa_app/api/inference_executor.py`, `_WarmWorker.run`)
-   pops a junk line instead of the JSON response → `json.loads` fails →
-   the request fails with 422 `ValueError: Expecting value: line 1 column 1`.
-2. The worker's real response stays queued, so **subsequent requests pop
-   stale lines**: every later operation fails with parse errors, and a
-   request can be answered with the *previous* request's payload — a
-   silent wrong-data path (data integrity).
-3. The corruption persists for the worker's lifetime (no recovery).
-
-The inline executor is unaffected (funasr prints land in the server log, no
-protocol pipe) — the emotion path passes 12/12 inline and breaks in
-subprocess mode.
-
-**Suggested fix direction:** isolate the protocol channel — at worker start,
-redirect the process's real stdout (fd 1) to stderr and serve the newline-JSON
-protocol on a dedicated pipe/handle, so third-party library prints can never
-interleave with protocol frames.
-
-### 🔴 S1-2 Unmapped domain errors become INFERENCE_CRASH and recycle a healthy worker
-
-`_DOMAIN_ERRORS` in `src/sa_app/api/inference_executor.py` (lines 92-104)
-omits `SpeakerNotFoundError`, `SearchIndexMismatchError`,
-`EmbeddingDimensionMismatchError`, `AudioSkippedError`,
-`EnrollmentValidationError` and the `SpeakerRecognitionError` base. When the
-worker reports one of these, `_raise_domain_error` (lines 146-157) wraps it
-as `InferenceCrashError`:
-
-1. **Cross-executor divergence** (reproduced both ways):
-   `POST /v1/verify` with an unknown speaker returns **404
-   `SpeakerNotFoundError`** through the inline executor but **503
-   `INFERENCE_CRASH`** through the subprocess executor.
-2. **Healthy worker killed**: `_warm_run`'s crash handler (lines 336-344)
-   shuts the worker down, so the next request pays a full model reload —
-   observed 66.7s for the request following the 503 versus 0.5s warm.
-
-**Suggested fix direction:** map every `SpeakerRecognitionError` subclass by
-name (or reconstruct by walking `sa_core.exceptions`) and reserve worker
-recycling for actual process death.
+Fixed in the same commit: `_DOMAIN_ERRORS` is now built by walking
+`sa_core.exceptions` for every `SpeakerRecognitionError` subclass, so a new
+domain error is mapped automatically; typed attributes (skip code,
+index-mismatch reason, diagnostics) survive the round trip. Regression
+guards: `test_speaker_not_found_maps_to_domain_error_not_crash` and
+`test_domain_error_attributes_survive_the_roundtrip`.
 
 ### 🟡 S1-3 STT transcripts are not reproducible across runs
 
@@ -129,14 +87,16 @@ logic cannot assume stability.
 **Suggested fix direction:** pin `intra_threads` for the ctranslate2 engine
 (and verify), or document the nondeterminism.
 
-### 🟡 S1-4 CUDA-unavailable boot failure presents as INFERENCE_CRASH in subprocess mode
+### 🟡 S1-4 CUDA-unavailable boot failure presents as INFERENCE_CRASH in subprocess mode — FIXED
 
 With `embedding.device: cuda` on a CPU-only build, the inline executor
 surfaces the clean 503 `ModelUnavailableError`; the subprocess executor's
-worker dies at boot (`create_services` raises before the serve loop), so the
-client gets 503 `INFERENCE_CRASH` with the traceback tail in `detail`.
-Root cause is the same mapping gap as S1-2 (boot-time domain error reported
-as a crash).
+worker died at boot (`create_services` raises before the serve loop), so the
+client got 503 `INFERENCE_CRASH` with the traceback tail in `detail`.
+Fixed with the S1-1/S1-2 hardening: a worker boot failure now writes its
+typed error through the protocol channel before exiting, so the parent maps
+it to the real domain error. Regression guard:
+`test_worker_boot_failure_reports_domain_error_not_crash`.
 
 ### 🟡 S1-5 The headline similarity threshold is dead under the default metric
 

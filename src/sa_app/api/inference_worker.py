@@ -10,6 +10,11 @@ paying a model load per request. Each outcome is either
 ``{"ok": true, "payload": ...}`` or ``{"ok": false, "error": ...}``; a failed
 request never ends the loop, only stdin EOF (or process death) does.
 
+The protocol channel is isolated at startup (:func:`isolate_protocol_channel`):
+the child's real stdout (fd 1) is rerouted to stderr and the protocol is
+served on a duplicate of the original pipe, so third-party libraries that
+print to stdout can never interleave with protocol frames.
+
 A segfault or CUDA abort here can only kill this child process — never the API
 worker that spawned it. ``faulthandler`` is enabled so a native crash still
 reports the Python-level stack on stderr, which the parent captures.
@@ -23,9 +28,10 @@ from __future__ import annotations
 import argparse
 import faulthandler
 import json
+import os
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 import numpy as np
 
@@ -106,9 +112,39 @@ def _json_default(value: Any) -> Any:
     raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
-def _write_line(payload: dict[str, Any]) -> None:
-    sys.stdout.write(json.dumps(payload, default=_json_default) + "\n")
-    sys.stdout.flush()
+def _write_line(handle: TextIO, payload: dict[str, Any]) -> None:
+    handle.write(json.dumps(payload, default=_json_default) + "\n")
+    handle.flush()
+
+
+def isolate_protocol_channel() -> TextIO:
+    """Reserve stdout for the newline-JSON protocol and reroute stray prints.
+
+    Third-party libraries reached during model loads (funasr and friends)
+    print notices to file descriptor 1 — the very pipe that carries the
+    request/response protocol to the parent. One stray line desynchronizes
+    every later request and can answer a request with the previous request's
+    payload. The fix is channel isolation: duplicate the protocol pipe onto a
+    private handle, then point fd 1 at stderr, so library output (written via
+    ``sys.stdout`` or the raw descriptor) can only ever land in the log the
+    parent already captures.
+    """
+    protocol = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    os.dup2(2, 1)
+    return protocol
+
+
+def _error_envelope(exc: Exception) -> dict[str, Any]:
+    return {
+        "ok": False,
+        "error": {
+            "type": type(exc).__name__,
+            "message": str(exc),
+            "diagnostics": getattr(exc, "diagnostics", None),
+            "code": getattr(exc, "code", None),
+            "reason": getattr(exc, "reason", None),
+        },
+    }
 
 
 def _serve_one(runtime: ApplicationServices, line: str) -> dict[str, Any]:
@@ -126,14 +162,7 @@ def _serve_one(runtime: ApplicationServices, line: str) -> dict[str, Any]:
         )
         return {"ok": True, "payload": payload}
     except Exception as exc:  # noqa: BLE001 - the parent maps every failure mode
-        return {
-            "ok": False,
-            "error": {
-                "type": type(exc).__name__,
-                "message": str(exc),
-                "diagnostics": getattr(exc, "diagnostics", None),
-            },
-        }
+        return _error_envelope(exc)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -142,15 +171,24 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="SesAtlas isolated inference worker")
     parser.add_argument("--config", required=True, help="Path to the config snapshot JSON")
     args = parser.parse_args(argv)
+    protocol = isolate_protocol_channel()
     envelope = json.loads(Path(args.config).read_text(encoding="utf-8"))
     config = ApplicationConfig.model_validate(envelope["config"])
     request_id_context.set(str(envelope.get("requestId") or ""))
-    runtime = create_services(config)
+    try:
+        runtime = create_services(config)
+    except Exception as exc:  # noqa: BLE001 - reported through the protocol, not a crash
+        # A boot failure (for example an unavailable model backend) is a
+        # domain error, not a worker crash: report it on the protocol channel
+        # so the parent maps it to the typed exception instead of a 503
+        # INFERENCE_CRASH with a recycled worker.
+        _write_line(protocol, _error_envelope(exc))
+        return 1
     try:
         for line in sys.stdin:
             stripped = line.strip()
             if stripped:
-                _write_line(_serve_one(runtime, stripped))
+                _write_line(protocol, _serve_one(runtime, stripped))
     finally:
         runtime.close()
     return 0
