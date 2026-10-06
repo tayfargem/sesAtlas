@@ -14,7 +14,7 @@ WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
 COPY config ./config
-COPY scripts/download_models.py ./scripts/download_models.py
+COPY scripts/download_models.py scripts/model_catalog.py ./scripts/
 RUN python -m pip install --no-cache-dir ".[faiss,vad,diarization,redimnet2,ser]"
 
 RUN mkdir -p /models /data/database /data/indexes \

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.91.9] - 2026-10-07
+
+- fix: Fix the model-installing Docker build and the benchmark manifest paths. The Dockerfile now copies scripts/model_catalog.py next to download_models.py, so INSTALL_MODELS=true builds no longer die with ModuleNotFoundError; a simulated image-script layout verified both the failure and the fix. The make benchmark targets and the configuration docs point at the tracked data/manifests/test.example.csv instead of the untracked test.csv, so a fresh clone works, and the empty 'Portability and maintenance' section was removed from known-limitations.
+
 ## [0.91.8] - 2026-10-07
 
 - fix: Enforce the single-process architecture with an instance lease. create_app now claims an api-instance.json lease next to the job store and a second process against the same data directory refuses to start with remediation options, instead of silently reaping the live instance's running jobs and doubling the warm inference pool. The lease is released on graceful shutdown, reclaimed from a dead owner, and durable job rows record their writer pid so fail_orphans spares rows owned by a still-live process.

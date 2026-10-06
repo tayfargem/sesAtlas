@@ -60,8 +60,6 @@ earlier checks lives in git.
   deprecation window; the directory layout alone does not justify breaking the documented
   paths.
 
-## Portability and maintenance
-
 ## Testing and observability
 
 - Integration tests for incompatible models and corrupt-vector import were added.
