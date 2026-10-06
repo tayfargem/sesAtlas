@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -10,6 +11,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+
+from .instance_guard import process_alive
 
 
 class JobStore:
@@ -33,10 +36,14 @@ class JobStore:
                     state TEXT NOT NULL,
                     created_at REAL NOT NULL,
                     updated_at REAL NOT NULL,
-                    snapshot TEXT NOT NULL
+                    snapshot TEXT NOT NULL,
+                    owner_pid INTEGER
                 )
                 """
             )
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)").fetchall()}
+            if "owner_pid" not in columns:
+                connection.execute("ALTER TABLE jobs ADD COLUMN owner_pid INTEGER")
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -60,16 +67,18 @@ class JobStore:
         with self._lock, self._connect() as connection:
             connection.execute(
                 """
-                INSERT INTO jobs(job_id, request_id, kind, state, created_at, updated_at, snapshot)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO jobs(job_id, request_id, kind, state, created_at,
+                                 updated_at, snapshot, owner_pid)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(job_id) DO UPDATE SET
                     request_id=excluded.request_id,
                     kind=excluded.kind,
                     state=excluded.state,
                     updated_at=excluded.updated_at,
-                    snapshot=excluded.snapshot
+                    snapshot=excluded.snapshot,
+                    owner_pid=excluded.owner_pid
                 """,
-                (job_id, request_id, kind, snapshot["state"], now, now, encoded),
+                (job_id, request_id, kind, snapshot["state"], now, now, encoded, os.getpid()),
             )
 
     def get(self, job_id: str) -> dict[str, Any] | None:
@@ -91,15 +100,22 @@ class JobStore:
     def fail_orphans(self, message: str) -> int:
         """Mark still-running rows from a previous process as failed.
 
-        The single-slot job manager is in-process state, so any row left
-        ``running`` or ``paused`` when this store opens belongs to a process
-        that is gone. Returns how many rows were reaped.
+        The single-slot job manager is in-process state, so a row left
+        ``running`` or ``paused`` when this store opens normally belongs to a
+        process that is gone. Rows are stamped with their writer's pid, so a
+        row owned by a process that is still alive is left untouched — that
+        is another live instance, not an orphan (the instance guard refuses
+        those at startup; this is the belt to its braces). Returns how many
+        rows were reaped.
         """
         with self._lock, self._connect() as connection:
             rows = connection.execute(
-                "SELECT job_id, snapshot FROM jobs WHERE state IN ('running', 'paused')"
+                "SELECT job_id, snapshot, owner_pid FROM jobs WHERE state IN ('running', 'paused')"
             ).fetchall()
-        for job_id, encoded in rows:
+        reaped = 0
+        for job_id, encoded, owner_pid in rows:
+            if owner_pid is not None and owner_pid != os.getpid() and process_alive(owner_pid):
+                continue
             snapshot = json.loads(encoded)
             snapshot["state"] = "failed"
             snapshot["error"] = message
@@ -109,4 +125,5 @@ class JobStore:
                 str(snapshot.get("kind") or "unknown"),
                 snapshot,
             )
-        return len(rows)
+            reaped += 1
+        return reaped

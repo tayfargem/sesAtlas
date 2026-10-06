@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.91.8] - 2026-10-07
+
+- fix: Enforce the single-process architecture with an instance lease. create_app now claims an api-instance.json lease next to the job store and a second process against the same data directory refuses to start with remediation options, instead of silently reaping the live instance's running jobs and doubling the warm inference pool. The lease is released on graceful shutdown, reclaimed from a dead owner, and durable job rows record their writer pid so fail_orphans spares rows owned by a still-live process.
+
 ## [0.91.7] - 2026-10-07
 
 - fix: Close the websocket auth gap and bound the playback store. HTTP middleware never runs for websockets, so /v1/stream now applies the bearer policy itself (Authorization header or ?token= query parameter, close code 4401) and counts each connection against the per-IP rate limit (close code 4429). The playback store is bounded by the new api.playback_max_entries (default 64) with lazy expiry sweeps, the bearer comparison tolerates non-ASCII input instead of answering 500, X-Request-ID values are sanitized before entering logs and audit events, and the rate limiter reports the correct remaining Retry-After instead of window-plus-age.

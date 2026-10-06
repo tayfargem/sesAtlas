@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
@@ -135,3 +136,23 @@ def test_websocket_stream_applies_the_rate_limit(demo_config):
             assert rejection["type"] == "error"
             assert rejection["error"] == "RATE_LIMITED"
             assert rejection["retryAfterSeconds"] >= 1
+
+
+def test_create_app_refuses_to_start_against_a_live_instance(demo_config):
+    """The single-process architecture is enforced, not just documented: a
+    second API process against the same data directory would reap the live
+    instance's running jobs."""
+    import json
+    import subprocess
+    import sys
+
+    worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        claim = demo_config.paths.database.with_name("api-instance.json")
+        claim.parent.mkdir(parents=True, exist_ok=True)
+        claim.write_text(json.dumps({"pid": worker.pid}))
+        with pytest.raises(RuntimeError, match="single-process"):
+            create_app(demo_config)
+    finally:
+        worker.kill()
+        worker.wait()

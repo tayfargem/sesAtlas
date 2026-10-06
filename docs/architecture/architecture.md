@@ -241,7 +241,10 @@ the identity decision.
 - A single Uvicorn worker and an in-process `RLock`; no distributed lock. Uvicorn runs as a
   single process by default; local thread budgets are automatic through `resources`
   detection, so no `--workers`/thread argument is required in the command (see "Resource
-  budget").
+  budget"). The limit is enforced at startup: `create_app` claims an `api-instance.json`
+  lease next to the job store (`sa_app/api/instance_guard.py`) and a second process against
+  the same data directory refuses to start with the remediation options in the error; the
+  lease is released on graceful shutdown and reclaimed from a dead owner on the next start.
 - Model weights are not bundled into the runtime image or the Git repository.
 - Covered by the current bearer-token API authentication and basic API security controls;
   browser session-cookie authentication, role enforcement and encryption-at-rest are left to
