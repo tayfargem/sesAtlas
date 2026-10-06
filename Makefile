@@ -44,9 +44,9 @@ run:
 run-demo:
 	SPEAKER_CONFIG=config/demo.yaml $(PYTHON) -m uvicorn sa_app.api.app:app --host 0.0.0.0 --port 8000
 benchmark:
-	$(PYTHON) -m sa_app.cli.main --config $(CONFIG) benchmark --manifest data/manifests/test.csv
+	$(PYTHON) -m sa_app.cli.main --config $(CONFIG) benchmark --manifest data/manifests/test.example.csv
 benchmark-turkish:
-	$(PYTHON) -m sa_app.cli.main --config config/base.yaml --set app.mode=benchmark --set app.device=cpu --set paths.database=data/database/benchmark-turkish.db --set paths.index=data/indexes/benchmark-turkish.faiss --set audio.prefer_channel_separation=false --set audio.max_duration_seconds=25 --set embedding.provider=redimnet2 --set embedding.model=b2 --set search.backend=numpy --set search.metric=cosine benchmark --manifest data/manifests/test.csv
+	$(PYTHON) -m sa_app.cli.main --config config/base.yaml --set app.mode=benchmark --set app.device=cpu --set paths.database=data/database/benchmark-turkish.db --set paths.index=data/indexes/benchmark-turkish.faiss --set audio.prefer_channel_separation=false --set audio.max_duration_seconds=25 --set embedding.provider=redimnet2 --set embedding.model=b2 --set search.backend=numpy --set search.metric=cosine benchmark --manifest data/manifests/test.example.csv
 demo:
 	$(PYTHON) -m sa_app.cli.main --config config/base.yaml --set app.device=cpu --set vad.enabled=false --set embedding.provider=fake --set embedding.device=cpu --set embedding.min_segment_seconds=0.1 --set search.backend=numpy --set search.metric=cosine identify
 rebuild-index:

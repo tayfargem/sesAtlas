@@ -75,12 +75,12 @@ speaker-recognition --config config/base.yaml \
   --set search.backend=numpy --set search.metric=cosine --set search.on_mismatch=rebuild \
   --set enrollment.aggregation=centroid --set enrollment.min_total_speech_seconds=2.0 \
   --set benchmark.enabled=true \
-  benchmark --manifest data/manifests/test.csv
+  benchmark --manifest data/manifests/test.example.csv
 
 # dotted sugar equivalent
 speaker-recognition --config config/base.yaml --app.mode benchmark --app.device cpu \
   --paths.database data/database/benchmark.db --embedding.provider redimnet2 --search.backend numpy \
-  benchmark --manifest data/manifests/test.csv
+  benchmark --manifest data/manifests/test.example.csv
 
 # API/dashboard via Makefile
 make benchmark CONFIG=config/base.yaml
@@ -188,7 +188,7 @@ loads `.gui-local.json` → `base.yaml`. To ignore UI state: `rm .gui-local.json
 ```makefile
 CONFIG ?= config/base.yaml
 run: SPEAKER_CONFIG=$(CONFIG) python -m uvicorn sa_app.api.app:app --host 0.0.0.0 --port 8000
-benchmark: python -m sa_app.cli.main --config $(CONFIG) benchmark --manifest data/manifests/test.csv
+benchmark: python -m sa_app.cli.main --config $(CONFIG) benchmark --manifest data/manifests/test.example.csv
 rebuild-index: python scripts/rebuild_index.py --config $(CONFIG)
 # with overrides:
 # make benchmark CONFIG="config/base.yaml --set app.mode=benchmark --set search.backend=numpy"  # or split via EXTRA_ARGS
@@ -200,7 +200,7 @@ For complex overrides prefer a shell alias / `scripts/` wrapper:
 # scripts/benchmark.sh
 exec python -m sa_app.cli.main --config config/base.yaml \
   --set app.mode=benchmark --set search.backend=numpy --set search.metric=cosine \
-  benchmark --manifest data/manifests/test.csv "$@"
+  benchmark --manifest data/manifests/test.example.csv "$@"
 ```
 
 ## `embedding.model` and provider snapshots
