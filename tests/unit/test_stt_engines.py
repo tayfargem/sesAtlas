@@ -42,6 +42,39 @@ def test_faster_whisper_adapter_converts_generator_segments(monkeypatch, tmp_pat
     assert _finite_float(float("inf")) is None
 
 
+def test_faster_whisper_decoding_knobs_are_forwarded(monkeypatch, tmp_path):
+    """STT config regression guard: language/beam/condition_on_previous_text
+    reach the model instead of the previous hard-coded tr/5/True."""
+    captured = {}
+
+    class Model:
+        def __init__(self, model_id, **options):
+            pass
+
+        def transcribe(self, audio, **options):
+            captured.update(options)
+            return iter(
+                [SimpleNamespace(start=0, end=1, text=" hello ", avg_logprob=None)]
+            ), SimpleNamespace()
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=Model))
+    engine = FasterWhisperTurkishEngine(
+        "fast-tr",
+        "cpu",
+        "int8",
+        language="en",
+        beam_size=1,
+        condition_on_previous_text=False,
+    )
+
+    result = engine.transcribe(tmp_path / "audio.wav")
+
+    assert result.text == "hello"
+    assert captured["language"] == "en"
+    assert captured["beam_size"] == 1
+    assert captured["condition_on_previous_text"] is False
+
+
 def test_wav2vec_adapter_resamples_and_decodes(monkeypatch, tmp_path):
     class Waveform:
         shape = (2, 8_000)
@@ -138,8 +171,8 @@ def test_factory_selects_configured_adapter(monkeypatch, tmp_path, provider, con
     observed = []
 
     class Engine:
-        def __init__(self, *args):
-            observed.append(args)
+        def __init__(self, *args, **kwargs):
+            observed.append((args, kwargs))
 
         def transcribe(self, audio, *, return_timestamps=True):
             raise AssertionError("not called")
@@ -156,4 +189,11 @@ def test_factory_selects_configured_adapter(monkeypatch, tmp_path, provider, con
     service = factory.create_transcription_service(config)
 
     assert isinstance(service.engine, Engine)
-    assert observed == [("selected-model", "cpu", "int8")]
+    # The decoding knobs apply to faster_whisper only; the other providers
+    # are Turkish-locked and take just the model/device/compute selection.
+    expected_kwargs = (
+        {"language": "tr", "beam_size": 5, "condition_on_previous_text": True}
+        if provider == "faster_whisper"
+        else {}
+    )
+    assert observed == [(("selected-model", "cpu", "int8"), expected_kwargs)]

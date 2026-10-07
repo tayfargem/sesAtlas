@@ -22,6 +22,17 @@ Every successful run produces two files under
 - `transcript.txt`: UTF-8 plain text;
 - `result.json`: source file name, UTC time, model and segment metadata.
 
+Retention is bounded: before each run writes its own artifacts, date folders older than
+`stt.retention_days` (default 30) are removed — transcripts carry call content, so they do
+not accumulate forever. The response's `artifacts` paths are relative to
+`stt.output_directory` (`YYYY-MM-DD/<run-id>/transcript.txt`), never the server's absolute
+paths.
+
+Decoding is configurable for the `faster_whisper` provider: `stt.language` (ISO code,
+default `tr`), `stt.beam_size` (default 5) and `stt.condition_on_previous_text` (default
+`true`). The `wav2vec2` and `noisy_whisper` models are Turkish-locked; their decoding is
+fixed by the model itself and these knobs do not apply.
+
 The uploaded raw audio is processed from a temporary file and deleted after the response.
 Wav2Vec returns a single whole-recording segment because it does not produce native
 timestamps. Streaming is not supported in this release.

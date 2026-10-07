@@ -8,6 +8,8 @@ sections.
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
+
 from sa_core.config.models import StrictModel
 from sa_core.utils.device import DevicePreference
 
@@ -19,3 +21,13 @@ class STTConfig(StrictModel):
     device: DevicePreference = "auto"
     compute_type: Literal["int8", "float16", "float32"] = "int8"
     output_directory: Path = Path("data/transcripts")
+    # Decoding knobs, applied by the faster_whisper provider (the other
+    # providers are Turkish-locked CTC/seq2seq models whose decoding is fixed
+    # by the model itself).
+    language: str = "tr"
+    beam_size: int = Field(5, ge=1, le=20)
+    condition_on_previous_text: bool = True
+    # Transcript artifacts older than this many days are removed before each
+    # run writes its own; transcripts carry call content, so retention is
+    # bounded by default.
+    retention_days: int = Field(30, ge=1)
