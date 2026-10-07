@@ -731,6 +731,61 @@ class SpeakerRepository:
                 )
             self._bump_revision(connection)
 
+    def purge_speaker(self, external_id: str) -> dict:
+        """Hard-delete a speaker and every stored trace of it; return a summary.
+
+        Complements :meth:`delete_speaker`: rows are removed, not flagged, so
+        the operation serves data-destruction requests (for example a "right
+        to be forgotten") that retaining embeddings, references, sample
+        metadata or run history would violate. Works for active and
+        soft-deleted speakers alike; raises ``SpeakerNotFoundError`` for an
+        unknown id. The caller must rebuild the search index and purge any
+        retained reference audio — the repository does not know the audio
+        store's location.
+        """
+        with self._lock, self.db.connection as connection:
+            speaker = connection.execute(
+                "SELECT id FROM speakers WHERE external_id=?", (external_id,)
+            ).fetchone()
+            if speaker is None:
+                raise SpeakerNotFoundError(f"Speaker '{external_id}' was not found")
+            internal_id = int(speaker[0])
+            profile_ids = [
+                int(row[0])
+                for row in connection.execute(
+                    "SELECT id FROM speaker_profiles WHERE speaker_id=?", (internal_id,)
+                )
+            ]
+            removed_references = connection.execute(
+                "DELETE FROM speaker_references WHERE speaker_id=?", (internal_id,)
+            ).rowcount
+            removed_samples = 0
+            removed_sub_centers = 0
+            for profile_id in profile_ids:
+                removed_samples += connection.execute(
+                    "DELETE FROM enrollment_samples WHERE profile_id=?", (profile_id,)
+                ).rowcount
+                removed_sub_centers += connection.execute(
+                    "DELETE FROM speaker_sub_centers WHERE profile_id=?", (profile_id,)
+                ).rowcount
+            connection.execute("DELETE FROM speaker_profiles WHERE speaker_id=?", (internal_id,))
+            removed_run_rows = connection.execute(
+                "DELETE FROM enrollment_run_speakers WHERE speaker_id=?", (external_id,)
+            ).rowcount
+            removed_warnings = connection.execute(
+                "DELETE FROM speaker_run_warnings WHERE speaker_id=?", (external_id,)
+            ).rowcount
+            connection.execute("DELETE FROM speakers WHERE id=?", (internal_id,))
+            self._bump_revision(connection)
+        return {
+            "profileCount": len(profile_ids),
+            "referenceCount": int(removed_references),
+            "sampleCount": int(removed_samples),
+            "subCenterCount": int(removed_sub_centers),
+            "runRowCount": int(removed_run_rows),
+            "warningCount": int(removed_warnings),
+        }
+
     def update_display_name(self, external_id: str, display_name: str | None) -> dict:
         """Update only the display name. Metadata change: catalog revision is untouched."""
         cleaned = display_name.strip() or None if display_name is not None else None

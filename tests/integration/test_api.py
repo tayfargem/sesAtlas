@@ -2110,3 +2110,43 @@ def test_process_enroll_accepts_library_store_path_reference(tmp_path, demo_conf
             },
         )
         assert outside.status_code == 422
+
+
+def test_purge_speaker_erases_speaker_end_to_end(demo_config, tone_factory):
+    """The erasure workflow over the API: soft delete keeps the row for the
+    review page, then purge removes it for good — the speaker, its references
+    and every trace disappear, and a second purge is a 404."""
+    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config.enrollment.min_total_speech_seconds = 0.1
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "ERASE_ME", "display_name": "Erase Me"},
+            files=[
+                ("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))
+                for wav in [tone_factory("erase-a.wav", 300, duration=1.0)]
+            ],
+        )
+        assert response.status_code == 200, response.text
+
+        deleted = client.delete("/v1/speakers/ERASE_ME")
+        assert deleted.status_code == 204
+        assert any(
+            item["externalId"] == "ERASE_ME"
+            for item in client.get("/v1/speakers?includeInactive=true").json()["speakers"]
+        )
+
+        purged = client.post("/v1/speakers/ERASE_ME/purge")
+        assert purged.status_code == 200, purged.text
+        summary = purged.json()
+        assert summary["status"] == "PURGED"
+        assert summary["referenceCount"] >= 1
+        assert summary["profileCount"] == 1
+
+        assert all(
+            item["externalId"] != "ERASE_ME"
+            for item in client.get("/v1/speakers?includeInactive=true").json()["speakers"]
+        )
+        assert client.get("/v1/speakers/ERASE_ME").status_code == 404
+        assert client.post("/v1/speakers/ERASE_ME/purge").status_code == 404

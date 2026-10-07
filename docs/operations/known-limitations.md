@@ -19,9 +19,11 @@ earlier checks lives in git.
 - `api.allow_local_file_dialog` defaults to `true` for desktop convenience; it must be turned
   off on untrusted setups. Local path access is limited to the `api.allowed_data_roots`
   (default `data/`) whitelist.
-- There is no retention/hard-delete policy and no encryption-at-rest; request audit logging
-  and speaker-deletion verification exist, but the biometric data retention policy and the
-  legal/operational governance between systems still need to be added.
+- Erasure is a manual, per-speaker workflow (soft delete → review → purge via
+  `POST /v1/speakers/{id}/purge`); there is no scheduled retention policy and no
+  encryption-at-rest. Request audit logging and speaker-deletion verification exist, but the
+  biometric data retention policy and the legal/operational governance between systems still
+  need to be added.
 - SQLite source migration copies only the compatible centroid profiles of the active model;
   it does not carry the reference embedding or the quality history. This should be labelled
   a "profile copy/transfer" (for the semantics see `docs/architecture/architecture.md`). A

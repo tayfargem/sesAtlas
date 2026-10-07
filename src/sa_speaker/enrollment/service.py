@@ -378,6 +378,25 @@ class EnrollmentService:
             "referenceCount": profile.reference_count,
         }
 
+    def purge_speaker(self, speaker_id: str) -> dict:
+        """Hard-delete a speaker and every stored trace of it.
+
+        The soft delete only flags rows; this operation removes them, so it
+        serves data-destruction requests (a "right to be forgotten") that
+        keeping embeddings, references, sample metadata or run history would
+        violate. It also deletes the speaker's retained reference audio
+        (the ``audio_store`` tree is keyed by a hash of the id) and rebuilds
+        the search index. Irreversible; the returned summary names what was
+        removed so the operator can record the erasure.
+        """
+        summary = self.repository.purge_speaker(speaker_id)
+        audio_folder = self.audio_store / sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
+        audio_removed = audio_folder.exists()
+        if audio_removed:
+            shutil.rmtree(audio_folder, ignore_errors=True)
+        self.rebuild_search_index()
+        return {**summary, "audioStoreRemoved": audio_removed}
+
     def _resolve_persona_id(self, candidate: str, recording_id: str, suffix: str) -> str:
         """Return ``candidate`` when free or owned by this recording; else a unique id.
 

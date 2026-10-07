@@ -485,3 +485,42 @@ def test_centroid_reenrollment_warns_and_honors_rebuild_flag(tmp_path, monkeypat
     service.enroll("CUSTOMER_001", [source])
 
     rebuild.assert_called_once()
+
+
+def test_purge_speaker_removes_rows_and_retained_audio(tmp_path, monkeypatch):
+    """The erasure workflow at the service level: repository rows are purged,
+    the speaker's retained reference-audio tree is deleted (the store layout
+    is one hashed folder per speaker), and the search index is rebuilt."""
+    from hashlib import sha256
+
+    audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
+    stream = AudioStream("mono", audio.samples[0], 16000)
+    repository = MagicMock(spec=SpeakerRepository)
+    service, repository, _ = _build_service(
+        tmp_path,
+        _enrollment_config(),
+        [stream],
+        [SpeechSegment(0.0, 0.5)],
+        repository=repository,
+    )
+    repository.purge_speaker.return_value = {
+        "profileCount": 1,
+        "referenceCount": 2,
+        "sampleCount": 1,
+        "subCenterCount": 0,
+        "runRowCount": 1,
+        "warningCount": 0,
+    }
+    rebuild = MagicMock()
+    monkeypatch.setattr(service, "rebuild_search_index", rebuild)
+    folder = service.audio_store / sha256(b"CUSTOMER_001").hexdigest()[:24]
+    (folder / "unit_test").mkdir(parents=True)
+    (folder / "unit_test" / "a.wav").write_bytes(b"reference-audio")
+
+    summary = service.purge_speaker("CUSTOMER_001")
+
+    repository.purge_speaker.assert_called_once_with("CUSTOMER_001")
+    assert summary["audioStoreRemoved"] is True
+    assert summary["referenceCount"] == 2
+    assert not folder.exists()
+    rebuild.assert_called_once()

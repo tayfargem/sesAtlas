@@ -428,8 +428,13 @@ different model is a separate profile row. One model's embedding is
 never converted into another model's space; switching models requires re-enrollment.
 
 Deletion is a soft delete setting `speakers.active=0`, after which the search index is rebuilt
-from the active profiles. Production scenarios that need physical destruction of the data
-need a separate hard-delete and retention policy.
+from the active profiles. Physical destruction of the data — a data-destruction request such as a
+"right to be forgotten" — is a separate, explicit purge: `POST /v1/speakers/{id}/purge` (or the
+"purge permanently" button on a soft-deleted speaker's detail page) removes the speaker row, its
+profiles, references, sample metadata, sub-centers, run-history rows naming the speaker and the
+retained reference-audio tree, then rebuilds the index. The purge is irreversible and works on
+active and soft-deleted speakers alike; its response summarizes what was removed so the erasure
+can be recorded. The intended operator sequence is soft delete → review → purge.
 
 ## Search consistency
 

@@ -695,6 +695,18 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "cat.bulk_label": {"tr": "Seçili kayıtlar için işlem", "en": "Action for the selected records"},
     "cat.restore": {"tr": "Geri al", "en": "Restore"},
+    "cat.purge": {"tr": "Kalıcı olarak sil", "en": "Purge permanently"},
+    "cat.purge_confirm": {
+        "tr": (
+            "{speaker} konuşmacısının tüm verileri (profiller, referanslar, geçmiş ve "
+            "saklanan ses kayıtları) geri alınamaz şekilde silinecek. Devam etmek "
+            "istediğinize emin misiniz?"
+        ),
+        "en": (
+            "Every trace of {speaker} (profiles, references, run history and retained "
+            "recordings) will be deleted irreversibly. Are you sure you want to continue?"
+        ),
+    },
     "cat.apply": {"tr": "Uygula", "en": "Apply"},
     "cat.table_caption": {"tr": "Konuşmacı kataloğu", "en": "Speaker catalog"},
     "cat.select": {"tr": "Seç", "en": "Select"},
@@ -1042,6 +1054,10 @@ CATALOG: dict[str, dict[str, str]] = {
     "notice.speaker_updated": {"tr": "Konuşmacı güncellendi.", "en": "Speaker updated."},
     "notice.speaker_deleted": {"tr": "Konuşmacı silindi.", "en": "Speaker deleted."},
     "notice.speaker_restored": {"tr": "Konuşmacı geri alındı.", "en": "Speaker restored."},
+    "notice.speaker_purged": {
+        "tr": "Konuşmacı ve tüm verileri kalıcı olarak silindi.",
+        "en": "The speaker and every stored trace of it were purged.",
+    },
     "notice.speakers_merged": {"tr": "Konuşmacılar birleştirildi.", "en": "Speakers merged."},
     "notice.enroll_queued": {
         "tr": "Kayıt işi başlatıldı; ilerleme ve sonuç aşağıda görünür.",

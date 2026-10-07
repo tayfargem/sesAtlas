@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.93.0] - 2026-10-07
+
+- feat: Add the speaker erasure workflow. A right-to-be-forged request can now be fulfilled end to end: POST /v1/speakers/{id}/purge (or the 'purge permanently' button on a soft-deleted speaker's detail page) hard-deletes the speaker row with its profiles, references, sample metadata, sub-centers and run-history rows, removes the retained reference-audio tree and rebuilds the search index. The purge is irreversible, works on active and soft-deleted speakers, and its response summarizes what was removed so the erasure can be recorded. The intended operator sequence is soft delete, review, purge.
+
 ## [0.92.1] - 2026-10-07
 
 - fix: Align schema defaults with base.yaml, repair model comparison keys, harden the docker profile. Three default repairs. (1) audio.max_duration_seconds schema default 25->300 matches the shipped base.yaml policy and stops bare AudioConfig users from hitting a restrictive 25s reject at enrollment scope; emotion.enabled defaults to true, fixing the only section whose code default contradicted base.yaml; the permissive min-file gates stay and are now documented as deliberate (pinned by test_audio_model_defaults_are_conservative). (2) compare_models passed embedding.model='default', which the campplus/ecapa embedders reject, so the builtin model comparison crashed before running; it now selects the canonical variants 3dspeaker_16k / speechbrain_voxceleb. (3) application-docker.yaml turns on bearer auth (fail closed: unset SESATLAS_API_TOKEN answers 401, health endpoints exempt) and a 100 req/min per-client rate limit, keeping base.yaml local-first; the faiss nlist/nprobe field descriptions now carry the sqrt(N) scaling rule.
