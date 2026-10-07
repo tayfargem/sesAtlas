@@ -25,6 +25,7 @@ from sa_core.utils.request_context import request_id_context
 
 from .audit import emit_audit_event
 from .auth import bearer_authorized, bearer_from_authorization
+from .decision_audit import DecisionAuditLog
 from .exception_handlers import register_handlers
 from .inference_executor import shutdown_inference_pool
 from .instance_guard import InstanceGuard
@@ -33,6 +34,7 @@ from .persistent_jobs import JobStore
 from .playback import PlaybackStore
 from .rate_limit import RateLimiter
 from .routers.analysis import router as analysis_router
+from .routers.audit import router as audit_router
 from .routers.enrollment import router as enrollment_router
 from .routers.playback import router as playback_router
 from .routers.sources import router as sources_router
@@ -141,6 +143,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         selected.api.playback_ttl_seconds,
         max_entries=selected.api.playback_max_entries,
     )
+    decision_audit = DecisionAuditLog(selected.paths.decision_audit)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -157,6 +160,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     application.state.job_store = job_store
     application.state.data_sources = data_sources
     application.state.playback = playback
+    application.state.decision_audit = decision_audit
     rate_limiter = RateLimiter()
     application.state.rate_limiter = rate_limiter
 
@@ -220,6 +224,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     application.include_router(stt_router)
     application.include_router(enrollment_router)
     application.include_router(analysis_router)
+    application.include_router(audit_router)
     register_handlers(application)
 
     @application.middleware("http")

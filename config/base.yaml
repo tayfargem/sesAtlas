@@ -1,6 +1,6 @@
 # Complete shared schema. Profile files override only intentional differences.
 app: {mode: identify, device: auto}
-paths: {database: data/database/speakers.db, index: data/indexes/speakers.faiss, models: models, enrollment: data/enrollment, calibration: data/calibration/matching.json, data_sources: data/data-sources.db}
+paths: {database: data/database/speakers.db, index: data/indexes/speakers.faiss, models: models, enrollment: data/enrollment, calibration: data/calibration/matching.json, data_sources: data/data-sources.db, decision_audit: data/audit/decisions.jsonl}
 audio:
   target_sample_rate: 16000
   # mono + prefer_channel_separation=true is contradictory; auto lets the loader
@@ -94,6 +94,7 @@ api:
   rate_limit_max_clients: 10000
   auth_required: false
   auth_token_env: SESATLAS_API_TOKEN
+  decision_audit: true
   inference_executor: subprocess
   inference_timeout_seconds: 600
   inference_worker_idle_seconds: 900

@@ -114,6 +114,8 @@ data/database/*.sqlite
 data/database/*.sqlite3
 # Single-instance lease file written by create_app at startup.
 data/database/api-instance.json
+# Append-only identity-decision audit trail (paths.decision_audit).
+data/audit/
 
 
 # --- Data: FAISS indexes -----------------------------------------

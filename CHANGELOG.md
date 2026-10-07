@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.94.0] - 2026-10-07
+
+- feat: Persist identity decisions in a durable audit trail. verify, identify and single-file process now append one JSON line per decision under paths.decision_audit (data/audit/decisions.jsonl): timestamp, request id, operation, uploaded file name, matched speaker, decision, score, threshold and metric — no audio, embeddings or paths. GET /v1/audit/decisions reads the newest records back, api.decision_audit toggles recording without a restart, and a failed audit write never fails the decision itself. This closes the gap where decisions were reconstructable only from ephemeral server logs.
+
 ## [0.93.0] - 2026-10-07
 
 - feat: Add the speaker erasure workflow. A right-to-be-forged request can now be fulfilled end to end: POST /v1/speakers/{id}/purge (or the 'purge permanently' button on a soft-deleted speaker's detail page) hard-deletes the speaker row with its profiles, references, sample metadata, sub-centers and run-history rows, removes the retained reference-audio tree and rebuilds the search index. The purge is irreversible, works on active and soft-deleted speakers, and its response summarizes what was removed so the erasure can be recorded. The intended operator sequence is soft delete, review, purge.

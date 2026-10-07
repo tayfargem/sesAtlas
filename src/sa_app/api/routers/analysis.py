@@ -38,6 +38,7 @@ from sa_app.api.analysis import (
     validate_json_batch,
 )
 from sa_app.api.auth import bearer_authorized, bearer_from_authorization
+from sa_app.api.decision_audit import record_decision
 from sa_app.api.helpers import (
     batch_upload_destination,
     ensure_allowed_data_path,
@@ -410,6 +411,17 @@ async def verify(
                 metric=metric,
             ),
         )
+        if state.config.api.decision_audit:
+            record_decision(
+                request.app.state.decision_audit,
+                operation="verify",
+                subject=audio_file.filename,
+                speaker_id=payload.get("speakerId"),
+                decision=payload.get("decision"),
+                score=payload.get("similarity"),
+                threshold=payload.get("threshold"),
+                metric=payload.get("metric"),
+            )
         return with_playback(request.app.state.playback, payload, path)
 
 
@@ -432,6 +444,16 @@ async def identify(
                 metric=metric,
             ),
         )
+        if state.config.api.decision_audit and not all_metrics:
+            record_decision(
+                request.app.state.decision_audit,
+                operation="identify",
+                subject=audio_file.filename,
+                speaker_id=payload.get("identity"),
+                decision=payload.get("decision"),
+                score=payload.get("similarity"),
+                metric=payload.get("metric"),
+            )
         return with_playback(request.app.state.playback, payload, path)
 
 
@@ -462,6 +484,19 @@ async def process(
             request.app.state.job_manager,
             InferenceRequest(operation="process", path=str(path), metric=metric),
         )
+        if state.config.api.decision_audit:
+            model_key = (payload.get("processing") or {}).get("embeddingModel")
+            for speaker in payload.get("speakers") or []:
+                record_decision(
+                    request.app.state.decision_audit,
+                    operation="process",
+                    subject=audio_file.filename,
+                    speaker_id=speaker.get("identity"),
+                    decision=speaker.get("decision"),
+                    score=speaker.get("similarity"),
+                    metric=speaker.get("metric"),
+                    model_key=model_key,
+                )
         return with_playback(request.app.state.playback, payload, path)
 
 
