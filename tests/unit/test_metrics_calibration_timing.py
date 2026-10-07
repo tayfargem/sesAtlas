@@ -88,3 +88,56 @@ def test_valid_calibration_applies_cosine_threshold_to_compatibility_fields(tmp_
     assert config.verification.similarity_threshold == 0.63
     assert config.identification.profile_for("cosine").similarity_threshold == 0.63
     assert config.verification.threshold_for("cosine") == 0.63
+
+
+def test_malformed_calibration_artifact_fails_with_actionable_error(tmp_path):
+    """m5 regression guard: a corrupt artifact is corruption, not staleness —
+    it must raise a typed, actionable error instead of a raw JSONDecodeError
+    or KeyError, regardless of require_calibration."""
+    config = ApplicationConfig()
+    config.paths.calibration = tmp_path / "matching.json"
+    fingerprint = calibration_fingerprint(config, "model")
+
+    config.paths.calibration.write_text("{not json", encoding="utf-8")
+    with pytest.raises(SearchIndexMismatchError, match="malformed"):
+        apply_calibration(config, "model")
+
+    config.paths.calibration.write_text('["a", "list"]', encoding="utf-8")
+    with pytest.raises(SearchIndexMismatchError, match="not a JSON object"):
+        apply_calibration(config, "model")
+
+    # A fresh fingerprint with a broken structure is still corruption.
+    config.paths.calibration.write_text(json.dumps({"fingerprint": fingerprint}), encoding="utf-8")
+    with pytest.raises(SearchIndexMismatchError, match="'metrics' object"):
+        apply_calibration(config, "model")
+
+    config.paths.calibration.write_text(
+        json.dumps({"fingerprint": fingerprint, "metrics": {"hybrid": {}}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(SearchIndexMismatchError, match="targetFarThreshold"):
+        apply_calibration(config, "model")
+
+
+def test_calibration_threshold_override_is_logged(tmp_path, caplog):
+    """m5 regression guard: the artifact overrides the YAML thresholds in
+    place, so the override must be visible in the log."""
+    import logging
+
+    config = ApplicationConfig()
+    config.paths.calibration = tmp_path / "matching.json"
+    fingerprint = calibration_fingerprint(config, "model")
+    config.paths.calibration.write_text(
+        json.dumps(
+            {"fingerprint": fingerprint, "metrics": {"hybrid": {"targetFarThreshold": 0.91}}}
+        ),
+        encoding="utf-8",
+    )
+
+    with caplog.at_level(logging.INFO, logger="sa_speaker.calibration"):
+        assert apply_calibration(config, "model") is True
+
+    overrides = [record for record in caplog.records if "calibration_override" in record.message]
+    assert len(overrides) == 1
+    assert "metric=hybrid" in overrides[0].getMessage()
+    assert "calibrated_threshold=0.9100" in overrides[0].getMessage()

@@ -52,11 +52,15 @@ identification also a `min_top1_top2_margin`) per metric. Defaults:
 
 The top-level `identification.similarity_threshold` / `min_top1_top2_margin` keys are the
 cosine contract and are kept for backward compatibility: with `cosine` selected these keys
-are read, the other metrics take their value from their own profile. The benchmark
+are read, the other metrics take their value from their own profile. Tuning the
+`metric_profiles.cosine` entry therefore has no effect, and a config that tries it is warned
+about at load time instead of silently dropping the change. The benchmark
 dashboard's threshold/margin fields fill from the selected metric's stored profile, and
 editing it updates only that metric's profile (see
 [../interface/api-and-ui.md](../interface/api-and-ui.md)). A matching calibration artifact
-overrides all of them at startup — see
+overrides all of them at startup — every override is logged
+(`calibration_override metric=… yaml_threshold=… calibrated_threshold=… artifact=…`), and a
+malformed artifact fails with an actionable error instead of being ignored — see
 [similarity-and-search.md](similarity-and-search.md).
 
 ## Verification

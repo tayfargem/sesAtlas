@@ -1,4 +1,5 @@
 import json
+import warnings
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,13 @@ from pydantic import ValidationError
 from sa_app.cli.main import build_parser
 from sa_app.config import load_config
 from sa_app.config.assembly import ApplicationConfig
+from sa_speaker.config import (
+    IdentificationConfig,
+    IdentificationMetricProfile,
+    VerificationConfig,
+    VerificationMetricProfile,
+    _identification_profiles,
+)
 
 
 def test_all_shipped_configs_validate():
@@ -367,3 +375,37 @@ def test_gui_json_configuration_is_preferred_on_restart(monkeypatch, tmp_path):
         json.dumps({"audio": {"max_duration_seconds": 900}}), encoding="utf-8"
     )
     assert load_config().audio.max_duration_seconds == 900
+
+
+def test_tuned_cosine_profile_warns_it_is_shadowed_by_top_level_fields():
+    """m1 regression guard: an explicitly tuned metric_profiles.cosine entry is
+    ignored (cosine reads the top-level fields), so the load must say so
+    instead of silently dropping the operator's tuning."""
+    profiles = _identification_profiles()
+    profiles["cosine"] = IdentificationMetricProfile(similarity_threshold=0.9)
+    with pytest.warns(UserWarning, match="metric_profiles.cosine is ignored"):
+        IdentificationConfig(metric_profiles=profiles)
+
+    # An explicitly provided entry that agrees with the top-level fields, and
+    # the untouched default (base.yaml does not set metric_profiles), stay
+    # silent even though the default cosine entry diverges from base.yaml's
+    # calibrated top-level threshold.
+    agreeing = dict(profiles, cosine=IdentificationMetricProfile(similarity_threshold=0.70))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        IdentificationConfig(metric_profiles=agreeing)
+        IdentificationConfig()
+
+
+def test_tuned_cosine_verification_profile_warns_it_is_shadowed():
+    profiles = {
+        "cosine": VerificationMetricProfile(similarity_threshold=0.8),
+        "l2": VerificationMetricProfile(similarity_threshold=0.52),
+        "hamming": VerificationMetricProfile(similarity_threshold=0.685),
+        "hybrid": VerificationMetricProfile(similarity_threshold=0.73),
+    }
+    with pytest.warns(UserWarning, match="verification.metric_profiles.cosine is ignored"):
+        VerificationConfig(metric_profiles=profiles)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        VerificationConfig()
