@@ -1,6 +1,8 @@
 import sqlite3
 from pathlib import Path
 
+from sa_core.exceptions import DatabaseCorruptionError
+
 SCHEMA = """
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS speakers (
@@ -129,17 +131,45 @@ class Database:
     def __init__(self, path: Path):
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
-        self._connection = sqlite3.connect(path, check_same_thread=False)
-        self._connection.row_factory = sqlite3.Row
-        # The API serves reads from several threads and data-source inventory
-        # opens a second read-only connection to the same file while writes are
-        # running; WAL lets readers and the single writer proceed without
-        # SQLITE_BUSY, and the busy timeout absorbs checkpoint contention.
-        self._connection.execute("PRAGMA journal_mode = WAL")
-        self._connection.execute("PRAGMA busy_timeout = 5000")
-        self._connection.executescript(SCHEMA)
-        self._migrate()
-        self._connection.commit()
+        connection = sqlite3.connect(path, check_same_thread=False)
+        self._connection = connection
+        try:
+            connection.row_factory = sqlite3.Row
+            # The API serves reads from several threads and data-source inventory
+            # opens a second read-only connection to the same file while writes are
+            # running; WAL lets readers and the single writer proceed without
+            # SQLITE_BUSY, and the busy timeout absorbs checkpoint contention.
+            connection.execute("PRAGMA journal_mode = WAL")
+            connection.execute("PRAGMA busy_timeout = 5000")
+            connection.executescript(SCHEMA)
+            self._migrate()
+            connection.commit()
+        except sqlite3.OperationalError:
+            # Locks, permissions and busy timeouts are runtime conditions, not
+            # corruption; they keep their original error and remediation.
+            raise
+        except sqlite3.DatabaseError as exc:
+            connection.close()
+            raise DatabaseCorruptionError(
+                f"The speaker catalog database at {path} is unreadable or corrupt "
+                f"({exc}). Integrity check: {self._probe_integrity()}. Restore the "
+                "database file from a backup — see "
+                "docs/operations/backup-and-restore.md — then rebuild the search index "
+                "from the restored catalog (scripts/rebuild_index.py, or archive the "
+                "data/indexes/speakers.faiss* files before restarting)."
+            ) from exc
+
+    def _probe_integrity(self) -> str:
+        """Best-effort ``PRAGMA integrity_check`` verdict for the error message."""
+        try:
+            probe = sqlite3.connect(self.path)
+            try:
+                rows = probe.execute("PRAGMA integrity_check(10)").fetchall()
+            finally:
+                probe.close()
+            return "; ".join(str(row[0]) for row in rows) or "no verdict"
+        except sqlite3.DatabaseError:
+            return "could not run (the file is not a readable database)"
 
     def _migrate(self) -> None:
         """Apply safe schema migrations for existing databases."""

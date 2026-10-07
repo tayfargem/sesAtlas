@@ -145,6 +145,24 @@ def test_database_uses_wal_and_busy_timeout(tmp_path):
         repository.close()
 
 
+def test_corrupt_database_fails_with_actionable_restore_guidance(tmp_path):
+    """M8 regression guard: a damaged catalog file surfaces as a typed
+    corruption error naming the path, the integrity verdict and the restore
+    runbook — not a raw sqlite3.DatabaseError traceback."""
+    from sa_core.exceptions import DatabaseCorruptionError
+
+    db_path = tmp_path / "corrupt.sqlite"
+    db_path.write_bytes(b"this is definitely not a sqlite database" * 32)
+
+    with pytest.raises(DatabaseCorruptionError, match="backup-and-restore") as raised:
+        SpeakerRepository(db_path)
+
+    message = str(raised.value)
+    assert str(db_path) in message
+    assert "Integrity check:" in message
+    assert "could not run" in message  # the probe itself cannot read the garbage
+
+
 def test_purge_speaker_removes_every_stored_trace(tmp_path):
     """The erasure workflow: purge hard-deletes rows (even soft-deleted ones)
     instead of flagging them, including run history naming the speaker."""
