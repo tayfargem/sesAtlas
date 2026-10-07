@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.95.1] - 2026-10-07
+
+- fix: Detect catalog corruption at startup and document backup/restore. A damaged speakers.db now fails at startup as a typed DatabaseCorruptionError whose message names the database path, a best-effort PRAGMA integrity_check verdict and the restore steps, instead of a raw sqlite3.DatabaseError traceback (locks and permissions keep their own errors). docs/operations/backup-and-restore.md adds the runbook the biometric catalog was missing: an artifact inventory with restore semantics, consistent stopped-instance and hot .backup procedures, the restore path including index rebuild via scripts/rebuild_index.py, corruption detection and a symptom-cause-action troubleshooting table.
+
 ## [0.95.0] - 2026-10-07
 
 - feat: Make STT decoding configurable, bound transcript retention, stop path disclosure. The faster_whisper provider now reads stt.language, stt.beam_size and stt.condition_on_previous_text instead of the previous hard-coded tr/5/True (the other providers are Turkish-locked; their decoding is fixed by the model). Transcript retention is bounded: stt.retention_days (default 30) makes each run sweep date folders older than the limit before writing its own artifacts. The /v1/transcribe response now returns artifact paths relative to stt.output_directory instead of the server's absolute paths.
