@@ -185,6 +185,7 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `PATCH /v1/speakers/{id}` | Updates `displayName`; metadata change, no index rebuild. |
 | `POST /v1/speakers/{id}/tag` | Tags the speaker kind `HUMAN`/`ROBOT`; the reserved `ROBOT` profile cannot return to `HUMAN` (see [../engines/enrollment-and-persistence.md](../engines/enrollment-and-persistence.md)). |
 | `POST /v1/speakers/{id}/restore` | Restores a soft-deleted person and refreshes the index. |
+| `POST /v1/speakers/{id}/purge` | Erasure: hard-deletes the person and every stored trace (profiles, references, sample metadata, run history, retained reference audio) and rebuilds the index. Irreversible; the response summarizes what was removed. |
 | `GET /v1/speakers/{id}/references` | Lists all references (active/inactive) of the person in the active model. |
 | `DELETE /v1/speakers/{id}/references/{ref}` | Deletes a reference; the active set and centroid are recomputed and the index refreshed. The last reference cannot be deleted. |
 | `POST /v1/enrollment` | Creates/replaces a profile from multiple references. `mode=newPerson` uses the given name as the display name and generates a unique `slug-xxxx` id; the default `existing` appends. |

@@ -424,6 +424,25 @@ def delete_speaker(request: Request, speaker_id: str):
     return None
 
 
+@router.post("/v1/speakers/{speaker_id}/purge")
+def purge_speaker(request: Request, speaker_id: str):
+    """Hard-delete a speaker and every stored trace of it.
+
+    Unlike ``DELETE /v1/speakers/{speaker_id}`` (a soft delete that keeps the
+    rows for restore), this removes profiles, references, sample metadata, run
+    history and retained reference audio. Irreversible; intended for
+    data-destruction requests such as a "right to be forgotten". The response
+    summarizes what was removed so the erasure can be recorded.
+    """
+    try:
+        summary = current_services(request.app.state.service_state).enrollment.purge_speaker(
+            speaker_id
+        )
+    except SpeakerNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"status": "PURGED", **summary}
+
+
 @router.post("/v1/index/rebuild")
 def rebuild_index(request: Request):
     runtime = current_services(request.app.state.service_state)

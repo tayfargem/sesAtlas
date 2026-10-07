@@ -143,3 +143,57 @@ def test_database_uses_wal_and_busy_timeout(tmp_path):
         assert busy_timeout == 5000
     finally:
         repository.close()
+
+
+def test_purge_speaker_removes_every_stored_trace(tmp_path):
+    """The erasure workflow: purge hard-deletes rows (even soft-deleted ones)
+    instead of flagging them, including run history naming the speaker."""
+    repository = SpeakerRepository(tmp_path / "db.sqlite")
+    try:
+        repository.upsert_profile(
+            "A", "Ali", "m1", np.array([1.0, 0.0]), 2, [("a.wav", "abc", 2.0)]
+        )
+        repository.add_reference(
+            "A",
+            "Ali",
+            "m1",
+            np.array([1.0, 0.0]),
+            audio_sha256="aaa",
+            source_name="a.wav",
+            recording_id=None,
+            channel_index=0,
+            speech_duration_seconds=2.0,
+            vad_activity_ratio=0.8,
+            clipping_ratio=0.0,
+            quality_score=0.9,
+        )
+        repository.start_enrollment_run("run-1", source_kind="files", settings={}, model_key="m1")
+        repository.record_enrollment_speaker(
+            "run-1", "A", status="ENROLLED", is_new=True, file_count=1
+        )
+        repository.record_run_warnings("run-1", "A", [("b.wav", "too short")])
+        repository.finish_enrollment_run(
+            "run-1", total_speakers=1, enrolled_count=1, failed_count=0
+        )
+        repository.delete_speaker("A")  # the safe sequence: soft delete, review, purge
+
+        summary = repository.purge_speaker("A")
+
+        assert summary["profileCount"] == 1
+        assert summary["referenceCount"] == 1
+        assert summary["sampleCount"] == 1
+        assert summary["runRowCount"] == 1
+        assert summary["warningCount"] == 1
+        # Gone for good, not flagged: no restore, no listing, no profile.
+        assert repository.list_speakers(include_inactive=True) == []
+        with pytest.raises(SpeakerNotFoundError):
+            repository.get_profile("A", "m1")
+        with pytest.raises(SpeakerNotFoundError):
+            repository.restore_speaker("A")
+        # Run history no longer names the speaker; the run row itself survives.
+        assert repository.list_runs_for_speaker("A") == []
+        assert repository.get_enrollment_run("run-1") is not None
+        with pytest.raises(SpeakerNotFoundError):
+            repository.purge_speaker("A")
+    finally:
+        repository.close()

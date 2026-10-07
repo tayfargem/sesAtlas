@@ -963,6 +963,7 @@ def _catalog_page(
         "deleted": "notice.speaker_deleted",
         "restored": "notice.speaker_restored",
         "merged": "notice.speakers_merged",
+        "purged": "notice.speaker_purged",
     }
     return _render(
         request,
@@ -2464,6 +2465,23 @@ def restore_catalog_speaker(request: Request, speaker_id: str):
             f"/ui/speakers/{quote(speaker_id)}?notice=restored", status_code=303
         )
     return RedirectResponse("/ui/catalog?includeInactive=1&notice=restored", status_code=303)
+
+
+@router.post("/ui/catalog/speakers/{speaker_id}/purge", include_in_schema=False)
+def purge_catalog_speaker(request: Request, speaker_id: str):
+    """Hard-delete a speaker and every stored trace of it (erasure workflow).
+
+    Offered only from a soft-deleted speaker's detail page, so the safe
+    sequence is delete → review → purge. The rows, run history and retained
+    reference audio are removed irreversibly; the catalog redirect reports
+    the erasure notice.
+    """
+    try:
+        with request.app.state.service_state.lease() as runtime:
+            runtime.enrollment.purge_speaker(speaker_id)
+    except SpeakerNotFoundError as exc:
+        return _catalog_page(request, error=str(exc), status_code=404)
+    return RedirectResponse("/ui/catalog?notice=purged", status_code=303)
 
 
 @router.post("/ui/catalog/speakers/bulk", include_in_schema=False)

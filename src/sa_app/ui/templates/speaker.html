@@ -18,6 +18,12 @@
       <form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/restore?from=1">
         <button class="button primary" type="submit">{{ t('cat.restore') }}</button>
       </form>
+      {# Erasure: removes the rows, run history and retained audio irreversibly,
+         so it is only offered after the soft delete, on the review page. #}
+      <form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/purge"
+            hx-confirm="{{ t('cat.purge_confirm', speaker=speaker.speakerId) }}">
+        <button class="button danger" type="submit">{{ t('cat.purge') }}</button>
+      </form>
     {% endif %}
   </div>
 </section>

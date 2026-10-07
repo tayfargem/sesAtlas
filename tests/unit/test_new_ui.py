@@ -1001,6 +1001,25 @@ def test_catalog_and_admin_views_render_and_manage_speaker(demo_config, tmp_path
         )
         assert restored.status_code == 303
 
+        # Erasure workflow: soft delete, review on the detail page, purge.
+        deleted_again = client.post(
+            "/ui/catalog/speakers/alice/delete",
+            follow_redirects=False,
+        )
+        assert deleted_again.status_code == 303
+        detail = client.get("/ui/speakers/alice")
+        assert detail.status_code == 200
+        assert "Kalıcı olarak sil" in detail.text
+        purged = client.post(
+            "/ui/catalog/speakers/alice/purge",
+            follow_redirects=False,
+        )
+        assert purged.status_code == 303
+        assert purged.headers["location"] == "/ui/catalog?notice=purged"
+        noticed = client.get("/ui/catalog?notice=purged")
+        assert "kalıcı olarak silindi" in noticed.text
+        assert "Alice Example" not in noticed.text
+
         settings = client.get("/ui/admin/settings")
         system = client.get("/ui/admin/system")
         benchmarks = client.get("/ui/admin/benchmarks")
