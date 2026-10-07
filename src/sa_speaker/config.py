@@ -7,6 +7,7 @@ unchanged; only the owning module moves, so the host layer can assemble
 """
 
 import json
+import warnings
 from hashlib import sha256
 from typing import Any, Literal, Protocol
 
@@ -205,6 +206,37 @@ class IdentificationConfig(StrictModel):
             )
         return self
 
+    @model_validator(mode="after")
+    def warn_shadowed_cosine_profile(self) -> "IdentificationConfig":
+        """Load-time warning for the cosine profile trap (ISSUES S1-5).
+
+        ``profile_for("cosine")`` reads the top-level fields, never the
+        ``metric_profiles["cosine"]`` entry, so an explicitly tuned cosine
+        profile is silently ignored — a likely operator support ticket. Warn
+        when the profile mapping was provided in the loaded document with a
+        tuned cosine entry that disagrees with the effective top-level values;
+        the entry only matters for the other metrics.
+        """
+        cosine = self.metric_profiles["cosine"]
+        tuned = {"similarity_threshold", "min_top1_top2_margin"} & cosine.model_fields_set
+        explicit = "metric_profiles" in self.model_fields_set
+        if (
+            explicit
+            and tuned
+            and (
+                cosine.similarity_threshold != self.similarity_threshold
+                or cosine.min_top1_top2_margin != self.min_top1_top2_margin
+            )
+        ):
+            warnings.warn(
+                "identification.metric_profiles.cosine is ignored for the cosine "
+                "metric: cosine reads the top-level identification.similarity_threshold "
+                "and identification.min_top1_top2_margin. Tune those; the profile "
+                "entry only applies to l2, hamming and hybrid.",
+                stacklevel=2,
+            )
+        return self
+
     def profile_for(self, metric: str) -> IdentificationMetricProfile:
         if metric == "cosine":
             return IdentificationMetricProfile(
@@ -243,6 +275,25 @@ class VerificationConfig(StrictModel):
         if missing:
             raise ValueError(
                 "verification.metric_profiles is missing: " + ", ".join(sorted(missing))
+            )
+        return self
+
+    @model_validator(mode="after")
+    def warn_shadowed_cosine_profile(self) -> "VerificationConfig":
+        """Same trap as :meth:`IdentificationConfig.warn_shadowed_cosine_profile`:
+        ``threshold_for("cosine")`` reads the top-level field."""
+        cosine = self.metric_profiles["cosine"]
+        explicit = "metric_profiles" in self.model_fields_set
+        if (
+            explicit
+            and "similarity_threshold" in cosine.model_fields_set
+            and cosine.similarity_threshold != self.similarity_threshold
+        ):
+            warnings.warn(
+                "verification.metric_profiles.cosine is ignored for the cosine "
+                "metric: cosine reads the top-level verification.similarity_threshold. "
+                "Tune that; the profile entry only applies to l2, hamming and hybrid.",
+                stacklevel=2,
             )
         return self
 

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.94.1] - 2026-10-07
+
+- fix: Warn on the shadowed cosine profile and guard calibration artifacts. Tuning metric_profiles.cosine has no effect (cosine reads the top-level similarity_threshold/min_top1_top2_margin), so a config that explicitly tries it now warns at load time instead of silently dropping the change — for both identification and verification. apply_calibration no longer dies with a raw KeyError/JSONDecodeError on a malformed artifact: it raises an actionable SearchIndexMismatchError naming the path and reason, and every threshold override it applies is logged (calibration_override) so the YAML-to-calibrated change is visible.
+
 ## [0.94.0] - 2026-10-07
 
 - feat: Persist identity decisions in a durable audit trail. verify, identify and single-file process now append one JSON line per decision under paths.decision_audit (data/audit/decisions.jsonl): timestamp, request id, operation, uploaded file name, matched speaker, decision, score, threshold and metric — no audio, embeddings or paths. GET /v1/audit/decisions reads the newest records back, api.decision_audit toggles recording without a restart, and a failed audit write never fails the decision itself. This closes the gap where decisions were reconstructable only from ephemeral server logs.
