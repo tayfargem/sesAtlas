@@ -4,6 +4,9 @@ When an item is done, remove it in the same commit.
 
 ## Maintenance
 
+- [ ] Route the enrollment endpoints (`/v1/enrollment`, `/v1/enrollment/recording`, GSM,
+      WS emotion, `/v1/stream`) through the inference executor so a native crash cannot
+      take down the API worker.
 - [ ] Compact the advanced settings form and add a field filter.
 - [ ] Review DeepSeek feedback.
 - [ ] Decide what happens to retained audio when a speaker is merged away.

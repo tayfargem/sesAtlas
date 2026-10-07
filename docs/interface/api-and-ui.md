@@ -284,7 +284,15 @@ process by default (`api.inference_executor=subprocess`); `504 INFERENCE_TIMEOUT
 load per request; it is recycled when the configuration changes, after
 `api.inference_worker_idle_seconds` (default 900 s) idle, or when it dies. Environments that
 cannot spawn a child process use `api.inference_executor=inline` with identical responses.
-Enrollment and the live stream stay in-process (tracked). Details:
+**Residual risk:** enrollment and the live stream are not isolated. `/v1/enrollment`,
+`/v1/enrollment/recording`, the GSM enrollment endpoints, the WebSocket emotion branch and
+`/v1/stream` run VAD + embedding
+in-process, so a native crash (segmentation fault, CUDA abort) during these operations
+takes down the API worker itself instead of a replaceable child — the original
+`ERR_EMPTY_RESPONSE` scenario is still reachable through these routes. Run the service
+under a supervisor/container restart policy and treat repeated worker restarts during
+enrollment as a model-runtime failure to investigate, not a transient. Routing these
+endpoints through the executor is tracked in `docs/plans/TODO.md`. Details:
 [../architecture/architecture.md](../architecture/architecture.md#inference-isolation-subprocess).
 `api.thread_budget` bounds the local thread pools; while `null` it is detected from the
 container's cgroup/CPU-affinity limit and applied before NumPy loads. Details:
