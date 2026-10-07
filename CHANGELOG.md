@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.95.0] - 2026-10-07
+
+- feat: Make STT decoding configurable, bound transcript retention, stop path disclosure. The faster_whisper provider now reads stt.language, stt.beam_size and stt.condition_on_previous_text instead of the previous hard-coded tr/5/True (the other providers are Turkish-locked; their decoding is fixed by the model). Transcript retention is bounded: stt.retention_days (default 30) makes each run sweep date folders older than the limit before writing its own artifacts. The /v1/transcribe response now returns artifact paths relative to stt.output_directory instead of the server's absolute paths.
+
 ## [0.94.1] - 2026-10-07
 
 - fix: Warn on the shadowed cosine profile and guard calibration artifacts. Tuning metric_profiles.cosine has no effect (cosine reads the top-level similarity_threshold/min_top1_top2_margin), so a config that explicitly tries it now warns at load time instead of silently dropping the change — for both identification and verification. apply_calibration no longer dies with a raw KeyError/JSONDecodeError on a malformed artifact: it raises an actionable SearchIndexMismatchError naming the path and reason, and every threshold override it applies is logged (calibration_override) so the YAML-to-calibrated change is visible.

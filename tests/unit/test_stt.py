@@ -44,14 +44,39 @@ def test_transcription_service_persists_text_and_metadata_by_run(tmp_path):
 
     assert result.text == "Merhaba dünya."
     assert engine.audio == audio
-    text_path = Path(artifacts["textPath"])
-    metadata_path = Path(artifacts["metadataPath"])
+    # Artifact paths are relative to the transcript store: the response must
+    # not disclose the server's absolute layout.
+    assert not Path(artifacts["textPath"]).is_absolute()
+    text_path = tmp_path / "transcripts" / artifacts["textPath"]
+    metadata_path = tmp_path / "transcripts" / artifacts["metadataPath"]
     assert text_path.read_text(encoding="utf-8") == "Merhaba dünya.\n"
     payload = json.loads(metadata_path.read_text(encoding="utf-8"))
     assert payload["sourceName"] == "müşteri.wav"
     assert payload["result"]["segments"][0]["end_seconds"] == 1.25
     assert text_path.parent == metadata_path.parent
     assert text_path.parent.parent.parent == tmp_path / "transcripts"
+
+
+def test_transcription_service_sweeps_expired_date_folders(tmp_path):
+    """Retention regression guard: date folders older than retention_days are
+    removed before a new run; fresh ones and foreign entries stay."""
+    store = tmp_path / "transcripts"
+    expired = store / "2020-01-01" / "old-run"
+    fresh = store / "2999-01-01" / "new-run"
+    foreign = store / "not-a-date.txt"
+    for folder in (expired, fresh):
+        folder.mkdir(parents=True)
+        (folder / "transcript.txt").write_text("eski\n", encoding="utf-8")
+    foreign.write_text("keep me", encoding="utf-8")
+    service = TranscriptionService(RecordingEngine(), store, retention_days=30)
+
+    result, artifacts = service.transcribe(tmp_path / "sample.wav", "a.wav")
+
+    assert result.text == "Merhaba dünya."
+    assert not expired.exists()
+    assert fresh.exists()
+    assert foreign.exists()
+    assert (store / Path(artifacts["textPath"]).parts[0]).exists()
 
 
 @pytest.mark.parametrize("provider", ["faster_whisper", "wav2vec2", "noisy_whisper"])

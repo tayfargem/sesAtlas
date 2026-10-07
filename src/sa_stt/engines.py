@@ -9,7 +9,16 @@ from .base import STTResult, TranscriptSegment, TurkishSTTEngine
 
 
 class FasterWhisperTurkishEngine(TurkishSTTEngine):
-    def __init__(self, model_id: str, device_preference: str, compute_type: str):
+    def __init__(
+        self,
+        model_id: str,
+        device_preference: str,
+        compute_type: str,
+        *,
+        language: str = "tr",
+        beam_size: int = 5,
+        condition_on_previous_text: bool = True,
+    ):
         try:
             from faster_whisper import WhisperModel
         except ImportError as exc:
@@ -26,16 +35,19 @@ class FasterWhisperTurkishEngine(TurkishSTTEngine):
                 f"Could not load Faster-Whisper model {model_id}: {exc}"
             ) from exc
         self.model_name = model_id
+        self._decoding = {
+            "language": language,
+            "beam_size": beam_size,
+            "condition_on_previous_text": condition_on_previous_text,
+        }
 
     def transcribe(self, audio: str | Path, *, return_timestamps: bool = True) -> STTResult:
         started = perf_counter()
         try:
             raw_segments, _ = self._model.transcribe(
                 str(audio),
-                language="tr",
-                beam_size=5,
-                condition_on_previous_text=True,
                 word_timestamps=return_timestamps,
+                **self._decoding,
             )
             segments = [
                 TranscriptSegment(
