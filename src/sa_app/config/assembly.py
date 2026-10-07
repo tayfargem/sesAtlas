@@ -70,6 +70,10 @@ class ApiConfig(StrictModel):
     )
     auth_required: bool = False
     auth_token_env: str = "SESATLAS_API_TOKEN"
+    # Durable per-decision audit trail (who matched whom, when, with which
+    # score and threshold) under paths.decision_audit. Toggleable without a
+    # restart via /v1/config/apply.
+    decision_audit: bool = True
     # Where native inference runs. "subprocess" isolates every analysis call in
     # a supervised child process so a segfault / CUDA abort in the native stack
     # can never take the API worker down; "inline" runs in-process (tests, or an

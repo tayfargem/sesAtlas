@@ -2150,3 +2150,76 @@ def test_purge_speaker_erases_speaker_end_to_end(demo_config, tone_factory):
         )
         assert client.get("/v1/speakers/ERASE_ME").status_code == 404
         assert client.post("/v1/speakers/ERASE_ME/purge").status_code == 404
+
+
+def test_decision_audit_records_verify_identify_and_process(demo_config, tone_factory):
+    """Identity decisions leave a durable trail: who matched whom, when, with
+    which score and threshold, readable back through /v1/audit/decisions."""
+    path = tone_factory("audit.wav", 300)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "AUDIT_A"},
+            files=[("audio_files", ("audit.wav", path.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+        verified = client.post(
+            "/v1/verify",
+            data={"speaker_id": "AUDIT_A"},
+            files={"audio_file": ("audit.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert verified.status_code == 200, verified.text
+
+        identified = client.post(
+            "/v1/identify",
+            files={"audio_file": ("audit.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert identified.status_code == 200, identified.text
+
+        processed = client.post(
+            "/v1/process",
+            files={"audio_file": ("audit.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert processed.status_code == 200, processed.text
+
+        trail = client.get("/v1/audit/decisions").json()["decisions"]
+        by_operation = {item["operation"]: item for item in trail}
+        verify_record = by_operation["verify"]
+        assert verify_record["speakerId"] == "AUDIT_A"
+        assert verify_record["decision"] == "ACCEPT"
+        assert verify_record["score"] is not None
+        assert verify_record["threshold"] is not None
+        assert verify_record["subject"] == "audit.wav"
+        assert verify_record["timestamp"]
+        assert verify_record["requestId"]
+        identify_record = by_operation["identify"]
+        assert identify_record["speakerId"] == "AUDIT_A"
+        assert identify_record["decision"] == "MATCH"
+        process_record = by_operation["process"]
+        assert process_record["modelKey"] == "fake_deterministic"
+        # Newest first.
+        assert trail[0]["timestamp"] >= trail[-1]["timestamp"]
+
+
+def test_decision_audit_is_configurable_off(demo_config, tone_factory):
+    demo_config.api.decision_audit = False
+    path = tone_factory("audit-off.wav", 300)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "AUDIT_B"},
+            files=[("audio_files", ("audit-off.wav", path.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+        verified = client.post(
+            "/v1/verify",
+            data={"speaker_id": "AUDIT_B"},
+            files={"audio_file": ("audit-off.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert verified.status_code == 200, verified.text
+        assert client.get("/v1/audit/decisions").json()["decisions"] == []

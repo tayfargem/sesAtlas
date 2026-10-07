@@ -37,6 +37,15 @@ per-IP windows are capped at `api.rate_limit_max_clients`; the least recently ac
 client is dropped first, so address churn cannot grow memory. Defaults keep CORS and
 rate limiting off in development/demo.
 
+Identity decisions leave a durable audit trail: `verify`, `identify` and single-file
+`process` append one JSON line per decision under `paths.decision_audit`
+(`data/audit/decisions.jsonl`) — timestamp, request id, operation, uploaded file name,
+matched speaker, decision, score, threshold and metric; no audio, embeddings or paths.
+`GET /v1/audit/decisions?limit=…` reads the newest records back (newest first), and
+`api.decision_audit: false` turns recording off (apply-time, no restart). The trail is
+append-only and rotates externally; treat it as a compliance artifact with the same
+retention sensitivity as the catalog itself.
+
 Every JSON error response uses one shape: `{"error": <CODE>, "detail": <message>}`.
 Domain errors carry the exception class name or a fixed code (`JOB_BUSY`,
 `INFERENCE_TIMEOUT`, `RATE_LIMITED`, …) and may add keys such as `code` or
@@ -213,6 +222,7 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `POST /v1/benchmarks/{id}/undelete` | Restores a run record from trash. |
 | `POST /v1/benchmarks/run` | Runs the test on the selected dataset with temporary metric/threshold overrides. CSV datasets run every manifest row exactly once (`testRuns`/`warmupRuns` ignored, warmup forced to 0); only `datasetPath=__builtin_smoke__` still reads them (default 0/4). |
 | `GET /v1/jobs/active` | Live snapshot of the running heavy job (`{"active":false}` when idle). `state` = `running\|paused\|cancelled`, `phase` = `upload`/`enroll`/`analyze` (the counted unit), `controllable` = checkpoints are taken, so pause/stop can take effect; playable records carry `currentAudioUrl`. |
+| `GET /v1/audit/decisions` | Newest identity-decision records, newest first (`?limit=`, default 50). Empty when `api.decision_audit` is off. |
 | `POST /v1/jobs/pause` | Keeps a controllable running job waiting at the next checkpoint; 409 when none is busy, the job is not `running`, or it is not controllable. |
 | `POST /v1/jobs/resume` | Continues a controllable paused job; 409 when none is busy, the job is not `paused`, or it is not controllable. |
 | `POST /v1/jobs/stop` | Cancels a controllable job at the next checkpoint (`409 JOB_CANCELLED`); 409 when none is busy or not controllable. |

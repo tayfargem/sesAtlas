@@ -21,9 +21,10 @@ earlier checks lives in git.
   (default `data/`) whitelist.
 - Erasure is a manual, per-speaker workflow (soft delete → review → purge via
   `POST /v1/speakers/{id}/purge`); there is no scheduled retention policy and no
-  encryption-at-rest. Request audit logging and speaker-deletion verification exist, but the
-  biometric data retention policy and the legal/operational governance between systems still
-  need to be added.
+  encryption-at-rest. Request audit logging, the identity-decision audit trail
+  (`data/audit/decisions.jsonl`) and speaker-deletion verification exist, but the
+  biometric data retention policy and the legal/operational governance between systems
+  still need to be added.
 - SQLite source migration copies only the compatible centroid profiles of the active model;
   it does not carry the reference embedding or the quality history. This should be labelled
   a "profile copy/transfer" (for the semantics see `docs/architecture/architecture.md`). A
