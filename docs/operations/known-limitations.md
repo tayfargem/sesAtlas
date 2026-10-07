@@ -43,6 +43,13 @@ earlier checks lives in git.
   cancel and terminal error/result snapshots. UI jobs start with `BackgroundTasks`; there is
   no external queue, no post-restart worker claim mechanism and no distributed lock. Heavy
   JSON API jobs still run as synchronous requests.
+- Enrollment is not covered by the subprocess inference isolation: `/v1/enrollment`,
+  `/v1/enrollment/recording`, the GSM enrollment endpoints, the WebSocket emotion branch
+  and the live stream run VAD + embedding in the API process, so a native crash there
+  takes the worker down (the analysis endpoints survive the same crash in a child). The
+  residual risk and mitigations are documented in
+  [../interface/api-and-ui.md](../interface/api-and-ui.md); routing these routes through
+  the executor is tracked in `docs/plans/TODO.md`.
 
 ## Search and matching
 

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.95.2] - 2026-10-07
+
+- docs: Document the enrollment inference-isolation residual risk. M4 follow-up: the subprocess inference isolation covers the analysis endpoints only. The API reference, the architecture section and the known-limitations registry now state explicitly that /v1/enrollment, /v1/enrollment/recording, the GSM enrollment endpoints, the WebSocket emotion branch and the live stream still run VAD + embedding in the API process, so a native crash there takes the worker down; routing them through the executor is tracked as a TODO item.
+
 ## [0.95.1] - 2026-10-07
 
 - fix: Detect catalog corruption at startup and document backup/restore. A damaged speakers.db now fails at startup as a typed DatabaseCorruptionError whose message names the database path, a best-effort PRAGMA integrity_check verdict and the restore steps, instead of a raw sqlite3.DatabaseError traceback (locks and permissions keep their own errors). docs/operations/backup-and-restore.md adds the runbook the biometric catalog was missing: an artifact inventory with restore semantics, consistent stopped-instance and hot .backup procedures, the restore path including index rebuild via scripts/rebuild_index.py, corruption detection and a symptom-cause-action troubleshooting table.

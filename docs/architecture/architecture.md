@@ -166,6 +166,15 @@ environments that cannot spawn a child process) keeps the historical in-process 
 uses the existing `ServiceState` service tree instead of `create_services`; the two modes
 share the same `run_operation` dispatch, so responses are identical.
 
+Enrollment is a deliberate, tracked exception: `/v1/enrollment`, `/v1/enrollment/recording`,
+the GSM enrollment endpoints, the WebSocket emotion branch and the live stream still run
+VAD + embedding in the API process. Their request shapes (multipart file sets, streaming
+diarization, per-recording persona logic) do not fit the single-file `run_operation`
+dispatch yet, so a native crash on these routes takes the API worker down rather than a
+replaceable child. The residual risk and its mitigations are stated in
+[../interface/api-and-ui.md](../interface/api-and-ui.md); routing them through the executor
+is tracked in `docs/plans/TODO.md`.
+
 Deliberate scope: enrollment (`/v1/enrollment`, bulk registration) and the live `WS
 /v1/stream` emotion branches stay in-process because they are real-time/small-window jobs;
 tracked. Diarization is the only stage that runs on the whole file without bounds, so it is
