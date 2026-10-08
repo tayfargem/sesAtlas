@@ -386,9 +386,13 @@ def test_preprocessor_single_sample_audio_mono_and_stereo(tmp_path: Path) -> Non
     assert all(s.samples.size == 1 for s in stereo_streams)
 
 
-def test_silero_vad_single_sample_audio_diagnostics() -> None:
+def test_silero_vad_single_sample_audio_diagnostics(monkeypatch) -> None:
     """Single-sample audio fed to Silero VAD returns empty segments with valid diagnostics."""
     vad = SileroVoiceActivityDetector(VadConfig())
+    # The unit suite runs without the optional 'vad' extra (torch/silero-vad),
+    # so stub the model boundary the way test_silero_vad.py does; a single
+    # sample never yields speech timestamps.
+    monkeypatch.setattr(vad, "_timestamps", lambda _audio, _threshold: [])
     stream = AudioStream("test_single", np.array([0.5], dtype=np.float32), 16000)
 
     result = vad.detect_with_diagnostics(stream)
