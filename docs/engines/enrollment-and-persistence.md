@@ -215,14 +215,14 @@ left_speech_seconds,right_speech_seconds,correlation,status,vote,left_role,right
 CLI (default mode):
 
 ```bash
-speaker-recognition --config config/base.yaml analyze-gsm --directory data/gsm \
+sesatlas --config config/base.yaml analyze-gsm --directory data/gsm \
     --output reports/gsm-analysis.csv
-speaker-recognition --config config/base.yaml enroll-gsm --directory data/gsm \
+sesatlas --config config/base.yaml enroll-gsm --directory data/gsm \
     --output reports/gsm-enrollment.json
 # enroll the call-center side too:
-speaker-recognition enroll-gsm --directory data/gsm --extract-roles customer,cc
+sesatlas enroll-gsm --directory data/gsm --extract-roles customer,cc
 # legacy channel-separation mode:
-speaker-recognition enroll-gsm --directory data/gsm --use-channel-sides
+sesatlas enroll-gsm --directory data/gsm --use-channel-sides
 ```
 
 API: `POST /v1/enrollment/gsm-analyze` (`directory`, optional `csvOutput`) and

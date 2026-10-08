@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.97.1] - 2026-10-08
+
+- maint: Rename the distribution and console script to the SesAtlas brand. The distribution becomes sesatlas-poc and the console script becomes sesatlas, retiring the pre-engine-split speaker-recognition-poc name and the speaker-recognition entry point. The Docker image tag, the CLI prog, and every documented command follow. Conceptual uses of the old name (the engine-threshold note in the VAD doc, the installer's model-set comment) and historical changelog entries keep their wording.
+
 ## [0.97.0] - 2026-10-08
 
 - feat: Refuse commits that do not stage a version bump. A new pre-commit hook runs scripts/bump_version.py check --staged, validating that the staged tree carries synchronized version files greater than HEAD's version, so a repeated or forgotten version bump is caught locally instead of only in CI. Merge commits are skipped; amend/fixup!/revert commits can bypass with git commit --no-verify. Unit tests cover each staged-version branch.

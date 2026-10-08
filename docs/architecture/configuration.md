@@ -22,7 +22,7 @@ validation (`src/sa_app/config/loader.py: _apply_overrides`). Types are inferred
 `yaml.safe_load` (`true`/`false`, ints, floats, `null`). Unknown dotted keys fail with
 `extra="forbid"`.
 
-All wrappers (`speaker-recognition`, `scripts/rebuild_index.py`, `scripts/calibrate_threshold.py`,
+All wrappers (`sesatlas`, `scripts/rebuild_index.py`, `scripts/calibrate_threshold.py`,
 `scripts/prepare_dataset.py`) accept `--set` / sugar plus `--config` (default `config/base.yaml`).
 `SPEAKER_CONFIG` still selects a file; `.gui-local.json` (UI “Save and apply”) is auto-preferred
 unless `SPEAKER_CONFIG` is set (`loader.py: _resolve_default_config`).
@@ -50,7 +50,7 @@ process the whole file without these rules.
 Equivalent one-liner:
 
 ```bash
-speaker-recognition --config config/application-callcenter.yaml identify sample.wav
+sesatlas --config config/application-callcenter.yaml identify sample.wav
 ```
 
 ## One-line launch equivalents
@@ -59,14 +59,14 @@ Base is `config/base.yaml`:
 
 ```bash
 # default (old application.yaml) – no overrides
-speaker-recognition --config config/base.yaml identify sample.wav
+sesatlas --config config/base.yaml identify sample.wav
 uvicorn sa_app.api.app:app  # SPEAKER_CONFIG defaults to base.yaml / .gui-local.json
 ```
 
 ### Benchmark
 
 ```bash
-speaker-recognition --config config/base.yaml \
+sesatlas --config config/base.yaml \
   --set app.mode=benchmark --set app.device=cpu \
   --set paths.database=data/database/benchmark.db --set paths.index=data/indexes/benchmark.faiss \
   --set audio.prefer_channel_separation=false --set audio.max_duration_seconds=25 \
@@ -78,7 +78,7 @@ speaker-recognition --config config/base.yaml \
   benchmark --manifest data/manifests/test.example.csv
 
 # dotted sugar equivalent
-speaker-recognition --config config/base.yaml --app.mode benchmark --app.device cpu \
+sesatlas --config config/base.yaml --app.mode benchmark --app.device cpu \
   --paths.database data/database/benchmark.db --embedding.provider redimnet2 --search.backend numpy \
   benchmark --manifest data/manifests/test.example.csv
 
@@ -92,7 +92,7 @@ python scripts/prepare_dataset.py data/source --config config/base.yaml \
 ### Benchmark Turkish (benchmark + 2 deltas)
 
 ```bash
-speaker-recognition --config config/base.yaml \
+sesatlas --config config/base.yaml \
   --set app.mode=benchmark --set app.device=cpu \
   --set paths.database=data/database/benchmark-turkish.db --set paths.index=data/indexes/benchmark-turkish.faiss \
   --set audio.prefer_channel_separation=false --set audio.max_duration_seconds=25 \
@@ -122,7 +122,7 @@ gates for short demo files, and the `data/database/demo.db` /
 That makes it a one-liner — `make run-demo` (UI) or:
 
 ```bash
-speaker-recognition --config config/demo.yaml identify sample.wav
+sesatlas --config config/demo.yaml identify sample.wav
 
 SPEAKER_CONFIG=config/demo.yaml \
   python -m sa_app.cli.main identify sample.wav
@@ -131,7 +131,7 @@ SPEAKER_CONFIG=config/demo.yaml \
 ### Full (diarization, CUDA, STT-ready)
 
 ```bash
-speaker-recognition --config config/base.yaml \
+sesatlas --config config/base.yaml \
   --set app.mode=full --set app.device=cuda \
   --set audio.channel_mode=auto \
   --set diarization.enabled=true \
@@ -139,7 +139,7 @@ speaker-recognition --config config/base.yaml \
   --set emotion.model=emotion2vec_plus_large --set emotion.device=cuda \
   diarize call.wav
 
-speaker-recognition --config config/base.yaml \
+sesatlas --config config/base.yaml \
   --set app.mode=full --set app.device=cuda --set audio.channel_mode=auto \
   --set diarization.enabled=true process call.wav
 ```
@@ -147,7 +147,7 @@ speaker-recognition --config config/base.yaml \
 ### ReDimNet2 Windows (CPU, numpy)
 
 ```bash
-speaker-recognition --config config/base.yaml \
+sesatlas --config config/base.yaml \
   --set app.device=cpu --set audio.channel_mode=auto \
   --set embedding.provider=redimnet2 --set embedding.model=b2 --set embedding.device=cpu \
   --set emotion.device=cpu --set search.backend=numpy --set benchmark.models=redimnet2_b2 \
@@ -157,7 +157,7 @@ speaker-recognition --config config/base.yaml \
 ### SER Benchmark
 
 ```bash
-speaker-recognition --config config/base.yaml \
+sesatlas --config config/base.yaml \
   --set app.mode=emotion --set app.device=cpu \
   --set paths.database=data/database/ser-benchmark.db --set paths.index=data/indexes/ser-benchmark.faiss \
   --set audio.prefer_channel_separation=false --set vad.enabled=false \
@@ -173,7 +173,7 @@ speaker-recognition --config config/base.yaml \
 ### Docker (deployment profile, env relocation + hardening)
 
 ```bash
-docker run --rm -p 8000:8000 -v "$PWD/models:/models" -v "$PWD/data:/data" speaker-recognition-poc
+docker run --rm -p 8000:8000 -v "$PWD/models:/models" -v "$PWD/data:/data" sesatlas-poc
 # inside image: SPEAKER_CONFIG=/app/config/application-docker.yaml (paths via SPEAKER_DATA_DIR/MODEL_DIR)
 ```
 
