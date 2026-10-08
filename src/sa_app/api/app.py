@@ -99,9 +99,12 @@ class ServiceState:
 
     @contextmanager
     def lease(self):
-        runtime = self.get()
-        key = id(runtime)
+        # Lookup and registration are one atomic step under the (reentrant)
+        # lock: split apart, an apply() landing in between sees zero active
+        # leases and closes the runtime this request is about to use.
         with self._lock:
+            runtime = self.get()
+            key = id(runtime)
             self._active[key] = self._active.get(key, 0) + 1
         try:
             yield runtime

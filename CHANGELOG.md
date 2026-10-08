@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.95.10] - 2026-10-08
+
+- fix: Make the service lease atomic with the runtime lookup. ServiceState.lease() read the runtime outside the lock and incremented the active-lease count inside it, so a config apply landing in that window saw zero active leases and closed the runtime the request was about to use. The lookup and the increment now happen under one hold of the reentrant lock. Regression guard: test_lease_registers_before_apply_can_close_the_runtime.
+
 ## [0.95.9] - 2026-10-08
 
 - fix: Keep the stream emotion worker alive after unexpected errors. The /v1/stream emotion worker caught only SpeakerRecognitionError and ValueError; any other exception killed the task, its windows never received task_done(), and the next process command blocked forever on emotion_queue.join() with no error frame and no close. The worker now reports any exception and keeps serving. Regression guard: test_stream_survives_an_emotion_worker_failure.
