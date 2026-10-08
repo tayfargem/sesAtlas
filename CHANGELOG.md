@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.95.9] - 2026-10-08
+
+- fix: Keep the stream emotion worker alive after unexpected errors. The /v1/stream emotion worker caught only SpeakerRecognitionError and ValueError; any other exception killed the task, its windows never received task_done(), and the next process command blocked forever on emotion_queue.join() with no error frame and no close. The worker now reports any exception and keeps serving. Regression guard: test_stream_survives_an_emotion_worker_failure.
+
 ## [0.95.8] - 2026-10-08
 
 - fix: Clean up earlier uploads when a later one is rejected. The /v1/enrollment endpoint saved every multipart upload before entering its try/finally, so an oversized or aborted Nth file leaked the temp files already written for uploads 1..N-1. Uploads are now saved inside the try so the finally unlinks them. Regression guard: test_enrollment_cleans_uploads_when_a_later_file_is_rejected.
