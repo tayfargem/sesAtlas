@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.95.11] - 2026-10-08
+
+- test: Isolate the decision audit log per test run. demo_config never remapped paths.decision_audit, so every test appended to the shared data/audit/decisions.jsonl and the audit-trail assertions intermittently read records from other tests (for example CAT_A instead of AUDIT_A). The fixture now points the log at the per-test tmp_path.
+
 ## [0.95.10] - 2026-10-08
 
 - fix: Make the service lease atomic with the runtime lookup. ServiceState.lease() read the runtime outside the lock and incremented the active-lease count inside it, so a config apply landing in that window saw zero active leases and closed the runtime the request was about to use. The lookup and the increment now happen under one hold of the reentrant lock. Regression guard: test_lease_registers_before_apply_can_close_the_runtime.
