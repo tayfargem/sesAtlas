@@ -1,0 +1,58 @@
+#!/bin/sh
+# pre-commit hook: refuse a commit whose staged tree does not carry a version
+# bump (every SesAtlas commit must carry a version unused on the branch).
+#
+# Bypass once with:   git commit --no-verify
+# (needed for amend, fixup! and revert commits, which legitimately reuse a
+# version; merge commits are skipped automatically below.)
+set -eu
+
+repository_root=$(git rev-parse --show-toplevel)
+
+# Merge commits carry no version bump of their own.
+if [ -f "$(git rev-parse --git-dir)/MERGE_HEAD" ]; then
+    echo "pre-commit: merge commit detected, skipping staged version check."
+    exit 0
+fi
+
+# Print the path of a usable Python 3 interpreter, or fail.
+find_python() {
+    # 1) Explicit override: PYTHON=/path/to/python git commit ...
+    if [ -n "${PYTHON-}" ]; then
+        if command -v "$PYTHON" >/dev/null 2>&1; then
+            printf '%s\n' "$PYTHON"
+            return 0
+        fi
+        echo "pre-commit: PYTHON is set but not executable: $PYTHON" >&2
+        return 1
+    fi
+
+    # 2) Project virtualenv, Windows first, then POSIX.
+    for candidate in \
+        "$repository_root/.venv/Scripts/python.exe" \
+        "$repository_root/.venv/bin/python" \
+        "$repository_root/.venv/bin/python3"
+    do
+        if [ -x "$candidate" ]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+
+    # 3) System interpreters, prefer python3.
+    for candidate in python3 python; do
+        if command -v "$candidate" >/dev/null 2>&1; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+if ! python_command=$(find_python); then
+    echo "pre-commit: Python 3 is required for the staged version check" >&2
+    exit 1
+fi
+
+exec "$python_command" "$repository_root/scripts/bump_version.py" check --staged

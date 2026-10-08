@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.97.0] - 2026-10-08
+
+- feat: Refuse commits that do not stage a version bump. A new pre-commit hook runs scripts/bump_version.py check --staged, validating that the staged tree carries synchronized version files greater than HEAD's version, so a repeated or forgotten version bump is caught locally instead of only in CI. Merge commits are skipped; amend/fixup!/revert commits can bypass with git commit --no-verify. Unit tests cover each staged-version branch.
+
 ## [0.96.0] - 2026-10-08
 
 - feat: Regenerate the coverage report when tests or source change. A path-filtered Coverage workflow reruns the suite with coverage on commits that touch the tests or the source under test and uploads the refreshed docs/operations coverage pages as an artifact. scripts/render_coverage_report.py renders COVERAGE.md and COVERAGE.html from coverage.json (packages, directories and files worst-first, same bands as the coverage summary), and make coverage now regenerates them using the CI test targets so local and CI snapshots share one baseline.

@@ -43,6 +43,15 @@ gereken hafif bir geliştirme ortamı için `make install MODELS=none`, yalnız 
 değerini loglamaz; credential eksikse push'u durdurur. SSH ve GitHub dışı remote'lar kendi
 kimlik doğrulama mekanizmalarını kullanmaya devam eder.
 
+## Commit öncesi sürüm kontrolü
+
+`make hooks` ayrıca `pre-commit` hook'unu kurar. Commit atıldığında hook, sahnelenen
+(staged) ağacın iki sürüm dosyasında (`pyproject.toml`, `src/sa_app/__init__.py`) eşitlenmiş
+ve HEAD'deki sürümden büyük bir sürüm taşıdığını doğrular (`scripts/bump_version.py check
+--staged`). Sürüm bumplamayı unutan ya da kullanılmış bir sürümü yineleyen commit'ler yerel
+olarak reddedilir. Merge commit'leri otomatik atlanır; amend, `fixup!` ve revert gibi bir
+sürümü meşru olarak yeniden kullanan commit'ler için `git commit --no-verify` kullanın.
+
 ## Yerel kalite kontrolü
 
 Geliştirme bağımlılıklarını ve varsayılan modelleri kurup push öncesinde kalite kapısını çalıştırın:
