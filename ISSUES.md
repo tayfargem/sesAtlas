@@ -35,11 +35,13 @@ two callers silently merged into one speaker. Fixed by pairing each file with
 its phone-number folder and deriving the id from that. Regression guard:
 `test_register_gsm_recordings_split_ids_nested_recordings_by_phone`.
 
-### 🔴 S2-3 Stray `</div>` in `job_detail.html` corrupts every non-transcribe result
+### 🔴 S2-3 Stray `</div>` in `job_detail.html` corrupts every non-transcribe result — FIXED
 
 The `result-transcript` closing tag is emitted outside its `{% if transcript %}`
 guard, popping `job-detail-body` early on identify/verify/process/emotion
-results and breaking the page grid on full renders.
+results and breaking the page grid on full renders. Fixed by moving the closing
+tag inside the guard. Regression guard:
+`test_job_detail_without_transcript_keeps_divs_balanced`.
 
 ### 🟡 S2-4 Bearer-token brute force is never rate-limited (middleware order)
 

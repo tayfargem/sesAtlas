@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.95.6] - 2026-10-08
+
+- fix: Close the transcript column inside its template guard. job_detail.html emitted the result-transcript closing div outside the {% if transcript %} block, so every identify/verify/process/emotion result shipped a stray </div> that broke the job card and page grid in browsers. The closing tag now sits inside the guard. Regression guard: test_job_detail_without_transcript_keeps_divs_balanced.
+
 ## [0.95.5] - 2026-10-08
 
 - fix: Derive GSM split recording ids from the phone folder. register_gsm_recordings_split keyed the recording_id on the file's immediate parent, which for nested exports is the shared container directory; per-folder counters like raw_wav_files/0001.wav then collided across phone numbers and the persona resolver merged two callers into one speaker. The id now derives from the phone-number folder. Regression guard: test_register_gsm_recordings_split_ids_nested_recordings_by_phone.

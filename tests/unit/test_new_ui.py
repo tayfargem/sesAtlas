@@ -301,6 +301,40 @@ def test_job_detail_aligns_timelines_and_columns(demo_config):
     assert body.index('class="result-outcome"') < body.index('class="result-transcript"')
 
 
+def test_job_detail_without_transcript_keeps_divs_balanced(demo_config):
+    """Identify/verify/process results carry outcome rows but no transcript.
+
+    The transcript column's closing tag used to be emitted outside its
+    `{% if transcript %}` guard, so every non-transcribe result shipped one
+    stray `</div>` that popped the job card body open in the browser.
+    """
+    result = {
+        "speakers": [
+            {
+                "identity": "alice",
+                "similarity": 0.93,
+                "metric": "cosine",
+                "decision": "MATCH",
+                "candidates": [{"speakerId": "alice", "similarity": 0.93}],
+            }
+        ],
+    }
+    with TestClient(create_app(demo_config)) as client:
+        client.app.state.job_store.save(
+            "rows-only",
+            "-",
+            "analyze",
+            {"jobId": "rows-only", "kind": "analyze", "state": "completed", "result": result},
+        )
+        page = client.get("/ui/jobs?job=rows-only")
+
+    assert page.status_code == 200
+    body = page.text
+    assert '<div class="result-outcome">' in body
+    assert "result-transcript" not in body
+    assert body.count("<div") == body.count("</div>")
+
+
 def test_job_detail_transcript_only_result_keeps_one_column(demo_config):
     """A transcribe result has no outcome column, so the grid must not squeeze it."""
     result = {
