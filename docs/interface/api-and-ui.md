@@ -32,7 +32,9 @@ and docs paths stay public.
 `api.cors_origins` limits CORS headers to the listed origins; CORS runs outside
 authentication, so preflights need no bearer token and 401/429 responses still carry
 CORS headers. `api.rate_limit_requests` enforces a per-IP windowed limit
-(`429 RATE_LIMITED` + `Retry-After`; `OPTIONS` preflights are not counted). Tracked
+(`429 RATE_LIMITED` + `Retry-After`; `OPTIONS` preflights are not counted). The
+limiter wraps the bearer check, so failed authentication attempts (401) also
+consume rate-limit slots — token guessing cannot outrun the limit. Tracked
 per-IP windows are capped at `api.rate_limit_max_clients`; the least recently active
 client is dropped first, so address churn cannot grow memory. Defaults keep CORS and
 rate limiting off in development/demo.
