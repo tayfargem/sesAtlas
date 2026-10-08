@@ -143,8 +143,12 @@ async def enroll(
     mode: Annotated[Literal["existing", "newPerson"], Form()] = "existing",
 ):
     state = request.app.state.service_state
-    paths = [await save_upload(upload, state.config.api.max_upload_bytes) for upload in audio_files]
+    paths: list[Path] = []
     try:
+        # Saved inside the try: an oversized or aborted Nth upload must not
+        # leak the temp files already written for uploads 1..N-1.
+        for upload in audio_files:
+            paths.append(await save_upload(upload, state.config.api.max_upload_bytes))
         effective_display = display_name
         if mode == "newPerson":
             label = (display_name or speaker_id).strip()

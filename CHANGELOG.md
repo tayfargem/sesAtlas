@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.95.8] - 2026-10-08
+
+- fix: Clean up earlier uploads when a later one is rejected. The /v1/enrollment endpoint saved every multipart upload before entering its try/finally, so an oversized or aborted Nth file leaked the temp files already written for uploads 1..N-1. Uploads are now saved inside the try so the finally unlinks them. Regression guard: test_enrollment_cleans_uploads_when_a_later_file_is_rejected.
+
 ## [0.95.7] - 2026-10-08
 
 - fix: Rate-limit failed bearer authentication. Starlette runs the last-registered middleware outermost, and the bearer check was registered outside the rate limiter, so 401 responses never consumed rate-limit slots and token guessing ran unthrottled in the hardened auth-plus-limiter profile. The limiter is now registered around the auth middleware. Regression guard: test_failed_auth_is_rate_limited.
