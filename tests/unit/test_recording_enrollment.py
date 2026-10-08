@@ -330,6 +330,34 @@ def test_register_gsm_recordings_split(tmp_path, monkeypatch):
     }
 
 
+def test_register_gsm_recordings_split_ids_nested_recordings_by_phone(tmp_path, monkeypatch):
+    """A nested container must not replace the phone number in the recording id.
+
+    Exports commonly keep per-phone files under a `raw_wav_files` container with
+    per-folder counters (`0001.wav`); deriving the id from the file's immediate
+    parent made two different callers share one recording_id, and the persona
+    resolver then merged them into a single speaker.
+    """
+    root = tmp_path / "gsm"
+    for phone in ("05559112233", "05559998877"):
+        container = root / phone / "raw_wav_files"
+        container.mkdir(parents=True)
+        (container / "0001.wav").write_bytes(b"call")
+    service, audio, _ = _build(tmp_path, diarizer=_two_persona_diarizer())
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    reports = register_gsm_recordings_split(root, service)
+
+    assert [report.recording_id for report in reports] == [
+        "05559112233_0001",
+        "05559998877_0001",
+    ]
+    assert {report.personas[0].speaker_id for report in reports} == {
+        "05559112233_0001_s1",
+        "05559998877_0001_s1",
+    }
+
+
 def test_register_gsm_recordings_split_honors_phone_selection(tmp_path, monkeypatch):
     root = tmp_path / "gsm"
     keep = root / "05559112233"
