@@ -31,7 +31,7 @@ def _print(value) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="speaker-recognition")
+    parser = argparse.ArgumentParser(prog="sesatlas")
     parser.add_argument("--config", default="config/base.yaml")
     parser.add_argument(
         "--set",

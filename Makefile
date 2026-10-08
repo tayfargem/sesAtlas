@@ -65,4 +65,4 @@ clean:
 # redimnet2-windows: --set app.device=cpu --set embedding.provider=redimnet2 --set search.backend=numpy
 # ser-benchmark: --set app.mode=emotion --set search.enabled=false --set embedding.provider=fake --set benchmark.models=emotion2vec_plus_base
 docker-build:
-	docker build --build-arg INSTALL_MODELS=$(INSTALL_MODELS) -t speaker-recognition-poc .
+	docker build --build-arg INSTALL_MODELS=$(INSTALL_MODELS) -t sesatlas-poc .
