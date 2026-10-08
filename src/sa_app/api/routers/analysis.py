@@ -600,7 +600,12 @@ async def live_stream(websocket: WebSocket, emotion: bool = False):
                         "tracks": serialize(result.tracks),
                     }
                 )
-            except (SpeakerRecognitionError, ValueError) as exc:
+            except Exception as exc:  # noqa: BLE001 - the worker must survive
+                # Domain errors are expected per window; anything else (an
+                # OSError writing the temp window, a backend RuntimeError)
+                # used to kill the worker, so the windows it took never got
+                # task_done() and the next `process` command blocked forever
+                # on emotion_queue.join(). Report the failure and keep serving.
                 if generation == handler.generation:
                     await send_json(
                         {"type": "error", "error": type(exc).__name__, "detail": str(exc)}

@@ -57,10 +57,13 @@ leaks files 1..N-1 in the system temp dir, unbounded. Fixed by saving the
 uploads inside the try so the existing finally unlinks them. Regression guard:
 `test_enrollment_cleans_uploads_when_a_later_file_is_rejected`.
 
-### 🟡 S2-6 `/v1/stream` emotion worker death permanently deadlocks `process`
+### 🟡 S2-6 `/v1/stream` emotion worker death permanently deadlocks `process` — FIXED
 
 The worker catches only two exception families; anything else kills it and the
-next `process` blocks forever on `emotion_queue.join()`.
+next `process` blocks forever on `emotion_queue.join()`. Fixed by catching
+`Exception` in the worker loop (an error frame is sent, `task_done()` still
+runs, the socket keeps serving). Regression guard:
+`test_stream_survives_an_emotion_worker_failure` (hangs on the unfixed code).
 
 ### 🟡 S2-7 `ServiceState.lease()` TOCTOU
 

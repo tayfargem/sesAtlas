@@ -848,6 +848,52 @@ def test_emotion_endpoint_and_opt_in_stream_events(demo_config, tone_factory):
             ]
 
 
+def test_stream_survives_an_emotion_worker_failure(demo_config, monkeypatch):
+    """A non-domain error in the emotion worker must not wedge the socket.
+
+    The worker used to catch only SpeakerRecognitionError/ValueError; any other
+    exception killed the worker task, the windows it had taken never received
+    task_done(), and the next `process` command blocked forever on
+    emotion_queue.join() with no error frame and no close.
+    """
+    app = create_app(demo_config)
+    sample_rate = 8_000
+    timeline = np.arange(80_000, dtype=np.float32) / sample_rate
+    left = (10_000 * np.sin(2 * np.pi * 300 * timeline)).astype("<i2")
+    right = (10_000 * np.sin(2 * np.pi * 600 * timeline)).astype("<i2")
+    samples = np.column_stack((left, right)).astype("<i2").tobytes()
+    with TestClient(app) as client:
+        state = app.state.service_state
+        with state.lease() as runtime:
+            engine = runtime.emotion
+            assert engine is not None
+            original = engine.analyze_audio
+            calls = {"count": 0}
+
+            def flaky_analyze(path, *args, **kwargs):
+                calls["count"] += 1
+                if calls["count"] == 1:
+                    raise OSError("transient window failure")
+                return original(path, *args, **kwargs)
+
+            monkeypatch.setattr(engine, "analyze_audio", flaky_analyze)
+
+        with client.websocket_connect("/v1/stream?emotion=true") as socket:
+            ready = socket.receive_json()
+            assert ready["emotion"]["enabled"] is True
+            socket.send_bytes(samples)
+            assert socket.receive_json()["type"] == "ack"
+            failure = socket.receive_json()
+            assert failure["type"] == "error"
+            assert failure["error"] == "OSError"
+            # The command channel must still answer after the worker failure.
+            socket.send_json({"type": "process"})
+            result = socket.receive_json()
+
+    assert result["type"] == "result"
+    assert calls["count"] >= 2, "the follow-up process never scored the stream"
+
+
 def test_batch_enrollment_api_accepts_directory_and_manifest_uploads(demo_config, tone_factory):
     first = tone_factory("first.wav", 300)
     second = tone_factory("second.wav", 600)
