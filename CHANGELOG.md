@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.97.5] - 2026-10-09
+
+- test: Keep the single-sample VAD test off the optional vad extra. test_silero_vad_single_sample_audio_diagnostics constructed the real SileroVoiceActivityDetector and reached _timestamps, which imports torch and silero_vad at call time. Environments installed without the 'vad' extra (CI installs only .[dev]) raised ModelUnavailableError, so the unit gate failed. Stub _timestamps on the instance, matching the established pattern in test_silero_vad.py: the single-sample leveling and diagnostics path stays covered deterministically without optional runtimes or model weights.
+
 ## [0.97.4] - 2026-10-09
 
 - test: Point the slow model load patch at the benchmark module. The test monkeypatched create_services on sa_app.api.app, but /v1/benchmarks/run resolves it in the sa_app.api.benchmark_runs namespace, so the intended 0.5 s service-load delay never applied: the smoke job finished in ~80 ms and the 50 ms progress poll could miss it entirely, failing make quality intermittently. Patch benchmark_runs so the job stays visible for the whole slow load.
