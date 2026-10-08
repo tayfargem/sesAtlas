@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.96.0] - 2026-10-08
+
+- feat: Regenerate the coverage report when tests or source change. A path-filtered Coverage workflow reruns the suite with coverage on commits that touch the tests or the source under test and uploads the refreshed docs/operations coverage pages as an artifact. scripts/render_coverage_report.py renders COVERAGE.md and COVERAGE.html from coverage.json (packages, directories and files worst-first, same bands as the coverage summary), and make coverage now regenerates them using the CI test targets so local and CI snapshots share one baseline.
+
 ## [0.95.13] - 2026-10-08
 
 - docs: Document that failed authentication counts against the rate limit. The middleware reordering made the limiter wrap the bearer check; state the security-relevant consequence in the API reference so operators know 401 responses consume per-IP slots.
