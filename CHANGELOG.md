@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.95.3] - 2026-10-08
+
+- docs: Record the 2026-10-08 full bug scan. Save the verified backend/frontend findings, severities and fix order as docs/operations/bug-scan-2026-10-08.md and open ISSUES.md Session 2 entries for each finding.
+
 ## [0.95.2] - 2026-10-07
 
 - docs: Document the enrollment inference-isolation residual risk. M4 follow-up: the subprocess inference isolation covers the analysis endpoints only. The API reference, the architecture section and the known-limitations registry now state explicitly that /v1/enrollment, /v1/enrollment/recording, the GSM enrollment endpoints, the WebSocket emotion branch and the live stream still run VAD + embedding in the API process, so a native crash there takes the worker down; routing them through the executor is tracked as a TODO item.
