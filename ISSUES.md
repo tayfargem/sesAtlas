@@ -26,12 +26,14 @@ Fixed by HTML-escaping the raw-`HTMLResponse` sinks on that route (both the
 unknown-speaker notice and the page-level exception detail). Regression guard:
 `test_reference_audio_route_escapes_unknown_speaker_ids`.
 
-### 🔴 S2-2 GSM split registration merges different people via colliding `recording_id`
+### 🔴 S2-2 GSM split registration merges different people via colliding `recording_id` — FIXED
 
 `register_gsm_recordings_split` derives the id from `path.parent.name` (the
 nested container directory), not the phone folder, so `raw_wav_files/0001.wav`
 under two phone numbers collides and `_resolve_persona_id` reuses the persona —
-two callers silently merged into one speaker.
+two callers silently merged into one speaker. Fixed by pairing each file with
+its phone-number folder and deriving the id from that. Regression guard:
+`test_register_gsm_recordings_split_ids_nested_recordings_by_phone`.
 
 ### 🔴 S2-3 Stray `</div>` in `job_detail.html` corrupts every non-transcribe result
 

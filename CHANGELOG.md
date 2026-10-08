@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.95.5] - 2026-10-08
+
+- fix: Derive GSM split recording ids from the phone folder. register_gsm_recordings_split keyed the recording_id on the file's immediate parent, which for nested exports is the shared container directory; per-folder counters like raw_wav_files/0001.wav then collided across phone numbers and the persona resolver merged two callers into one speaker. The id now derives from the phone-number folder. Regression guard: test_register_gsm_recordings_split_ids_nested_recordings_by_phone.
+
 ## [0.95.4] - 2026-10-08
 
 - fix: Escape the unknown-speaker notice served as raw HTML. The reference-audio route interpolates the user-controlled speaker_id into a raw HTMLResponse that bypasses Jinja autoescape; escape both the notice and the page-level exception detail so reflected markup cannot execute. Regression guard: test_reference_audio_route_escapes_unknown_speaker_ids.

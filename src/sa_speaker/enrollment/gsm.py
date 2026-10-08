@@ -694,15 +694,19 @@ def register_gsm_recordings_split(
         directories = [item for item in directories if item.name in selected_phones]
     if not directories:
         raise EnrollmentValidationError("No phone numbers selected for split registration")
-    files = [path for item in directories for path in _audio_files(item)]
-    if not files:
+    # Pair every file with its phone-number folder: `_audio_files` walks nested
+    # containers (`raw_wav_files/0001.wav`), so the immediate parent is not the
+    # phone and must never enter the id — per-folder counters collide across
+    # numbers, and a colliding recording_id merges two callers into one persona.
+    recordings = [(item.name, path) for item in directories for path in _audio_files(item)]
+    if not recordings:
         raise EnrollmentValidationError(f"GSM directory has no audio files: {source}")
 
     reports: list[RecordingEnrollmentResult] = []
-    for index, path in enumerate(files):
+    for index, (phone, path) in enumerate(recordings):
         if progress_cb is not None:
-            progress_cb(index, len(files), path.name)
-        recording_id = f"{path.parent.name}_{path.stem}"
+            progress_cb(index, len(recordings), path.name)
+        recording_id = f"{phone}_{path.stem}"
         try:
             reports.append(service.enroll_recording(recording_id, path, rebuild_index=False))
         except EnrollmentValidationError as exc:
