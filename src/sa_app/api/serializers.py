@@ -17,7 +17,7 @@ def serialize(value: Any) -> Any:
     if isinstance(value, BaseModel):
         return serialize(value.model_dump(mode="json"))
     if isinstance(value, Path):
-        return str(value)
+        return value.as_posix()
     if is_dataclass(value) and not isinstance(value, type):
         value = asdict(value)
     if isinstance(value, dict):

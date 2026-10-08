@@ -500,14 +500,30 @@
       } catch (_) {
         return;
       }
-      if (!job || !TERMINAL_STATES.has(job.state)) return;
-      source.close();
-      openStreams.delete(source);
-      if (window.htmx) {
-        window.htmx.ajax("GET", `/ui/partials/jobs/${encodeURIComponent(jobId)}`, {
-          target: `#job-detail-${jobId}`,
-          swap: "outerHTML",
-        });
+      if (!job) return;
+      if (TERMINAL_STATES.has(job.state)) {
+        source.close();
+        openStreams.delete(source);
+        if (window.htmx) {
+          window.htmx.ajax("GET", `/ui/partials/jobs/${encodeURIComponent(jobId)}`, {
+            target: `#job-detail-${jobId}`,
+            swap: "outerHTML",
+          });
+        }
+        return;
+      }
+      const prog = card.querySelector("progress");
+      if (prog && job.total) {
+        prog.value = job.done || 0;
+        prog.max = job.total;
+        const muted = card.querySelector(".job-detail-body > p.muted");
+        if (muted) {
+          muted.textContent = `${job.done || 0} / ${job.total} · ${job.percent || 0}%`;
+        }
+      }
+      if (job.currentFile) {
+        const h2 = card.querySelector(".card-heading h2");
+        if (h2) h2.textContent = job.currentFile;
       }
     });
     source.onerror = () => {

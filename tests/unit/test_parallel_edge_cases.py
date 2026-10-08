@@ -64,12 +64,12 @@ def test_job_handle_empty_input_and_clamped_bounds() -> None:
     assert snapshot["done"] == 0
     assert snapshot["total"] == 0
 
-    # When done exceeds total, done clamps to total, while percent reflects done/total (150.0)
+    # When done exceeds total, done clamps to total, and percent clamps to 100.0
     handle.update(done=15, total=10)
     snapshot = handle.snapshot()
     assert snapshot["done"] == 10
     assert snapshot["total"] == 10
-    assert snapshot["percent"] == 150.0
+    assert snapshot["percent"] == 100.0
 
 
 def test_job_handle_multi_threaded_concurrent_advance_and_update() -> None:

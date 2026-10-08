@@ -33,6 +33,9 @@ class NumPySearchBackend(CandidateSearchBackend):
         self._profile_speakers: list[str] = []
         self._sub_center_matrix: np.ndarray = np.empty((0, dimension), dtype=np.float32)
         self._sub_center_speakers: list[str] = []
+        self._reference_codes: np.ndarray | None = None
+        self._profile_codes: np.ndarray | None = None
+        self._sub_center_codes: np.ndarray | None = None
 
     @staticmethod
     def _weighted_mean(scores: np.ndarray, weights: np.ndarray) -> np.ndarray:
@@ -58,6 +61,9 @@ class NumPySearchBackend(CandidateSearchBackend):
                         retrieval_metric,
                         self.config,
                         self._coder,
+                        reference_codes=self._reference_codes
+                        if retrieval_metric in ("hamming", "hybrid")
+                        else None,
                     )
                     means = self._weighted_mean(scores, query.weights)
                     for column, identifier in enumerate(self._reference_ids):
@@ -71,6 +77,9 @@ class NumPySearchBackend(CandidateSearchBackend):
                         retrieval_metric,
                         self.config,
                         self._coder,
+                        reference_codes=self._profile_codes
+                        if retrieval_metric in ("hamming", "hybrid")
+                        else None,
                     )
                     for column, speaker_id in enumerate(self._profile_speakers):
                         centroid_means[retrieval_metric][speaker_id] = float(scores[0, column])
@@ -83,6 +92,9 @@ class NumPySearchBackend(CandidateSearchBackend):
                         retrieval_metric,
                         self.config,
                         self._coder,
+                        reference_codes=self._sub_center_codes
+                        if retrieval_metric in ("hamming", "hybrid")
+                        else None,
                     )
                     for column, speaker_id in enumerate(self._sub_center_speakers):
                         if (
@@ -194,4 +206,19 @@ class NumPySearchBackend(CandidateSearchBackend):
             self._sub_center_speakers = [
                 profile.speaker_id for profile in selected_profiles for _ in profile.sub_centers
             ]
+            self._reference_codes = (
+                self._coder.codes(self._reference_matrix)
+                if self._coder is not None and self._reference_matrix.size
+                else None
+            )
+            self._profile_codes = (
+                self._coder.codes(self._profile_matrix)
+                if self._coder is not None and self._profile_matrix.size
+                else None
+            )
+            self._sub_center_codes = (
+                self._coder.codes(self._sub_center_matrix)
+                if self._coder is not None and self._sub_center_matrix.size
+                else None
+            )
             self.revision = revision

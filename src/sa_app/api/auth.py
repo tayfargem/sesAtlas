@@ -39,4 +39,6 @@ def bearer_from_authorization(header: str | None) -> str | None:
     """Extract the token from an ``Authorization: Bearer <token>`` header."""
     if not header:
         return None
-    return header.removeprefix("Bearer ").strip() or None
+    if header.lower().startswith("bearer "):
+        return header[7:].strip() or None
+    return header.strip() or None

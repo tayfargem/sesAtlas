@@ -1,9 +1,10 @@
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
 import numpy as np
 
-from sa_core.exceptions import ModelUnavailableError
+from sa_core.exceptions import InvalidAudioError, ModelUnavailableError
 from sa_core.utils.model_manifest import verify_model_cache
 from sa_core.utils.normalization import normalize_l2
 
@@ -82,10 +83,15 @@ class CampPlusEmbedder(SpeakerEmbedder):
     def embed(self, audio: np.ndarray, sample_rate: int) -> np.ndarray:
         if sample_rate != 16000:
             raise ValueError("CAM++ expects preprocessed 16 kHz audio")
+        audio_array = np.asarray(audio, dtype=np.float32)
+        if audio_array.size < 400:
+            raise InvalidAudioError(
+                "Audio duration is too short for CAM++ embedding extraction (minimum 400 samples)"
+            )
         inference = self._load()
         try:
             result = inference(
-                [np.asarray(audio, dtype=np.float32)],
+                [audio_array],
                 output_emb=True,
             )
             raw = result.get("embs")
@@ -96,6 +102,34 @@ class CampPlusEmbedder(SpeakerEmbedder):
         vector = normalize_l2(np.asarray(raw, dtype=np.float32).reshape(-1))
         self._dimension = vector.size
         return vector
+
+    def embed_batch(self, audio: Sequence[np.ndarray], sample_rate: int) -> np.ndarray:
+        if not audio:
+            return np.empty((0, self.dimension), dtype=np.float32)
+        if sample_rate != 16000:
+            raise ValueError("CAM++ expects preprocessed 16 kHz audio")
+        audio_arrays = [np.asarray(item, dtype=np.float32) for item in audio]
+        for arr in audio_arrays:
+            if arr.size < 400:
+                raise InvalidAudioError(
+                    "Audio duration is too short for CAM++ embedding extraction"
+                )
+        inference = self._load()
+        from sa_core.utils.normalization import normalize_l2_batch
+
+        try:
+            result = inference(
+                audio_arrays,
+                output_emb=True,
+            )
+            raw = result.get("embs")
+            if raw is None:
+                raise KeyError(f"embedding output not found; available keys: {sorted(result)}")
+        except Exception as exc:
+            raise ModelUnavailableError(f"CAM++ embedding inference failed: {exc}") from exc
+        embeddings = normalize_l2_batch(np.asarray(raw, dtype=np.float32).reshape(len(audio), -1))
+        self._dimension = embeddings.shape[1]
+        return embeddings
 
     @property
     def dimension(self) -> int:

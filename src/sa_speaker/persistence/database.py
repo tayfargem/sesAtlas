@@ -147,6 +147,7 @@ class Database:
         except sqlite3.OperationalError:
             # Locks, permissions and busy timeouts are runtime conditions, not
             # corruption; they keep their original error and remediation.
+            connection.close()
             raise
         except sqlite3.DatabaseError as exc:
             connection.close()

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.97.3] - 2026-10-09
+
+- fix: Fix static analysis bugs, security vulnerabilities, and pipeline redundancies. Resolve Session 2 static scan findings (C-1..C-4, M-1..M-7, L-1..L-6) and Session 1 Re-Check concurrency/crash issues. Apply Session 3 pipeline optimizations: unified single-pass diarization/emotion pipeline in /v1/process, native batched embedder inference, zero-disk in-memory WebSocket telephony streaming, and precomputed Simhash codes with lookup-table byte popcount.
+
 ## [0.97.2] - 2026-10-08
 
 - test: Add targeted test cases for parallel execution and edge cases. Add test_parallel_edge_cases covering JobHandle multi-threading, bounds clamping, SubprocessExecutor timeout recycling, multi-thread IPC serialization, batch enrollment edge cases, and single-sample audio diagnostics.

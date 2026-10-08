@@ -50,8 +50,11 @@ def _windows_process_alive(pid: int) -> bool:
 
     process_query_limited_information = 0x1000
     still_active = 259
-    kernel32 = getattr(ctypes, "windll", None)
-    if kernel32 is None:  # pragma: no cover - non-Windows never reaches here
+    windll = getattr(ctypes, "windll", None)
+    if windll is None:  # pragma: no cover - non-Windows never reaches here
+        return False
+    kernel32 = getattr(windll, "kernel32", None)
+    if kernel32 is None:  # pragma: no cover
         return False
     handle = kernel32.OpenProcess(process_query_limited_information, False, pid)
     if not handle:

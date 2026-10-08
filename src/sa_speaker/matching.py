@@ -79,12 +79,16 @@ def cosine_scores(queries: np.ndarray, references: np.ndarray) -> np.ndarray:
     return normalize_l2_batch(queries) @ normalize_l2_batch(references).T
 
 
+_POPCOUNT_8 = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
+
+
 def metric_scores(
     queries: np.ndarray,
     references: np.ndarray,
     metric: str,
     config: SearchConfig,
     coder: SimhashCoder | None = None,
+    reference_codes: np.ndarray | None = None,
 ) -> tuple[np.ndarray, dict[str, np.ndarray]]:
     components: dict[str, np.ndarray] = {}
 
@@ -95,9 +99,9 @@ def metric_scores(
 
     if metric == "hamming":
         query_codes = codes(queries)
-        reference_codes = codes(references)
-        xor = np.bitwise_xor(query_codes[:, None, :], reference_codes[None, :, :])
-        distances = np.unpackbits(xor, axis=2, bitorder="little").sum(axis=2)
+        ref_codes = reference_codes if reference_codes is not None else codes(references)
+        xor = np.bitwise_xor(query_codes[:, None, :], ref_codes[None, :, :])
+        distances = _POPCOUNT_8[xor].sum(axis=2)
         hamming = 1.0 - distances.astype(np.float32) / float(config.simhash_bits)
         components["hamming"] = hamming
         return hamming, components
@@ -119,9 +123,9 @@ def metric_scores(
         return l2_similarity, components
 
     query_codes = codes(queries)
-    reference_codes = codes(references)
-    xor = np.bitwise_xor(query_codes[:, None, :], reference_codes[None, :, :])
-    distances = np.unpackbits(xor, axis=2, bitorder="little").sum(axis=2)
+    ref_codes = reference_codes if reference_codes is not None else codes(references)
+    xor = np.bitwise_xor(query_codes[:, None, :], ref_codes[None, :, :])
+    distances = _POPCOUNT_8[xor].sum(axis=2)
     hamming = 1.0 - distances.astype(np.float32) / float(config.simhash_bits)
     components["hamming"] = hamming
 

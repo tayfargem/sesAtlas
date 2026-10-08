@@ -1,8 +1,9 @@
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
 
-from sa_core.exceptions import ModelUnavailableError
+from sa_core.exceptions import InvalidAudioError, ModelUnavailableError
 from sa_core.utils.model_manifest import verify_model_cache
 from sa_core.utils.normalization import normalize_l2
 
@@ -58,17 +59,47 @@ class RedimNet2Embedder(SpeakerEmbedder):
     def embed(self, audio: np.ndarray, sample_rate: int) -> np.ndarray:
         if sample_rate != 16000:
             raise ValueError("ReDimNet2 expects preprocessed 16 kHz audio")
+        audio_array = np.asarray(audio, dtype=np.float32)
+        if audio_array.size < 400:
+            raise InvalidAudioError(
+                "Audio duration is too short for ReDimNet2 embedding extraction"
+            )
         model = self._load()
         import torch
 
-        waveform = (
-            torch.from_numpy(np.asarray(audio, dtype=np.float32)).unsqueeze(0).to(self.device)
-        )
+        waveform = torch.from_numpy(audio_array).unsqueeze(0).to(self.device)
         with torch.inference_mode():
             output = model(waveform)
         vector = normalize_l2(output.detach().cpu().numpy().reshape(-1))
         self._dimension = vector.size
         return vector
+
+    def embed_batch(self, audio: Sequence[np.ndarray], sample_rate: int) -> np.ndarray:
+        if not audio:
+            return np.empty((0, self.dimension), dtype=np.float32)
+        if sample_rate != 16000:
+            raise ValueError("ReDimNet2 expects preprocessed 16 kHz audio")
+        audio_arrays = [np.asarray(item, dtype=np.float32) for item in audio]
+        for arr in audio_arrays:
+            if arr.size < 400:
+                raise InvalidAudioError(
+                    "Audio duration is too short for ReDimNet2 embedding extraction"
+                )
+        lengths = {arr.shape for arr in audio_arrays}
+        if len(lengths) == 1 and audio_arrays[0].ndim == 1:
+            model = self._load()
+            import torch
+
+            from sa_core.utils.normalization import normalize_l2_batch
+
+            stacked = np.stack(audio_arrays)
+            waveform = torch.from_numpy(stacked).to(self.device)
+            with torch.inference_mode():
+                output = model(waveform)
+            embeddings = normalize_l2_batch(output.detach().cpu().numpy().reshape(len(audio), -1))
+            self._dimension = embeddings.shape[1]
+            return embeddings
+        return super().embed_batch(audio, sample_rate)
 
     @property
     def dimension(self) -> int:

@@ -329,7 +329,8 @@ def pause_job(request: Request):
         raise HTTPException(status_code=409, detail="This job does not support controls")
     if snapshot["state"] != "running":
         raise HTTPException(status_code=409, detail=f"Cannot pause a {snapshot['state']} job")
-    job_manager.pause()
+    if not job_manager.pause(snapshot["jobId"]):
+        raise HTTPException(status_code=409, detail="No active job to pause")
     return job_manager.snapshot()
 
 
@@ -343,7 +344,8 @@ def resume_job(request: Request):
         raise HTTPException(status_code=409, detail="This job does not support controls")
     if snapshot["state"] != "paused":
         raise HTTPException(status_code=409, detail=f"Cannot resume a {snapshot['state']} job")
-    job_manager.resume()
+    if not job_manager.resume(snapshot["jobId"]):
+        raise HTTPException(status_code=409, detail="No active job to resume")
     return job_manager.snapshot()
 
 
@@ -355,7 +357,8 @@ def stop_job(request: Request):
         raise HTTPException(status_code=409, detail="No active job to stop")
     if not snapshot["controllable"]:
         raise HTTPException(status_code=409, detail="This job does not support controls")
-    job_manager.stop()
+    if not job_manager.stop(snapshot["jobId"]):
+        raise HTTPException(status_code=409, detail="No active job to stop")
     return job_manager.snapshot()
 
 
@@ -578,11 +581,11 @@ async def live_stream(websocket: WebSocket, emotion: bool = False):
                 with state.lease() as runtime:
                     if runtime.emotion is None:
                         continue
-                    path = handler.window_path(pcm)
+                    audio_window = handler.window_audio(pcm)
                     result = await run_in_threadpool(
                         partial(
                             runtime.emotion.analyze_audio,
-                            path,
+                            audio_window,
                             channel_mode="split_channels",
                         )
                     )
