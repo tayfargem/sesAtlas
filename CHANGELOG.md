@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.95.4] - 2026-10-08
+
+- fix: Escape the unknown-speaker notice served as raw HTML. The reference-audio route interpolates the user-controlled speaker_id into a raw HTMLResponse that bypasses Jinja autoescape; escape both the notice and the page-level exception detail so reflected markup cannot execute. Regression guard: test_reference_audio_route_escapes_unknown_speaker_ids.
+
 ## [0.95.3] - 2026-10-08
 
 - docs: Record the 2026-10-08 full bug scan. Save the verified backend/frontend findings, severities and fix order as docs/operations/bug-scan-2026-10-08.md and open ISSUES.md Session 2 entries for each finding.

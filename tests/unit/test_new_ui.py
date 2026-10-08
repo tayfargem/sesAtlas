@@ -189,6 +189,26 @@ def test_job_detail_renders_list_results_and_exports_them(demo_config):
     assert "alice" in export.text
 
 
+def test_reference_audio_route_escapes_unknown_speaker_ids(demo_config):
+    """An unknown speaker id is reflected into a raw HTMLResponse, not a template.
+
+    `speaker_id` is a user-controlled path segment and the 404 notice is built
+    by string interpolation outside Jinja, so without explicit escaping the
+    "Unknown speaker" page would execute markup under the app's origin. The
+    payload avoids `/` (encoded or not) because a slash splits the path
+    segment and the route never matches.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        response = client.get(
+            "/ui/catalog/speakers/%3Cimg%20src%3Dx%20onerror%3Dalert%281%29%3E"
+            "/reference-audio/x.wav"
+        )
+
+    assert response.status_code == 404
+    assert "<img src=x onerror=alert(1)>" not in response.text
+    assert "&lt;img src=x onerror=alert(1)&gt;" in response.text
+
+
 def test_workspace_has_no_fake_state_checklist(demo_config):
     """The old "first check" card showed static ✓/→ marks that never changed.
 
