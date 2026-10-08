@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.97.4] - 2026-10-09
+
+- test: Point the slow model load patch at the benchmark module. The test monkeypatched create_services on sa_app.api.app, but /v1/benchmarks/run resolves it in the sa_app.api.benchmark_runs namespace, so the intended 0.5 s service-load delay never applied: the smoke job finished in ~80 ms and the 50 ms progress poll could miss it entirely, failing make quality intermittently. Patch benchmark_runs so the job stays visible for the whole slow load.
+
 ## [0.97.3] - 2026-10-09
 
 - fix: Fix static analysis bugs, security vulnerabilities, and pipeline redundancies. Resolve Session 2 static scan findings (C-1..C-4, M-1..M-7, L-1..L-6) and Session 1 Re-Check concurrency/crash issues. Apply Session 3 pipeline optimizations: unified single-pass diarization/emotion pipeline in /v1/process, native batched embedder inference, zero-disk in-memory WebSocket telephony streaming, and precomputed Simhash codes with lookup-table byte popcount.
