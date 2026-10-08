@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.95.7] - 2026-10-08
+
+- fix: Rate-limit failed bearer authentication. Starlette runs the last-registered middleware outermost, and the bearer check was registered outside the rate limiter, so 401 responses never consumed rate-limit slots and token guessing ran unthrottled in the hardened auth-plus-limiter profile. The limiter is now registered around the auth middleware. Regression guard: test_failed_auth_is_rate_limited.
+
 ## [0.95.6] - 2026-10-08
 
 - fix: Close the transcript column inside its template guard. job_detail.html emitted the result-transcript closing div outside the {% if transcript %} block, so every identify/verify/process/emotion result shipped a stray </div> that broke the job card and page grid in browsers. The closing tag now sits inside the guard. Regression guard: test_job_detail_without_transcript_keeps_divs_balanced.

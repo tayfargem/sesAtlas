@@ -164,6 +164,30 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     rate_limiter = RateLimiter()
     application.state.rate_limiter = rate_limiter
 
+    # Registration order is execution order inside-out: the last middleware
+    # added is the outermost. The limiter is registered after (therefore
+    # around) the auth check so that failing-auth requests still consume
+    # rate-limit slots — otherwise token guessing bypasses the limiter
+    # entirely, defeating the hardened profile's stated protection.
+    @application.middleware("http")
+    async def bearer_auth_middleware(request: Request, call_next):
+        if not state.config.api.auth_required or request.url.path in {
+            "/health",
+            "/ready",
+            "/openapi.json",
+            "/docs",
+        }:
+            return await call_next(request)
+        expected_check = state.config.api
+        supplied = bearer_from_authorization(request.headers.get("Authorization", ""))
+        if not bearer_authorized(supplied, expected_check):
+            return JSONResponse(
+                status_code=401,
+                content={"error": "UNAUTHORIZED", "detail": "A valid bearer token is required"},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return await call_next(request)
+
     @application.middleware("http")
     async def rate_limit_middleware(request: Request, call_next):
         if request.method == "OPTIONS":
@@ -184,25 +208,6 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
                 status_code=429,
                 content={"error": "RATE_LIMITED", "detail": "Too many requests"},
                 headers={"Retry-After": str(retry_after)},
-            )
-        return await call_next(request)
-
-    @application.middleware("http")
-    async def bearer_auth_middleware(request: Request, call_next):
-        if not state.config.api.auth_required or request.url.path in {
-            "/health",
-            "/ready",
-            "/openapi.json",
-            "/docs",
-        }:
-            return await call_next(request)
-        expected_check = state.config.api
-        supplied = bearer_from_authorization(request.headers.get("Authorization", ""))
-        if not bearer_authorized(supplied, expected_check):
-            return JSONResponse(
-                status_code=401,
-                content={"error": "UNAUTHORIZED", "detail": "A valid bearer token is required"},
-                headers={"WWW-Authenticate": "Bearer"},
             )
         return await call_next(request)
 
