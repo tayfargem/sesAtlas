@@ -1,6 +1,9 @@
+import subprocess
+
 import pytest
 
 from sa_app.versions import ALGORITHM_VERSIONS, module_version
+from scripts import bump_version
 from scripts.bump_version import (
     MAJOR_APPROVAL_ENV,
     VALID_TYPES,
@@ -13,6 +16,31 @@ from scripts.bump_version import (
     replace_project_version,
     validate_commit_type,
 )
+
+
+def _pyproject(version: str) -> str:
+    return f'[project]\nname = "sesatlas"\nversion = "{version}"\n'
+
+
+def _package(version: str) -> str:
+    return f'__version__ = "{version}"\n'
+
+
+def _stage(monkeypatch, files: str, project: str | None, package: str | None, head: str | None):
+    """Point the staged-version check at a fake git index and HEAD."""
+    monkeypatch.setattr(
+        bump_version,
+        "_git",
+        lambda *args, capture_output=False: subprocess.CompletedProcess(
+            list(args), 0, stdout=files
+        ),
+    )
+    blobs = {
+        bump_version.INDEX_PROJECT_REF: project,
+        bump_version.INDEX_PACKAGE_REF: package,
+        bump_version.HEAD_PROJECT_REF: head,
+    }
+    monkeypatch.setattr(bump_version, "_git_content", lambda revision: blobs.get(revision))
 
 
 @pytest.mark.parametrize(
@@ -116,3 +144,78 @@ def test_major_bump_is_allowed_with_approval_env(value):
 def test_non_major_levels_need_no_approval():
     ensure_major_approved("minor", {})
     ensure_major_approved("patch", {})
+
+
+def test_staged_version_passes_when_bumped_beyond_head(monkeypatch):
+    _stage(
+        monkeypatch,
+        files="src/sa_app/api/app.py\n",
+        project=_pyproject("0.97.0"),
+        package=_package("0.97.0"),
+        head=_pyproject("0.96.0"),
+    )
+
+    assert bump_version.check_staged_version() == Version(0, 97, 0)
+
+
+def test_staged_version_is_refused_when_head_version_is_reused(monkeypatch):
+    _stage(
+        monkeypatch,
+        files="src/sa_app/api/app.py\n",
+        project=_pyproject("0.96.0"),
+        package=_package("0.96.0"),
+        head=_pyproject("0.96.0"),
+    )
+
+    with pytest.raises(VersioningError, match="must be greater than HEAD"):
+        bump_version.check_staged_version()
+
+
+def test_staged_version_is_refused_when_version_files_disagree(monkeypatch):
+    _stage(
+        monkeypatch,
+        files="src/sa_app/api/app.py\n",
+        project=_pyproject("0.97.0"),
+        package=_package("0.96.0"),
+        head=_pyproject("0.96.0"),
+    )
+
+    with pytest.raises(VersioningError, match="does not match staged project version"):
+        bump_version.check_staged_version()
+
+
+def test_staged_version_without_staged_files_reuses_head_version(monkeypatch):
+    _stage(
+        monkeypatch,
+        files="",
+        project=_pyproject("0.96.0"),
+        package=_package("0.96.0"),
+        head=_pyproject("0.96.0"),
+    )
+
+    assert bump_version.check_staged_version() == Version(0, 96, 0)
+
+
+def test_staged_version_on_initial_commit_needs_no_head(monkeypatch):
+    _stage(
+        monkeypatch,
+        files="README.md\n",
+        project=_pyproject("0.1.0"),
+        package=_package("0.1.0"),
+        head=None,
+    )
+
+    assert bump_version.check_staged_version() == Version(0, 1, 0)
+
+
+def test_staged_version_requires_both_version_files_in_the_index(monkeypatch):
+    _stage(
+        monkeypatch,
+        files="src/sa_app/api/app.py\n",
+        project=None,
+        package=_package("0.97.0"),
+        head=_pyproject("0.96.0"),
+    )
+
+    with pytest.raises(VersioningError, match="missing from the git index"):
+        bump_version.check_staged_version()
