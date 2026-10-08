@@ -7,6 +7,106 @@ conflicts live separately in `docs/plans/issues.md`.
 
 - **Session 1** (2026-10-04, verified commit `5d24a19`, version 0.91.2):
   parallel-execution verification and test coverage.
+- **Session 2** (2026-10-08, verified commit `674a796`, version 0.95.2):
+  full backend/frontend bug scan; see
+  [docs/operations/bug-scan-2026-10-08.md](docs/operations/bug-scan-2026-10-08.md)
+  for evidence and detail.
+
+## Session 2 — findings
+
+Full evidence in
+[docs/operations/bug-scan-2026-10-08.md](docs/operations/bug-scan-2026-10-08.md).
+
+### 🔴 S2-1 Reflected XSS via `speaker_id` in the reference-audio route
+
+`translate()` interpolates the user-controlled `speaker_id` into
+"Unknown speaker: {names}" and `ui.py` returns it as a raw `HTMLResponse`,
+bypassing Jinja autoescape. Executable on the default unauthenticated profile.
+
+### 🔴 S2-2 GSM split registration merges different people via colliding `recording_id`
+
+`register_gsm_recordings_split` derives the id from `path.parent.name` (the
+nested container directory), not the phone folder, so `raw_wav_files/0001.wav`
+under two phone numbers collides and `_resolve_persona_id` reuses the persona —
+two callers silently merged into one speaker.
+
+### 🔴 S2-3 Stray `</div>` in `job_detail.html` corrupts every non-transcribe result
+
+The `result-transcript` closing tag is emitted outside its `{% if transcript %}`
+guard, popping `job-detail-body` early on identify/verify/process/emotion
+results and breaking the page grid on full renders.
+
+### 🟡 S2-4 Bearer-token brute force is never rate-limited (middleware order)
+
+Auth is registered outside the limiter, so 401s never consume rate-limit slots;
+the Docker profile's stated protection goal is not met.
+
+### 🟡 S2-5 Temp-file leak in `POST /v1/enrollment`
+
+The upload list comprehension runs outside `try/finally`; a failed Nth upload
+leaks files 1..N-1 in the system temp dir, unbounded.
+
+### 🟡 S2-6 `/v1/stream` emotion worker death permanently deadlocks `process`
+
+The worker catches only two exception families; anything else kills it and the
+next `process` blocks forever on `emotion_queue.join()`.
+
+### 🟡 S2-7 `ServiceState.lease()` TOCTOU
+
+`get()` and the `_active` increment are not atomic; a concurrent config apply
+can close the runtime an in-flight request is about to use.
+
+### 🟡 S2-8 Search rerank reads catalog maps outside the backend lock
+
+A search overlapping an enrollment rebuild can observe empty references and
+silently drop the true match.
+
+### 🟡 S2-9 Invalid benchmark `metric` override raises uncaught `KeyError` → 500
+
+`profile_for` runs before validation and `KeyError` is not caught; the created
+job handle is never failed.
+
+### 🟡 S2-10 `enrollment/recording` job is `controllable` but never checkpoints
+
+Stop marks the job cancelled while the enrollment runs to completion.
+
+### 🟡 S2-11 Tk folder dialog blocks threadpool threads indefinitely
+
+Default-on plus the unauthenticated base profile lets concurrent calls starve
+every sync endpoint.
+
+### 🟡 S2-12 Frontend medium batch
+
+Open-redirect bypass `/\evil.com` in `set_locale`; the
+`allow_local_file_dialog` checkbox cannot be turned off from the admin form;
+the catalog live search ignores `includeInactive`; the running-job card shows
+no live progress over healthy SSE.
+
+### 🟢 S2-13 Frontend minor batch
+
+Raw exception text as HTML (404); unencoded `speaker_id` in a redirect query;
+CSV formula injection in the job export.
+
+### 🟢 S2-14 Engine minor batch
+
+Enrollment cache ignores `channel_index` on hit; multi-stream fallback
+bypasses `mono_merge`; `vad_levelled_copy` can attenuate; calibration
+fingerprint omits two score-scale settings; SQLite connection leaked on
+`OperationalError`.
+
+### 🟢 S2-15 API minor batch
+
+Job stop/pause TOCTOU; unreaped worker on timeout; LRU eviction resets limited
+clients' windows; `?token=` in access logs; `InstanceGuard` check-then-write;
+`Accept-Ranges` advertised but unimplemented; `OSError`→422 mapping; audit
+`tail()` reads the whole file; `jobs.db` unbounded growth; CWD-relative
+`gsm-analyze` CSV; `current_services()` on the event loop; `/ready` leaks
+exception text; 422-vs-404 inconsistency for unknown sources.
+
+### 🟢 S2-16 App-core minor batch
+
+Benchmark warmup unprotected; `NO_SPEAKER` skips the checkpoint; zero-valued
+duration filters ignored; `resolve_process_source` ignores disabled sources.
 
 ## Session 1 — scope and environment
 
