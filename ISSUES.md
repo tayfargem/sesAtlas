@@ -72,10 +72,12 @@ can close the runtime an in-flight request is about to use. Fixed by performing
 the lookup and the increment under one hold of the reentrant lock. Regression
 guard: `test_lease_registers_before_apply_can_close_the_runtime`.
 
-### 🟡 S2-8 Search rerank reads catalog maps outside the backend lock
+### 🟡 S2-8 Search rerank reads catalog maps outside the backend lock — FIXED
 
 A search overlapping an enrollment rebuild can observe empty references and
-silently drop the true match.
+silently drop the true match. Fixed by holding the (reentrant) backend lock
+across the rerank loop; the lock now lives on the shared base class. Regression
+guard: `test_search_rerank_is_atomic_with_a_concurrent_rebuild`.
 
 ### 🟡 S2-9 Invalid benchmark `metric` override raises uncaught `KeyError` → 500
 

@@ -156,6 +156,66 @@ def test_numpy_multi_reference_search_supports_every_metric(metric):
     assert candidates[0].candidate_pool_size == 2
 
 
+def test_search_rerank_is_atomic_with_a_concurrent_rebuild(monkeypatch):
+    """A rebuild landing mid-rerank must not drop an enrolled speaker.
+
+    The rerank loop used to read the profile/reference maps after the
+    candidate-selection lock was released; a concurrent rebuild (an enrollment
+    write) could swap the maps underneath it, so a speaker whose references
+    were momentarily empty vanished from the results. The paused scorer below
+    reproduces that interleaving deterministically.
+    """
+    import threading
+
+    import sa_speaker.search.base as base_module
+
+    config = SearchConfig(metric="cosine", top_k=2, rerank_top_m=2, max_candidate_speakers=10)
+    backend = NumPySearchBackend("model", 2, config)
+    profiles = [
+        SpeakerProfile(1, "A", None, np.array([1, 0], dtype=np.float32), "model", 2, 2, True),
+        SpeakerProfile(2, "B", None, np.array([0, 1], dtype=np.float32), "model", 2, 2, True),
+    ]
+    references = [
+        reference(11, "A", [1.0, 0.0]),
+        reference(21, "B", [0.0, 1.0]),
+    ]
+    backend.rebuild(profiles, 1, references)
+
+    entered_rerank = threading.Event()
+    release_rerank = threading.Event()
+    rebuild_started = threading.Event()
+    real_score_speaker = base_module.score_speaker
+
+    def pausing_score(*args, **kwargs):
+        entered_rerank.set()
+        release_rerank.wait(timeout=10)
+        return real_score_speaker(*args, **kwargs)
+
+    monkeypatch.setattr(base_module, "score_speaker", pausing_score)
+
+    outcome: dict[str, list] = {}
+    searcher = threading.Thread(
+        target=lambda: outcome.__setitem__(
+            "candidates", backend.search(np.array([1, 0], dtype=np.float32), 5)
+        )
+    )
+    searcher.start()
+    assert entered_rerank.wait(timeout=10)
+
+    def run_rebuild() -> None:
+        rebuild_started.set()
+        backend.rebuild([], 2, [])
+
+    rebuilder = threading.Thread(target=run_rebuild)
+    rebuilder.start()
+    assert rebuild_started.wait(timeout=10)
+    release_rerank.set()
+    searcher.join(timeout=10)
+    rebuilder.join(timeout=10)
+
+    assert {item.speaker_id for item in outcome["candidates"]} == {"A", "B"}
+
+
 def test_hybrid_candidate_uses_combined_score():
     config = SearchConfig(
         metric="hybrid",
