@@ -14,6 +14,9 @@ DESCRIPTION ?= automated version bump
 DETAILS ?= Keep project and package version metadata synchronized.
 MODELS ?= default
 INSTALL_MODELS ?= false
+# Same targets as the coverage job in .github/workflows/coverage.yml and the
+# tests job in quality.yml, so local and CI coverage share one baseline.
+TEST_TARGETS ?= tests/unit tests/integration/test_api.py tests/integration/test_pipeline.py tests/integration/test_benchmark.py tests/integration/test_faiss_parity.py
 
 .PHONY: hooks install install-models test test-integration coverage lint format type-check quality version-bump run run-demo benchmark benchmark-turkish rebuild-index docker-build demo clean
 hooks:
@@ -23,10 +26,11 @@ install:
 install-models:
 	$(PYTHON) scripts/install_project.py --skip-dependencies --skip-hooks --models $(MODELS)
 test:
-	$(PYTHON) -m pytest tests/unit tests/integration/test_api.py tests/integration/test_pipeline.py tests/integration/test_benchmark.py tests/integration/test_faiss_parity.py
+	$(PYTHON) -m pytest $(TEST_TARGETS)
 coverage:
-	$(PYTHON) -m pytest tests/unit --cov=sa_app --cov=sa_core --cov=sa_emotion --cov=sa_speaker --cov=sa_stt --cov=sa_tts --cov-report=term-missing --cov-report=xml --cov-report=html --cov-report=json
+	$(PYTHON) -m pytest $(TEST_TARGETS) --cov=sa_app --cov=sa_core --cov=sa_emotion --cov=sa_speaker --cov=sa_stt --cov=sa_tts --cov-report=term-missing --cov-report=xml --cov-report=html --cov-report=json
 	$(PYTHON) scripts/coverage_summary.py coverage.json
+	$(PYTHON) scripts/render_coverage_report.py coverage.json
 	$(PYTHON) scripts/theme_htmlcov.py htmlcov
 test-integration:
 	$(PYTHON) -m pytest tests/integration

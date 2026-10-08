@@ -1,0 +1,84 @@
+# Coverage report automation.
+#
+# Reruns the test suite with coverage whenever a commit changes the test cases
+# or the source under test (docs-only commits skip it), then regenerates the
+# docs/operations/COVERAGE.{md,html} snapshot and uploads it as an artifact.
+# The committed pages stay as the reviewed snapshot: there is no auto-commit,
+# because every commit on this repository must carry a version bump. Refresh
+# the committed snapshot locally with `make coverage`.
+name: Coverage
+
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - "tests/**"
+      - "src/**"
+      - "pyproject.toml"
+      - "scripts/coverage_summary.py"
+      - "scripts/render_coverage_report.py"
+      - ".github/workflows/coverage.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "tests/**"
+      - "src/**"
+      - "pyproject.toml"
+      - "scripts/coverage_summary.py"
+      - "scripts/render_coverage_report.py"
+      - ".github/workflows/coverage.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  coverage:
+    name: coverage-report
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Same targets as the Quality workflow's tests job, so the artifact and
+      # the committed snapshot always share one baseline.
+      PYTEST_TARGETS: >-
+        tests/unit
+        tests/integration/test_api.py
+        tests/integration/test_pipeline.py
+        tests/integration/test_benchmark.py
+        tests/integration/test_faiss_parity.py
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install test dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Run tests with coverage
+        run: >-
+          python -m pytest $PYTEST_TARGETS
+          --cov=sa_app --cov=sa_core --cov=sa_emotion
+          --cov=sa_speaker --cov=sa_stt --cov=sa_tts
+          --cov-report=term-missing
+          --cov-report=json
+      - name: Print per-package coverage summary
+        run: python scripts/coverage_summary.py coverage.json
+      - name: Render the docs coverage report
+        run: python scripts/render_coverage_report.py coverage.json
+      - name: Upload docs coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-docs
+          path: |
+            docs/operations/COVERAGE.md
+            docs/operations/COVERAGE.html
+          if-no-files-found: error

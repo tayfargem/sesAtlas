@@ -6,6 +6,7 @@ unfinished.
 | Document | Covers |
 |---|---|
 | [benchmark-and-datasets.md](benchmark-and-datasets.md) | Benchmark harness, calibration, dataset preparation, how results are reported |
+| [COVERAGE.md](COVERAGE.md) | Test coverage snapshot: line coverage per package and per file, worst first (`COVERAGE.html` is the styled view of the same data). Regenerate with `make coverage`; the Coverage workflow reruns it on commits that change the tests or the source under test |
 | [artifacts.md](artifacts.md) | Inventory of model snapshots and datasets that are not downloaded, and the policy for keeping large files out of Git |
 | [backup-and-restore.md](backup-and-restore.md) | What to back up, consistent backup/restore procedures, corruption detection and the storage troubleshooting table |
 | [known-limitations.md](known-limitations.md) | Open technical debt and current limits, each with its context and the reason it matters |
