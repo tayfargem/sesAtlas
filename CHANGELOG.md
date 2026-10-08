@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.97.2] - 2026-10-08
+
+- test: Add targeted test cases for parallel execution and edge cases. Add test_parallel_edge_cases covering JobHandle multi-threading, bounds clamping, SubprocessExecutor timeout recycling, multi-thread IPC serialization, batch enrollment edge cases, and single-sample audio diagnostics.
+
 ## [0.97.1] - 2026-10-08
 
 - maint: Rename the distribution and console script to the SesAtlas brand. The distribution becomes sesatlas-poc and the console script becomes sesatlas, retiring the pre-engine-split speaker-recognition-poc name and the speaker-recognition entry point. The Docker image tag, the CLI prog, and every documented command follow. Conceptual uses of the old name (the engine-threshold note in the VAD doc, the installer's model-set comment) and historical changelog entries keep their wording.

@@ -11,6 +11,9 @@ conflicts live separately in `docs/plans/issues.md`.
   full backend/frontend bug scan; see
   [docs/operations/bug-scan-2026-10-08.md](docs/operations/bug-scan-2026-10-08.md)
   for evidence and detail.
+- **Session 1 Verification Re-Check** (2026-10-08, verified commit `7bb9657`, version 0.97.1):
+  end-to-end CPU/CUDA execution verification, concurrency & boundary edge case analysis,
+  and targeted test suite in `tests/unit/test_parallel_edge_cases.py`.
 
 ## Session 2 — findings
 
@@ -287,3 +290,63 @@ Critical uncovered blocks that this session's commit adds tests for:
 - `JobStore.get` for unknown ids;
 - `cuda_is_available` without torch;
 - `ServiceState` failure recovery and close-with-active-lease.
+
+## Session 1 Verification Re-Check (0.97.1) — findings
+
+### 🔴 S1-R1 `_windows_process_alive` incorrectly invokes `ctypes.windll.OpenProcess`
+
+`src/sa_app/api/instance_guard.py:53-56` sets `kernel32 = getattr(ctypes, "windll", None)`
+and calls `kernel32.OpenProcess(...)`. Because `ctypes.windll` is a `LibraryLoader`
+and not the `kernel32` DLL handle, attribute access attempts to load `OpenProcess.dll`,
+raising `AttributeError: OpenProcess` / `FileNotFoundError`. This breaks `InstanceGuard`
+and `JobStore.fail_orphans` on Windows.
+**Suggested fix:** Access `ctypes.windll.kernel32.OpenProcess`.
+
+### 🟡 S1-R2 Neural embedders crash on single-sample / undersized audio inputs
+
+Direct calls to `CampPlusEmbedder.embed()`, `RedimNet2Embedder.embed()`, or
+`EcapaEmbedder.embed()` with audio shorter than feature extraction window sizes
+(< 400 samples / 25ms) crash with unhandled `AssertionError` in Kaldi fbank or
+`RuntimeError` (padding size exceeding dimension in torch `F.pad`).
+While the default `SpeakerEngine.process` filters segments via `min_segment_seconds: 1.0`,
+calling embedders directly or reducing `min_segment_seconds` can crash the process.
+**Suggested fix:** Add pre-inference length validation in embedder adapters.
+
+### 🟡 S1-R3 `SubprocessExecutor._warm_run` does not reset `_pool` on timeout
+
+In `src/sa_app/api/inference_executor.py:260-265`, `worker.run()` catches `queue.Empty`,
+terminates the worker with `self.kill()`, and raises `InferenceTimeoutError`.
+However, `_warm_run` only catches `InferenceCrashError` to execute `_pool = None`.
+The killed worker remains cached in `_pool` until a subsequent request checks `not _pool.alive`.
+**Suggested fix:** In `_warm_run`, ensure `InferenceTimeoutError` also clears `_pool = None`.
+
+### 🟡 S1-R4 Precision divergence between CUDA (fp16) and CPU (fp32) in STT
+
+`NoisyWhisperTurkishEngine` in `src/sa_stt/engines.py:124` hardcodes
+`torch_dtype=torch.float16 if device == "cuda" else torch.float32`. This produces
+numerical discrepancies in model outputs between GPU and CPU runs.
+**Suggested fix:** Allow explicit dtype configuration or document precision differences.
+
+### 🟢 S1-R5 `JobHandle.snapshot()` calculates unclamped `percent` when `done > total`
+
+In `src/sa_app/api/jobs.py:218`, `percent` is computed as `round(100.0 * self.done / self.total, 1)`
+without capping by `min(self.done, self.total)`, resulting in percentages exceeding 100% (e.g. 150%).
+`done` in the same snapshot is correctly clamped to `min(self.done, self.total)`.
+**Suggested fix:** Use clamped `min(self.done, self.total)` in percent calculation.
+
+## Session 1 Verification Re-Check (0.97.1) — test additions
+
+Added `tests/unit/test_parallel_edge_cases.py` (12 tests):
+- `test_job_handle_empty_input_and_clamped_bounds`: Zero total, negative updates, clamped bounds.
+- `test_job_handle_multi_threaded_concurrent_advance_and_update`: Concurrent updates across 10 threads.
+- `test_job_handle_checkpoint_cancellation_while_paused_in_worker`: Condition-variable wake-up on stop.
+- `test_job_manager_finish_without_active_job_is_noop`: Safe no-op on empty manager.
+- `test_job_manager_single_threaded_lifecycle`: End-to-end linear lifecycle transitions.
+- `test_subprocess_executor_timeout_kills_child_and_recycles`: Timeout termination and warm child recycling.
+- `test_subprocess_executor_concurrent_threads_serialized`: Multi-threaded IPC execution serialization.
+- `test_enroll_batch_empty_entries_returns_completed_zero`: Empty batch handling.
+- `test_enroll_batch_oversized_batch_tracking`: 100-entry batch with monotonic progress callbacks.
+- `test_batch_entry_with_empty_files_reports_failure`: Graceful item failure on empty files list.
+- `test_preprocessor_single_sample_audio_mono_and_stereo`: 1-sample mono & stereo audio preprocessing.
+- `test_silero_vad_single_sample_audio_diagnostics`: 1-sample audio VAD diagnostics.
+
