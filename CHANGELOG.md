@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.95.13] - 2026-10-08
+
+- docs: Document that failed authentication counts against the rate limit. The middleware reordering made the limiter wrap the bearer check; state the security-relevant consequence in the API reference so operators know 401 responses consume per-IP slots.
+
 ## [0.95.12] - 2026-10-08
 
 - fix: Hold the search lock across candidate rerank. The search rerank loop read the profile and reference maps after the candidate-selection lock was released, so a concurrent enrollment rebuild could swap the maps mid-rerank and silently drop an enrolled speaker from the results. The rerank now runs under the backend lock, which moved to the shared base class. Regression guard: test_search_rerank_is_atomic_with_a_concurrent_rebuild.
