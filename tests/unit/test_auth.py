@@ -42,3 +42,28 @@ def test_bearer_from_authorization_extracts_the_token():
     assert bearer_from_authorization("") is None
     assert bearer_from_authorization(None) is None
     assert bearer_from_authorization("Basic abc") == "Basic abc"
+
+
+def test_failed_auth_is_rate_limited(demo_config, monkeypatch):
+    """The rate limiter must wrap the auth middleware.
+
+    Starlette runs the last-registered middleware outermost. Auth used to be
+    registered after (outside) the limiter, so every 401 short-circuited
+    before the limiter ran and token guessing was never throttled — the exact
+    opposite of what the hardened, auth-plus-rate-limit profile promises.
+    """
+    from fastapi.testclient import TestClient
+
+    from sa_app.api.app import create_app
+
+    monkeypatch.setenv("SESATLAS_API_TOKEN", "secret-token")
+    demo_config.api.auth_required = True
+    demo_config.api.rate_limit_requests = 3
+    demo_config.api.rate_limit_window_seconds = 60.0
+    with TestClient(create_app(demo_config)) as client:
+        statuses = [
+            client.get("/ui/workspace", headers={"Authorization": "Bearer wrong"}).status_code
+            for _ in range(5)
+        ]
+
+    assert statuses == [401, 401, 401, 429, 429]

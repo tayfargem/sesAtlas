@@ -43,10 +43,12 @@ results and breaking the page grid on full renders. Fixed by moving the closing
 tag inside the guard. Regression guard:
 `test_job_detail_without_transcript_keeps_divs_balanced`.
 
-### 🟡 S2-4 Bearer-token brute force is never rate-limited (middleware order)
+### 🟡 S2-4 Bearer-token brute force is never rate-limited (middleware order) — FIXED
 
 Auth is registered outside the limiter, so 401s never consume rate-limit slots;
-the Docker profile's stated protection goal is not met.
+the Docker profile's stated protection goal is not met. Fixed by registering
+the limiter after (therefore around) the auth middleware. Regression guard:
+`test_failed_auth_is_rate_limited`.
 
 ### 🟡 S2-5 Temp-file leak in `POST /v1/enrollment`
 
