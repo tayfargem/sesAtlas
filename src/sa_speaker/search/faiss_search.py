@@ -2,7 +2,6 @@ import json
 import os
 from collections.abc import Sequence
 from pathlib import Path
-from threading import RLock
 from typing import Any
 
 import numpy as np
@@ -52,7 +51,6 @@ class FaissSearchBackend(CandidateSearchBackend):
         self._centroid_binary_index = self._new_binary_index()
         self.profile_mode = profile_mode
         self._sub_center_by_id: dict[int, str] = {}
-        self._lock = RLock()
 
     def _new_float_index(self, training: np.ndarray | None = None):
         index_type = self.config.faiss.index_type

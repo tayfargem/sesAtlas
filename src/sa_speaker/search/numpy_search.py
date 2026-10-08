@@ -1,5 +1,4 @@
 from collections.abc import Sequence
-from threading import RLock
 
 import numpy as np
 
@@ -34,7 +33,6 @@ class NumPySearchBackend(CandidateSearchBackend):
         self._profile_speakers: list[str] = []
         self._sub_center_matrix: np.ndarray = np.empty((0, dimension), dtype=np.float32)
         self._sub_center_speakers: list[str] = []
-        self._lock = RLock()
 
     @staticmethod
     def _weighted_mean(scores: np.ndarray, weights: np.ndarray) -> np.ndarray:

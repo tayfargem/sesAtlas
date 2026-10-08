@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
+from threading import RLock
 
 import numpy as np
 
@@ -63,6 +64,7 @@ class CandidateSearchBackend(SpeakerSearchBackend):
         self._references_by_speaker: dict[str, list[SpeakerReference]] = {}
         self._references_by_id: dict[int, SpeakerReference] = {}
         self._references_by_internal: dict[int, str] = {}
+        self._lock = RLock()
 
     def add_or_update(self, profile: SpeakerProfile) -> None:
         profiles = [
@@ -184,32 +186,39 @@ class CandidateSearchBackend(SpeakerSearchBackend):
         speakers = self._candidate_speakers(query_set, selected_metric)
         pool_size = len(speakers)
         candidates: list[SpeakerCandidate] = []
-        for speaker_id in speakers:
-            profile = self._profiles_by_speaker.get(speaker_id)
-            references = self._references_by_speaker.get(speaker_id, [])
-            if profile is None or not references:
-                continue
-            scored = score_speaker(
-                query_set,
-                profile.embedding,
-                references,
-                selected_metric,
-                self.config,
-                sub_centers=profile.sub_centers or None,
-                coder=self._coder,
-            )
-            candidates.append(
-                SpeakerCandidate(
-                    speaker_id=speaker_id,
-                    score=scored.score,
-                    internal_id=profile.internal_id,
-                    metric=selected_metric,
-                    score_components=scored.components,
-                    reference_evidence=scored.reference_evidence,
-                    centroid_evidence=scored.centroid_evidence,
-                    reference_count=len(references),
-                    candidate_pool_size=pool_size,
+        # The rerank reads the profile/reference maps that the mutators swap
+        # under this same lock (a concurrent enrollment rebuild); without
+        # holding it, a search can observe a half-swapped catalog — an
+        # enrolled speaker whose references are momentarily empty is silently
+        # dropped from the results. The lock is reentrant, so this does not
+        # nest with the acquisition inside _candidate_speakers.
+        with self._lock:
+            for speaker_id in speakers:
+                profile = self._profiles_by_speaker.get(speaker_id)
+                references = self._references_by_speaker.get(speaker_id, [])
+                if profile is None or not references:
+                    continue
+                scored = score_speaker(
+                    query_set,
+                    profile.embedding,
+                    references,
+                    selected_metric,
+                    self.config,
+                    sub_centers=profile.sub_centers or None,
+                    coder=self._coder,
                 )
-            )
+                candidates.append(
+                    SpeakerCandidate(
+                        speaker_id=speaker_id,
+                        score=scored.score,
+                        internal_id=profile.internal_id,
+                        metric=selected_metric,
+                        score_components=scored.components,
+                        reference_evidence=scored.reference_evidence,
+                        centroid_evidence=scored.centroid_evidence,
+                        reference_count=len(references),
+                        candidate_pool_size=pool_size,
+                    )
+                )
         candidates.sort(key=lambda item: (-item.score, item.internal_id or 0, item.speaker_id))
         return candidates[: min(top_k, len(candidates))]
