@@ -46,6 +46,10 @@ def demo_config(tmp_path: Path):
     config.paths.models = tmp_path / "models"
     config.paths.enrollment = tmp_path / "enrollment"
     config.paths.data_sources = tmp_path / "data-sources.json"
+    # The decision audit log is append-only durable state: without remapping,
+    # records leak between tests (and between runs) through the shared
+    # data/audit/decisions.jsonl and the audit-trail tests flake.
+    config.paths.decision_audit = tmp_path / "decisions.jsonl"
     config.benchmark.history_directory = tmp_path / "benchmark-history"
     config.api.allow_local_file_dialog = True
     config.api.allowed_data_roots = [tmp_path]
