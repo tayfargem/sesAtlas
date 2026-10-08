@@ -215,7 +215,9 @@ class JobHandle:
                 "controllable": self.controllable,
                 "total": self.total,
                 "done": min(self.done, self.total),
-                "percent": round(100.0 * self.done / self.total, 1) if self.total else 0.0,
+                "percent": (
+                    round(100.0 * min(self.done, self.total) / self.total, 1) if self.total else 0.0
+                ),
                 "currentFile": self.current,
                 **({"currentAudioUrl": self.current_audio_url} if self.current_audio_url else {}),
                 "errors": self.errors,
@@ -286,23 +288,29 @@ class JobManager:
         if handle is not None:
             handle.complete()
 
-    def pause(self) -> None:
+    def pause(self, job_id: str | None = None) -> bool:
         with self._lock:
             handle = self._handle
-        if handle is not None:
+            if handle is None or (job_id is not None and handle.job_id != job_id):
+                return False
             handle.pause()
+            return True
 
-    def resume(self) -> None:
+    def resume(self, job_id: str | None = None) -> bool:
         with self._lock:
             handle = self._handle
-        if handle is not None:
+            if handle is None or (job_id is not None and handle.job_id != job_id):
+                return False
             handle.resume()
+            return True
 
-    def stop(self) -> None:
+    def stop(self, job_id: str | None = None) -> bool:
         with self._lock:
             handle = self._handle
-        if handle is not None:
+            if handle is None or (job_id is not None and handle.job_id != job_id):
+                return False
             handle.stop()
+            return True
 
     def snapshot(self) -> dict[str, Any] | None:
         self._release_if_wedged()

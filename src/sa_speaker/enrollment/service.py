@@ -77,6 +77,14 @@ def ensure_profile_sub_centers(
         repository.upsert_sub_centers(profile.speaker_id, model_key, sub_centers)
 
 
+def _file_sha256(path: Path) -> str:
+    hasher = sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(65536):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
 class EnrollmentService:
     def __init__(
         self,
@@ -517,7 +525,7 @@ class EnrollmentService:
         items: list[PersonaEnrollmentItem] = []
         embedded: list[dict[str, Any]] = []
         total_speech = 0.0
-        audio_hash = sha256(source.read_bytes()).hexdigest()
+        audio_hash = _file_sha256(source)
         for index, (segments, candidate) in enumerate(zip(personas, candidates, strict=True)):
             speech_seconds = sum(item.duration_seconds for item in segments)
             if speech_seconds < persona_minimum:
@@ -798,7 +806,7 @@ class EnrollmentService:
                 if truncated:
                     break
                 continue
-            audio_hash = sha256(path.read_bytes()).hexdigest()
+            audio_hash = _file_sha256(path)
             processed.append(
                 {
                     "path": path,

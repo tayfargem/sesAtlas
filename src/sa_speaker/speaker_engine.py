@@ -175,12 +175,15 @@ class SpeakerEngine:
             result.weights = np.ones(result.windows.shape[0], dtype=np.float32)
         return result
 
-    def process(self, path: str | Path, metric: str | None = None) -> ProcessingResult:
+    def process_with_tracks(
+        self, path: str | Path, metric: str | None = None
+    ) -> tuple[ProcessingResult, list[tuple[AudioStream, str, list[SpeechSegment]]]]:
         total_start = perf_counter()
         timing = StageTiming()
         warnings: list[str] = []
         audio, streams = self._load(path, timing)
         results = []
+        tracks_for_emotion: list[tuple[AudioStream, str, list[SpeechSegment]]] = []
         diarization_used = self.config.diarization.enabled and len(streams) == 1
         for stream in streams:
             segments = self._segments(stream, diarization_used, timing, warnings)
@@ -188,6 +191,13 @@ class SpeakerEngine:
             for item in segments:
                 groups[item.speaker_label].append(item)
             for label, items in sorted(groups.items()):
+                tracks_for_emotion.append(
+                    (
+                        stream,
+                        label,
+                        [SpeechSegment(item.start_seconds, item.end_seconds) for item in items],
+                    )
+                )
                 embedding = self._embed_group(stream, items, timing)
                 result, search_ms, decision_ms = self.identifier.identify_timed(
                     embedding, label, list(items), metric
@@ -208,18 +218,25 @@ class SpeakerEngine:
             timing.total_ms,
             ",".join(item.decision for item in results),
         )
-        return ProcessingResult(
-            file=Path(path).name,
-            sample_rate=audio.sample_rate,
-            channel_mode=("split_channels" if len(streams) > 1 else "mono"),
-            vad_enabled=self.config.vad.enabled,
-            diarization_enabled=diarization_used,
-            embedding_model=self.embedder.model_key,
-            search_backend=self.config.search.backend,
-            speakers=results,
-            timing=timing,
-            warnings=warnings,
+        return (
+            ProcessingResult(
+                file=Path(path).name,
+                sample_rate=audio.sample_rate,
+                channel_mode=("split_channels" if len(streams) > 1 else "mono"),
+                vad_enabled=self.config.vad.enabled,
+                diarization_enabled=diarization_used,
+                embedding_model=self.embedder.model_key,
+                search_backend=self.config.search.backend,
+                speakers=results,
+                timing=timing,
+                warnings=warnings,
+            ),
+            tracks_for_emotion,
         )
+
+    def process(self, path: str | Path, metric: str | None = None) -> ProcessingResult:
+        result, _ = self.process_with_tracks(path, metric)
+        return result
 
     def detected_speaker_clips(self, path: str | Path, speaker_label: str) -> dict[str, Any]:
         """Return the audio clips of one detected speaker from a re-run analysis.

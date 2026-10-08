@@ -75,8 +75,18 @@ def run_operation(
             raise ValueError("speakerId is required for verification")
         return serialize(runtime.pipeline.verify(path, speaker_id, metric))
     if operation == "process":
-        result = runtime.pipeline.process(path, metric)
-        emotion = runtime.emotion.analyze_audio(path) if runtime.emotion else None
+        if hasattr(runtime.pipeline, "process_with_tracks"):
+            result, tracks = runtime.pipeline.process_with_tracks(path, metric)
+            emotion = (
+                runtime.emotion.analyze_audio(
+                    path, precomputed_tracks=tracks, sample_rate=result.sample_rate
+                )
+                if runtime.emotion
+                else None
+            )
+        else:
+            result = runtime.pipeline.process(path, metric)
+            emotion = runtime.emotion.analyze_audio(path) if runtime.emotion else None
         return processing_payload(result, emotion)
     if operation == "diarize":
         return {"segments": serialize(runtime.pipeline.diarize(path))}

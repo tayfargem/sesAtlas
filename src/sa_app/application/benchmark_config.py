@@ -33,5 +33,5 @@ def apply_benchmark_overrides(
                 candidate.identification.metric_profiles[candidate.search.metric] = profile
         candidate.benchmark.warmup_runs = 0
         return ApplicationConfig.model_validate(candidate.model_dump())
-    except (TypeError, ValueError, ValidationError) as exc:
+    except (TypeError, ValueError, ValidationError, KeyError) as exc:
         raise ValueError(str(exc)) from exc

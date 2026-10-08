@@ -338,7 +338,7 @@ def _warm_run(
         if worker.alive:
             try:
                 return worker.run(request, timeout_seconds=timeout_seconds)
-            except InferenceCrashError:
+            except (InferenceCrashError, InferenceTimeoutError):
                 with _pool_lock:
                     if _pool is worker:
                         _pool.shutdown()

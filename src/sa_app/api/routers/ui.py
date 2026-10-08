@@ -19,7 +19,7 @@ from hashlib import sha256
 from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Any
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, quote_plus, urlencode, urlsplit
 
 from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Query, Request
 from fastapi.responses import (
@@ -2588,7 +2588,11 @@ def _resolve_reference_audio(config: Any, speaker_id: str, filename: str) -> Pat
     folder = _reference_audio_folder(config, speaker_id)
     if Path(filename).suffix.lower() not in AUDIO_SUFFIXES:
         return None
-    matches = [item for item in folder.glob(f"*/{filename}") if item.is_file()]
+    if not folder.is_dir():
+        return None
+    matches = [
+        sub / filename for sub in folder.iterdir() if sub.is_dir() and (sub / filename).is_file()
+    ]
     if len(matches) != 1:
         return None
     resolved = matches[0].resolve()
@@ -2786,7 +2790,9 @@ def delete_catalog_reference(request: Request, speaker_id: str, reference_id: in
             runtime.enrollment.remove_reference(speaker_id, reference_id)
     except (EnrollmentValidationError, SpeakerNotFoundError) as exc:
         return _catalog_page(request, error=str(exc), status_code=422)
-    return RedirectResponse(f"/ui/catalog?includeInactive=1&speaker={speaker_id}", status_code=303)
+    return RedirectResponse(
+        f"/ui/catalog?includeInactive=1&speaker={quote_plus(speaker_id)}", status_code=303
+    )
 
 
 @router.post("/ui/admin/settings", include_in_schema=False)
@@ -2824,7 +2830,11 @@ async def apply_admin_settings(request: Request):
             candidate.search.metric = str(form.get("search_metric", "cosine"))
         if "max_upload_bytes" in form:
             candidate.api.max_upload_bytes = int(str(form.get("max_upload_bytes")))
-        if "allow_local_file_dialog" in form:
+            # Checkboxes are absent from POST body when unchecked; derive from form submission
+            candidate.api.allow_local_file_dialog = str(
+                form.get("allow_local_file_dialog", "")
+            ).lower() in {"1", "true", "yes", "on"}
+        elif "allow_local_file_dialog" in form:
             candidate.api.allow_local_file_dialog = str(
                 form.get("allow_local_file_dialog", "")
             ).lower() in {"1", "true", "yes", "on"}
@@ -3195,7 +3205,9 @@ async def save_enrollment_filters_ui(request: Request):
         return _enroll_filters_region(
             request, source_id, notice=_msg(request, "notice.filters_saved")
         )
-    return RedirectResponse(f"/ui/enroll?source={source_id}&notice=filters_saved", status_code=303)
+    return RedirectResponse(
+        f"/ui/enroll?source={quote_plus(source_id)}&notice=filters_saved", status_code=303
+    )
 
 
 @router.post("/ui/partials/enroll/filter-preview", include_in_schema=False)
@@ -3354,6 +3366,14 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
     )
 
 
+def _sanitize_csv_cell(value: Any) -> Any:
+    if isinstance(value, str):
+        stripped = value.lstrip()
+        if stripped and stripped[0] in {"=", "+", "-", "@", "\t", "\r"}:
+            return f"'{value}"
+    return value
+
+
 @router.get("/ui/jobs/{job_id}/export.csv", include_in_schema=False)
 def export_job_csv(request: Request, job_id: str):
     job = request.app.state.job_store.get(job_id)
@@ -3377,19 +3397,24 @@ def export_job_csv(request: Request, job_id: str):
                 candidate = candidate if isinstance(candidate, dict) else {}
                 writer.writerow(
                     [
-                        speaker.get("speakerLabel", ""),
-                        speaker.get("identity") or "",
-                        speaker.get("decision", ""),
-                        speaker.get("similarity", ""),
-                        candidate.get("speakerId", ""),
-                        candidate.get("similarity", ""),
+                        _sanitize_csv_cell(speaker.get("speakerLabel", "")),
+                        _sanitize_csv_cell(speaker.get("identity") or ""),
+                        _sanitize_csv_cell(speaker.get("decision", "")),
+                        _sanitize_csv_cell(speaker.get("similarity", "")),
+                        _sanitize_csv_cell(candidate.get("speakerId", "")),
+                        _sanitize_csv_cell(candidate.get("similarity", "")),
                     ]
                 )
     elif isinstance(candidates, list) and candidates:
         writer.writerow(["candidate", "similarity"])
         for candidate in candidates:
             if isinstance(candidate, dict):
-                writer.writerow([candidate.get("speakerId", ""), candidate.get("similarity", "")])
+                writer.writerow(
+                    [
+                        _sanitize_csv_cell(candidate.get("speakerId", "")),
+                        _sanitize_csv_cell(candidate.get("similarity", "")),
+                    ]
+                )
     else:
         if isinstance(result, list):
             writer.writerow(["index", "value"])
@@ -3402,7 +3427,7 @@ def export_job_csv(request: Request, job_id: str):
                 rendered_value = json.dumps(value, ensure_ascii=False)
             else:
                 rendered_value = value
-            writer.writerow([key, rendered_value])
+            writer.writerow([_sanitize_csv_cell(key), _sanitize_csv_cell(rendered_value)])
     return Response(
         output.getvalue(),
         media_type="text/csv; charset=utf-8",
@@ -3459,7 +3484,8 @@ def control_job(request: Request, job_id: str, action: str):
         raise HTTPException(status_code=409, detail="Job is not active")
     if not active.get("controllable", False):
         raise HTTPException(status_code=409, detail="This job does not support controls")
-    getattr(manager, action)()
+    if not getattr(manager, action)(job_id):
+        raise HTTPException(status_code=409, detail="Job is not active")
     job = request.app.state.job_store.get(job_id) or manager.snapshot()
     if request.headers.get("HX-Request") and job is not None:
         return _partial(
@@ -3467,7 +3493,7 @@ def control_job(request: Request, job_id: str, action: str):
             "partials/job_detail.html",
             {"request": request, "job": job},
         )
-    return RedirectResponse(f"/ui/jobs?job={job_id}", status_code=303)
+    return RedirectResponse(f"/ui/jobs?job={quote_plus(job_id)}", status_code=303)
 
 
 # point at the new path-based pages rather than preserving the old tab state.
@@ -3537,7 +3563,15 @@ def set_locale(request: Request, locale: str, next: str = "/ui/workspace"):
     selected = normalise_locale(locale)
     target = str(next or "/ui/workspace")
     # Only same-origin, absolute-path targets; never an external redirect.
-    if not target.startswith("/") or target.startswith("//"):
+    parsed = urlsplit(target)
+    if (
+        not target.startswith("/")
+        or target.startswith("//")
+        or target.startswith("/\\")
+        or "\\" in target
+        or parsed.netloc
+        or parsed.scheme
+    ):
         target = "/ui/workspace"
     response = RedirectResponse(target, status_code=303)
     response.set_cookie(

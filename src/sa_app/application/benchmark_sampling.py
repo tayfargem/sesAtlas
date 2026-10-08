@@ -61,15 +61,15 @@ def filter_rows(
             size = path.stat().st_size
         except OSError:
             continue
-        if min_size_bytes and size < min_size_bytes:
+        if min_size_bytes is not None and size < min_size_bytes:
             continue
         duration = probe.duration(path)
-        if min_duration_seconds or max_duration_seconds:
+        if min_duration_seconds is not None or max_duration_seconds is not None:
             if duration is None:
                 continue
-            if min_duration_seconds and duration < min_duration_seconds:
+            if min_duration_seconds is not None and duration < min_duration_seconds:
                 continue
-            if max_duration_seconds and duration > max_duration_seconds:
+            if max_duration_seconds is not None and duration > max_duration_seconds:
                 continue
         kept.append(row)
     return kept

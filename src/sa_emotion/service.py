@@ -8,7 +8,7 @@ import numpy as np
 from sa_core.audio import AudioPreprocessor, load_audio, slice_samples
 from sa_core.diarization.base import SpeakerDiarizer
 from sa_core.diarization.postprocess import intersect_diarization
-from sa_core.types import AudioStream, SpeechSegment
+from sa_core.types import AudioData, AudioStream, SpeechSegment
 from sa_core.vad.base import VoiceActivityDetector
 
 from .base import EMOTION_LABELS, EmotionAnalyzer
@@ -141,23 +141,58 @@ class EmotionAnalysisService:
 
     def analyze_audio(
         self,
-        path: str | Path,
+        path: str | Path | AudioData,
         *,
         channel_mode: Literal["auto", "mono", "split_channels"] | None = None,
+        precomputed_tracks: list[tuple[AudioStream, str, list[SpeechSegment]]] | None = None,
+        sample_rate: int | None = None,
     ) -> EmotionAnalysisResult:
         started = perf_counter()
-        preprocessor = self.preprocessor
-        if channel_mode is not None:
-            preprocessor = AudioPreprocessor(
-                self.preprocessor.config.model_copy(update={"channel_mode": channel_mode})
+        if precomputed_tracks is not None:
+            resolved_sample_rate = (
+                sample_rate
+                if sample_rate is not None
+                else (precomputed_tracks[0][0].sample_rate if precomputed_tracks else 16000)
             )
-        audio = preprocessor.preprocess(
-            load_audio(path),
-            scope="inference",
-        )
-        streams = preprocessor.streams(audio)
+            raw_tracks = precomputed_tracks
+            channels = (
+                len(
+                    {
+                        stream.source_channel
+                        for stream, _, _ in raw_tracks
+                        if stream.source_channel is not None
+                    }
+                )
+                or 1
+            )
+            resolved_channel_mode = "split_channels" if channels > 1 else "mono"
+            file_name = (
+                path.source.name
+                if isinstance(path, AudioData) and path.source
+                else ("live_window.wav" if isinstance(path, AudioData) else Path(path).name)
+            )
+        else:
+            preprocessor = self.preprocessor
+            if channel_mode is not None:
+                preprocessor = AudioPreprocessor(
+                    self.preprocessor.config.model_copy(update={"channel_mode": channel_mode})
+                )
+            if isinstance(path, AudioData):
+                raw_audio = path
+                file_name = path.source.name if path.source else "live_window.wav"
+            else:
+                raw_audio = load_audio(path)
+                file_name = Path(path).name
+            audio = preprocessor.preprocess(
+                raw_audio,
+                scope="inference",
+            )
+            streams = preprocessor.streams(audio)
+            raw_tracks = self._tracks(streams)
+            resolved_sample_rate = audio.sample_rate
+            resolved_channel_mode = "split_channels" if len(streams) > 1 else "mono"
         tracks = []
-        for stream, label, speech in self._tracks(streams):
+        for stream, label, speech in raw_tracks:
             windows = []
             weighted = dict.fromkeys(EMOTION_LABELS, 0.0)
             total_speech = 0.0
@@ -188,9 +223,9 @@ class EmotionAnalysisService:
             )
             tracks.append(EmotionTrackResult(label, stream.source_channel, aggregate, windows))
         return EmotionAnalysisResult(
-            file=Path(path).name,
-            sample_rate=audio.sample_rate,
-            channel_mode="split_channels" if len(streams) > 1 else "mono",
+            file=file_name,
+            sample_rate=resolved_sample_rate,
+            channel_mode=resolved_channel_mode,
             emotion_model=self.model_key,
             window_seconds=self.config.window_seconds,
             hop_seconds=self.config.hop_seconds,

@@ -274,5 +274,14 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     return application
 
 
-logging.basicConfig(level=os.getenv("SPEAKER_LOG_LEVEL", "INFO"))
-app = create_app()
+_default_app: FastAPI | None = None
+
+
+def __getattr__(name: str) -> Any:
+    global _default_app
+    if name == "app":
+        if _default_app is None:
+            logging.basicConfig(level=os.getenv("SPEAKER_LOG_LEVEL", "INFO"))
+            _default_app = create_app()
+        return _default_app
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

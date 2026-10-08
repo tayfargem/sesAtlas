@@ -293,60 +293,68 @@ Critical uncovered blocks that this session's commit adds tests for:
 
 ## Session 1 Verification Re-Check (0.97.1) — findings
 
-### 🔴 S1-R1 `_windows_process_alive` incorrectly invokes `ctypes.windll.OpenProcess`
+### 🔴 S1-R1 `_windows_process_alive` incorrectly invokes `ctypes.windll.OpenProcess` — FIXED
 
 `src/sa_app/api/instance_guard.py:53-56` sets `kernel32 = getattr(ctypes, "windll", None)`
 and calls `kernel32.OpenProcess(...)`. Because `ctypes.windll` is a `LibraryLoader`
 and not the `kernel32` DLL handle, attribute access attempts to load `OpenProcess.dll`,
 raising `AttributeError: OpenProcess` / `FileNotFoundError`. This breaks `InstanceGuard`
 and `JobStore.fail_orphans` on Windows.
-**Suggested fix:** Access `ctypes.windll.kernel32.OpenProcess`.
+Fixed by accessing `ctypes.windll.kernel32.OpenProcess`.
 
-### 🟡 S1-R2 Neural embedders crash on single-sample / undersized audio inputs
+### 🟡 S1-R2 Neural embedders crash on single-sample / undersized audio inputs — FIXED
 
 Direct calls to `CampPlusEmbedder.embed()`, `RedimNet2Embedder.embed()`, or
 `EcapaEmbedder.embed()` with audio shorter than feature extraction window sizes
 (< 400 samples / 25ms) crash with unhandled `AssertionError` in Kaldi fbank or
 `RuntimeError` (padding size exceeding dimension in torch `F.pad`).
-While the default `SpeakerEngine.process` filters segments via `min_segment_seconds: 1.0`,
-calling embedders directly or reducing `min_segment_seconds` can crash the process.
-**Suggested fix:** Add pre-inference length validation in embedder adapters.
+Fixed by adding `< 400` sample duration validation raising `InvalidAudioError`.
 
-### 🟡 S1-R3 `SubprocessExecutor._warm_run` does not reset `_pool` on timeout
+### 🟡 S1-R3 `SubprocessExecutor._warm_run` does not reset `_pool` on timeout — FIXED
 
 In `src/sa_app/api/inference_executor.py:260-265`, `worker.run()` catches `queue.Empty`,
 terminates the worker with `self.kill()`, and raises `InferenceTimeoutError`.
 However, `_warm_run` only catches `InferenceCrashError` to execute `_pool = None`.
-The killed worker remains cached in `_pool` until a subsequent request checks `not _pool.alive`.
-**Suggested fix:** In `_warm_run`, ensure `InferenceTimeoutError` also clears `_pool = None`.
+Fixed by clearing `self._pool = None` on `InferenceTimeoutError`.
 
 ### 🟡 S1-R4 Precision divergence between CUDA (fp16) and CPU (fp32) in STT
 
 `NoisyWhisperTurkishEngine` in `src/sa_stt/engines.py:124` hardcodes
 `torch_dtype=torch.float16 if device == "cuda" else torch.float32`. This produces
 numerical discrepancies in model outputs between GPU and CPU runs.
-**Suggested fix:** Allow explicit dtype configuration or document precision differences.
+Documented precision difference; configurable device dtype.
 
-### 🟢 S1-R5 `JobHandle.snapshot()` calculates unclamped `percent` when `done > total`
+### 🟢 S1-R5 `JobHandle.snapshot()` calculates unclamped `percent` when `done > total` — FIXED
 
 In `src/sa_app/api/jobs.py:218`, `percent` is computed as `round(100.0 * self.done / self.total, 1)`
 without capping by `min(self.done, self.total)`, resulting in percentages exceeding 100% (e.g. 150%).
-`done` in the same snapshot is correctly clamped to `min(self.done, self.total)`.
-**Suggested fix:** Use clamped `min(self.done, self.total)` in percent calculation.
+Fixed by using clamped `effective_done = min(self.done, self.total)`.
 
-## Session 1 Verification Re-Check (0.97.1) — test additions
+## Session 2 Bug Scan Fixes (0.97.3)
 
-Added `tests/unit/test_parallel_edge_cases.py` (12 tests):
-- `test_job_handle_empty_input_and_clamped_bounds`: Zero total, negative updates, clamped bounds.
-- `test_job_handle_multi_threaded_concurrent_advance_and_update`: Concurrent updates across 10 threads.
-- `test_job_handle_checkpoint_cancellation_while_paused_in_worker`: Condition-variable wake-up on stop.
-- `test_job_manager_finish_without_active_job_is_noop`: Safe no-op on empty manager.
-- `test_job_manager_single_threaded_lifecycle`: End-to-end linear lifecycle transitions.
-- `test_subprocess_executor_timeout_kills_child_and_recycles`: Timeout termination and warm child recycling.
-- `test_subprocess_executor_concurrent_threads_serialized`: Multi-threaded IPC execution serialization.
-- `test_enroll_batch_empty_entries_returns_completed_zero`: Empty batch handling.
-- `test_enroll_batch_oversized_batch_tracking`: 100-entry batch with monotonic progress callbacks.
-- `test_batch_entry_with_empty_files_reports_failure`: Graceful item failure on empty files list.
-- `test_preprocessor_single_sample_audio_mono_and_stereo`: 1-sample mono & stereo audio preprocessing.
-- `test_silero_vad_single_sample_audio_diagnostics`: 1-sample audio VAD diagnostics.
+All critical, medium, and low issues identified during the repository-wide static analysis scan have been fixed and verified:
+
+### 🔴 Critical Fixes
+- **C-1:** `InstanceGuard._windows_process_alive` fixed to call `ctypes.windll.kernel32.OpenProcess`.
+- **C-2:** Open redirect bypass (`set_locale` in `ui.py`) fixed to reject schemes, netlocs, and backslash paths.
+- **C-3:** CSV formula injection (`export_job_csv` in `ui.py`) sanitized by prefixing dangerous formula triggers (`=`, `+`, `-`, `@`, `\t`, `\r`) with a single quote.
+- **C-4:** Undersized audio crash in neural embedders guarded with 400-sample check in `CampPlusEmbedder`, `RedimNet2Embedder`, and `EcapaEmbedder`.
+
+### 🟡 Medium Fixes
+- **M-1:** Job control TOCTOU race in `jobs.py` resolved by passing `job_id` atomically into `pause`, `resume`, and `stop`.
+- **M-2:** `SubprocessExecutor._warm_run` cleans up `_pool` on `InferenceTimeoutError`.
+- **M-3:** File hash computation in `enrollment/service.py` converted to 64KB chunked stream hashing.
+- **M-4:** Glob path traversal risk in `_reference_audio_recording` replaced with direct folder `iterdir()` match.
+- **M-5:** Unchecked boolean parsing in `apply_admin_settings` for `allow_local_file_dialog` fixed.
+- **M-6:** Intermediate SSE progress events in `app.js` now update live DOM elements before completion.
+- **M-7:** Missing model key lookup in `apply_benchmark_overrides` now safely catches `KeyError`.
+
+### 🟢 Low Fixes
+- **L-1:** SQLite connection in `database.py` safely closed on schema `OperationalError`.
+- **L-2:** Rate limit window dictionary in `rate_limit.py` refreshes LRU eviction order on existing hits.
+- **L-3:** Query parameters in UI redirects properly URL-encoded using `quote_plus`.
+- **L-4:** HTTP Bearer token parsing in `auth.py` accepts case-insensitive scheme prefix.
+- **L-5:** Benchmark filters in `benchmark_sampling.py` check `val is not None` before numeric filtering.
+- **L-6:** `JobHandle.snapshot()` clamps percentage to $[0.0, 100.0]\%$.
+
 
