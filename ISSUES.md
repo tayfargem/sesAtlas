@@ -65,10 +65,12 @@ next `process` blocks forever on `emotion_queue.join()`. Fixed by catching
 runs, the socket keeps serving). Regression guard:
 `test_stream_survives_an_emotion_worker_failure` (hangs on the unfixed code).
 
-### 🟡 S2-7 `ServiceState.lease()` TOCTOU
+### 🟡 S2-7 `ServiceState.lease()` TOCTOU — FIXED
 
 `get()` and the `_active` increment are not atomic; a concurrent config apply
-can close the runtime an in-flight request is about to use.
+can close the runtime an in-flight request is about to use. Fixed by performing
+the lookup and the increment under one hold of the reentrant lock. Regression
+guard: `test_lease_registers_before_apply_can_close_the_runtime`.
 
 ### 🟡 S2-8 Search rerank reads catalog maps outside the backend lock
 

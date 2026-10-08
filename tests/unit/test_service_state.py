@@ -107,3 +107,60 @@ def test_close_with_active_lease_defers_until_the_lease_ends():
         assert state.services is None
 
     previous.close.assert_called_once_with()
+
+
+def test_lease_registers_before_apply_can_close_the_runtime(monkeypatch):
+    """An apply() landing between the runtime lookup and the active-count
+    increment must not close the runtime the lease is about to hand out.
+
+    `lease()` used to read the runtime outside the lock; the paused `get()`
+    below reproduces exactly that scheduler interleaving deterministically.
+    """
+    import threading
+
+    original = ApplicationConfig()
+    updated = original.model_copy(deep=True)
+    previous = SimpleNamespace(close=Mock(), embedder=SimpleNamespace(model_key="k"))
+    replacement = SimpleNamespace(close=Mock(), embedder=SimpleNamespace(model_key="k"))
+    monkeypatch.setattr(api_module, "create_services", lambda *args, **kwargs: replacement)
+    state = ServiceState(original)
+    state.services = previous
+
+    lookup_done = threading.Event()
+    release_lookup = threading.Event()
+    real_get = ServiceState.get
+
+    def pausing_get(self_state):  # type: ignore[no-untyped-def]
+        runtime = real_get(self_state)
+        lookup_done.set()
+        release_lookup.wait(timeout=10)
+        return runtime
+
+    monkeypatch.setattr(ServiceState, "get", pausing_get)
+
+    lease_active = threading.Event()
+    lease_released = threading.Event()
+    outcome: dict[str, object] = {}
+
+    def hold_lease() -> None:
+        with state.lease() as runtime:
+            outcome["runtime"] = runtime
+            lease_active.set()
+            lease_released.wait(timeout=10)
+
+    holder = threading.Thread(target=hold_lease)
+    holder.start()
+    assert lookup_done.wait(timeout=10)
+    # The config apply races the lease's active-count registration.
+    applier = threading.Thread(target=lambda: state.apply(updated))
+    applier.start()
+    release_lookup.set()
+    assert lease_active.wait(timeout=10)
+    applier.join(timeout=10)
+
+    previous.close.assert_not_called()
+    assert outcome["runtime"] is previous
+
+    lease_released.set()
+    holder.join(timeout=10)
+    previous.close.assert_called_once_with()
