@@ -50,10 +50,12 @@ the Docker profile's stated protection goal is not met. Fixed by registering
 the limiter after (therefore around) the auth middleware. Regression guard:
 `test_failed_auth_is_rate_limited`.
 
-### 🟡 S2-5 Temp-file leak in `POST /v1/enrollment`
+### 🟡 S2-5 Temp-file leak in `POST /v1/enrollment` — FIXED
 
 The upload list comprehension runs outside `try/finally`; a failed Nth upload
-leaks files 1..N-1 in the system temp dir, unbounded.
+leaks files 1..N-1 in the system temp dir, unbounded. Fixed by saving the
+uploads inside the try so the existing finally unlinks them. Regression guard:
+`test_enrollment_cleans_uploads_when_a_later_file_is_rejected`.
 
 ### 🟡 S2-6 `/v1/stream` emotion worker death permanently deadlocks `process`
 
