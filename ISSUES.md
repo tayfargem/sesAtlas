@@ -17,11 +17,14 @@ conflicts live separately in `docs/plans/issues.md`.
 Full evidence in
 [docs/operations/bug-scan-2026-10-08.md](docs/operations/bug-scan-2026-10-08.md).
 
-### 🔴 S2-1 Reflected XSS via `speaker_id` in the reference-audio route
+### 🔴 S2-1 Reflected XSS via `speaker_id` in the reference-audio route — FIXED
 
 `translate()` interpolates the user-controlled `speaker_id` into
 "Unknown speaker: {names}" and `ui.py` returns it as a raw `HTMLResponse`,
 bypassing Jinja autoescape. Executable on the default unauthenticated profile.
+Fixed by HTML-escaping the raw-`HTMLResponse` sinks on that route (both the
+unknown-speaker notice and the page-level exception detail). Regression guard:
+`test_reference_audio_route_escapes_unknown_speaker_ids`.
 
 ### 🔴 S2-2 GSM split registration merges different people via colliding `recording_id`
 

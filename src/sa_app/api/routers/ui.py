@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import html
 import io
 import json
 import sqlite3
@@ -2635,10 +2636,15 @@ def catalog_reference_audio(request: Request, speaker_id: str, filename: str):
                 for row in runtime.repository.list_speakers(include_inactive=True)
             }
     except Exception as exc:  # noqa: BLE001 - reported as a page-level failure
-        return HTMLResponse(str(exc), status_code=404)
+        # A raw HTMLResponse bypasses Jinja autoescape, so operator-untrusted
+        # text (exception details, user-supplied ids) must be escaped by hand.
+        return HTMLResponse(html.escape(str(exc)), status_code=404)
     if speaker_id not in known:
         return HTMLResponse(
-            _msg(request, "error.unknown_speaker", names=speaker_id), status_code=404
+            # Same rule as above: the id is a user-controlled path segment
+            # interpolated into the notice, never into an autoescaped template.
+            html.escape(_msg(request, "error.unknown_speaker", names=speaker_id)),
+            status_code=404,
         )
     resolved = _resolve_reference_audio(state.config, speaker_id, filename)
     if resolved is None:
