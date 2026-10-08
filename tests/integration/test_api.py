@@ -430,21 +430,22 @@ def test_save_configuration_applies_to_session_and_persists(monkeypatch, tmp_pat
 
 
 def test_benchmark_reports_job_during_slow_model_load(demo_config, monkeypatch):
-    import sys
     import threading
     import time
 
-    from sa_app.api import app as fastapi_instance  # noqa: F401
+    from sa_app.api import benchmark_runs
 
-    api_app_module = sys.modules["sa_app.api.app"]
-
-    real_create_services = api_app_module.create_services
+    real_create_services = benchmark_runs.create_services
 
     def slow_create_services(*args, **kwargs):
         time.sleep(0.5)
         return real_create_services(*args, **kwargs)
 
-    monkeypatch.setattr(api_app_module, "create_services", slow_create_services)
+    # Both execute_benchmark and the builtin smoke body resolve create_services
+    # in the benchmark_runs namespace; patching sa_app.api.app instead would
+    # leave the real (fast) loader in place and the job visible for only a few
+    # milliseconds, which the 50 ms progress poll can miss entirely.
+    monkeypatch.setattr(benchmark_runs, "create_services", slow_create_services)
     app = create_app(demo_config)
     seen: list[dict] = []
     stop = threading.Event()
