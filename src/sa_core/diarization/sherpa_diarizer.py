@@ -9,6 +9,7 @@ from sa_core.utils.model_manifest import verify_model_cache
 
 from .base import SpeakerDiarizer
 from .postprocess import resolve_overlaps
+from .refine import prune_spurious_clusters
 
 
 class SherpaOnnxDiarizer(SpeakerDiarizer):
@@ -83,15 +84,14 @@ class SherpaOnnxDiarizer(SpeakerDiarizer):
         requested = self.config.expected_speakers or -1
         segments = self._process(audio, requested)
         count = len({item.speaker_label for item in segments})
-        if self.config.expected_speakers is None and count:
-            if count < self.config.min_speakers:
-                segments = self._process(audio, self.config.min_speakers)
-            elif count > self.config.max_speakers:
-                segments = self._process(audio, self.config.max_speakers)
+        if self.config.expected_speakers is None and count and count > self.config.max_speakers:
+            segments = self._process(audio, self.config.max_speakers)
+        min_cluster = float(getattr(self.config, "min_cluster_duration", 0.5))
         if self.config.overlap_detection:
-            return segments
+            return prune_spurious_clusters(segments, min_cluster_duration_seconds=min_cluster)
         # The shared resolver, not a private copy: it merges same-speaker
         # neighbours only when they are contiguous, so a silent gap between two
         # segments of the same speaker stays two segments instead of being
         # bridged into one that claims speech through the silence.
-        return resolve_overlaps(segments)
+        resolved = resolve_overlaps(segments)
+        return prune_spurious_clusters(resolved, min_cluster_duration_seconds=min_cluster)

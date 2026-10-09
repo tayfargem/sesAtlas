@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.99.0] - 2026-10-10
+
+- feat: Implement multi-speaker refinement, S-norm cohort normalization, and batched query embedding. Add cluster pruning and adjacent segment merging to eliminate spurious diarization splits, implement S-norm cohort normalization in sa_speaker, batch window embedding across all tracks in a single inference call, and add two-speaker evaluation suite.
+
 ## [0.98.1] - 2026-10-10
 
 - fix: Optimize candidate rerank matrices and diarization intersection. Precompute speaker reference matrices and SimHash codes during catalog updates to eliminate repeated per-candidate stacking, and optimize intersect_diarization to O(N+M) two-pointer sweep.

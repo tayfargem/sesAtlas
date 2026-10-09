@@ -11,16 +11,15 @@ from sa_speaker.embedding.base import SpeakerEmbedder
 from sa_speaker.types import QueryEmbeddingSet
 
 
-def embedding_windows(
+def extract_windows(
     stream: AudioStream,
     segments: Sequence[SpeechSegment],
-    embedder: SpeakerEmbedder,
     *,
     window_seconds: float,
     hop_seconds: float,
     max_windows: int,
     min_segment_seconds: float,
-) -> QueryEmbeddingSet:
+) -> tuple[list[np.ndarray], list[float]]:
     windows: list[np.ndarray] = []
     durations: list[float] = []
     for segment in segments:
@@ -68,19 +67,57 @@ def embedding_windows(
         selected = np.linspace(0, len(windows) - 1, max_windows, dtype=int)
         windows = [windows[int(index)] for index in selected]
         durations = [durations[int(index)] for index in selected]
+    return windows, durations
+
+
+def aggregate_query_windows(
+    windows: list[np.ndarray],
+    durations: list[float],
+    matrix: np.ndarray,
+    segment_aggregation: str = "duration_weighted_centroid",
+) -> QueryEmbeddingSet:
+    # Imported lazily: ``enrollment.service`` imports this module, so a
+    # top-level import here would create a circular import at package load.
+    from sa_speaker.enrollment.centroids import aggregate_embeddings
+
+    centroid = aggregate_embeddings(list(matrix), durations)
+    weights = (
+        np.ones(matrix.shape[0], dtype=np.float32)
+        if segment_aggregation == "centroid"
+        else np.asarray(durations, dtype=np.float32)
+    )
+    return QueryEmbeddingSet(
+        centroid=centroid,
+        windows=matrix,
+        weights=weights,
+    )
+
+
+def embedding_windows(
+    stream: AudioStream,
+    segments: Sequence[SpeechSegment],
+    embedder: SpeakerEmbedder,
+    *,
+    window_seconds: float,
+    hop_seconds: float,
+    max_windows: int,
+    min_segment_seconds: float,
+    segment_aggregation: str = "duration_weighted_centroid",
+) -> QueryEmbeddingSet:
+    windows, durations = extract_windows(
+        stream,
+        segments,
+        window_seconds=window_seconds,
+        hop_seconds=hop_seconds,
+        max_windows=max_windows,
+        min_segment_seconds=min_segment_seconds,
+    )
     if hasattr(embedder, "embed_batch"):
         matrix = np.asarray(embedder.embed_batch(windows, stream.sample_rate), dtype=np.float32)
     else:
         matrix = np.stack([embedder.embed(item, stream.sample_rate) for item in windows])
     if matrix.ndim != 2 or matrix.shape[0] != len(windows):
         matrix = np.stack([embedder.embed(item, stream.sample_rate) for item in windows])
-    # Imported lazily: ``enrollment.service`` imports this module, so a
-    # top-level import here would create a circular import at package load.
-    from sa_speaker.enrollment.centroids import aggregate_embeddings
-
-    centroid = aggregate_embeddings(list(matrix), durations)
-    return QueryEmbeddingSet(
-        centroid=centroid,
-        windows=matrix,
-        weights=np.asarray(durations, dtype=np.float32),
+    return aggregate_query_windows(
+        windows, durations, matrix, segment_aggregation=segment_aggregation
     )
