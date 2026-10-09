@@ -49,6 +49,20 @@ def embedding_windows(
                 windows.append(waveform)
                 durations.append(window_seconds)
     if not windows:
+        # Fallback for speakers with short turns: stitch valid short segments (>= 0.25s) together
+        short_segments = [s for s in segments if s.duration_seconds >= 0.25]
+        if short_segments:
+            stitched_chunks = [
+                slice_samples(stream, s.start_seconds, s.end_seconds) for s in short_segments
+            ]
+            combined = np.concatenate(stitched_chunks)
+            if combined.size >= int(stream.sample_rate * 0.5):  # At least 0.5s of combined speech
+                if combined.size > int(stream.sample_rate * window_seconds):
+                    combined = combined[: int(stream.sample_rate * window_seconds)]
+                windows.append(combined)
+                durations.append(float(combined.size) / stream.sample_rate)
+
+    if not windows:
         raise ValueError("No speech window met the embedding duration requirement")
     if len(windows) > max_windows:
         selected = np.linspace(0, len(windows) - 1, max_windows, dtype=int)
