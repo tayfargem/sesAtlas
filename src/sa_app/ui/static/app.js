@@ -33,6 +33,10 @@
     "result.col.speaker": "Konuşmacı",
     "result.speaker_timeline": "Konuşmacı zaman çizelgesi",
     "result.scores": "Eşleşme skorları",
+    "result.play_speaker": "Konuşmacıyı dinle",
+    "result.play_candidate": "Adayı dinle",
+    "result.play": "Dinle",
+    "result.pause": "Duraklat",
     "shell.theme_to_light": "Açık temaya geç",
     "shell.theme_to_dark": "Koyu temaya geç",
     "src.form.path_taken": "Yol forma alındı; kaynağı eklemek için adı da doldurun.",
@@ -56,7 +60,10 @@
     }
   };
 
-  const STRINGS = readStrings();
+  let STRINGS = readStrings();
+  document.addEventListener("htmx:afterSwap", () => {
+    STRINGS = readStrings();
+  });
   const t = (key) => STRINGS[key] || FALLBACK_STRINGS[key] || key;
 
   // Ordered, de-duplicated colour per distinct speaker. Colours are chosen to
@@ -639,6 +646,172 @@
     });
   };
 
+  let activeMatchAudio = null;
+  let activeMatchBtn = null;
+  let matchTimeUpdateHandler = null;
+
+  const stopMatchAudio = () => {
+    if (activeMatchAudio) {
+      if (!activeMatchAudio.paused) {
+        activeMatchAudio.pause();
+      }
+      if (matchTimeUpdateHandler) {
+        activeMatchAudio.removeEventListener("timeupdate", matchTimeUpdateHandler);
+        matchTimeUpdateHandler = null;
+      }
+      activeMatchAudio = null;
+    }
+    if (activeMatchBtn) {
+      setMatchBtnPlaying(activeMatchBtn, false);
+      activeMatchBtn = null;
+    }
+  };
+
+  const setMatchBtnPlaying = (btn, isPlaying) => {
+    if (!btn) return;
+    const icon = btn.querySelector(".play-icon");
+    const label = btn.querySelector(".play-label");
+    if (isPlaying) {
+      btn.classList.add("is-playing");
+      if (icon) icon.textContent = "⏸";
+      if (label) label.textContent = t("result.pause");
+      btn.setAttribute("aria-label", t("result.pause"));
+      btn.title = t("result.pause");
+    } else {
+      btn.classList.remove("is-playing");
+      if (icon) icon.textContent = "▶";
+      if (label) label.textContent = t("result.play");
+      const defaultLabel = btn.dataset.speakerPlay ? t("result.play_speaker") : t("result.play_candidate");
+      btn.setAttribute("aria-label", defaultLabel);
+      btn.title = defaultLabel;
+    }
+  };
+
+  const bindMatchPlayers = () => {
+    // 1. Candidate play buttons
+    document.querySelectorAll("[data-candidate-play]").forEach((btn) => {
+      if (btn.dataset.bound === "true") return;
+      btn.dataset.bound = "true";
+      btn.addEventListener("click", () => {
+        const src = btn.dataset.audioSrc;
+        if (!src) return;
+
+        if (btn === activeMatchBtn) {
+          stopMatchAudio();
+          return;
+        }
+
+        stopMatchAudio();
+
+        const audio = new Audio(src);
+        activeMatchAudio = audio;
+        activeMatchBtn = btn;
+        setMatchBtnPlaying(btn, true);
+
+        const resetThis = () => {
+          if (activeMatchBtn === btn) {
+            setMatchBtnPlaying(btn, false);
+            activeMatchBtn = null;
+            activeMatchAudio = null;
+          }
+        };
+
+        audio.addEventListener("ended", resetThis, { once: true });
+        audio.addEventListener("pause", () => {
+          if (activeMatchBtn === btn && audio.paused) {
+            resetThis();
+          }
+        });
+
+        audio.play().catch(() => {
+          resetThis();
+        });
+      });
+    });
+
+    // 2. Candidate recording dropdown selects
+    document.querySelectorAll("select[data-candidate-select]").forEach((select) => {
+      if (select.dataset.bound === "true") return;
+      select.dataset.bound = "true";
+      select.addEventListener("change", () => {
+        const cell = select.closest(".match-candidate-cell");
+        const btn = cell?.querySelector("[data-candidate-play]");
+        if (!btn || !select.value) return;
+        const newSrc = select.dataset.urlTemplate.replace("%s", select.value);
+        btn.dataset.audioSrc = newSrc;
+        if (btn === activeMatchBtn && activeMatchAudio) {
+          activeMatchAudio.src = newSrc;
+          activeMatchAudio.currentTime = 0;
+          activeMatchAudio.play().catch(() => {});
+        }
+      });
+    });
+
+    // 3. Record Speaker play buttons
+    document.querySelectorAll("[data-speaker-play]").forEach((btn) => {
+      if (btn.dataset.bound === "true") return;
+      btn.dataset.bound = "true";
+      btn.addEventListener("click", () => {
+        if (btn === activeMatchBtn) {
+          stopMatchAudio();
+          return;
+        }
+
+        stopMatchAudio();
+
+        const resultContainer = btn.closest("[data-result]");
+        const audio = resultContainer?.querySelector(".media-preview audio") || resultContainer?.querySelector("audio");
+        const audioSrc = btn.dataset.audioSrc;
+
+        if (!audio && !audioSrc) return;
+
+        const player = audio || new Audio(audioSrc);
+        const start = Number(btn.dataset.seek) || 0;
+        const end = btn.dataset.end ? Number(btn.dataset.end) : null;
+
+        if (audioSrc && (!player.src || (!player.src.endsWith(audioSrc) && player.src !== audioSrc))) {
+          player.src = audioSrc;
+        }
+
+        player.currentTime = Math.max(0, start);
+        activeMatchAudio = player;
+        activeMatchBtn = btn;
+        setMatchBtnPlaying(btn, true);
+
+        if (end !== null && Number.isFinite(end) && end > start) {
+          matchTimeUpdateHandler = () => {
+            if (player.currentTime >= end) {
+              stopMatchAudio();
+            }
+          };
+          player.addEventListener("timeupdate", matchTimeUpdateHandler);
+        }
+
+        const onPauseOrEnd = () => {
+          if (activeMatchBtn === btn) {
+            setMatchBtnPlaying(btn, false);
+            if (matchTimeUpdateHandler) {
+              player.removeEventListener("timeupdate", matchTimeUpdateHandler);
+              matchTimeUpdateHandler = null;
+            }
+            activeMatchBtn = null;
+            activeMatchAudio = null;
+          }
+          player.removeEventListener("pause", onPauseOrEnd);
+          player.removeEventListener("ended", onPauseOrEnd);
+        };
+        player.addEventListener("pause", onPauseOrEnd);
+        player.addEventListener("ended", onPauseOrEnd);
+
+        player.play().catch(() => {
+          setMatchBtnPlaying(btn, false);
+          activeMatchBtn = null;
+          activeMatchAudio = null;
+        });
+      });
+    });
+  };
+
   const bindDuplicateSelection = () => {
     // The score filter is a GET form, so it only decides which boxes start ticked.
     // These buttons work on whatever rows that filter left visible, which is the
@@ -914,6 +1087,7 @@
     initMedia();
     bindAudioPicker();
     bindReferencePlayer();
+    bindMatchPlayers();
     bindDuplicateSelection();
     bindSelectToggles();
     bindSourcePicker();
@@ -923,6 +1097,7 @@
     initMedia();
     bindAudioPicker();
     bindReferencePlayer();
+    bindMatchPlayers();
     bindDuplicateSelection();
     bindSelectToggles();
     bindSourcePicker();
@@ -982,4 +1157,24 @@
     };
     window.setInterval(refresh, 5000);
   }
+
+  // Intercept form submissions that declare confirmation prompts when not managed by HTMX
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    const submitter = event.submitter;
+    const message = (submitter && (submitter.getAttribute("hx-confirm") || submitter.dataset.confirm)) ||
+      form.getAttribute("hx-confirm") ||
+      form.dataset.confirm;
+    if (!message) return;
+    const isHtmxManaged = form.hasAttribute("hx-post") ||
+      form.hasAttribute("hx-get") ||
+      (submitter && (submitter.hasAttribute("hx-post") || submitter.hasAttribute("hx-get")));
+    if (!isHtmxManaged) {
+      if (!window.confirm(message)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    }
+  });
 })();

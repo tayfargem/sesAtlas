@@ -1318,6 +1318,10 @@ CATALOG: dict[str, dict[str, str]] = {
     "result.col.duration": {"tr": "Süre", "en": "Duration"},
     "result.col.score": {"tr": "Skor", "en": "Score"},
     "result.dash": {"tr": "—", "en": "—"},
+    "result.play_speaker": {"tr": "Konuşmacıyı dinle", "en": "Listen to speaker"},
+    "result.play_candidate": {"tr": "Adayı dinle", "en": "Listen to candidate"},
+    "result.play": {"tr": "Dinle", "en": "Listen"},
+    "result.pause": {"tr": "Duraklat", "en": "Pause"},
     "result.gauge.raw": {
         "tr": "ham benzerlik · olasılık değildir",
         "en": "raw similarity · not a probability",

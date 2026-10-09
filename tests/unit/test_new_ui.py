@@ -1754,7 +1754,140 @@ def test_catalog_references_distinguish_same_named_recordings(demo_config):
 
     # The bare reference keeps its plain row; the two same-named references each
     # name the recording they came from, so the rows cannot be mistaken for
-    # each other.
     assert "eskimiş.wav <small" not in page
     assert 'kayıt.wav <small class="muted">(544111)</small>' in page
     assert 'kayıt.wav <small class="muted">(544222)</small>' in page
+
+
+def test_speaker_label_display():
+    from sa_app.api.routers.ui import _speaker_label_display
+
+    context_tr = {"t": lambda key: "Konuşmacı" if key == "result.col.speaker" else ""}
+    assert _speaker_label_display(context_tr, "SPEAKER_00") == "Konuşmacı 1 (SPEAKER_00)"
+    assert _speaker_label_display(context_tr, "SPEAKER_02") == "Konuşmacı 3 (SPEAKER_02)"
+    assert _speaker_label_display(context_tr, "Alice") == "Alice"
+    assert _speaker_label_display(context_tr, None) == "—"
+
+
+def test_match_result_table_renders_play_buttons_for_both_sides(demo_config, tmp_path):
+    from hashlib import sha256
+
+    from starlette.testclient import TestClient
+
+    from sa_app.api.app import create_app
+
+    speaker_id = "alice"
+    digest = sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
+    folder = tmp_path / "enrollment" / digest / "test_model"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "sample_ref.wav").write_bytes(b"dummy-audio")
+
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        client.app.state.job_store.save(
+            "test-match-job",
+            "-",
+            "analyze",
+            {
+                "jobId": "test-match-job",
+                "kind": "analyze",
+                "state": "completed",
+                "currentFile": "recording1.wav",
+                "result": {
+                    "audioUrl": "/v1/data-sources/ds1/audio?path=recording1.wav",
+                    "speakers": [
+                        {
+                            "speakerLabel": "SPEAKER_00",
+                            "identity": speaker_id,
+                            "decision": "MATCH",
+                            "similarity": 0.85,
+                            "speechDurationSeconds": 4.5,
+                            "metric": "cosine",
+                            "segments": [
+                                {
+                                    "startSeconds": 1.2,
+                                    "endSeconds": 4.5,
+                                    "speakerLabel": "SPEAKER_00",
+                                }
+                            ],
+                            "candidates": [
+                                {
+                                    "speakerId": speaker_id,
+                                    "displayName": "Alice",
+                                    "similarity": 0.85,
+                                    "referenceAudio": ["sample_ref.wav"],
+                                }
+                            ],
+                        }
+                    ],
+                },
+            },
+        )
+        page = client.get("/ui/jobs?job=test-match-job")
+        assert page.status_code == 200
+        body = page.text
+        assert "data-speaker-play" in body
+        assert 'data-seek="1.2"' in body
+        assert 'data-end="4.5"' in body
+        assert "data-candidate-play" in body
+        assert "/ui/catalog/speakers/alice/reference-audio/sample_ref.wav" in body
+
+
+def test_ui_strings_single_occurrence_on_full_page_and_present_on_htmx(demo_config):
+    from starlette.testclient import TestClient
+
+    from sa_app.api.app import create_app
+
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        client.app.state.job_store.save(
+            "job-strings-test",
+            "-",
+            "analyze",
+            {"jobId": "job-strings-test", "state": "completed"},
+        )
+        # Full page load: base.html renders ui-strings once; partial must not duplicate it
+        full_page = client.get("/ui/jobs?job=job-strings-test")
+        assert full_page.status_code == 200
+        assert full_page.text.count('id="ui-strings"') == 1
+
+        # HTMX partial load: partial renders ui-strings for progressive enhancement
+        partial = client.get("/ui/partials/jobs/job-strings-test", headers={"HX-Request": "true"})
+        assert partial.status_code == 200
+        assert partial.text.count('id="ui-strings"') == 1
+
+
+def test_destructive_forms_render_confirm_guards(demo_config):
+    import numpy as np
+    from starlette.testclient import TestClient
+
+    from sa_app.api.app import create_app
+
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        with client.app.state.service_state.lease() as runtime:
+            runtime.repository.add_reference(
+                "alice",
+                "Alice Example",
+                runtime.embedder.model_key,
+                np.ones(4, dtype=np.float32),
+                audio_sha256="sample-hash",
+                source_name="sample.wav",
+                recording_id=None,
+                channel_index=0,
+                speech_duration_seconds=1.5,
+                vad_activity_ratio=1.0,
+                clipping_ratio=0.0,
+                quality_score=1.0,
+            )
+
+        # Catalog page includes confirm guards on row delete and bulk delete
+        catalog_page = client.get("/ui/catalog")
+        assert catalog_page.status_code == 200
+        assert 'onsubmit="return confirm(' in catalog_page.text
+        assert 'onclick="return confirm(' in catalog_page.text
+
+        # Speaker detail page includes confirm guards on reference delete
+        detail_page = client.get("/ui/speakers/alice")
+        assert detail_page.status_code == 200
+        assert 'onsubmit="return confirm(' in detail_page.text

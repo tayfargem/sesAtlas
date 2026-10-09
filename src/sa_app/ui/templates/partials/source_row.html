@@ -32,6 +32,7 @@
         <form method="post" action="{{ url_for('delete_source_ui', source_id=source.id) }}"
               hx-post="{{ url_for('delete_source_ui', source_id=source.id) }}"
               hx-confirm="{{ t('src.remove_confirm') }}"
+              onsubmit="return confirm({{ t('src.remove_confirm') | tojson }});"
               hx-target="#source-list" hx-swap="outerHTML">
           <button class="button danger" type="submit">{{ t('src.remove') }}</button>
         </form>

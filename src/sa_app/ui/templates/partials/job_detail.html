@@ -2,10 +2,10 @@
 {# Live progress arrives over SSE (see the job stream in app.js). The card is still
    rendered by the server; the enhancement only asks it to re-render on change, so
    server-rendered HTML stays the single source of truth (obey_UI rule 6). #}
-{# This partial is swapped on its own by HTMX, so it re-injects the string
-   catalogue; without it the progressive enhancements would fall back to
-   Turkish on an English page. #}
+{# When swapped on its own by HTMX, re-inject strings for progressive enhancement without duplicating the ID on full page renders #}
+{% if request and request.headers.get('HX-Request') %}
 <script type="application/json" id="ui-strings">{{ ui_strings | tojson }}</script>
+{% endif %}
 <article id="job-detail-{{ job.get('jobId', 'unknown') }}" class="card job-detail"{% if not is_terminal %} data-job-stream="{{ job.get('jobId', '') }}"{% endif %}>
   <div class="card-heading">
     <div>
@@ -107,12 +107,139 @@
             <thead><tr><th scope="col">{{ t('result.col.speaker') }}</th><th scope="col">{{ t('result.col.metric') }}</th><th scope="col">{{ t('result.col.decision') }}</th><th scope="col">{{ t('result.col.similarity') }}</th><th scope="col">{{ t('result.col.duration') }}</th><th scope="col">{{ t('result.col.candidate') }}</th><th scope="col">{{ t('result.col.score') }}</th></tr></thead>
             <tbody>
               {% for speaker in rows %}
+                {% set segs = speaker.get('segments') or [] %}
+                {% set first_seg = segs[0] if segs else none %}
+                {% set start_sec = (first_seg.get('startSeconds') if first_seg and first_seg.get('startSeconds') is not none else (first_seg.get('start_seconds') if first_seg else 0.0)) | float %}
+                {% set end_sec = (first_seg.get('endSeconds') if first_seg and first_seg.get('endSeconds') is not none else (first_seg.get('end_seconds') if first_seg else none)) %}
+                {% set spk_label = (speaker.get('speakerLabel') | speaker_label_display) if speaker.get('speakerLabel') else (speaker.get('identity') or '—') %}
                 {% if speaker.get('candidates') %}
                   {% for candidate in speaker.get('candidates') %}
-                    <tr><td>{{ speaker.get('identity') or speaker.get('speakerLabel', '—') }}</td><td>{{ speaker.get('metric', '—') }}</td><td>{{ speaker.get('decision', '—') }}</td><td>{{ speaker.get('similarity', '—') }}</td><td>{{ speaker.get('speechDurationSeconds') | record_duration }}</td><td>{{ candidate.get('speakerId', '—') }}</td><td>{{ candidate.get('similarity', '—') }}</td></tr>
+                    {% set candidate_id = candidate.get('speakerId') %}
+                    {% set candidate_refs = candidate.get('referenceAudio') or (candidate_id | speaker_reference_audio) if candidate_id else [] %}
+                    <tr>
+                      <td>
+                        <div class="match-speaker-cell">
+                          {% if result.get('audioUrl') %}
+                            <button type="button" class="match-play-btn" data-speaker-play
+                                    data-audio-src="{{ result.get('audioUrl') }}"
+                                    data-seek="{{ start_sec }}"
+                                    {% if end_sec is not none %}data-end="{{ end_sec }}"{% endif %}
+                                    title="{{ t('result.play_speaker') }}: {{ spk_label }}"
+                                    aria-label="{{ t('result.play_speaker') }} {{ spk_label }}">
+                              <span class="play-icon" aria-hidden="true">▶</span>
+                              <span class="play-label sr-only">{{ t('result.play') }}</span>
+                            </button>
+                          {% endif %}
+                          <span class="match-speaker-label">{{ spk_label }}</span>
+                        </div>
+                      </td>
+                      <td>{{ speaker.get('metric', '—') }}</td>
+                      <td><span class="identity-decision identity-decision--{{ (speaker.get('decision') or '') | lower }}">{{ speaker.get('decision', '—') }}</span></td>
+                      <td>{{ speaker.get('similarity') | round(4) if speaker.get('similarity') is number else (speaker.get('similarity', '—')) }}</td>
+                      <td>{{ speaker.get('speechDurationSeconds') | record_duration }}</td>
+                      <td>
+                        {% if candidate_id and candidate_id != '—' %}
+                          <div class="match-candidate-cell">
+                            {% if candidate_refs %}
+                              {% set speaker_url = '/ui/catalog/speakers/' ~ candidate_id | urlencode ~ '/reference-audio/' %}
+                              <button type="button" class="match-play-btn" data-candidate-play
+                                      data-audio-src="{{ speaker_url }}{{ candidate_refs[0] | urlencode }}"
+                                      title="{{ t('result.play_candidate') }}: {{ candidate_id }}"
+                                      aria-label="{{ t('result.play_candidate') }} {{ candidate_id }}">
+                                <span class="play-icon" aria-hidden="true">▶</span>
+                                <span class="play-label sr-only">{{ t('result.play') }}</span>
+                              </button>
+                              <a href="/ui/speakers/{{ candidate_id | urlencode }}">{{ candidate.get('displayName') or candidate_id }}</a>
+                              {% if candidate_refs | length > 1 %}
+                                <label class="sr-only" for="match-rec-{{ loop.index }}-{{ candidate_id | urlencode }}">{{ t('cat.dup.recording') }}</label>
+                                <select id="match-rec-{{ loop.index }}-{{ candidate_id | urlencode }}" class="match-recording-select duplicate-recording-select"
+                                        data-candidate-select
+                                        data-url-template="{{ speaker_url }}{{ '%s' }}"
+                                        aria-label="{{ t('cat.dup.recording') }} {{ candidate_id }}">
+                                  {% for name in candidate_refs %}
+                                    <option value="{{ name | urlencode }}"{% if loop.first %} selected{% endif %}>{{ name }}</option>
+                                  {% endfor %}
+                                </select>
+                              {% endif %}
+                              <noscript>
+                                <audio class="audio-preview duplicate-player" controls preload="none"
+                                       src="{{ speaker_url }}{{ candidate_refs[0] | urlencode }}">{{ t('result.audio_unsupported') }}</audio>
+                              </noscript>
+                            {% else %}
+                              <a href="/ui/speakers/{{ candidate_id | urlencode }}">{{ candidate.get('displayName') or candidate_id }}</a>
+                              <small class="muted">({{ t('cat.dup.audio_missing') }})</small>
+                            {% endif %}
+                          </div>
+                        {% else %}
+                          —
+                        {% endif %}
+                      </td>
+                      <td>{{ candidate.get('similarity') | round(4) if candidate.get('similarity') is number else (candidate.get('similarity', '—')) }}</td>
+                    </tr>
                   {% endfor %}
                 {% else %}
-                  <tr><td>{{ speaker.get('identity') or speaker.get('speakerLabel', '—') }}</td><td>{{ speaker.get('metric', '—') }}</td><td>{{ speaker.get('decision', '—') }}</td><td>{{ speaker.get('similarity', '—') }}</td><td>{{ speaker.get('speechDurationSeconds') | record_duration }}</td><td>—</td><td>—</td></tr>
+                  {% set candidate_id = speaker.get('identity') %}
+                  {% set candidate_refs = speaker.get('referenceAudio') or (candidate_id | speaker_reference_audio) if candidate_id else [] %}
+                  <tr>
+                    <td>
+                      <div class="match-speaker-cell">
+                        {% if result.get('audioUrl') %}
+                          <button type="button" class="match-play-btn" data-speaker-play
+                                  data-audio-src="{{ result.get('audioUrl') }}"
+                                  data-seek="{{ start_sec }}"
+                                  {% if end_sec is not none %}data-end="{{ end_sec }}"{% endif %}
+                                  title="{{ t('result.play_speaker') }}: {{ spk_label }}"
+                                  aria-label="{{ t('result.play_speaker') }} {{ spk_label }}">
+                            <span class="play-icon" aria-hidden="true">▶</span>
+                            <span class="play-label sr-only">{{ t('result.play') }}</span>
+                          </button>
+                        {% endif %}
+                        <span class="match-speaker-label">{{ spk_label }}</span>
+                      </div>
+                    </td>
+                    <td>{{ speaker.get('metric', '—') }}</td>
+                    <td><span class="identity-decision identity-decision--{{ (speaker.get('decision') or '') | lower }}">{{ speaker.get('decision', '—') }}</span></td>
+                    <td>{{ speaker.get('similarity') | round(4) if speaker.get('similarity') is number else (speaker.get('similarity', '—')) }}</td>
+                    <td>{{ speaker.get('speechDurationSeconds') | record_duration }}</td>
+                    <td>
+                      {% if candidate_id and candidate_id != '—' %}
+                        <div class="match-candidate-cell">
+                          {% if candidate_refs %}
+                            {% set speaker_url = '/ui/catalog/speakers/' ~ candidate_id | urlencode ~ '/reference-audio/' %}
+                            <button type="button" class="match-play-btn" data-candidate-play
+                                    data-audio-src="{{ speaker_url }}{{ candidate_refs[0] | urlencode }}"
+                                    title="{{ t('result.play_candidate') }}: {{ candidate_id }}"
+                                    aria-label="{{ t('result.play_candidate') }} {{ candidate_id }}">
+                              <span class="play-icon" aria-hidden="true">▶</span>
+                              <span class="play-label sr-only">{{ t('result.play') }}</span>
+                            </button>
+                            <a href="/ui/speakers/{{ candidate_id | urlencode }}">{{ candidate_id }}</a>
+                            {% if candidate_refs | length > 1 %}
+                              <label class="sr-only" for="match-rec-single-{{ candidate_id | urlencode }}">{{ t('cat.dup.recording') }}</label>
+                              <select id="match-rec-single-{{ candidate_id | urlencode }}" class="match-recording-select duplicate-recording-select"
+                                      data-candidate-select
+                                      data-url-template="{{ speaker_url }}{{ '%s' }}"
+                                      aria-label="{{ t('cat.dup.recording') }} {{ candidate_id }}">
+                                {% for name in candidate_refs %}
+                                  <option value="{{ name | urlencode }}"{% if loop.first %} selected{% endif %}>{{ name }}</option>
+                                {% endfor %}
+                              </select>
+                            {% endif %}
+                            <noscript>
+                              <audio class="audio-preview duplicate-player" controls preload="none"
+                                     src="{{ speaker_url }}{{ candidate_refs[0] | urlencode }}">{{ t('result.audio_unsupported') }}</audio>
+                            </noscript>
+                          {% else %}
+                            <a href="/ui/speakers/{{ candidate_id | urlencode }}">{{ candidate_id }}</a>
+                            <small class="muted">({{ t('cat.dup.audio_missing') }})</small>
+                          {% endif %}
+                        </div>
+                      {% else %}
+                        —
+                      {% endif %}
+                    </td>
+                    <td>{{ speaker.get('similarity') | round(4) if speaker.get('similarity') is number else (speaker.get('similarity', '—')) }}</td>
+                  </tr>
                 {% endif %}
               {% endfor %}
             </tbody>

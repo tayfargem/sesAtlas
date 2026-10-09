@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.99.1] - 2026-10-10
+
+- fix: Fix UI duplicate IDs, destructive form confirmations, and theme styles. Conditionally render ui-strings only for HTMX swaps, add native submit and onsubmit confirmation guards to irreversible catalog and speaker actions, and define button.danger, status-warning, and accessible decision badge styles.
+
 ## [0.99.0] - 2026-10-10
 
 - feat: Implement multi-speaker refinement, S-norm cohort normalization, and batched query embedding. Add cluster pruning and adjacent segment merging to eliminate spurious diarization splits, implement S-norm cohort normalization in sa_speaker, batch window embedding across all tracks in a single inference call, and add two-speaker evaluation suite.
