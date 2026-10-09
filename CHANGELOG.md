@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.97.6] - 2026-10-10
+
+- docs: Add two-speaker diarization matching and speed improvement plan. Document the comprehensive root-cause analysis, decision gates, phased execution strategy, and verification plan for 2-speaker call-center identification under docs/plans.
+
 ## [0.97.5] - 2026-10-09
 
 - test: Keep the single-sample VAD test off the optional vad extra. test_silero_vad_single_sample_audio_diagnostics constructed the real SileroVoiceActivityDetector and reached _timestamps, which imports torch and silero_vad at call time. Environments installed without the 'vad' extra (CI installs only .[dev]) raised ModelUnavailableError, so the unit gate failed. Stub _timestamps on the instance, matching the established pattern in test_silero_vad.py: the single-sample leveling and diagnostics path stays covered deterministically without optional runtimes or model weights.
