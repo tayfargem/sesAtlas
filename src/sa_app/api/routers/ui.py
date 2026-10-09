@@ -13,6 +13,7 @@ import csv
 import html
 import io
 import json
+import re
 import sqlite3
 from dataclasses import dataclass
 from hashlib import sha256
@@ -471,6 +472,21 @@ def _record_duration(context: Any, value: Any) -> str:
     return _duration(context, value)
 
 
+@pass_context
+def _speaker_label_display(context: Any, label: Any) -> str:
+    """Format an internal speaker handle like SPEAKER_00 to Konuşmacı 1 (SPEAKER_00)."""
+    if not label:
+        return "—"
+    text = str(label).strip()
+    match = re.match(r"^SPEAKER_?(\d+)$", text, re.IGNORECASE)
+    if match:
+        spk_idx = int(match.group(1)) + 1
+        t = context.get("t")
+        prefix = t("result.col.speaker") if callable(t) else "Konuşmacı"
+        return f"{prefix or 'Konuşmacı'} {spk_idx} ({text})"
+    return text
+
+
 templates.env.filters["duration"] = _duration
 templates.env.filters["record_duration"] = _record_duration
 templates.env.filters["bytes"] = _bytes
@@ -480,6 +496,7 @@ templates.env.filters["emotion_windows"] = _emotion_windows
 templates.env.filters["emotion_overall"] = _emotion_overall
 templates.env.filters["similarity_pct"] = _similarity_pct
 templates.env.filters["speaker_results"] = _speaker_results
+templates.env.filters["speaker_label_display"] = _speaker_label_display
 templates.env.filters["result_summary"] = _result_summary
 
 
@@ -1518,9 +1535,11 @@ def _run_ui_analysis(
                 speaker_id=str(payload.get("speakerId") or "").strip() or None,
                 handle=handle,
             )
-        handle.set_result(
-            safe_ui_result(serialize(result), source_id=source_id, relative_path=relative_path)
+        cleaned = safe_ui_result(
+            serialize(result), source_id=source_id, relative_path=relative_path
         )
+        _attach_reference_audio(state.config, cleaned)
+        handle.set_result(cleaned)
     except Exception as exc:
         handle.fail(str(exc))
     finally:
@@ -2549,31 +2568,101 @@ def _retained_reference_audio(config: Any, speaker_ids: set[str]) -> dict[str, l
 
 
 def _attach_reference_audio(config: Any, result: Any) -> None:
-    """Add each enrolled speaker's retained recordings to a stored job result.
-
-    The enrollment outcome table is a result list the operator reviews right
-    after a run; carrying the retained file names in the stored result lets
-    every row offer the same listen control the duplicate report has, on the
-    jobs page and in the history, without re-resolving audio at render time.
-    """
+    """Add retained recordings to stored job results (enrolled items and match candidates)."""
     if not isinstance(result, dict):
         return
+    speaker_ids: set[str] = set()
+
     items = result.get("items")
-    if not isinstance(items, list):
-        return
-    speaker_ids = {
-        str(item.get("speakerId"))
-        for item in items
-        if isinstance(item, dict) and item.get("status") == "ENROLLED"
-    }
+    if isinstance(items, list):
+        for item in items:
+            if (
+                isinstance(item, dict)
+                and item.get("status") == "ENROLLED"
+                and item.get("speakerId")
+            ):
+                speaker_ids.add(str(item["speakerId"]))
+
+    for key in ("speakers", "results"):
+        spks = result.get(key)
+        if isinstance(spks, list):
+            for spk in spks:
+                if isinstance(spk, dict):
+                    if spk.get("identity"):
+                        speaker_ids.add(str(spk["identity"]))
+                    cands = spk.get("candidates")
+                    if isinstance(cands, list):
+                        for c in cands:
+                            if isinstance(c, dict) and c.get("speakerId"):
+                                speaker_ids.add(str(c["speakerId"]))
+
+    candidates = result.get("candidates")
+    if isinstance(candidates, list):
+        for c in candidates:
+            if isinstance(c, dict) and c.get("speakerId"):
+                speaker_ids.add(str(c["speakerId"]))
+
     if not speaker_ids:
         return
+
     audio = _retained_reference_audio(config, speaker_ids)
-    for item in items:
-        if isinstance(item, dict) and item.get("status") == "ENROLLED":
-            names = audio.get(str(item.get("speakerId")))
-            if names:
-                item["referenceAudio"] = names
+
+    if isinstance(items, list):
+        for item in items:
+            if isinstance(item, dict) and item.get("status") == "ENROLLED":
+                names = audio.get(str(item.get("speakerId")))
+                if names:
+                    item["referenceAudio"] = names
+
+    for key in ("speakers", "results"):
+        spks = result.get(key)
+        if isinstance(spks, list):
+            for spk in spks:
+                if isinstance(spk, dict):
+                    if spk.get("identity") and str(spk["identity"]) in audio:
+                        spk["referenceAudio"] = audio[str(spk["identity"])]
+                    cands = spk.get("candidates")
+                    if isinstance(cands, list):
+                        for c in cands:
+                            if (
+                                isinstance(c, dict)
+                                and c.get("speakerId")
+                                and str(c["speakerId"]) in audio
+                            ):
+                                c["referenceAudio"] = audio[str(c["speakerId"])]
+
+    if isinstance(candidates, list):
+        for c in candidates:
+            if isinstance(c, dict) and c.get("speakerId") and str(c["speakerId"]) in audio:
+                c["referenceAudio"] = audio[str(c["speakerId"])]
+
+
+@pass_context
+def _speaker_reference_audio(context: Any, speaker_id: Any) -> list[str]:
+    """Retrieve retained reference audio file names for a speaker from disk."""
+    if not speaker_id:
+        return []
+    spk = str(speaker_id).strip()
+    if not spk or spk == "—":
+        return []
+    request = context.get("request")
+    if not request:
+        return []
+    try:
+        config = request.app.state.service_state.config
+        folder = _reference_audio_folder(config, spk)
+        if not folder.is_dir():
+            return []
+        return sorted(
+            item.name
+            for item in folder.rglob("*")
+            if item.is_file() and item.suffix.lower() in AUDIO_SUFFIXES
+        )
+    except Exception:
+        return []
+
+
+templates.env.filters["speaker_reference_audio"] = _speaker_reference_audio
 
 
 def _resolve_reference_audio(config: Any, speaker_id: str, filename: str) -> Path | None:

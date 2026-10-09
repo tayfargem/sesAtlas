@@ -21,7 +21,8 @@
       {# Erasure: removes the rows, run history and retained audio irreversibly,
          so it is only offered after the soft delete, on the review page. #}
       <form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/purge"
-            hx-confirm="{{ t('cat.purge_confirm', speaker=speaker.speakerId) }}">
+            hx-confirm="{{ t('cat.purge_confirm', speaker=speaker.speakerId) }}"
+            onsubmit="return confirm({{ t('cat.purge_confirm', speaker=speaker.speakerId) | tojson }});">
         <button class="button danger" type="submit">{{ t('cat.purge') }}</button>
       </form>
     {% endif %}
@@ -110,7 +111,7 @@
               <td>{{ reference.qualityScore | round(3) }}</td>
               <td>{{ reference.createdAt or '—' }}</td>
               <td>{{ t('cat.active') if reference.active else t('cat.inactive') }}</td>
-              <td><form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/references/{{ reference.id }}/delete" hx-confirm="{{ t('cat.delete_reference_confirm') }}"><button class="button danger compact-button" type="submit">{{ t('common.delete') }}</button></form></td>
+              <td><form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/references/{{ reference.id }}/delete" hx-confirm="{{ t('cat.delete_reference_confirm') }}" onsubmit="return confirm({{ t('cat.delete_reference_confirm') | tojson }});"><button class="button danger compact-button" type="submit">{{ t('common.delete') }}</button></form></td>
             </tr>
           {% endfor %}
         </tbody>

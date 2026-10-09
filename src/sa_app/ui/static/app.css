@@ -576,6 +576,22 @@ a.button.secondary:hover {
   color: var(--brand-strong);
 }
 
+.button.danger,
+button.danger,
+a.button.danger {
+  border-color: #c44d4d;
+  background: #c44d4d;
+  color: #fff;
+}
+
+.button.danger:hover,
+button.danger:hover,
+a.button.danger:hover {
+  border-color: #a83838;
+  background: #a83838;
+  color: #fff;
+}
+
 /* A button row lays actions out in a row; Pico's full-width block button
    would push every following action onto its own line. */
 .button-row .button,
@@ -750,7 +766,8 @@ td small {
 }
 
 .status-running,
-.status-paused {
+.status-paused,
+.status-warning {
   background: #fff4d6;
   color: #805b00;
 }
@@ -1423,7 +1440,7 @@ td small {
   position: absolute;
   inset: 12px;
   border-radius: 50%;
-  background: var(--pico-background, #0e1826);
+  background: var(--surface, var(--pico-background-color, #fff));
 }
 
 .identity-copy {
@@ -1459,10 +1476,10 @@ td small {
   text-transform: uppercase;
 }
 
-.identity-decision--match { color: var(--pico-success, #50d39a); }
-.identity-decision--unknown { color: var(--pico-warning, #ffc963); }
+.identity-decision--match { color: var(--pico-ins-color, #176b43); }
+.identity-decision--unknown { color: var(--accent, #805b00); }
 .identity-decision--not_run,
-.identity-decision--reject { color: var(--pico-muted-color, #8fa3b8); }
+.identity-decision--reject { color: var(--pico-muted-color, #52616d); }
 
 .analysis-chart {
   min-height: 14rem;
@@ -1631,6 +1648,53 @@ a.pagination-link:hover {
   margin-top: .6rem;
   border: 1px solid var(--line);
   border-radius: .6rem;
+}
+
+.match-speaker-cell,
+.match-candidate-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+
+.match-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  min-width: 1.85rem;
+  padding: 0;
+  border: 1px solid var(--line, rgba(255, 255, 255, .15));
+  border-radius: 50%;
+  background: var(--surface-card, rgba(255, 255, 255, .05));
+  color: var(--pico-color, inherit);
+  cursor: pointer;
+  font-size: .75rem;
+  line-height: 1;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+  flex-shrink: 0;
+}
+
+.match-play-btn:hover {
+  background: var(--pico-primary-background, #1769aa);
+  border-color: var(--pico-primary-background, #1769aa);
+  color: #fff;
+}
+
+.match-play-btn.is-playing {
+  background: var(--pico-primary-background, #1769aa);
+  border-color: var(--pico-primary-background, #1769aa);
+  color: #fff;
+}
+
+.match-recording-select {
+  width: auto;
+  max-width: 10rem;
+  margin: 0;
+  padding: .15rem .4rem;
+  font-size: .75rem;
 }
 
 .catalog-toolbar-card,
@@ -1975,6 +2039,10 @@ a.pagination-link:hover {
 }
 
 
+.empty-state {
+  padding: 1.25rem;
+}
+
 .empty-state h2,
 .empty-state h3 {
   margin-bottom: .35rem;
@@ -2066,6 +2134,23 @@ a.pagination-link:hover {
   :root:not([data-theme="light"]) .notice.warning {
     background: var(--dark-notice-warning);
   }
+
+  :root:not([data-theme="light"]) .button.danger,
+  :root:not([data-theme="light"]) button.danger,
+  :root:not([data-theme="light"]) a.button.danger {
+    border-color: #d15656;
+    background: #b33939;
+    color: #fff;
+  }
+  :root:not([data-theme="light"]) .button.danger:hover,
+  :root:not([data-theme="light"]) button.danger:hover,
+  :root:not([data-theme="light"]) a.button.danger:hover {
+    border-color: #e06868;
+    background: #c94242;
+    color: #fff;
+  }
+  :root:not([data-theme="light"]) .identity-decision--match { color: #50d39a; }
+  :root:not([data-theme="light"]) .identity-decision--unknown { color: #ffc963; }
 }
 
 :root[data-theme="dark"] {
@@ -2124,6 +2209,23 @@ a.pagination-link:hover {
 :root[data-theme="dark"] .notice.warning {
   background: var(--dark-notice-warning);
 }
+
+:root[data-theme="dark"] .button.danger,
+:root[data-theme="dark"] button.danger,
+:root[data-theme="dark"] a.button.danger {
+  border-color: #d15656;
+  background: #b33939;
+  color: #fff;
+}
+:root[data-theme="dark"] .button.danger:hover,
+:root[data-theme="dark"] button.danger:hover,
+:root[data-theme="dark"] a.button.danger:hover {
+  border-color: #e06868;
+  background: #c94242;
+  color: #fff;
+}
+:root[data-theme="dark"] .identity-decision--match { color: #50d39a; }
+:root[data-theme="dark"] .identity-decision--unknown { color: #ffc963; }
 
 /* Below this width a 15rem panel would eat the page, so the shell collapses to
    one column and the panel lies flat above the page: brand and controls share
