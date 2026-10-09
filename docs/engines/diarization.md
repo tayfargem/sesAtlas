@@ -20,8 +20,8 @@ Sherpa-ONNX offline diarization runs the segmentation, embedding extractor and f
 clustering components under a single config. Official API:
 [sherpa-onnx Offline Speaker Diarization](https://k2-fsa.github.io/sherpa/onnx/c-api/html/speaker_diarization.html).
 
-The implementation runs with `min_duration_on=0.3` seconds, `min_duration_off=0.5` seconds
-and the YAML clustering threshold.
+The implementation runs with configurable `min_duration_on` (default `0.3` seconds),
+`min_duration_off` (default `0.5` seconds) and the YAML clustering threshold.
 
 ## Speaker count
 

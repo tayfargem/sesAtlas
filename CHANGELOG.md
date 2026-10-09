@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.98.0] - 2026-10-10
+
+- feat: Enhance speaker diarization robustness, track recovery, and duplicate resolution. Add configurable diarization min_duration_on/off parameters, implement short speech turn stitching fallback, protect multi-track analysis from crashing on short turns with INSUFFICIENT_SPEECH, and resolve duplicate track match ambiguity.
+
 ## [0.97.6] - 2026-10-10
 
 - docs: Add two-speaker diarization matching and speed improvement plan. Document the comprehensive root-cause analysis, decision gates, phased execution strategy, and verification plan for 2-speaker call-center identification under docs/plans.

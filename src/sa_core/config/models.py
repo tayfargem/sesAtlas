@@ -101,6 +101,8 @@ class DiarizationConfig(StrictModel):
     max_speakers: int = Field(4, ge=1)
     overlap_detection: bool = False
     clustering_threshold: float = Field(0.5, gt=0, lt=1)
+    min_duration_on: float = Field(0.3, ge=0.0)
+    min_duration_off: float = Field(0.5, ge=0.0)
     # 0 = unlimited. Streams longer than this bound fall back to VAD-only
     # segmentation (no diarization) so an unbounded full-file diarization pass
     # (the heaviest native step) can be capped.

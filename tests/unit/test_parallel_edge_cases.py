@@ -399,3 +399,41 @@ def test_silero_vad_single_sample_audio_diagnostics(monkeypatch) -> None:
     assert result.segments == []
     assert result.diagnostics["segment_count"] == 0
     assert result.diagnostics["reason_code"] in ("NO_SPEECH_AFTER_RETRIES", "SILENT_INPUT")
+
+
+def test_windowing_stitches_short_segments_fallback() -> None:
+    """When no single segment meets min_segment_seconds, valid short segments are stitched."""
+    from sa_core.types import SpeechSegment
+    from sa_speaker.embedding.base import SpeakerEmbedder
+    from sa_speaker.embedding.windowing import embedding_windows
+
+    class DummyEmbedder(SpeakerEmbedder):
+        @property
+        def model_key(self) -> str:
+            return "dummy"
+
+        @property
+        def dimension(self) -> int:
+            return 8
+
+        def embed(self, audio: np.ndarray, sample_rate: int) -> np.ndarray:
+            return np.ones(8, dtype=np.float32) / np.sqrt(8)
+
+    stream = AudioStream("test", np.random.randn(32000).astype(np.float32), 16000)
+    # Three short segments of 0.3s each; none >= min_segment_seconds (1.0s)
+    segments = [
+        SpeechSegment(0.1, 0.4),
+        SpeechSegment(0.6, 0.9),
+        SpeechSegment(1.2, 1.5),
+    ]
+    query_set = embedding_windows(
+        stream,
+        segments,
+        DummyEmbedder(),
+        window_seconds=3.0,
+        hop_seconds=1.5,
+        max_windows=6,
+        min_segment_seconds=1.0,
+    )
+    assert query_set.windows.shape[0] == 1
+    assert query_set.centroid.shape[0] == 8

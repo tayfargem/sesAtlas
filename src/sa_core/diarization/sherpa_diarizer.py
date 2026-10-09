@@ -57,8 +57,8 @@ class SherpaOnnxDiarizer(SpeakerDiarizer):
                 clustering=sherpa_onnx.FastClusteringConfig(
                     num_clusters=1, threshold=self.config.clustering_threshold
                 ),
-                min_duration_on=0.3,
-                min_duration_off=0.5,
+                min_duration_on=float(getattr(self.config, "min_duration_on", 0.3)),
+                min_duration_off=float(getattr(self.config, "min_duration_off", 0.5)),
             )
             if not config.validate():
                 raise ModelUnavailableError("Invalid sherpa-onnx diarization model configuration")

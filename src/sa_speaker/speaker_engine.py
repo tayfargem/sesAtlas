@@ -198,13 +198,54 @@ class SpeakerEngine:
                         [SpeechSegment(item.start_seconds, item.end_seconds) for item in items],
                     )
                 )
-                embedding = self._embed_group(stream, items, timing)
-                result, search_ms, decision_ms = self.identifier.identify_timed(
-                    embedding, label, list(items), metric
-                )
-                timing.search_ms += search_ms
-                timing.decision_ms += decision_ms
+                try:
+                    embedding = self._embed_group(stream, items, timing)
+                    result, search_ms, decision_ms = self.identifier.identify_timed(
+                        embedding, label, list(items), metric
+                    )
+                    timing.search_ms += search_ms
+                    timing.decision_ms += decision_ms
+                except NoSpeechDetectedError:
+                    if not diarization_used and len(streams) == 1:
+                        raise
+                    result = SpeakerResult(
+                        speaker_label=label,
+                        identity=None,
+                        decision="UNKNOWN",
+                        similarity=None,
+                        speech_duration_seconds=sum(item.duration_seconds for item in items),
+                        segments=list(items),
+                        reason="INSUFFICIENT_SPEECH",
+                    )
                 results.append(result)
+        # Disambiguate duplicate matches across tracks within the same recording
+        matched_identities: dict[str, int] = {}
+        for index, item in enumerate(results):
+            if item.decision == "MATCH" and item.identity:
+                if item.identity in matched_identities:
+                    prev_index = matched_identities[item.identity]
+                    prev_score = results[prev_index].similarity or 0.0
+                    curr_score = item.similarity or 0.0
+                    loser_index = prev_index if curr_score > prev_score else index
+                    winner_index = index if curr_score > prev_score else prev_index
+                    matched_identities[item.identity] = winner_index
+                    results[loser_index] = SpeakerResult(
+                        speaker_label=results[loser_index].speaker_label,
+                        identity=None,
+                        decision="UNKNOWN",
+                        similarity=results[loser_index].similarity,
+                        speech_duration_seconds=results[loser_index].speech_duration_seconds,
+                        candidates=results[loser_index].candidates,
+                        segments=results[loser_index].segments,
+                        reason="DUPLICATE_IDENTITY",
+                        metric=results[loser_index].metric,
+                        score_components=results[loser_index].score_components,
+                        candidate_pool_size=results[loser_index].candidate_pool_size,
+                        reference_evidence=results[loser_index].reference_evidence,
+                        centroid_evidence=results[loser_index].centroid_evidence,
+                    )
+                else:
+                    matched_identities[item.identity] = index
         timing.total_ms = (perf_counter() - total_start) * 1000
         logger.info(
             "processing_complete request_id=%s file=%s audio_duration=%.3f provider=%s "
