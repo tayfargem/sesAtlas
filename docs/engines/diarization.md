@@ -21,17 +21,21 @@ clustering components under a single config. Official API:
 [sherpa-onnx Offline Speaker Diarization](https://k2-fsa.github.io/sherpa/onnx/c-api/html/speaker_diarization.html).
 
 The implementation runs with configurable `min_duration_on` (default `0.3` seconds),
-`min_duration_off` (default `0.5` seconds) and the YAML clustering threshold.
+`min_duration_off` (default `0.5` seconds), `min_cluster_duration` (default `0.5` seconds),
+and the YAML clustering threshold.
+
+Post-clustering refinement (`sa_core.diarization.refine`) automatically merges contiguous
+same-speaker intervals and prunes spurious short artifact clusters (< `min_cluster_duration`)
+into the dominant valid cluster to eliminate noise-induced speaker splits.
 
 ## Speaker count
 
 - When `expected_speakers` is given it becomes `num_clusters` directly.
 - When it is not given, `num_clusters=-1` and threshold-based clustering runs
   (`diarization.clustering_threshold`, default `0.5`).
-- If the first result has fewer speakers than `min_speakers` (default `1`), it runs once
-  more with the minimum cluster count.
-- If it has more than `max_speakers` (default `4`), it runs once more with the maximum
+- If it has more than `max_speakers` (default `4`), it bounds clustering to the maximum
   cluster count.
+- Single-pass natural threshold clustering avoids forced over-splitting of solitary speakers.
 
 These bounds are guardrails that feed domain knowledge into clustering, not quality
 guarantees.

@@ -6,7 +6,7 @@ from pathlib import Path
 from sa_core.exceptions import SearchIndexMismatchError
 from sa_speaker.config import SpeakerSettings
 
-SCORING_VERSION = 2
+SCORING_VERSION = 3
 
 logger = logging.getLogger("sa_speaker.calibration")
 
