@@ -15,13 +15,34 @@ def intersect_diarization(
     diarized: list[DiarizedSegment], speech: list[SpeechSegment]
 ) -> list[DiarizedSegment]:
     """Clip diarized segments onto active-speech intervals (VAD ∩ diarization)."""
+    if not diarized or not speech:
+        return []
+    # If both lists are sorted by start time, two-pointer sweep is O(N + M)
+    sorted_diarized = sorted(diarized, key=lambda s: (s.start_seconds, s.end_seconds))
+    sorted_speech = sorted(speech, key=lambda s: (s.start_seconds, s.end_seconds))
     output: list[DiarizedSegment] = []
-    for item in diarized:
-        for active in speech:
-            start = max(item.start_seconds, active.start_seconds)
-            end = min(item.end_seconds, active.end_seconds)
-            if end > start:
-                output.append(DiarizedSegment(start, end, item.speaker_label))
+    d_idx = 0
+    s_idx = 0
+    n_diar = len(sorted_diarized)
+    n_speech = len(sorted_speech)
+
+    while d_idx < n_diar and s_idx < n_speech:
+        d_seg = sorted_diarized[d_idx]
+        s_seg = sorted_speech[s_idx]
+
+        start = max(d_seg.start_seconds, s_seg.start_seconds)
+        end = min(d_seg.end_seconds, s_seg.end_seconds)
+        if end > start:
+            output.append(DiarizedSegment(start, end, d_seg.speaker_label))
+
+        if d_seg.end_seconds < s_seg.end_seconds:
+            d_idx += 1
+        elif s_seg.end_seconds < d_seg.end_seconds:
+            s_idx += 1
+        else:
+            d_idx += 1
+            s_idx += 1
+
     return output
 
 

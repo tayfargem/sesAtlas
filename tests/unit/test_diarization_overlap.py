@@ -181,6 +181,32 @@ def test_sherpa_config_honors_min_duration_on_and_off(tmp_path, monkeypatch):
     diarizer = SherpaOnnxDiarizer(config, models_dir)
     stream = AudioStream("mono", np.zeros(16000, dtype=np.float32), 16000)
     diarizer.diarize(stream)
-
     assert captured_kwargs.get("min_duration_on") == 0.2
     assert captured_kwargs.get("min_duration_off") == 0.4
+
+
+def test_intersect_diarization_two_pointer_sweep_equivalence():
+    from sa_core.diarization.postprocess import intersect_diarization
+    from sa_core.types import SpeechSegment
+
+    diarized = [
+        DiarizedSegment(0.5, 2.0, "SPEAKER_00"),
+        DiarizedSegment(2.5, 4.0, "SPEAKER_01"),
+        DiarizedSegment(4.5, 6.0, "SPEAKER_00"),
+    ]
+    speech = [
+        SpeechSegment(0.0, 1.0),
+        SpeechSegment(1.5, 3.0),
+        SpeechSegment(3.5, 5.0),
+    ]
+
+    result = intersect_diarization(diarized, speech)
+
+    expected = [
+        DiarizedSegment(0.5, 1.0, "SPEAKER_00"),
+        DiarizedSegment(1.5, 2.0, "SPEAKER_00"),
+        DiarizedSegment(2.5, 3.0, "SPEAKER_01"),
+        DiarizedSegment(3.5, 4.0, "SPEAKER_01"),
+        DiarizedSegment(4.5, 5.0, "SPEAKER_00"),
+    ]
+    assert result == expected

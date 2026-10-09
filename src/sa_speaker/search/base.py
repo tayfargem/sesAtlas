@@ -64,6 +64,8 @@ class CandidateSearchBackend(SpeakerSearchBackend):
         self._references_by_speaker: dict[str, list[SpeakerReference]] = {}
         self._references_by_id: dict[int, SpeakerReference] = {}
         self._references_by_internal: dict[int, str] = {}
+        self._speaker_reference_matrices: dict[str, np.ndarray] = {}
+        self._speaker_reference_codes: dict[str, np.ndarray | None] = {}
         self._lock = RLock()
 
     def add_or_update(self, profile: SpeakerProfile) -> None:
@@ -141,6 +143,17 @@ class CandidateSearchBackend(SpeakerSearchBackend):
             self._references_by_speaker.setdefault(reference.speaker_id, []).append(reference)
             self._references_by_id[reference.internal_id] = reference
             self._references_by_internal[reference.internal_id] = reference.speaker_id
+        self._speaker_reference_matrices = {}
+        self._speaker_reference_codes = {}
+        for spk_id, ref_list in self._references_by_speaker.items():
+            if ref_list:
+                mat = np.ascontiguousarray(
+                    np.stack([r.embedding for r in ref_list]), dtype=np.float32
+                )
+                self._speaker_reference_matrices[spk_id] = mat
+                self._speaker_reference_codes[spk_id] = (
+                    self._coder.codes(mat) if self._coder is not None else None
+                )
         return selected_references
 
     @abstractmethod
@@ -206,6 +219,8 @@ class CandidateSearchBackend(SpeakerSearchBackend):
                     self.config,
                     sub_centers=profile.sub_centers or None,
                     coder=self._coder,
+                    reference_matrix=self._speaker_reference_matrices.get(speaker_id),
+                    reference_codes=self._speaker_reference_codes.get(speaker_id),
                 )
                 candidates.append(
                     SpeakerCandidate(
