@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.98.1] - 2026-10-10
+
+- fix: Optimize candidate rerank matrices and diarization intersection. Precompute speaker reference matrices and SimHash codes during catalog updates to eliminate repeated per-candidate stacking, and optimize intersect_diarization to O(N+M) two-pointer sweep.
+
 ## [0.98.0] - 2026-10-10
 
 - feat: Enhance speaker diarization robustness, track recovery, and duplicate resolution. Add configurable diarization min_duration_on/off parameters, implement short speech turn stitching fallback, protect multi-track analysis from crashing on short turns with INSUFFICIENT_SPEECH, and resolve duplicate track match ambiguity.

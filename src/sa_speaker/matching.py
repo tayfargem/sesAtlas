@@ -177,6 +177,8 @@ def score_speaker(
     duration_saturation_seconds: float | None = None,
     sub_centers: Sequence[np.ndarray] | None = None,
     coder: SimhashCoder | None = None,
+    reference_matrix: np.ndarray | None = None,
+    reference_codes: np.ndarray | None = None,
 ) -> SpeakerScore:
     if not references:
         raise ValueError("Speaker scoring requires at least one active reference")
@@ -185,8 +187,16 @@ def score_speaker(
         if duration_saturation_seconds is not None
         else config.duration_saturation_seconds
     )
-    reference_matrix = np.stack([item.embedding for item in references])
-    _, matrices = metric_scores(query.windows, reference_matrix, metric, config, coder)
+    if reference_matrix is None:
+        reference_matrix = np.stack([item.embedding for item in references])
+    _, matrices = metric_scores(
+        query.windows,
+        reference_matrix,
+        metric,
+        config,
+        coder,
+        reference_codes=reference_codes,
+    )
     _, centroid_matrices = metric_scores(
         query.centroid.reshape(1, -1), profile_centroid.reshape(1, -1), metric, config, coder
     )
