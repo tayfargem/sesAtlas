@@ -74,7 +74,7 @@
                   <summary>{{ t('cat.edit') }}</summary>
                   <form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/rename" class="stack-form compact-form">
                     <label for="display-{{ speaker.speakerId | urlencode }}">{{ t('enr.form_display_name') }}</label>
-                    <input id="display-{{ speaker.speakerId | urlencode }}" name="display_name" value="{{ speaker.displayName }}">
+                    <input id="display-{{ speaker.speakerId | urlencode }}" name="display_name" value="{{ speaker.displayName }}" required maxlength="120">
                     <button class="button secondary" type="submit">{{ t('common.save') }}</button>
                   </form>
                   <form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/tag" class="stack-form compact-form">
