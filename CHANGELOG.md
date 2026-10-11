@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.99.2] - 2026-10-12
+
+- maint: Clean up dead CSS selectors and document UI audit plan. Remove unused .placeholder-card and .benchmark-detail-card CSS classes, retain verified destructive form confirmations, and document the frontend cleanup and optimization plan in docs/plans/plan.md.
+
 ## [0.99.1] - 2026-10-10
 
 - fix: Fix UI duplicate IDs, destructive form confirmations, and theme styles. Conditionally render ui-strings only for HTMX swaps, add native submit and onsubmit confirmation guards to irreversible catalog and speaker actions, and define button.danger, status-warning, and accessible decision badge styles.

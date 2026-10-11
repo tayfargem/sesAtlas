@@ -892,15 +892,10 @@ td small {
 }
 
 .narrow-card,
-.source-context-card,
-.placeholder-card {
+.source-context-card {
   max-width: 52rem;
   margin-right: auto;
   margin-left: auto;
-}
-
-.placeholder-card {
-  padding: 1.5rem;
 }
 
 .workflow-form fieldset {
@@ -1699,8 +1694,7 @@ a.pagination-link:hover {
 
 .catalog-toolbar-card,
 .config-summary-card,
-.speaker-detail-card,
-.benchmark-detail-card {
+.speaker-detail-card {
   margin-bottom: 1rem;
 }
 
