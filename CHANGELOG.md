@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.99.4] - 2026-10-12
+
+- fix: Improve UI styling, typography scale, and contextual section eyebrows. Replace duplicate section eyebrow headings with distinct category labels across benchmark, catalog, and speaker views, add status palette CSS variables with complete dark theme overrides, normalize chip padding and rem typography, and add text overflow ellipsis protection to compact badges and slot notes.
+
 ## [0.99.3] - 2026-10-12
 
 - fix: Eliminate duplicate confirmation prompt and handle playback rejections. Remove duplicate onsubmit handler on HTMX-managed source deletion, reset active player state and log warnings when audio play fails or is blocked by browser policies, and add required constraint to speaker rename input.

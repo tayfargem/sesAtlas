@@ -29,6 +29,25 @@
   --dark-notice: #123526;
   --dark-notice-error: #3a1c1c;
   --dark-notice-warning: #3b3016;
+
+  /* Status and badge palette */
+  --status-default-bg: #e5f2fb;
+  --status-default-fg: var(--brand-strong);
+  --status-completed-bg: #e5f8ed;
+  --status-completed-fg: #176b43;
+  --status-failed-bg: #ffebeb;
+  --status-failed-fg: #9b2c2c;
+  --status-warning-bg: #fff4d6;
+  --status-warning-fg: #805b00;
+
+  --dark-status-default-bg: #1c3549;
+  --dark-status-default-fg: #9fd3f7;
+  --dark-status-completed-bg: #133826;
+  --dark-status-completed-fg: #50d39a;
+  --dark-status-failed-bg: #3d1b1b;
+  --dark-status-failed-fg: #ff8c8c;
+  --dark-status-warning-bg: #3d3112;
+  --dark-status-warning-fg: #ffc963;
 }
 
 html {
@@ -229,11 +248,14 @@ body {
 }
 
 .job-slot-note {
-  font-size: 11px;
+  font-size: .72rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 0 .4rem;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Theme toggle: 44px touch target, pressed state marked by the glyph swap. */
@@ -252,7 +274,7 @@ body {
      (#fff), which paints the icon invisible on the light header. The muted
      text colour is the one that tracks the theme here. */
   color: var(--pico-muted-color, #52616d);
-  font-size: 17px;
+  font-size: 1.05rem;
   line-height: 1;
   cursor: pointer;
 }
@@ -745,31 +767,35 @@ td small {
 .badge,
 .status {
   display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: .2rem .5rem;
   border-radius: 999px;
-  background: #e5f2fb;
-  color: var(--brand-strong);
+  background: var(--status-default-bg, #e5f2fb);
+  color: var(--status-default-fg, var(--brand-strong));
   font-size: .75rem;
   font-weight: 750;
   white-space: nowrap;
 }
 
 .status-completed {
-  background: #e5f8ed;
-  color: #176b43;
+  background: var(--status-completed-bg, #e5f8ed);
+  color: var(--status-completed-fg, #176b43);
 }
 
 .status-failed,
 .status-cancelled {
-  background: #ffebeb;
-  color: #9b2c2c;
+  background: var(--status-failed-bg, #ffebeb);
+  color: var(--status-failed-fg, #9b2c2c);
 }
 
 .status-running,
 .status-paused,
 .status-warning {
-  background: #fff4d6;
-  color: #805b00;
+  background: var(--status-warning-bg, #fff4d6);
+  color: var(--status-warning-fg, #805b00);
 }
 
 .inventory {
@@ -1202,7 +1228,7 @@ td small {
   padding: 0 .3rem;
   opacity: .68;
   color: #06101c;
-  font-size: 11px;
+  font-size: .72rem;
   font-weight: 700;
   line-height: 1.7;
   white-space: nowrap;
@@ -1325,7 +1351,8 @@ td small {
 
 .emotion-chip {
   display: inline-block;
-  padding: .1rem .5rem;
+  vertical-align: middle;
+  padding: .2rem .5rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--panel, rgba(128, 160, 190, .16));
@@ -2145,6 +2172,26 @@ a.pagination-link:hover {
   }
   :root:not([data-theme="light"]) .identity-decision--match { color: #50d39a; }
   :root:not([data-theme="light"]) .identity-decision--unknown { color: #ffc963; }
+  :root:not([data-theme="light"]) .badge,
+  :root:not([data-theme="light"]) .status {
+    background: var(--dark-status-default-bg);
+    color: var(--dark-status-default-fg);
+  }
+  :root:not([data-theme="light"]) .status-completed {
+    background: var(--dark-status-completed-bg);
+    color: var(--dark-status-completed-fg);
+  }
+  :root:not([data-theme="light"]) .status-failed,
+  :root:not([data-theme="light"]) .status-cancelled {
+    background: var(--dark-status-failed-bg);
+    color: var(--dark-status-failed-fg);
+  }
+  :root:not([data-theme="light"]) .status-running,
+  :root:not([data-theme="light"]) .status-paused,
+  :root:not([data-theme="light"]) .status-warning {
+    background: var(--dark-status-warning-bg);
+    color: var(--dark-status-warning-fg);
+  }
 }
 
 :root[data-theme="dark"] {
@@ -2220,6 +2267,26 @@ a.pagination-link:hover {
 }
 :root[data-theme="dark"] .identity-decision--match { color: #50d39a; }
 :root[data-theme="dark"] .identity-decision--unknown { color: #ffc963; }
+:root[data-theme="dark"] .badge,
+:root[data-theme="dark"] .status {
+  background: var(--dark-status-default-bg);
+  color: var(--dark-status-default-fg);
+}
+:root[data-theme="dark"] .status-completed {
+  background: var(--dark-status-completed-bg);
+  color: var(--dark-status-completed-fg);
+}
+:root[data-theme="dark"] .status-failed,
+:root[data-theme="dark"] .status-cancelled {
+  background: var(--dark-status-failed-bg);
+  color: var(--dark-status-failed-fg);
+}
+:root[data-theme="dark"] .status-running,
+:root[data-theme="dark"] .status-paused,
+:root[data-theme="dark"] .status-warning {
+  background: var(--dark-status-warning-bg);
+  color: var(--dark-status-warning-fg);
+}
 
 /* Below this width a 15rem panel would eat the page, so the shell collapses to
    one column and the panel lies flat above the page: brand and controls share

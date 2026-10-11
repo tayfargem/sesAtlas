@@ -100,7 +100,7 @@
 {%- endmacro %}
 <section id="duplicates" class="card">
   <div class="card-heading">
-    <div><p class="eyebrow">{{ t('cat.dup.title') }}</p><h2>{{ t('cat.dup.title') }}</h2><p class="lede">{{ t('cat.dup.lede') }}</p></div>
+    <div><p class="eyebrow">{{ t('cat.dup.category') }}</p><h2>{{ t('cat.dup.title') }}</h2><p class="lede">{{ t('cat.dup.lede') }}</p></div>
     {% if duplicates_checked and duplicates and duplicates.get('enabled') and duplicates.get('autoMergeCandidates') %}
       {# Both merge paths absorb speakers and move their audio, so neither is
          reversible from the UI; confirm before either fires. #}
