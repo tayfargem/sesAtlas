@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.99.3] - 2026-10-12
+
+- fix: Eliminate duplicate confirmation prompt and handle playback rejections. Remove duplicate onsubmit handler on HTMX-managed source deletion, reset active player state and log warnings when audio play fails or is blocked by browser policies, and add required constraint to speaker rename input.
+
 ## [0.99.2] - 2026-10-12
 
 - maint: Clean up dead CSS selectors and document UI audit plan. Remove unused .placeholder-card and .benchmark-detail-card CSS classes, retain verified destructive form confirmations, and document the frontend cleanup and optimization plan in docs/plans/plan.md.

@@ -393,7 +393,11 @@
         // Clamp: a transcript must never be able to move the player out of range.
         const limit = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : Infinity;
         audio.currentTime = Math.min(target, Math.max(0, limit - 0.05));
-        if (typeof audio.play === "function") audio.play().catch(() => {});
+        if (typeof audio.play === "function") {
+          audio.play().catch((err) => {
+            console.warn("Audio seek playback was prevented or failed:", err);
+          });
+        }
       });
     });
   };
@@ -742,7 +746,12 @@
         if (btn === activeMatchBtn && activeMatchAudio) {
           activeMatchAudio.src = newSrc;
           activeMatchAudio.currentTime = 0;
-          activeMatchAudio.play().catch(() => {});
+          activeMatchAudio.play().catch((err) => {
+            setMatchBtnPlaying(btn, false);
+            activeMatchBtn = null;
+            activeMatchAudio = null;
+            console.warn("Candidate audio playback was prevented or failed:", err);
+          });
         }
       });
     });
