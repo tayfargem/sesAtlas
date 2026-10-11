@@ -586,6 +586,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "cat.suggested_action": {"tr": "Önerilen işlem:", "en": "Suggested action:"},
     "cat.check.duplicates": {"tr": "Yinelenen kayıtlar", "en": "Duplicate records"},
     "cat.dup.check": {"tr": "Yinelenenleri denetle", "en": "Check for duplicates"},
+    "cat.dup.category": {"tr": "Katalog bakımı", "en": "Catalog maintenance"},
     "cat.dup.title": {"tr": "Yinelenen kayıtlar", "en": "Possible duplicates"},
     "cat.dup.lede": {
         "tr": "Her konuşmacıyı imzasına göre katalogla karşılaştırır; benzer imzalı kayıtları "
@@ -755,6 +756,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "This speaker is marked deleted. Inspect the record before a merge or "
         "restore decision.",
     },
+    "spk.identity_category": {"tr": "Temel bilgiler", "en": "General information"},
     "spk.identity": {"tr": "Kimlik", "en": "Identity"},
     "spk.created": {"tr": "Eklenme", "en": "Added"},
     "spk.added": {"tr": "Eklenme", "en": "Added"},
@@ -787,6 +789,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "(source has been removed)",
     },
     "spk.listen": {"tr": "Saklanan kayıtları dinle", "en": "Listen to retained audio"},
+    "spk.settings_category": {"tr": "Yapılandırma geçmişi", "en": "Configuration history"},
     "spk.settings": {"tr": "Kayıt ayarları", "en": "Enrollment settings"},
     "spk.settings_hint": {
         "tr": "Bu konuşmacının en son referansı hangi ayarlarla kaydedildi? Karşılaştırma "
@@ -808,6 +811,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Bu konuşmacı için kayıtlı ayar yok.",
         "en": "There is no stored setting for this speaker.",
     },
+    "spk.runs_category": {"tr": "İşlem geçmişi", "en": "Operation history"},
     "spk.runs": {"tr": "Kayıt koşuları", "en": "Enrollment runs"},
     "spk.when": {"tr": "Zaman", "en": "When"},
     "spk.source": {"tr": "Kaynak", "en": "Source"},
@@ -821,6 +825,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Bu koşunun tam ayarları ({when})",
         "en": "This run's full settings ({when})",
     },
+    "spk.skipped_category": {"tr": "Kayıt istisnaları", "en": "Enrollment exceptions"},
     "spk.skipped": {"tr": "Atlanan kayıtlar", "en": "Skipped recordings"},
     "spk.reason": {"tr": "Gerekçe", "en": "Reason"},
     "spk.no_skipped": {
@@ -993,6 +998,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "bench.eyebrow": {"tr": "Benchmark koşum detayı", "en": "Benchmark run detail"},
     "bench.title": {"tr": "Koşum detayı", "en": "Run detail"},
     "bench.back": {"tr": "Benchmark geçmişine dön", "en": "Back to benchmark history"},
+    "bench.scores_category": {"tr": "Performans metrikleri", "en": "Performance metrics"},
     "bench.scores": {"tr": "Sonuç skorları", "en": "Result scores"},
     "bench.score": {"tr": "Başarı", "en": "Score"},
     "bench.top1": {"tr": "Top-1 başarısı", "en": "Top-1 accuracy"},
@@ -1009,6 +1015,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "bench.similarity": {"tr": "Benzerlik (min/ort/maks)", "en": "Similarity (min/mean/max)"},
     "bench.threshold_blocked": {"tr": "Eşik altında kalan", "en": "Blocked by threshold"},
     "bench.reasons": {"tr": "Karar gerekçeleri", "en": "Decision reasons"},
+    "bench.settings_category": {"tr": "Yapılandırma", "en": "Configuration"},
     "bench.settings_title": {"tr": "Koşum ayarları", "en": "Run settings"},
     "bench.set.sample_rate": {"tr": "Örnekleme hızı (Hz)", "en": "Sample rate (Hz)"},
     "bench.set.warmup": {"tr": "Isınma koşusu", "en": "Warm-up runs"},
@@ -1016,6 +1023,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Bu koşunun tam yapılandırması",
         "en": "This run's full configuration",
     },
+    "bench.scope_category": {"tr": "Değerlendirme kümesi", "en": "Evaluation set"},
     "bench.scope": {"tr": "Veri kapsamı", "en": "Data scope"},
     "bench.test_dataset": {"tr": "Sınama veri seti", "en": "Test dataset"},
     "bench.enrollment_dataset": {"tr": "Kayıt veri seti", "en": "Enrollment dataset"},
@@ -1025,12 +1033,15 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "bench.coverage": {"tr": "Katalog kapsamı", "en": "Catalog coverage"},
     "bench.missing_count": {"tr": "Katalogda eksik", "en": "Missing from catalog"},
+    "bench.per_speaker_category": {"tr": "Detaylı döküm", "en": "Detailed breakdown"},
     "bench.per_speaker": {"tr": "Konuşmacı bazlı sonuçlar", "en": "Per-speaker results"},
     "bench.no_per_speaker": {
         "tr": "Bu koşumda konuşmacı bazlı sonuç üretilmedi.",
         "en": "No per-speaker result was produced in this run.",
     },
+    "bench.confusions_category": {"tr": "Hata analizi", "en": "Error analysis"},
     "bench.confusions": {"tr": "En sık karışanlar", "en": "Top confusions"},
+    "bench.failed_category": {"tr": "Ayrık durumlar", "en": "Diagnostics"},
     "bench.failed": {"tr": "Okunamayan dosyalar", "en": "Failed files"},
     "bench.no_failed": {"tr": "Okunamayan dosya yok.", "en": "No failed files."},
     "bench.raw_record": {"tr": "Ham koşum raporu", "en": "Raw run report"},

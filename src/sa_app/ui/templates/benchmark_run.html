@@ -19,7 +19,7 @@
 </section>
 
 <section class="card">
-  <div class="card-heading"><div><p class="eyebrow">{{ t('bench.scores') }}</p><h2>{{ t('bench.scores') }}</h2></div><span class="badge">{{ report.get('model') or run.kind }}</span></div>
+  <div class="card-heading"><div><p class="eyebrow">{{ t('bench.scores_category') }}</p><h2>{{ t('bench.scores') }}</h2></div><span class="badge">{{ report.get('model') or run.kind }}</span></div>
   {% if sub_rows %}
     {# A comparison or scaling record: one row per model or per scale, each with
        its own complete score set, instead of a single headline. #}
@@ -68,7 +68,7 @@
 </section>
 
 <section class="card">
-  <div class="card-heading"><div><p class="eyebrow">{{ t('bench.settings_title') }}</p><h2>{{ t('bench.settings_title') }}</h2></div></div>
+  <div class="card-heading"><div><p class="eyebrow">{{ t('bench.settings_category') }}</p><h2>{{ t('bench.settings_title') }}</h2></div></div>
   <div class="table-wrap">
     <table>
       <caption class="sr-only">{{ t('bench.settings_title') }}</caption>
@@ -87,7 +87,7 @@
 </section>
 
 <section class="card">
-  <div class="card-heading"><div><p class="eyebrow">{{ t('bench.scope') }}</p><h2>{{ t('bench.scope') }}</h2></div></div>
+  <div class="card-heading"><div><p class="eyebrow">{{ t('bench.scope_category') }}</p><h2>{{ t('bench.scope') }}</h2></div></div>
   {% set test_dataset = scope.testDataset %}
   {% set enrollment_dataset = scope.enrollmentDataset %}
   <dl class="source-summary">
@@ -100,7 +100,7 @@
 
 <section class="card">
   <div class="card-heading">
-    <div><p class="eyebrow">{{ t('bench.per_speaker') }}</p><h2>{{ t('bench.per_speaker') }}</h2></div>
+    <div><p class="eyebrow">{{ t('bench.per_speaker_category') }}</p><h2>{{ t('bench.per_speaker') }}</h2></div>
     {% if per_speaker %}<span class="badge">{{ per_speaker | length }}</span>{% endif %}
   </div>
   {% if per_speaker %}
@@ -121,7 +121,7 @@
 {% if confusions %}
 <section class="card">
   <div class="card-heading">
-    <div><p class="eyebrow">{{ t('bench.confusions') }}</p><h2>{{ t('bench.confusions') }}</h2></div>
+    <div><p class="eyebrow">{{ t('bench.confusions_category') }}</p><h2>{{ t('bench.confusions') }}</h2></div>
     <span class="badge">{{ confusions | length }}</span>
   </div>
   <div class="table-wrap">
@@ -140,7 +140,7 @@
 
 <section class="card">
   <div class="card-heading">
-    <div><p class="eyebrow">{{ t('bench.failed') }}</p><h2>{{ t('bench.failed') }}</h2></div>
+    <div><p class="eyebrow">{{ t('bench.failed_category') }}</p><h2>{{ t('bench.failed') }}</h2></div>
     {% if failed_files %}<span class="badge warning-badge">{{ failed_files | length }}</span>{% endif %}
   </div>
   {% if failed_files %}
