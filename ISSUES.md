@@ -145,7 +145,9 @@ FileResponse serves real 206/Content-Range, verified live 2026-10-14);
 growth (fixed — guard:
 `test_job_store_prunes_oldest_finished_jobs_beyond_retention`); CWD-relative
 `gsm-analyze` CSV (fixed — guard:
-`test_gsm_analyze_default_csv_is_unique_under_paths_reports`); `current_services()` on the event loop; `/ready` leaks
+`test_gsm_analyze_default_csv_is_unique_under_paths_reports`);
+`current_services()` on the event loop (fixed — guard:
+`test_async_enrollment_resolves_services_off_the_event_loop`); `/ready` leaks
 exception text; 422-vs-404 inconsistency for unknown sources.
 
 ### 🟢 S2-16 App-core minor batch — FIXED

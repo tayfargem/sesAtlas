@@ -59,3 +59,41 @@ def test_enrollment_cleans_uploads_when_a_later_file_is_rejected(demo_config, mo
     assert response.status_code == 413
     assert len(created) == 1, "the rejected upload must not reach the disk"
     assert not created[0].exists(), "the accepted upload's temp file leaked"
+
+
+def test_async_enrollment_resolves_services_off_the_event_loop(demo_config, monkeypatch):
+    """B29 regression guard: the async enroll endpoints must resolve services
+    inside the threadpool worker. The first resolution loads the models, so
+    resolving on the event loop would block every other request behind it."""
+    import threading
+
+    loop_threads: list[int] = []
+    service_threads: list[int] = []
+    original_save = enrollment_router.save_upload
+    original_services = enrollment_router.current_services
+
+    async def tracking_save(upload, max_bytes: int) -> Path:
+        loop_threads.append(threading.get_ident())
+        return await original_save(upload, max_bytes)
+
+    def tracking_services(state):
+        service_threads.append(threading.get_ident())
+        return original_services(state)
+
+    monkeypatch.setattr(enrollment_router, "save_upload", tracking_save)
+    monkeypatch.setattr(enrollment_router, "current_services", tracking_services)
+
+    tone = _tone_bytes()
+    with TestClient(create_app(demo_config)) as client:
+        response = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "alice"},
+            files=[("audio_files", ("a.wav", tone, "audio/wav"))],
+        )
+
+    assert response.status_code == 200
+    assert loop_threads, "the upload spy never ran on the event loop"
+    assert service_threads, "the services spy never ran"
+    assert set(service_threads).isdisjoint(loop_threads), (
+        "current_services ran on the event loop thread"
+    )

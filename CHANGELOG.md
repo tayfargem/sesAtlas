@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.17] - 2026-10-14
+
+- fix: Resolve enrollment services inside the threadpool worker. The async enroll endpoints called current_services() on the event loop, so the first request blocked every other request for the duration of the model load. Services now resolve inside the run_in_threadpool call in /v1/enrollment, /v1/enrollment/batch and /v1/enrollment/recording. Regression guard test_async_enrollment_resolves_services_off_the_event_loop.
+
 ## [0.101.16] - 2026-10-14
 
 - fix: Write GSM analysis CSVs under paths.reports with per-run names. The gsm-analyze default CSV was the CWD-relative fixed path reports/gsm-analysis.csv, so the location depended on where the server was started and concurrent analyses overwrote each other. The default now lands under the new paths.reports setting as gsm-analysis-<timestamp>-<id>.csv. Regression guard test_gsm_analyze_default_csv_is_unique_under_paths_reports.
