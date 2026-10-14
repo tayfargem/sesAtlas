@@ -47,16 +47,14 @@ Bias toward caution over speed. Use judgment on trivial tasks.
 4. **Root causes only.** No temporary patches, no workarounds around a hook.
 5. **Dead code.** Leave pre-existing dead code alone - mention it, do not delete it.
    Remove only orphans your own change created.
-6. **Prove it runs.** Name the success check before you start, not after. Convert a
-   task into a verifiable goal, then loop until that check passes. Never mark work
-   done on a claim; mark it done on an observation. Every behavior change ships with a
-   deterministic test: extend the existing `tests/unit/test_<module>.py` for the module
-   you touched, and make bug fixes add a regression test that fails on the pre-fix code.
-7. **Keep coverage honest.** After touching `src/`, run `make coverage`. The per-file
-   guard in `tests/unit/test_coverage_completeness.py`, the `fail_under` gate, and
-   `docs/operations/COVERAGE.md` must not regress, and new branches are expected to be
-   exercised. When coverage genuinely cannot move, say why in the commit body instead of
-   accepting the drop quietly.
+6. **Prove it runs.** Name the success check before you start and loop until it passes
+   by observation, never on a claim. Every behavior change ships with a deterministic
+   test in the module's `tests/unit/test_<module>.py`; bug fixes add a regression test
+   that fails on the pre-fix code.
+7. **Keep coverage honest.** After touching `src/`, run `make coverage`: the per-file
+   guard, the `fail_under` gate, and `docs/operations/COVERAGE.md` must not regress, and
+   new branches must be exercised. If coverage genuinely cannot move, say so in the
+   commit body.
 
 ## Versioning and commits
 
