@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.5] - 2026-10-14
+
+- docs: Surface binding standards and operational invariants in the agent guide. Add a Consult-before-editing section (binding ui-standard first), elevate the immutable-config, thread-safe-cache, subprocess-inference and boundary-validation invariants from lessons-learned into Design constraints, require the Status verified stamp on doc updates, clarify rule 6 test co-location, document the per-file coverage guard policy, and add make test-unit so the deterministic suite has an honestly labeled target.
+
 ## [0.101.4] - 2026-10-14
 
 - fix: Verify the Antalia-2 Mini model cache and register it in the manifest. Completes 0.101.0: the antalia_mini entry was missing from the tracked models/model-manifest.json, and the engine was the only one that never verified its downloaded weights. A local tts.model_directory in the shared layout is now checksum-verified against the generated manifest at load time, so a partial or damaged download fails with an actionable ModelUnavailableError instead of an opaque package failure. The two rejection tests fail on the pre-fix code (verified by reverting the engine change); coverage of sa_tts rises to 96.5% with the new branches exercised.

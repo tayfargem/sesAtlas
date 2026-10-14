@@ -20,6 +20,15 @@ and documentation from disk. Preserve unrelated user changes.
 - `docs/`: architecture, behavior, configuration, and operational guidance.
 - `data/`: runtime inputs and generated artifacts; keep large/private data out of Git.
 
+## Consult before editing
+
+- Browser UI: `docs/interface/ui-standard.md` first — it is binding (no-JS fallbacks,
+  server-rendered HTML as the single source of truth, accessibility part of "done",
+  no build step, no SPA framework).
+- Configuration behavior and profiles: `docs/architecture/configuration.md`.
+- Endpoints and screens: `docs/interface/api-and-ui.md`.
+- Package layout and dependency direction: `docs/architecture/architecture.md`.
+
 ## Design constraints
 
 - Keep optional model backends behind the existing abstract interfaces and factories.
@@ -30,8 +39,17 @@ and documentation from disk. Preserve unrelated user changes.
   dependency rule appears, add a case there instead of only writing it down here.
 - Put user-selectable behavior in typed configuration; avoid hard-coded paths and model IDs.
 - Use `pathlib.Path`, type every public signature, and avoid mutable global state.
+- Configuration is immutable once assembled: never mutate the shared service tree at
+  runtime. The existing `state.apply` mutation is tracked debt; add no new mutation paths.
+- Shared module-level caches must be thread-safe from birth (`threading.Lock` or
+  `functools.lru_cache`); the API process serves requests on multiple threads.
+- Heavy local inference runs in the supervised child process (`api.inference_executor`),
+  never in the API worker; correlate errors with the request ID.
+- Validate untrusted input at the boundary with typed Pydantic schemas, then trust the
+  typed values inside services. Never `eval`, `exec`, or deserialize untrusted input.
 - Never add secrets, downloaded model weights, recordings, transcripts, databases, or indexes.
-- Update relevant docs when configuration, behavior, CLI/API, or artifact layouts change.
+- Update relevant docs when configuration, behavior, CLI/API, or artifact layouts change,
+  refreshing the `Status verified:` stamp on reference documents (see `docs/README.md`).
 
 ## Behavioral Rules
 
@@ -49,8 +67,9 @@ Bias toward caution over speed. Use judgment on trivial tasks.
    Remove only orphans your own change created.
 6. **Prove it runs.** Name the success check before you start and loop until it passes
    by observation, never on a claim. Every behavior change ships with a deterministic
-   test in the module's `tests/unit/test_<module>.py`; bug fixes add a regression test
-   that fails on the pre-fix code.
+   test in `tests/unit/`, co-located with the module's existing tests or under a
+   feature-named file — never a 1:1 mirror file that only moves the coverage number.
+   Bug fixes add a regression test that fails on the pre-fix code.
 7. **Keep coverage honest.** After touching `src/`, run `make coverage`: the per-file
    guard, the `fail_under` gate, and `docs/operations/COVERAGE.md` must not regress, and
    new branches must be exercised. If coverage genuinely cannot move, say so in the
@@ -76,13 +95,16 @@ Run checks from the repository root with the `make` targets; they use the projec
 environment when one exists and otherwise the interpreter on `PATH` (`.venv\Scripts\python.exe`
 on Windows, `.venv/bin/python` elsewhere):
 
-- Unit tests: `make test`
+- Unit tests (deterministic): `make test-unit`
+- Unit tests plus the API/pipeline/benchmark/faiss-parity smoke subset: `make test`
 - Lint: `make lint`
 - Format: `make format` (run `ruff format .` to fix)
 - Types: `make type-check`
 - Coverage, after touching `src/`: `make coverage` — regenerates
   `docs/operations/COVERAGE.{md,html}` and the `coverage.json` that the per-file guard
-  in `tests/unit/test_coverage_completeness.py` reads
+  in `tests/unit/test_coverage_completeness.py` reads. The guard requires every module
+  to be measured with at least one covered line; the 72% branch-aware total is the
+  binding floor — thin modules are tracked debt, not gate failures.
 - Full local quality gate: `make quality`
 - Integration tests: `make test-integration` only when their optional dependencies and
   model assets are installed.
