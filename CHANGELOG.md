@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.16] - 2026-10-14
+
+- fix: Write GSM analysis CSVs under paths.reports with per-run names. The gsm-analyze default CSV was the CWD-relative fixed path reports/gsm-analysis.csv, so the location depended on where the server was started and concurrent analyses overwrote each other. The default now lands under the new paths.reports setting as gsm-analysis-<timestamp>-<id>.csv. Regression guard test_gsm_analyze_default_csv_is_unique_under_paths_reports.
+
 ## [0.101.15] - 2026-10-14
 
 - fix: Prune finished jobs to a retention cap. jobs.db kept every finished job forever. JobStore now deletes the oldest completed/failed/cancelled rows beyond api.job_history_retention (default 500, 0 keeps everything) whenever a job finishes and at startup; running and paused rows are never touched. Documented in docs/interface/api-and-ui.md. Regression guard test_job_store_prunes_oldest_finished_jobs_beyond_retention.

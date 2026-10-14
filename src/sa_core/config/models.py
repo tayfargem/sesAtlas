@@ -42,6 +42,8 @@ class PathsConfig(StrictModel):
     enrollment: Path = Path("data/enrollment")
     calibration: Path = Path("data/calibration/matching.json")
     data_sources: Path = Path("data/data-sources.db")
+    # Generated report artifacts (GSM analysis CSVs, benchmark history).
+    reports: Path = Path("reports")
     # Append-only JSONL trail of identity decisions (who matched whom, when,
     # with which score and threshold); see sa_app/api/decision_audit.py.
     decision_audit: Path = Path("data/audit/decisions.jsonl")

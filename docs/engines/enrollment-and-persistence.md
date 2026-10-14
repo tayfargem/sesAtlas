@@ -227,7 +227,10 @@ sesatlas enroll-gsm --directory data/gsm --use-channel-sides
 
 API: `POST /v1/enrollment/gsm-analyze` (`directory`, optional `csvOutput`) and
 `POST /v1/enrollment/gsm-enroll` (`directory`, optional `phoneNumbers` selection). Both
-endpoints are subject to the `api.allowed_data_roots` restriction. With `split: true` the
+endpoints are subject to the `api.allowed_data_roots` restriction. Without `csvOutput`
+the analysis report lands under `paths.reports` (default `reports/`) in a per-run
+`gsm-analysis-<timestamp>-<id>.csv`, so concurrent analyses never overwrite each other.
+With `split: true` the
 same endpoint registers by diarization instead of channels (see "Recording-based
 registration"); the CLI counterpart is `enroll-gsm --split`.
 
