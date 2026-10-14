@@ -7,7 +7,9 @@ composition root, matching the other routers under ``sa_app/api/routers/``.
 from __future__ import annotations
 
 import tempfile
+import uuid
 from dataclasses import asdict
+from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal
@@ -359,7 +361,11 @@ def gsm_analyze_endpoint(request: Request, payload: Annotated[dict[str, Any], Bo
                 ensure_allowed_data_path(raw_output, state.config.api.allowed_data_roots),
             )
         else:
-            default_csv = Path("reports/gsm-analysis.csv")
+            # Server-chosen default under paths.reports: not CWD-relative, and
+            # unique per run so concurrent analyses never overwrite each other.
+            default_csv = state.config.paths.reports / (
+                f"gsm-analysis-{datetime.now(UTC):%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}.csv"
+            )
             default_csv.parent.mkdir(parents=True, exist_ok=True)
             csv_output = write_gsm_csv_report(report, default_csv)
         return serialize(

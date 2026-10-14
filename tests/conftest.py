@@ -51,6 +51,7 @@ def demo_config(tmp_path: Path):
     # data/audit/decisions.jsonl and the audit-trail tests flake.
     config.paths.decision_audit = tmp_path / "decisions.jsonl"
     config.benchmark.history_directory = tmp_path / "benchmark-history"
+    config.paths.reports = tmp_path / "reports"
     config.api.allow_local_file_dialog = True
     config.api.allowed_data_roots = [tmp_path]
     return config

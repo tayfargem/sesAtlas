@@ -139,8 +139,13 @@ eviction resets limited clients' windows (fixed by later work, re-verified
 FileResponse serves real 206/Content-Range, verified live 2026-10-14);
 `OSError`→422 mapping (fixed — storage faults now 503; guard:
 `test_storage_os_errors_map_to_503_and_path_errors_to_422`); audit
-`tail()` reads the whole file; `jobs.db` unbounded growth; CWD-relative
-`gsm-analyze` CSV; `current_services()` on the event loop; `/ready` leaks
+`tail()` reads the whole file (fixed — guards:
+`test_tail_reads_a_bounded_window_not_the_whole_file` and
+`test_tail_drops_a_line_cut_by_the_window_boundary`); `jobs.db` unbounded
+growth (fixed — guard:
+`test_job_store_prunes_oldest_finished_jobs_beyond_retention`); CWD-relative
+`gsm-analyze` CSV (fixed — guard:
+`test_gsm_analyze_default_csv_is_unique_under_paths_reports`); `current_services()` on the event loop; `/ready` leaks
 exception text; 422-vs-404 inconsistency for unknown sources.
 
 ### 🟢 S2-16 App-core minor batch — FIXED
