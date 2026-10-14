@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.2] - 2026-10-14
+
+- docs: Shorten rules 6 and 7 in the agent guide. Condense the 'Prove it runs' and 'Keep coverage honest' behavioral rules to their essential requirements; the per-file guard path remains referenced in the Verification section.
+
 ## [0.101.1] - 2026-10-14
 
 - docs: Condense the versioning and verification guidance in the agent guide. Trim AGENTS.md: shorten the versioning section by deferring enforcement details to the bump tool and CONTRIBUTING.md, condense the Verification venv note, and drop a stray blank line. No rules were removed.
