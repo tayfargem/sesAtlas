@@ -75,12 +75,22 @@ class AudioPreprocessor:
                 )
                 for channel in range(audio.channels)
             ]
+        return [self.merged_stream(audio)]
+
+    def merged_stream(self, audio: AudioData) -> AudioStream:
+        """Return the configured mono mix of every channel.
+
+        Analysis uses this when channels stay merged; enrolment reuses it when
+        a multi-stream file arrives without an explicit channel selection, so
+        both stages hear the same mixture instead of enrolment silently
+        falling back to a plain mean.
+        """
         mono: np.ndarray
         if self.config.mono_merge == "energy_select" and audio.channels > 1:
             mono = self._energy_select_merge(audio.samples, audio.sample_rate)
         else:
             mono = np.ascontiguousarray(np.mean(audio.samples, axis=0, dtype=np.float32))
-        return [AudioStream("SPEAKER_00", np.ascontiguousarray(mono), audio.sample_rate)]
+        return AudioStream("SPEAKER_00", np.ascontiguousarray(mono), audio.sample_rate)
 
     def _energy_select_merge(self, samples: np.ndarray, sample_rate: int) -> np.ndarray:
         channels = samples.shape[0]

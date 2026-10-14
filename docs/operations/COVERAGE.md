@@ -1,6 +1,6 @@
 # Test Coverage Report
 
-Generated: 2026-10-14 17:07 (local) — line coverage, worst first within each group.
+Generated: 2026-10-14 17:14 (local) — line coverage, worst first within each group.
 Branch-aware total: 83.7%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
@@ -12,8 +12,8 @@ Overall line coverage per package:
 | sa_app | 5585 | 6650 | 84.0% |
 | sa_stt | 171 | 195 | 87.7% |
 | sa_emotion | 249 | 283 | 88.0% |
-| sa_speaker | 3234 | 3657 | 88.4% |
-| sa_core | 654 | 700 | 93.4% |
+| sa_speaker | 3233 | 3656 | 88.4% |
+| sa_core | 656 | 702 | 93.4% |
 | sa_tts | 164 | 170 | 96.5% |
 
 ## sa_app — 84.0%
@@ -181,7 +181,7 @@ Overall line coverage per package:
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | enrollment/owner.py | 83 | 99 | 83.8% |
-| enrollment/service.py | 438 | 492 | 89.0% |
+| enrollment/service.py | 437 | 491 | 89.0% |
 | enrollment/batch.py | 151 | 168 | 89.9% |
 | enrollment/gsm.py | 252 | 277 | 91.0% |
 | enrollment/centroids.py | 52 | 55 | 94.5% |
@@ -258,7 +258,7 @@ Overall line coverage per package:
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | audio/loader.py | 15 | 17 | 88.2% |
-| audio/preprocessor.py | 85 | 89 | 95.5% |
+| audio/preprocessor.py | 87 | 91 | 95.6% |
 | audio/__init__.py | 5 | 5 | 100.0% |
 | audio/analysis.py | 38 | 38 | 100.0% |
 | audio/g711.py | 38 | 38 | 100.0% |

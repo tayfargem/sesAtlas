@@ -124,6 +124,8 @@ def test_enrollment_automatically_downmixes_multiple_channels(tmp_path, monkeypa
         streams,
         [SpeechSegment(0.0, 0.1)],
     )
+    mono = np.ascontiguousarray(np.mean(audio.samples, axis=0, dtype=np.float32))
+    service.preprocessor.merged_stream.return_value = AudioStream("SPEAKER_00", mono, 16000)
     source = tmp_path / "stereo.wav"
     source.write_bytes(b"stereo")
     monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
@@ -159,6 +161,44 @@ def test_enrollment_cache_separates_channels_of_the_same_file(tmp_path, monkeypa
     assert result.status == "ENROLLED"
     detected = [call.args[0].label for call in service.vad.detect.call_args_list]
     assert detected == ["CHANNEL_0", "CHANNEL_1"]
+
+
+def test_enrollment_fallback_honors_configured_mono_merge(tmp_path, monkeypatch):
+    from sa_core.config.models import AudioConfig
+
+    sample_rate = 16_000
+    left = np.zeros((2, sample_rate), dtype=np.float32)
+    right = np.zeros((2, sample_rate), dtype=np.float32)
+    left[0] = 0.5  # first window louder on channel 0
+    right[1] = 0.9  # second window louder on channel 1
+    audio = AudioData(np.concatenate((left, right), axis=1), sample_rate, None)
+    # split_channels forces a multi-stream file; the fallback path must still
+    # apply the configured energy_select merge, not a plain mean.
+    preprocessor = AudioPreprocessor(
+        AudioConfig(
+            channel_mode="split_channels",
+            mono_merge="energy_select",
+            merge_window_seconds=1.0,
+        )
+    )
+    service, _, _ = _build_service(
+        tmp_path,
+        _enrollment_config(),
+        [],  # unused: the real preprocessor provides the streams
+        [SpeechSegment(0.0, 0.1)],
+    )
+    service.preprocessor = preprocessor
+    source = tmp_path / "stereo.wav"
+    source.write_bytes(b"stereo")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll("CUSTOMER_001", [source])
+
+    assert result.status == "ENROLLED"
+    processed_stream = service.vad.detect.call_args.args[0]
+    expected = np.concatenate((left[0], right[1]))
+    assert processed_stream.label == "SPEAKER_00"
+    assert np.allclose(processed_stream.samples, expected)
 
 
 def test_enrollment_rejects_speech_below_configured_minimum(tmp_path, monkeypatch):
