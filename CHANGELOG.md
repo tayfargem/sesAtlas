@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.7] - 2026-10-14
+
+- fix: Route the enrollment multi-stream fallback through mono_merge. When a multi-stream file arrived without an explicit channel_index, enrollment fell back to a plain channel mean, ignoring a configured energy_select merge. AudioPreprocessor gained merged_stream() shared by streams() and the enrollment fallback so both stages hear the same mixture; regression guard test_enrollment_fallback_honors_configured_mono_merge.
+
 ## [0.101.6] - 2026-10-14
 
 - fix: Key the enrollment file cache by channel too. The per-enrollment cache keyed only by path, so a stereo file listed twice with different channel_indexes embedded the first channel for both entries. The cache key is now (path, channel_index); regression guard test_enrollment_cache_separates_channels_of_the_same_file.

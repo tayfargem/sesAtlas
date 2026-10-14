@@ -163,8 +163,9 @@ class EnrollmentService:
         streams = self.preprocessor.streams(audio)
         if len(streams) == 1:
             return streams[0]
-        mono = np.ascontiguousarray(np.mean(audio.samples, axis=0, dtype=np.float32))
-        return AudioStream("SPEAKER_00", mono, audio.sample_rate)
+        # No explicit channel: use the configured mono merge (energy-select
+        # when mono_merge says so), not a plain mean.
+        return self.preprocessor.merged_stream(audio)
 
     def _iter_enrollment_samples(
         self,
