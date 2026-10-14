@@ -201,12 +201,15 @@ class EnrollmentService:
                 }
             )
             preprocessor = AudioPreprocessor(relaxed)
-        cache: dict[Path, tuple[AudioStream | None, list[SpeechSegment]]] = {}
+        cache: dict[tuple[Path, int | None], tuple[AudioStream | None, list[SpeechSegment]]] = {}
 
         def load(
             path: Path, channel_index: int | None
         ) -> tuple[AudioStream | None, list[SpeechSegment], dict[str, Any] | None]:
-            cached = cache.get(path)
+            # Keyed by channel too: the same file listed twice with different
+            # channel_indexes is two different enrolment inputs, and a path-only
+            # cache would silently embed the first channel for both.
+            cached = cache.get((path, channel_index))
             if cached is not None:
                 return cached[0], cached[1], None
             try:
@@ -215,7 +218,7 @@ class EnrollmentService:
                     scope="enrollment",
                 )
             except (AudioSkippedError, InvalidAudioError) as exc:
-                cache[path] = (None, [])
+                cache[(path, channel_index)] = (None, [])
                 skip: dict[str, Any] = {
                     "code": exc.code if isinstance(exc, AudioSkippedError) else "INVALID_AUDIO",
                     "reason": str(exc),
@@ -223,7 +226,7 @@ class EnrollmentService:
                 return None, [], skip
             stream = self._stream(audio, channel_index)
             segments = self.vad.detect(stream)
-            cache[path] = (stream, segments)
+            cache[(path, channel_index)] = (stream, segments)
             return stream, segments, None
 
         if not spread:

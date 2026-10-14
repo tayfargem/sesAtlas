@@ -136,6 +136,31 @@ def test_enrollment_automatically_downmixes_multiple_channels(tmp_path, monkeypa
     assert processed_stream.samples.ndim == 1
 
 
+def test_enrollment_cache_separates_channels_of_the_same_file(tmp_path, monkeypatch):
+    audio = AudioData(np.zeros((2, 1600), dtype=np.float32), 16000)
+    streams = [
+        AudioStream("CHANNEL_0", audio.samples[0], 16000, 0),
+        AudioStream("CHANNEL_1", audio.samples[1], 16000, 1),
+    ]
+    service, _, _ = _build_service(
+        tmp_path,
+        _enrollment_config(),
+        streams,
+        [SpeechSegment(0.0, 0.1)],
+    )
+    source = tmp_path / "stereo.wav"
+    source.write_bytes(b"stereo")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll(
+        "CUSTOMER_001", [source, source], channel_indexes=[0, 1]
+    )
+
+    assert result.status == "ENROLLED"
+    detected = [call.args[0].label for call in service.vad.detect.call_args_list]
+    assert detected == ["CHANNEL_0", "CHANNEL_1"]
+
+
 def test_enrollment_rejects_speech_below_configured_minimum(tmp_path, monkeypatch):
     audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
     stream = AudioStream("mono", audio.samples[0], 16000)
