@@ -252,8 +252,8 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `PATCH/DELETE /v1/data-sources/{id}` | Refreshes, enables or removes the source. |
 | `GET /v1/data-sources/{id}/inventory` | People, profiles and audio files in the source. |
 | `GET /v1/data-sources/{id}/analysis` | Duration/size distribution + skip/reject/truncate ratios vs. the effective enrollment thresholds. |
-| `POST /v1/data-sources/{id}/enroll` | Enrolls all/first-N/selected people; `gsmMode: "split"` diarizes instead of splitting channels. |
-| `POST /v1/data-sources/{id}/process` | Single-audio processing on a safe relative path. |
+| `POST /v1/data-sources/{id}/enroll` | Enrolls all/first-N/selected people; `gsmMode: "split"` diarizes instead of splitting channels. Unknown source id → 404. |
+| `POST /v1/data-sources/{id}/process` | Single-audio processing on a safe relative path. Unknown source id → 404. |
 | `POST /v1/data-sources/{id}/process-batch` | Bulk analysis (JSON: `operation`, `paths`; optional `speakerId`, `metric`, `allMetrics`); same contract as the `/v1/analysis/batch` JSON body. |
 | `GET /v1/library/recordings` | Stored reference recordings of the active catalog (when `store_reference_audio` is on); `storeReferenceAudio: false` and an empty list otherwise. |
 | `POST /v1/library/process` | Bulk analysis over stored reference recordings (paths must stay under `paths.enrollment`); alias of the `/v1/analysis/batch` JSON body with `source: {"type": "library"}`. |

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.19] - 2026-10-14
+
+- fix: Answer 404 for unknown data sources on every router. An unknown data-source id answered 404 on the data-source router but 422 on the analysis and enrollment routers. KeyError from the registry lookup now maps to 404 'Data source is unavailable' in /v1/data-sources/{id}/process, /v1/data-sources/{id}/enroll and the JSON /v1/analysis/batch path. Regression guard test_unknown_source_id_is_404_across_routers.
+
 ## [0.101.18] - 2026-10-14
 
 - fix: Keep readiness failures out of the auth-exempt response body. /ready returned str(exc) to unauthenticated clients, leaking paths and driver details. The failure is now logged server-side and the 503 answers with a generic detail. Regression guard test_ready_does_not_leak_exception_text.
