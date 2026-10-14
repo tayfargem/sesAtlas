@@ -94,9 +94,7 @@ class InstanceGuard:
         claim = json.dumps({"pid": os.getpid()})
         for _ in range(self._CLAIM_ATTEMPTS):
             try:
-                descriptor = os.open(
-                    self._path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644
-                )
+                descriptor = os.open(self._path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
             except FileExistsError:
                 owner = self._owner_pid()
                 if owner is not None and owner != os.getpid() and process_alive(owner):

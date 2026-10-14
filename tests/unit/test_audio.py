@@ -67,9 +67,9 @@ def test_vad_levelled_copy_never_attenuates_quiet_signal_with_loud_transient():
     # The quiet body must not shrink: the transient is peak-limited by the
     # clip, not by scaling the whole signal down.
     assert np.allclose(np.delete(levelled.samples, 8_000), 0.001)
-    assert float(np.max(np.abs(levelled.samples))) <= 10.0 ** (
-        config.peak_ceiling_dbfs / 20.0
-    ) + 1e-6
+    assert (
+        float(np.max(np.abs(levelled.samples))) <= 10.0 ** (config.peak_ceiling_dbfs / 20.0) + 1e-6
+    )
 
 
 def test_duration_reject(tone_factory):
