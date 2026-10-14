@@ -200,7 +200,7 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | Method/path | Purpose |
 |---|---|
 | `GET /health` | Is the process alive? It does not have to load the model. |
-| `GET /ready` | Is the selected model, the DB, and the VAD/diarization files available? |
+| `GET /ready` | Is the selected model, the DB, and the VAD/diarization files available? Failures answer 503 with a generic detail; the underlying exception goes to the server log only (the endpoint is auth-exempt). |
 | `GET /v1/version` | Application, algorithm contract and active backend version/inventory; per-component resolved device in `devices`; `resources` reports `cpuBudget`, `memoryBudgetMb`, `threadBudget`. |
 | `GET /v1/speakers` | Lists the active speakers; `includeInactive=true` also returns the deleted ones. Every row carries a per-person `{modelKey, dimension, profileCount, referenceCount}` breakdown in `models`, and `configMismatch=true` when the active references' extraction config drifted. |
 | `GET /v1/speakers/config-status` | Current critical embedding parameters (`currentConfig`), the fingerprint, and the number/list of speakers drifting from the active settings. |
