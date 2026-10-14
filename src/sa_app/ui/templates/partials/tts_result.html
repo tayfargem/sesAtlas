@@ -1,0 +1,20 @@
+{% if tts_error %}
+  <div class="notice error" role="alert">{{ tts_error }}</div>
+{% elif tts_result %}
+  <div class="tts-output">
+    <p class="notice success" role="status">{{ t('tts.result.synthetic') }}</p>
+    <audio class="audio-preview" controls preload="metadata" src="{{ tts_audio_url }}">
+      {{ t('result.audio_unsupported') }}
+    </audio>
+    <dl class="result-summary" aria-label="{{ t('tts.title') }}">
+      <div><dt>{{ t('tts.result.model') }}</dt><dd>{{ tts_result.modelName }}</dd></div>
+      <div><dt>{{ t('tts.result.duration') }}</dt>
+        <dd>{{ tts_result.durationSeconds | record_duration }}</dd></div>
+      <div><dt>{{ t('tts.result.sample_rate') }}</dt><dd>{{ tts_result.sampleRate }} Hz</dd></div>
+      <div><dt>{{ t('tts.result.processing') }}</dt>
+        <dd>{{ '%.2f' | format(tts_result.processingTimeSeconds) }} s</dd></div>
+      <div><dt>{{ t('tts.result.artifact') }}</dt><dd>{{ tts_artifact_path }}</dd></div>
+    </dl>
+    <p class="muted">{{ t('tts.result.attribution', name='Antalia-2 Mini', author='PatientDesk AI', source='https://huggingface.co/cloud0day3/antalia-mini') }}</p>
+  </div>
+{% endif %}

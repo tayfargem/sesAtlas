@@ -1,0 +1,101 @@
+from pathlib import Path
+from time import perf_counter
+
+from sa_core.exceptions import ModelUnavailableError, SynthesisError
+from sa_core.utils.device import DevicePreference, resolve_device
+
+from .base import SynthesisResult, TurkishTTSEngine
+
+
+class AntaliaMiniEngine(TurkishTTSEngine):
+    """Antalia-2 Mini (``antalia-mini``) adapter.
+
+    The heavy runtime is imported lazily inside the constructor so importing
+    ``sa_tts`` and building the application work with the backend absent. The
+    model is tiny and CPU-capable, but it still runs inside the shared
+    supervised inference child, never in the API process.
+    """
+
+    def __init__(
+        self,
+        model_id: str,
+        revision: str,
+        *,
+        model_directory: Path | None = None,
+        variant: str = "fp32",
+        sample_rate: int = 48000,
+        device_preference: DevicePreference = "auto",
+        steps: int = 8,
+        cfg: float = 2.0,
+        speed: float = 0.95,
+        seed: int | None = None,
+        eq: bool = True,
+    ):
+        try:
+            from antalia_mini import Antalia
+        except ImportError as exc:
+            raise ModelUnavailableError(
+                "Antalia-2 Mini is not installed. Install it with: "
+                "python -m pip install -e '.[tts]'"
+            ) from exc
+        # "auto" is left to the package so it can pick CUDA, MPS or CPU; an
+        # explicit choice is validated here so an unavailable CUDA request fails
+        # with an actionable message.
+        device = None if device_preference == "auto" else resolve_device(device_preference)
+        source: str | Path = model_directory if model_directory is not None else model_id
+        try:
+            self._model = Antalia(
+                source,
+                device=device,
+                sample_rate=sample_rate,
+                variant=variant,
+                revision=None if model_directory is not None else revision,
+                eq=eq,
+            )
+        except Exception as exc:
+            raise ModelUnavailableError(
+                f"Could not load Antalia-2 Mini from {source}: {exc}"
+            ) from exc
+        self.model_name = model_id
+        self.model_revision = revision
+        self.variant = variant
+        self.sample_rate = sample_rate
+        self.steps = steps
+        self.cfg = cfg
+        self.speed = speed
+        self.seed = seed
+        self.eq = eq
+
+    def synthesize(self, text: str, destination: Path) -> SynthesisResult:
+        started = perf_counter()
+        try:
+            speech = self._model.say(
+                text,
+                path=str(destination),
+                seed=self.seed,
+                speed=self.speed,
+                steps=self.steps,
+                cfg=self.cfg,
+                sample_rate=self.sample_rate,
+                eq=self.eq,
+            )
+        except Exception as exc:
+            raise SynthesisError(f"Antalia-2 Mini synthesis failed: {exc}") from exc
+        if not destination.is_file() or destination.stat().st_size == 0:
+            # The package returns empty audio for unpronounceable input instead
+            # of raising; surface that as a domain error rather than a blank file.
+            raise SynthesisError("Antalia-2 Mini produced no audio for the given text")
+        return SynthesisResult(
+            text=text,
+            normalized_text=self._model.normalize(text),
+            model_name=self.model_name,
+            model_revision=self.model_revision,
+            variant=self.variant,
+            sample_rate=int(getattr(speech, "sample_rate", self.sample_rate)),
+            duration_seconds=float(getattr(speech, "duration", 0.0)),
+            processing_time_seconds=perf_counter() - started,
+            seed=int(getattr(speech, "seed", 0)),
+            steps=self.steps,
+            cfg=self.cfg,
+            speed=self.speed,
+        )

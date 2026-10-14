@@ -28,7 +28,7 @@ surface (API fields, config keys, job states, code identifiers) is English and u
 | Cluster | Contents |
 |---|---|
 | [`architecture/`](architecture/README.md) | Layers, pipeline, service construction, configuration profiles |
-| [`engines/`](engines/README.md) | One document per engine: audio/VAD, diarization, STT, emotion, embeddings, search, identification, enrollment |
+| [`engines/`](engines/README.md) | One document per engine: audio/VAD, diarization, STT, TTS, emotion, embeddings, search, identification, enrollment |
 | [`interface/`](interface/README.md) | REST API, web screens, the binding UI standard, delivered UI scope |
 | [`operations/`](operations/README.md) | Benchmarks, datasets, artifact inventory, known limitations, engineering lessons |
 | [`plans/`](plans/README.md) | Work that is designed but **not yet implemented** |
@@ -47,6 +47,7 @@ surface (API fields, config keys, job states, code identifiers) is English and u
 | Multi-speaker diarization | [engines/diarization.md](engines/diarization.md) | `sa_core/diarization/`, `sa_speaker/speaker_engine.py` |
 | Speech emotion recognition | [engines/speech-emotion-recognition.md](engines/speech-emotion-recognition.md) | `sa_emotion/`, `sa_app/benchmark/emotion.py` |
 | Speech to text | [engines/speech-to-text.md](engines/speech-to-text.md) | `sa_stt/` |
+| Text to speech | [engines/text-to-speech.md](engines/text-to-speech.md) | `sa_tts/` |
 | Enrollment and SQLite | [engines/enrollment-and-persistence.md](engines/enrollment-and-persistence.md) | `sa_speaker/enrollment/`, `sa_speaker/persistence/` |
 | REST API, web screens and settings | [interface/api-and-ui.md](interface/api-and-ui.md) | `sa_app/api/`, `sa_app/ui/` |
 | UI standard and prohibitions | [interface/ui-standard.md](interface/ui-standard.md) | `sa_app/ui/templates/`, `sa_app/ui/static/` |

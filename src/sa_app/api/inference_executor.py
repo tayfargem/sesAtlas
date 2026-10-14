@@ -75,6 +75,7 @@ class InferenceRequest:
     speaker_id: str | None = None
     filename: str | None = None
     include_embedding: bool = False
+    text: str | None = None
 
 
 class InferenceExecutor(ABC):
@@ -243,6 +244,7 @@ class _WarmWorker:
                 "speakerId": request.speaker_id,
                 "filename": request.filename,
                 "includeEmbedding": request.include_embedding,
+                "text": request.text,
             }
             try:
                 assert self._proc.stdin is not None
@@ -412,6 +414,7 @@ class InlineExecutor(InferenceExecutor):
             speaker_id=request.speaker_id,
             filename=request.filename,
             include_embedding=request.include_embedding,
+            text=request.text,
         )
 
 

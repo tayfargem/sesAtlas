@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.0] - 2026-10-14
+
+- feat: Add Turkish text-to-speech with Antalia-2 Mini. The optional antalia-mini backend runs behind the shared supervised inference executor, so a native crash cannot take the API worker down; POST /v1/synthesize and a standalone /ui/tts screen turn Turkish text into a single synthetic voice with labelled attribution. Ships typed tts configuration (disabled by default and outside the full extra), the sa_tts engine/service/factory, pinned immutable model revision, retention-bounded local artifacts, a visible synthetic-speech disclosure, and unit plus API tests; the served plan was retired into docs/engines/text-to-speech.md.
+
 ## [0.100.1] - 2026-10-14
 
 - docs: Track the remaining coverage gap in the task list. Only sa_speaker/embedding/redimnet2.py and the known-dead sa_stt/types.py still have no covered line; the redimnet2 backend imports torch lazily and is therefore reachable only from tests/integration. Recorded as a Maintenance item so the last PRE_EXISTING_GAPS entry has an owner.

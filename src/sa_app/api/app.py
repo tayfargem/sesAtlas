@@ -41,6 +41,7 @@ from .routers.sources import router as sources_router
 from .routers.speakers import router as speakers_router
 from .routers.stt import router as stt_router
 from .routers.system import router as system_router
+from .routers.tts import router as tts_router
 from .routers.ui import STATIC_DIR
 from .routers.ui import router as ui_router
 from .runtime import request_lease
@@ -230,6 +231,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     application.include_router(speakers_router)
     application.include_router(sources_router)
     application.include_router(stt_router)
+    application.include_router(tts_router)
     application.include_router(enrollment_router)
     application.include_router(analysis_router)
     application.include_router(audit_router)

@@ -75,12 +75,15 @@ below `900px` it collapses to one column with the panel as a horizontal strip.
 | Workspace / Sources / Enroll / Analyze / Jobs / Catalog / Management | the `/ui/...` screens |
 | Source analysis | `/ui/source-analysis` |
 | Speech-to-text | `/ui/analyze?operation=transcribe` |
+| Text-to-speech | `/ui/tts` |
 | Emotion | `/ui/analyze?operation=emotion` |
 
 Speech-to-text and Emotion are **operations** without their own screen; they deep-link to the
 `operation` field of the analysis form, so their `active_page` values (`stt`, `emotion`)
 point at the operation rather than at the hosting screen. Unknown `?operation=` values are
-ignored, and the source-picker preserves the deep link through a hidden field.
+ignored, and the source-picker preserves the deep link through a hidden field. Text-to-speech
+is a **standalone screen** (`/ui/tts`) because synthesis reads text, not an audio source, so
+it has no place in the source-centric analysis form.
 
 ### Operator screens
 
@@ -108,6 +111,13 @@ ignored, and the source-picker preserves the deep link through a hidden field.
   for the active model. Hidden fields are dropped from the posting (`operation_reads_field`)
   so a stale value is never written to the job record. The file picker is capped at
   `AUDIO_CHOICE_LIMIT` (1000) options and reports the source total.
+- `/ui/tts`: standalone text-to-speech screen (text in, synthetic audio out). A labelled text
+  area with a live character count against `tts.max_characters`, an HTMX submit with an
+  in-progress state (`#tts-result` region), and the result as a `playbackToken` audio player
+  plus the model, duration, sample rate and processing-time readout. Every result carries a
+  non-color-only "synthetic speech" disclosure and the visible Antalia-2 Mini attribution.
+  The form is hidden while `tts.enabled` is false; the disabled state explains the
+  prerequisite instead.
 - `/ui/source-analysis?source=<id>`: duration/size histogram of a folder source (header-only
   reads), with per-metric stats, a Chart.js chart and a no-JS table fallback. `&path=` scopes
   the scan to a sub-folder; the page shows a breadcrumb, a multi-column sub-directory list
@@ -215,6 +225,7 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `POST /v1/process/enroll` | Enrolls one detected speaker of a multi-speaker analysis (JSON: `source`, `speakerLabel`, `mode`, `displayName?`, `speakerId?`). `source` = `{token}` (single upload), `{token, path}` (folder-upload row) or `{path}` (library store or registered folder source). `mode=newPerson` generates a `slug-xxxx` id; `mode=existing` appends the segments to the current person. Enrollment quality checks apply; the strict filter/window rules do not. Unknown `speakerLabel` → 422, expired token → 410, unrecognised path → 422. |
 | `POST /v1/emotion` | Acoustic emotion timeline and summary scores per channel/diarization. |
 | `POST /v1/transcribe` | Turkish transcript with the selected local STT model and persistent run artifacts. Artifact paths are relative to `stt.output_directory`; date folders older than `stt.retention_days` (default 30) are swept before each run. |
+| `POST /v1/synthesize` | Turkish text-to-speech with the pinned Antalia-2 Mini model (JSON `{"text": "..."}`). Single-slot: a concurrent request is refused with `409` rather than queued. The response carries the synthetic result metadata, a `playbackToken` and artifacts relative to `tts.output_directory`; date folders older than `tts.retention_days` (default 30) are swept before each run, and a failed run's directory is removed. Disabled/not-installed → `503`; validation → `422`. |
 | `POST /v1/analysis/batch` | Multi-file bulk analysis — one call, all source types. **Multipart** body (folder upload): `operation`, `relative_paths` + `audio_files`, optional `speaker_id`, `metric`, `all_metrics`. **JSON** body: `{"operation", "paths", "source": {"type": "data-source", "id"} \| {"type": "library"}, "speakerId", "metric", "allMetrics"}`. Same five operations; per-file `COMPLETED`/`ERROR` rows inside `{total, completed, failed, results}`; `phase=upload → analyze`. Rows carry the source-root `sourcePath`. Multipart `process` adds a short-lived server-side upload-tree `retentionToken` for `/v1/process/enroll`. |
 | `WS /v1/stream` | Processes the 8 kHz PCM16LE stereo telephone stream as one speaker per channel. |
 | `WS /v1/stream?emotion=true` | Adds opt-in periodic 10/5-second emotion events. |
@@ -255,8 +266,9 @@ manifests). `scripts/generate_speaker_manifest.py` produces benchmark-compatible
 manifests plus a management-only transcript CSV.
 
 **Audio player.** Single-operation endpoints (`/v1/identify`, `/v1/verify`, `/v1/process`,
-`/v1/emotion`, `/v1/transcribe`, `/v1/diarize`) add a `playbackToken` to the response, so the
-upload can be re-listened to via `/v1/playback/{token}`; wavesurfer is optional and native
+`/v1/emotion`, `/v1/transcribe`, `/v1/synthesize`, `/v1/diarize`) add a `playbackToken` to the
+response, so the audio can be re-listened to via `/v1/playback/{token}`; for analysis endpoints
+that is the upload, for synthesis the generated speech. wavesurfer is optional and native
 `<audio controls>` always work.
 
 **Benchmark report fields.** `report.catalog` (model, registered people, `coverage.*`),

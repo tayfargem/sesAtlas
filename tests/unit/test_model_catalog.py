@@ -24,3 +24,11 @@ def test_ser_group_only_contains_known_providers():
     assert len(catalog.SER_PROVIDERS) == 2
     assert set(catalog.SER_PROVIDERS) <= set(catalog.MODEL_PROVIDERS)
     assert all(name.startswith("emotion2vec_plus_") for name in catalog.SER_PROVIDERS)
+
+
+def test_tts_group_only_contains_known_providers():
+    catalog = load_catalog()
+    assert catalog.TTS_PROVIDERS == ("antalia_mini",)
+    assert set(catalog.TTS_PROVIDERS) <= set(catalog.MODEL_PROVIDERS)
+    # TTS must stay out of the default and SER groups.
+    assert "antalia_mini" not in catalog.SER_PROVIDERS

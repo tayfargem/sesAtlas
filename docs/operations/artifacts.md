@@ -16,6 +16,7 @@ thing; `THIRD_PARTY_LICENSES.md` must be reviewed separately.
 | sherpa 3D-Speaker embedding | official release asset | `official-release-assets` | `3dspeaker-eres2net-base.onnx`: `1a331345f04805badbb495c775a6ddffcdd1a732567d5ec8b3d5749e3c7a5e4b` |
 | Emotion2Vec+ Base | `emotion2vec/emotion2vec_plus_base` | `ff826f296ee8d43eccf03f955defdde668c21648` | Every snapshot hash is in the local manifest |
 | Emotion2Vec+ Large | `emotion2vec/emotion2vec_plus_large` | `6b7a78bba3268a48d87d3d8ebb99f68a93c41d6b` | Every snapshot hash is in the local manifest |
+| Antalia-2 Mini | `cloud0day3/antalia-mini` | `8a79528770af2ed5cb6d3b9ac1248d370429f272` | Every snapshot hash is in the local manifest |
 
 Download examples:
 
@@ -25,6 +26,7 @@ Download examples:
 .\.venv\Scripts\python.exe scripts\download_models.py campplus
 .\.venv\Scripts\python.exe scripts\download_models.py ecapa
 .\.venv\Scripts\python.exe scripts\download_models.py diarization
+.\.venv\Scripts\python.exe scripts\download_models.py antalia_mini
 ```
 
 The downloader writes the hashes of every downloaded file into the local

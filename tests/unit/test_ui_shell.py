@@ -31,6 +31,7 @@ EXPECTED_DESTINATIONS = (
     ("/ui/enroll", "shell.nav.enroll"),
     ("/ui/analyze", "shell.nav.analyze"),
     ("/ui/analyze?operation=transcribe", "shell.nav.stt"),
+    ("/ui/tts", "shell.nav.tts"),
     ("/ui/analyze?operation=emotion", "shell.nav.emotion"),
     ("/ui/source-analysis", "shell.nav.source_analysis"),
     ("/ui/jobs", "shell.nav.jobs"),

@@ -116,3 +116,86 @@ def test_verified_model_is_not_downloaded_again(monkeypatch, tmp_path, capsys):
     script.main()
 
     assert "Using verified emotion2vec_plus_base" in capsys.readouterr().out
+
+
+def test_antalia_mini_downloader_uses_pinned_revision(monkeypatch, tmp_path):
+    script = load_download_script()
+    observed = {}
+
+    def fake_download(root, revision):
+        observed.update(root=root, revision=revision)
+        return {"revision": revision, "files": {}}
+
+    monkeypatch.setattr(script, "download_antalia_mini", fake_download)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["download_models.py", "antalia_mini", "--models-dir", str(tmp_path)],
+    )
+    script.main()
+
+    assert observed == {
+        "root": tmp_path,
+        "revision": script.DEFAULT_REVISIONS["antalia_mini"],
+    }
+
+
+def test_antalia_mini_downloader_verifies_config_checksums(monkeypatch, tmp_path):
+    import types
+
+    script = load_download_script()
+    observed = {}
+
+    def fake_snapshot_download(repo, *, revision, local_dir, allow_patterns):
+        target = Path(local_dir)
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "acoustic.safetensors").write_bytes(b"acoustic")
+        (target / "vocoder.safetensors").write_bytes(b"vocoder")
+        (target / "config.json").write_text(
+            json.dumps(
+                {
+                    "files": {
+                        "acoustic.safetensors": {"sha256": hashlib.sha256(b"acoustic").hexdigest()},
+                        "vocoder.safetensors": {"sha256": hashlib.sha256(b"vocoder").hexdigest()},
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        observed.update(repo=repo, revision=revision, allow_patterns=tuple(allow_patterns))
+        return str(target)
+
+    fake_hub = types.SimpleNamespace(snapshot_download=fake_snapshot_download)
+    monkeypatch.setitem(sys.modules, "huggingface_hub", fake_hub)
+
+    entry = script.download_antalia_mini(tmp_path, "pinned-rev")
+
+    assert observed["repo"] == "cloud0day3/antalia-mini"
+    assert observed["revision"] == "pinned-rev"
+    assert "acoustic.fp16.safetensors" not in observed["allow_patterns"]
+    assert entry["root"] == "antalia_mini/release"
+    assert "acoustic.safetensors" in entry["files"]
+
+
+def test_antalia_mini_downloader_rejects_checksum_mismatch(monkeypatch, tmp_path):
+    import types
+
+    script = load_download_script()
+
+    def fake_snapshot_download(repo, *, revision, local_dir, allow_patterns):
+        target = Path(local_dir)
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "acoustic.safetensors").write_bytes(b"tampered")
+        (target / "config.json").write_text(
+            json.dumps({"files": {"acoustic.safetensors": {"sha256": "0" * 64}}}),
+            encoding="utf-8",
+        )
+        return str(target)
+
+    fake_hub = types.SimpleNamespace(snapshot_download=fake_snapshot_download)
+    monkeypatch.setitem(sys.modules, "huggingface_hub", fake_hub)
+
+    import pytest
+
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        script.download_antalia_mini(tmp_path, "pinned-rev")

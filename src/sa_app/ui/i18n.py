@@ -39,6 +39,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "shell.nav.enroll": {"tr": "Kayıt", "en": "Enrolment"},
     "shell.nav.analyze": {"tr": "Analiz", "en": "Analysis"},
     "shell.nav.stt": {"tr": "Konuşmadan metne", "en": "Speech to text"},
+    "shell.nav.tts": {"tr": "Metinden konuşma", "en": "Text to speech"},
     "shell.nav.emotion": {"tr": "Duygu", "en": "Emotion"},
     "shell.nav.source_analysis": {"tr": "Kaynak analizi", "en": "Source analysis"},
     "shell.nav.jobs": {"tr": "İşler", "en": "Jobs"},
@@ -911,6 +912,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "adm.group.embedding": {"tr": "Konuşmacı gömümü", "en": "Speaker embedding"},
     "adm.group.emotion": {"tr": "Akustik duygu analizi", "en": "Acoustic emotion analysis"},
     "adm.group.stt": {"tr": "Konuşmayı metne çevirme", "en": "Speech to text"},
+    "adm.group.tts": {"tr": "Metinden konuşma üretme", "en": "Text to speech"},
     "adm.group.search": {"tr": "Arama ve eşleştirme", "en": "Search and matching"},
     "adm.group.identification": {"tr": "Kimlik tanıma kararı", "en": "Identification decision"},
     "adm.group.verification": {"tr": "Doğrulama kararı", "en": "Verification decision"},
@@ -1365,6 +1367,50 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "buraya git",
         "en": "jump here",
     },
+
+    # --- text to speech ---------------------------------------------------
+    "tts.eyebrow": {"tr": "Konuşma üretimi", "en": "Speech synthesis"},
+    "tts.title": {"tr": "Metinden konuşma", "en": "Text to speech"},
+    "tts.lede": {
+        "tr": (
+            "Türkçe metni Antalia-2 Mini ile yapay bir sese dönüştürün. "
+            "Üretilen ses insan kaydı değildir."
+        ),
+        "en": (
+            "Turn Turkish text into a synthetic voice with Antalia-2 Mini. "
+            "The output is not a human recording."
+        ),
+    },
+    "tts.disabled.title": {"tr": "Konuşma üretimi kapalı", "en": "Speech synthesis is off"},
+    "tts.disabled.help": {
+        "tr": "Etkinleştirmek için tts.enabled ayarını açın ve tts ekini kurun.",
+        "en": "Turn on tts.enabled and install the tts extra to use it.",
+    },
+    "tts.form.label": {"tr": "Seslendirilecek metin", "en": "Text to synthesize"},
+    "tts.form.help": {
+        "tr": "Yalnızca Türkçe; tek, yapay bir erkek ses. Kopyalama veya taklit yok.",
+        "en": "Turkish only; one synthetic male voice. No cloning or impersonation.",
+    },
+    "tts.form.submit": {"tr": "Seslendir", "en": "Synthesize"},
+    "tts.form.busy": {
+        "tr": "Üretiliyor… model ilk kullanımda yüklenir",
+        "en": "Synthesizing… the model loads on first use",
+    },
+    "tts.count": {"tr": "{count} / {max}", "en": "{count} / {max}"},
+    "tts.result.synthetic": {
+        "tr": "Yapay üretilmiş ses — insan kaydı değildir. Dinleyicilere açıklayın.",
+        "en": "Synthetic speech — not a human recording. Disclose it to listeners.",
+    },
+    "tts.result.model": {"tr": "Model", "en": "Model"},
+    "tts.result.duration": {"tr": "Süre", "en": "Duration"},
+    "tts.result.sample_rate": {"tr": "Örnekleme hızı", "en": "Sample rate"},
+    "tts.result.processing": {"tr": "İşlem süresi", "en": "Processing time"},
+    "tts.result.artifact": {"tr": "Çıktı dosyası", "en": "Artifact"},
+    "tts.result.attribution": {
+        "tr": "Ses: {name} · {author} · {source} · Apache-2.0",
+        "en": "Voice: {name} · {author} · {source} · Apache-2.0",
+    },
+    "tts.error.disabled": {"tr": "Konuşma üretimi kapalı.", "en": "Speech synthesis is disabled."},
 }
 # fmt: on
 

@@ -103,6 +103,8 @@ data/local/
 data/ser-smoke/
 data/transcripts/
 data/bulk-enrollment/
+# Generated synthetic speech (tts.output_directory); never commit model output.
+data/speech/
 data/*.npy
 data/*.npz
 

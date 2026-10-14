@@ -34,6 +34,7 @@ from sa_speaker.config import (
     VerificationConfig,
 )
 from sa_stt.config import STTConfig
+from sa_tts.config import TTSConfig
 
 
 class BenchmarkConfig(StrictModel):
@@ -102,6 +103,7 @@ class ApplicationConfig(StrictModel):
     embedding: EmbeddingConfig = Field(default_factory=lambda: EmbeddingConfig())
     emotion: EmotionConfig = Field(default_factory=lambda: EmotionConfig())
     stt: STTConfig = Field(default_factory=lambda: STTConfig())
+    tts: TTSConfig = Field(default_factory=lambda: TTSConfig())
     search: SearchConfig = Field(default_factory=lambda: SearchConfig())
     identification: IdentificationConfig = Field(default_factory=lambda: IdentificationConfig())
     verification: VerificationConfig = Field(default_factory=lambda: VerificationConfig())

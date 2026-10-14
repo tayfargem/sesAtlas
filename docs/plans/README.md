@@ -11,7 +11,6 @@ reasoning.
 
 | Plan | Scope | State |
 |---|---|---|
-| [tts.md](tts.md) | Antalia 1 TTS integration: subprocess adapter, UI fragment, tests | Not started |
 | [issues.md](issues.md) | Documentation claims that the repository does not satisfy; each needs an owner decision | Open |
 
 Plans record intent and reasoning, not shipped behaviour. When a plan is executed, move what

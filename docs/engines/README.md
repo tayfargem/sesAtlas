@@ -1,9 +1,7 @@
 # Engines
 
-One document per capability area. The documents cover `sa_core`, `sa_speaker`, `sa_stt` and
-`sa_emotion`; `sa_tts` is still a placeholder package (only `TTSConfig`) and intentionally
-has no engine document — its plan lives in [../plans/tts.md](../plans/tts.md). The package
-import rules are stated once, in
+One document per capability area. The documents cover `sa_core`, `sa_speaker`, `sa_stt`,
+`sa_emotion` and `sa_tts`. The package import rules are stated once, in
 "Package boundary and the `SpeakerEngine` facade" below; they are enforced by
 `tests/unit/test_architecture_boundaries.py`, not by convention. See
 [../architecture/architecture.md](../architecture/architecture.md) for how the packages fit
@@ -14,6 +12,7 @@ together.
 | `sa_core` | [audio-and-vad.md](audio-and-vad.md) | Audio loading, resampling, channel handling, voice activity detection |
 | `sa_core` | [diarization.md](diarization.md) | Speaker segmentation, channel semantics, clustering |
 | `sa_stt` | [speech-to-text.md](speech-to-text.md) | Turkish speech-to-text providers, models, output layout |
+| `sa_tts` | [text-to-speech.md](text-to-speech.md) | Turkish text-to-speech (Antalia-2 Mini), output layout, licensing |
 | `sa_emotion` | [speech-emotion-recognition.md](speech-emotion-recognition.md) | Acoustic emotion and sentiment analysis, SER benchmark |
 | `sa_speaker` | [speaker-embeddings.md](speaker-embeddings.md) | Embedding models, feature extraction, normalization |
 | `sa_speaker` | [similarity-and-search.md](similarity-and-search.md) | Similarity metrics, vector search backends, calibration |

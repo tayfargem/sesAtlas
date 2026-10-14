@@ -39,6 +39,7 @@ diarization:
 embedding: {provider: campplus, model: campplus_cn_common, device: auto, l2_normalize: true, batch_size: 8, min_segment_seconds: 1.0, segment_aggregation: duration_weighted_centroid, window_seconds: 3.0, window_hop_seconds: 1.5, max_query_windows: 6}
 emotion: {enabled: true, provider: emotion2vec, model: emotion2vec_plus_base, device: auto, window_seconds: 10, hop_seconds: 5, min_speech_seconds: 1}
 stt: {enabled: false, provider: faster_whisper, model: ogulcanakca/faster-whisper-small-tr, device: auto, compute_type: int8, output_directory: data/transcripts, language: tr, beam_size: 5, condition_on_previous_text: true, retention_days: 30}
+tts: {enabled: false, provider: antalia_mini, model: cloud0day3/antalia-mini, model_revision: 8a79528770af2ed5cb6d3b9ac1248d370429f272, model_directory: null, variant: fp32, sample_rate: 48000, device: auto, output_directory: data/speech, max_characters: 2000, steps: 8, cfg: 2.0, speed: 0.95, seed: null, eq: true, retention_days: 30, timeout_seconds: 900}
 search:
   enabled: true
   backend: faiss

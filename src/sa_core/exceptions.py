@@ -77,6 +77,14 @@ class TranscriptionError(SpeakerRecognitionError):
     pass
 
 
+class SynthesisError(SpeakerRecognitionError):
+    pass
+
+
+class SynthesisBusyError(SpeakerRecognitionError):
+    """Another synthesis is already running (single-slot, non-blocking)."""
+
+
 class DatabaseCorruptionError(SpeakerRecognitionError):
     """The persistent catalog storage is unreadable or corrupt and must be restored.
 
