@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.11] - 2026-10-14
+
+- fix: Reap the inference child on timeout kill. _WarmWorker.kill() sent SIGKILL without waiting, so a timed-out worker lingered as a zombie whenever the pool had already moved to a replacement. kill() now waits for the child; regression guard test_kill_reaps_the_child_process.
+
 ## [0.101.10] - 2026-10-14
 
 - fix: Harden benchmark warmup, progress and disabled-source checks. The benchmark warmup crashed the whole run when the first manifest row was a bad file (now falls through to the next row); a known row with no detected speaker skipped progress reporting and the job checkpoint (now ticks progress before continuing); resolve_process_source still accepted paths under a disabled folder source (now rejected like every other disabled-source path). Regression guards test_benchmark_warmup_survives_a_bad_first_row, test_known_row_without_detected_speaker_still_reports_progress and test_source_resolution_rejects_disabled_folder_source.

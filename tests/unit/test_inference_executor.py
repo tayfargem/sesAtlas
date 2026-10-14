@@ -136,6 +136,21 @@ def test_subprocess_timeout_kills_child():
         _run(_script("import time; time.sleep(30)"), timeout=0.3)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX zombie detection only")
+def test_kill_reaps_the_child_process():
+    from sa_app.api.inference_executor import _WarmWorker
+
+    worker = _WarmWorker(_script("import time; time.sleep(30)"), ApplicationConfig())
+    try:
+        pid = worker._proc.pid
+        worker.kill()
+        # A reaped child can no longer be waited on; a zombie can.
+        with pytest.raises(ChildProcessError):
+            os.waitpid(pid, os.WNOHANG)
+    finally:
+        worker.shutdown()
+
+
 def test_speaker_not_found_maps_to_domain_error_not_crash():
     """S1-2 regression guard: domain errors outside the old hardcoded map
     (SpeakerNotFoundError and friends) used to be wrapped as

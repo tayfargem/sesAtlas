@@ -287,7 +287,15 @@ class _WarmWorker:
             return self._proc.wait(timeout=5)
 
     def kill(self) -> None:
+        """Kill the child and reap it.
+
+        Reaping here (not only in ``shutdown``) keeps the invariant local: a
+        killed worker never lingers as a zombie even when the pool has already
+        moved on to a replacement.
+        """
         self._proc.kill()
+        with contextlib.suppress(subprocess.TimeoutExpired):  # pragma: no cover
+            self._proc.wait(timeout=5)
 
     def shutdown(self) -> None:
         """Stop the child and drop its artifacts; safe to call more than once."""
