@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.6] - 2026-10-14
+
+- fix: Key the enrollment file cache by channel too. The per-enrollment cache keyed only by path, so a stereo file listed twice with different channel_indexes embedded the first channel for both entries. The cache key is now (path, channel_index); regression guard test_enrollment_cache_separates_channels_of_the_same_file.
+
 ## [0.101.5] - 2026-10-14
 
 - docs: Surface binding standards and operational invariants in the agent guide. Add a Consult-before-editing section (binding ui-standard first), elevate the immutable-config, thread-safe-cache, subprocess-inference and boundary-validation invariants from lessons-learned into Design constraints, require the Status verified stamp on doc updates, clarify rule 6 test co-location, document the per-file coverage guard policy, and add make test-unit so the deterministic suite has an honestly labeled target.
