@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.99.6] - 2026-10-14
+
+- docs: Require tests and coverage discipline from agent work. AGENTS.md behavioral rule 6 now requires a deterministic test with every behavior change and a regression test for bug fixes, and the new rule 7 requires make coverage after touching src/ and forbids silent coverage regressions. The design constraints point at tests/unit/test_architecture_boundaries.py as the place to encode new layering rules, and the Verification section now uses the platform-neutral make targets instead of Windows-only interpreter paths.
+
 ## [0.99.5] - 2026-10-14
 
 - test: Gate source coverage per file so new modules cannot ship untested. tests/unit/test_coverage_completeness.py turns coverage.json into a gate: every module under src/ must appear in the report, and a measured module must have at least one covered line. The tests skip when no coverage.json exists, so a plain pytest tests/unit on a fresh clone still passes. PRE_EXISTING_GAPS records today's uncovered modules (benchmark/two_speaker, diarization/refine, cohort, embedding/redimnet2, stt/types and the in-progress enrollment/owner) so the set can only shrink, and a third test fails when an entry gains coverage. The Quality and Coverage workflows both write coverage.json, so the gate is active in CI.

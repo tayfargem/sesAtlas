@@ -26,6 +26,8 @@ and documentation from disk. Preserve unrelated user changes.
 - Do not import optional heavyweight dependencies at module import time. Raise an actionable
   error only when the corresponding backend is selected.
 - Keep domain and service code independent of NiceGUI/FastAPI presentation details.
+  Layering rules are encoded in `tests/unit/test_architecture_boundaries.py`: when a new
+  dependency rule appears, add a case there instead of only writing it down here.
 - Put user-selectable behavior in typed configuration; avoid hard-coded paths and model IDs.
 - Use `pathlib.Path`, type every public signature, and avoid mutable global state.
 - Never add secrets, downloaded model weights, recordings, transcripts, databases, or indexes.
@@ -48,7 +50,14 @@ Bias toward caution over speed. Use judgment on trivial tasks.
    Remove only orphans your own change created.
 6. **Prove it runs.** Name the success check before you start, not after. Convert a
    task into a verifiable goal, then loop until that check passes. Never mark work
-   done on a claim; mark it done on an observation.
+   done on a claim; mark it done on an observation. Every behavior change ships with a
+   deterministic test: extend the existing `tests/unit/test_<module>.py` for the module
+   you touched, and make bug fixes add a regression test that fails on the pre-fix code.
+7. **Keep coverage honest.** After touching `src/`, run `make coverage`. The per-file
+   guard in `tests/unit/test_coverage_completeness.py`, the `fail_under` gate, and
+   `docs/operations/COVERAGE.md` must not regress, and new branches are expected to be
+   exercised. When coverage genuinely cannot move, say why in the commit body instead of
+   accepting the drop quietly.
 
 ## Versioning and commits
 
@@ -83,14 +92,20 @@ unrelated files and restore them to the working tree.
 
 ## Verification
 
-Run checks from the repository root with the project virtual environment when available:
+Run checks from the repository root. Prefer the `make` targets; they use the project
+virtual environment when one exists and otherwise the interpreter on `PATH` (the virtual
+environment lives at `.venv\Scripts\python.exe` on Windows and `.venv/bin/python`
+elsewhere, so the raw interpreter path differs by platform):
 
-- Unit tests: `.venv\\Scripts\\python -m pytest tests/unit`
-- Lint: `.venv\\Scripts\\python -m ruff check .`
-- Format: `.venv\\Scripts\\python -m ruff format --check .` (run `ruff format .` to fix)
-- Types: `.venv\\Scripts\\python -m mypy`
-- Full local quality gate: `make quality` (or run the commands above on Windows)
-- Integration tests: `.venv\\Scripts\\python -m pytest tests/integration` only when their
-  optional dependencies and model assets are installed.
+- Unit tests: `make test`
+- Lint: `make lint`
+- Format: `make format` (run `ruff format .` to fix)
+- Types: `make type-check`
+- Coverage, after touching `src/`: `make coverage` — regenerates
+  `docs/operations/COVERAGE.{md,html}` and the `coverage.json` that the per-file guard
+  in `tests/unit/test_coverage_completeness.py` reads
+- Full local quality gate: `make quality`
+- Integration tests: `make test-integration` only when their optional dependencies and
+  model assets are installed.
 
 Read and apply the pre-commit checklist in `CONTRIBUTING.md` before every commit.
