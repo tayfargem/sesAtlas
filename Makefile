@@ -18,13 +18,17 @@ INSTALL_MODELS ?= false
 # tests job in quality.yml, so local and CI coverage share one baseline.
 TEST_TARGETS ?= tests/unit tests/integration/test_api.py tests/integration/test_pipeline.py tests/integration/test_benchmark.py tests/integration/test_faiss_parity.py
 
-.PHONY: hooks install install-models test test-integration coverage lint format type-check quality version-bump run run-demo benchmark benchmark-turkish rebuild-index docker-build demo clean
+.PHONY: hooks install install-models test test-unit test-integration coverage lint format type-check quality version-bump run run-demo benchmark benchmark-turkish rebuild-index docker-build demo clean
 hooks:
 	git config core.hooksPath .githooks
 install:
 	$(PYTHON) scripts/install_project.py --models $(MODELS)
 install-models:
 	$(PYTHON) scripts/install_project.py --skip-dependencies --skip-hooks --models $(MODELS)
+# Deterministic suite only; `test` below also runs the API/pipeline/benchmark/
+# faiss-parity smoke files from TEST_TARGETS, matching the CI baseline.
+test-unit:
+	$(PYTHON) -m pytest tests/unit
 test:
 	$(PYTHON) -m pytest $(TEST_TARGETS)
 coverage:
