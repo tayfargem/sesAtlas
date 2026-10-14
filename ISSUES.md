@@ -122,7 +122,10 @@ fallback bypasses `mono_merge` (fixed — guard:
 `test_enrollment_fallback_honors_configured_mono_merge`);
 `vad_levelled_copy` can attenuate (fixed — guard:
 `test_vad_levelled_copy_never_attenuates_quiet_signal_with_loud_transient`);
-calibration fingerprint omits two score-scale settings; SQLite connection leaked on
+calibration fingerprint omits two score-scale settings (fixed — guards:
+`test_calibration_scope_tracks_score_scale_settings` and
+`test_engine_checks_calibration_after_saturation_normalization`); SQLite
+connection leaked on
 `OperationalError` (fixed by later work, re-verified 2026-10-14).
 
 ### 🟢 S2-15 API minor batch

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.9] - 2026-10-14
+
+- fix: Cover l2_transform and duration saturation in the calibration fingerprint. calibration_scope omitted the search l2_transform and duration_saturation_seconds settings, and the engine overwrote duration_saturation_seconds only after the fingerprint check, so thresholds calibrated under one score-scale regime survived a change of the other. Both fields now reach the fingerprint and the normalization runs before apply_calibration; deployments recalibrate once via scripts/calibrate_threshold.py (documented in backup-and-restore.md). Regression guards test_calibration_scope_tracks_score_scale_settings and test_engine_checks_calibration_after_saturation_normalization.
+
 ## [0.101.8] - 2026-10-14
 
 - fix: Stop the VAD leveller from attenuating quiet speech. vad_levelled_copy could apply a gain below 1.0 when a loud transient pushed the peak above the ceiling, making already-quiet speech quieter. The gain is now floored at 1.0 and transients are peak-limited by the clip; regression guard test_vad_levelled_copy_never_attenuates_quiet_signal_with_loud_transient.

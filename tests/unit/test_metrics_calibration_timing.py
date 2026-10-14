@@ -14,6 +14,7 @@ from sa_speaker.calibration import (
     calibration_fingerprint,
     calibration_scope,
 )
+from sa_speaker.speaker_engine import create_speaker_engine
 
 
 def test_benchmark_metrics_cover_empty_and_populated_inputs():
@@ -141,3 +142,49 @@ def test_calibration_threshold_override_is_logged(tmp_path, caplog):
     assert len(overrides) == 1
     assert "metric=hybrid" in overrides[0].getMessage()
     assert "calibrated_threshold=0.9100" in overrides[0].getMessage()
+
+
+def test_calibration_scope_tracks_score_scale_settings():
+    """Both score-scale settings must reach the fingerprint: an artifact
+    calibrated under one l2_transform or duration_saturation regime must not
+    survive a change of the other."""
+    config = ApplicationConfig()
+    baseline = calibration_fingerprint(config, "model")
+    assert calibration_scope(config, "model")["l2Transform"] == config.search.l2_transform
+    assert (
+        calibration_scope(config, "model")["durationSaturationSeconds"]
+        == config.search.duration_saturation_seconds
+    )
+
+    config.search.l2_transform = "squared"
+    config.search.duration_saturation_seconds = 42.0
+    assert calibration_fingerprint(config, "model") != baseline
+
+
+def test_engine_checks_calibration_after_saturation_normalization(tmp_path):
+    """The engine derives search.duration_saturation_seconds from the
+    enrollment knob; the fingerprint check must see that effective value, not
+    the raw YAML one."""
+    config = ApplicationConfig()
+    config.embedding.provider = "fake"
+    config.search.backend = "numpy"
+    config.paths.database = tmp_path / "speaker.db"
+    config.paths.calibration = tmp_path / "matching.json"
+    config.enrollment.duration_saturation_seconds = 33.0
+    # Fingerprint computed on the effective (enrollment-derived) value.
+    config.search.duration_saturation_seconds = 33.0
+    fingerprint = calibration_fingerprint(config, "fake_deterministic")
+    config.paths.calibration.write_text(
+        json.dumps(
+            {"fingerprint": fingerprint, "metrics": {"hybrid": {"targetFarThreshold": 0.77}}}
+        ),
+        encoding="utf-8",
+    )
+    # Reset to the raw search value; the engine must normalize before checking.
+    config.search.duration_saturation_seconds = 10.0
+
+    engine = create_speaker_engine(config)
+    try:
+        assert config.identification.metric_profiles["hybrid"].similarity_threshold == 0.77
+    finally:
+        engine.close()
