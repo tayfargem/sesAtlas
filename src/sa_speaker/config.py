@@ -348,6 +348,13 @@ class EnrollmentConfig(StrictModel):
     registration_max_personas: int = Field(4, ge=1)
     registration_min_persona_speech_seconds: float = Field(2.0, gt=0)
     registration_id_suffix: str = "_s"
+    # Owner-anchored layout (`folderLayout: owner`): a first-level folder names
+    # one owner, but its recordings may hold other parties too (a phone call).
+    # Each recording is diarized, persona voiceprints are clustered *across* the
+    # folder, and the cluster present in the most recordings is the owner — the
+    # constant party by definition of the folder. This is the cosine similarity
+    # at which two persona voiceprints join the same cluster.
+    owner_cluster_similarity: float = Field(0.5, ge=-1, le=1)
 
     @model_validator(mode="after")
     def validate_speech_duration_range(self) -> "EnrollmentConfig":

@@ -15,6 +15,7 @@ from .gsm import (
     serialize_gsm_report,
     write_gsm_csv_report,
 )
+from .owner import enroll_owner_batch
 from .run_recorder import EnrollmentRunRecorder
 from .service import EnrollmentService, ensure_profile_sub_centers
 
@@ -25,6 +26,7 @@ __all__ = [
     "analyze_gsm_folder",
     "analyze_named_gsm_folder",
     "enroll_batch",
+    "enroll_owner_batch",
     "entries_from_directory",
     "entries_from_external_mapping",
     "entries_from_gsm_directory",

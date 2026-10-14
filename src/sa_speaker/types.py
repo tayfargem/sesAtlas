@@ -142,6 +142,45 @@ class BatchEnrollmentResult:
 
 
 @dataclass(slots=True)
+class OwnerPersonaSkip:
+    """One diarized speaker of an owner folder that was not enrolled.
+
+    The mixed-recording case: a recording under an owner's folder holds the owner
+    and other parties. Everything that is not attributed to the folder owner is
+    reported here with the reason, so the detail page can say which parts of a
+    call were deliberately left out instead of guessing from a thin profile.
+    """
+
+    recording_id: str
+    persona_index: int
+    speech_duration_seconds: float
+    reason: str
+
+
+@dataclass(slots=True)
+class OwnerFolderReport:
+    """Outcome of enrolling one owner folder under the owner-anchored layout.
+
+    A folder names one owner; the recordings inside it may hold several people.
+    ``used_recordings`` lists the calls whose owner-attributed speech became this
+    speaker's references, and ``skipped_personas`` lists every detected speaker
+    that was left out. ``owner_cluster_recordings`` is how many recordings voted
+    for the winning cluster — the evidence that the constant party really is the
+    folder's owner.
+    """
+
+    owner_id: str
+    status: str  # ENROLLED or SKIPPED
+    reference_count: int
+    speech_duration_seconds: float
+    used_recordings: list[str] = field(default_factory=list)
+    skipped_personas: list[OwnerPersonaSkip] = field(default_factory=list)
+    cluster_count: int = 0
+    owner_cluster_recordings: int = 0
+    warnings: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
 class PersonaEnrollmentItem:
     """Outcome for one diarized speaker of a single recording registration."""
 

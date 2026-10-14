@@ -24,11 +24,7 @@ PACKAGES = ("sa_app", "sa_core", "sa_emotion", "sa_speaker", "sa_stt", "sa_tts")
 #: Modules with no covered line today. Remove an entry when its tests land.
 PRE_EXISTING_GAPS = frozenset(
     {
-        "src/sa_app/benchmark/two_speaker.py",
-        "src/sa_core/diarization/refine.py",
-        "src/sa_speaker/cohort.py",
         "src/sa_speaker/embedding/redimnet2.py",
-        "src/sa_speaker/enrollment/owner.py",
         "src/sa_stt/types.py",
     }
 )

@@ -39,6 +39,8 @@ from sa_speaker.search.base import SpeakerSearchBackend
 from sa_speaker.types import (
     EnrollmentResult,
     EnrollmentSourceContext,
+    OwnerFolderReport,
+    OwnerPersonaSkip,
     PersonaEnrollmentItem,
     RecordingEnrollmentResult,
 )
@@ -677,6 +679,293 @@ class EnrollmentService:
             split_applied=split_applied,
             personas=items,
             total_speech_seconds=total_speech,
+            warnings=warnings,
+        )
+
+    def enroll_owner_recordings(
+        self,
+        owner_id: str,
+        recordings: Sequence[tuple[str, Path]],
+        *,
+        display_name: str | None = None,
+        rebuild_index: bool = True,
+        source_context: EnrollmentSourceContext | None = None,
+    ) -> OwnerFolderReport:
+        """Enroll one owner folder whose recordings may hold other parties.
+
+        Every recording is diarized into personas; the persona voiceprints are
+        clustered across the whole folder and the cluster present in the most
+        recordings is attributed to ``owner_id``. The owner's speech becomes the
+        references; every other cluster is reported in ``skipped_personas`` and
+        left out, so a mixed call cannot contaminate the owner's profile with the
+        other party. Without a diarizer the recording is one persona — the whole
+        file is enrolled as the owner and a warning says so, because the
+        separation could not be made.
+        """
+        from .owner import cluster_embeddings, select_owner_cluster
+
+        preprocessor = self.registration_preprocessor or self.preprocessor
+        persona_minimum = min(
+            self.config.registration_min_persona_speech_seconds,
+            self.config.min_reference_speech_seconds,
+        )
+        cap = self.config.registration_max_personas
+        warnings: list[str] = []
+        skipped: list[OwnerPersonaSkip] = []
+        personas: list[dict[str, Any]] = []
+        file_indexes: list[int] = []
+
+        for file_index, (recording_id, path) in enumerate(recordings):
+            try:
+                audio = preprocessor.preprocess(load_audio(path), scope="enrollment")
+            except (AudioSkippedError, InvalidAudioError) as exc:
+                warnings.append(f"{recording_id}: {exc}")
+                continue
+            stream = self._stream(audio, None)
+            groups: list[list[SpeechSegment]] = []
+            if self.diarizer is not None and self._split_allowed(stream):
+                try:
+                    diarized = self.diarizer.diarize(stream)
+                except SpeakerRecognitionError as exc:
+                    warnings.append(
+                        f"{recording_id}: diarization failed ({exc}); "
+                        "registering the whole recording"
+                    )
+                    diarized = []
+                if diarized:
+                    speech = self.vad.detect(stream)
+                    clipped = intersect_diarization(diarized, speech)
+                    if not self._overlap_detection_enabled:
+                        clipped = resolve_overlaps(clipped)
+                    grouped: dict[str, list[SpeechSegment]] = {}
+                    for item in clipped:
+                        grouped.setdefault(item.speaker_label, []).append(item)
+                    groups = sorted(
+                        grouped.values(),
+                        key=lambda segments: (
+                            -sum(segment.duration_seconds for segment in segments),
+                            segments[0].start_seconds,
+                        ),
+                    )
+            if not groups:
+                groups = [list(self.vad.detect(stream))]
+            if len(groups) > cap:
+                warnings.append(
+                    f"{recording_id}: {len(groups)} speakers detected; keeping the "
+                    f"{cap} with the most speech"
+                )
+                groups = groups[:cap]
+            audio_hash = _file_sha256(path)
+            for persona_index, segments in enumerate(groups, start=1):
+                speech_seconds = sum(segment.duration_seconds for segment in segments)
+                if speech_seconds < persona_minimum:
+                    skipped.append(
+                        OwnerPersonaSkip(
+                            recording_id,
+                            persona_index,
+                            speech_seconds,
+                            f"{speech_seconds:.3f}s speech is below the "
+                            f"{persona_minimum:.3f}s persona minimum — skipped",
+                        )
+                    )
+                    continue
+                try:
+                    query = embedding_windows(
+                        stream,
+                        segments,
+                        self.embedder,
+                        window_seconds=self.embedding_config.window_seconds,
+                        hop_seconds=self.embedding_config.window_hop_seconds,
+                        max_windows=self.embedding_config.max_query_windows,
+                        min_segment_seconds=min(
+                            self.embedding_config.min_segment_seconds, persona_minimum
+                        ),
+                    )
+                except ValueError as exc:
+                    skipped.append(
+                        OwnerPersonaSkip(
+                            recording_id,
+                            persona_index,
+                            speech_seconds,
+                            f"no usable speech for embedding — skipped ({exc})",
+                        )
+                    )
+                    continue
+                quality, activity_ratio, clipping_ratio = self._quality(stream, speech_seconds)
+                if (
+                    isinstance(self.repository, SpeakerRepository)
+                    and clipping_ratio > self.config.max_clipping_ratio
+                ):
+                    skipped.append(
+                        OwnerPersonaSkip(
+                            recording_id,
+                            persona_index,
+                            speech_seconds,
+                            f"clipping ratio {clipping_ratio:.4f} exceeds the limit — skipped",
+                        )
+                    )
+                    continue
+                personas.append(
+                    {
+                        "recording_id": recording_id,
+                        "persona_index": persona_index,
+                        "path": path,
+                        "embedding": query.centroid,
+                        "speech_seconds": speech_seconds,
+                        "quality": quality,
+                        "activity_ratio": activity_ratio,
+                        "clipping_ratio": clipping_ratio,
+                        "audio_hash": audio_hash,
+                    }
+                )
+                file_indexes.append(file_index)
+
+        if not personas:
+            return OwnerFolderReport(
+                owner_id=owner_id,
+                status="SKIPPED",
+                reference_count=0,
+                speech_duration_seconds=0.0,
+                skipped_personas=skipped,
+                warnings=[*warnings, "no usable speech in any recording of this folder"],
+            )
+
+        clusters = cluster_embeddings(
+            [persona["embedding"] for persona in personas],
+            similarity_threshold=self.config.owner_cluster_similarity,
+        )
+        owner_cluster = select_owner_cluster(
+            clusters,
+            file_indexes,
+            [persona["speech_seconds"] for persona in personas],
+        )
+        owner_members = sorted(clusters[owner_cluster])
+        for position, persona in enumerate(personas):
+            if position in owner_members:
+                continue
+            skipped.append(
+                OwnerPersonaSkip(
+                    persona["recording_id"],
+                    persona["persona_index"],
+                    persona["speech_seconds"],
+                    "speaker does not match the folder owner cluster — skipped",
+                )
+            )
+        owner_personas = [personas[position] for position in owner_members]
+        total_speech = sum(persona["speech_seconds"] for persona in owner_personas)
+        owner_cluster_recordings = len({file_indexes[position] for position in owner_members})
+        used_recordings: list[str] = []
+        for persona in owner_personas:
+            if persona["recording_id"] not in used_recordings:
+                used_recordings.append(persona["recording_id"])
+
+        if total_speech < self.config.min_total_speech_seconds:
+            warnings.append(
+                f"{total_speech:.3f}s owner speech is below the "
+                f"{self.config.min_total_speech_seconds:.3f}s minimum — skipped"
+            )
+            return OwnerFolderReport(
+                owner_id=owner_id,
+                status="SKIPPED",
+                reference_count=0,
+                speech_duration_seconds=total_speech,
+                used_recordings=used_recordings,
+                skipped_personas=skipped,
+                cluster_count=len(clusters),
+                owner_cluster_recordings=owner_cluster_recordings,
+                warnings=warnings,
+            )
+
+        name = display_name or owner_id
+        if isinstance(self.repository, SpeakerRepository) and self.config.aggregation in (
+            "multi_reference",
+            "sub_center",
+        ):
+            added = 0
+            for persona in owner_personas:
+                _, inserted = self.repository.add_reference(
+                    owner_id,
+                    name,
+                    self.embedder.model_key,
+                    persona["embedding"],
+                    audio_sha256=persona["audio_hash"],
+                    source_name=persona["path"].name,
+                    recording_id=persona["recording_id"],
+                    channel_index=0,
+                    speech_duration_seconds=persona["speech_seconds"],
+                    vad_activity_ratio=persona["activity_ratio"],
+                    snr_db=0.0,
+                    clipping_ratio=persona["clipping_ratio"],
+                    quality_score=persona["quality"],
+                    extraction_config=self.extraction_config,
+                    config_fingerprint=self.config_fingerprint,
+                    source_relative_path=(
+                        source_context.relative_path(persona["path"])
+                        if source_context is not None
+                        else None
+                    ),
+                    data_source_id=source_context.data_source_id if source_context else None,
+                    data_source_name=source_context.data_source_name if source_context else None,
+                )
+                added += int(inserted)
+            if added:
+                self.repository.select_active_references(
+                    owner_id,
+                    self.embedder.model_key,
+                    limit=self.config.max_active_references,
+                    quality_weight=self.config.quality_selection_weight,
+                    diversity_weight=self.config.diversity_selection_weight,
+                )
+            if rebuild_index and added:
+                self.rebuild_search_index()
+        else:
+            centroid = aggregate_embeddings(
+                [persona["embedding"] for persona in owner_personas],
+                [persona["speech_seconds"] for persona in owner_personas],
+            )
+            samples = [
+                (persona["path"].name, persona["audio_hash"], persona["speech_seconds"])
+                for persona in owner_personas
+            ]
+            if isinstance(self.repository, SpeakerRepository):
+                self.repository.upsert_profile(
+                    owner_id,
+                    name,
+                    self.embedder.model_key,
+                    centroid,
+                    len(owner_personas),
+                    samples,
+                    extraction_config=self.extraction_config,
+                    config_fingerprint=self.config_fingerprint,
+                )
+                self.repository.delete_references(owner_id, self.embedder.model_key)
+                if rebuild_index:
+                    self.rebuild_search_index()
+            else:
+                profile = self.repository.upsert_profile(
+                    owner_id,
+                    name,
+                    self.embedder.model_key,
+                    centroid,
+                    len(owner_personas),
+                    samples,
+                    extraction_config=self.extraction_config,
+                    config_fingerprint=self.config_fingerprint,
+                )
+                self.search.add_or_update(profile)
+                if hasattr(self.search, "revision"):
+                    self.search.revision = self.repository.catalog_revision
+                    self.search.save()
+
+        return OwnerFolderReport(
+            owner_id=owner_id,
+            status="ENROLLED",
+            reference_count=len(owner_personas),
+            speech_duration_seconds=total_speech,
+            used_recordings=used_recordings,
+            skipped_personas=skipped,
+            cluster_count=len(clusters),
+            owner_cluster_recordings=owner_cluster_recordings,
             warnings=warnings,
         )
 

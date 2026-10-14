@@ -24,6 +24,7 @@ from sa_app.record_filters import run_enrollment_overrides
 from sa_speaker.enrollment import (
     EnrollmentRunRecorder,
     enroll_batch,
+    enroll_owner_batch,
     entries_from_directory,
     entries_from_gsm_directory,
     filter_entries_by_phones,
@@ -169,6 +170,26 @@ def enroll_data_source(
         data_source_id=str(source["id"]),
         data_source_name=str(source.get("name") or ""),
     )
+
+    if source["sourceType"] == "folder" and source.get("folderLayout") == "owner":
+        inventory = registry.inventory(source_id)
+        available = [str(item["speakerId"]) for item in inventory]
+        selected = set(selected_speaker_ids(payload, available))
+        return serialize(
+            enroll_owner_batch(
+                enrollment,
+                Path(source["path"]),
+                speaker_pattern=registry.speaker_pattern(source_id),
+                selected_owners=selected or None,
+                progress_cb=lambda done, total, current: _checkpoint_update(
+                    handle, done, total, current
+                ),
+                recorder=recorder,
+                source_context=source_context,
+                run_settings=run_settings,
+                source_kind="data_source",
+            )
+        )
 
     if source["sourceType"] == "folder" and source.get("folderLayout") == "gsm":
         enrollment_config = config.enrollment
