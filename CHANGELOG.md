@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.21] - 2026-10-14
+
+- maint: Apply ruff format to the recent fix files. Formatting-only pass over the files touched by the Session 2 fixes: ruff check passed but ruff format wanted different line wrapping. No behavior change.
+
 ## [0.101.20] - 2026-10-14
 
 - docs: Document the WebSocket token-in-query tradeoff. The ?token= query parameter on /v1/stream is a deliberate browser-compatibility tradeoff: browsers cannot set headers on a WebSocket handshake. The documentation now states that query strings reach access and proxy logs, that logs must be treated as secret when auth is on, and that non-browser clients should send the Authorization header. Closes the last open S2-15 finding as a documented tradeoff.

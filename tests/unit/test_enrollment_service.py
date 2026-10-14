@@ -154,9 +154,7 @@ def test_enrollment_cache_separates_channels_of_the_same_file(tmp_path, monkeypa
     source.write_bytes(b"stereo")
     monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
 
-    result = service.enroll(
-        "CUSTOMER_001", [source, source], channel_indexes=[0, 1]
-    )
+    result = service.enroll("CUSTOMER_001", [source, source], channel_indexes=[0, 1])
 
     assert result.status == "ENROLLED"
     detected = [call.args[0].label for call in service.vad.detect.call_args_list]

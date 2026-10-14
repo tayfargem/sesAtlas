@@ -171,9 +171,7 @@ async def enroll(
             result = await run_in_threadpool(_enroll_new_person)
             return serialize({**asdict(result), "generatedId": True})
         result = await run_in_threadpool(
-            lambda: current_services(state).enrollment.enroll(
-                speaker_id, paths, effective_display
-            )
+            lambda: current_services(state).enrollment.enroll(speaker_id, paths, effective_display)
         )
         return serialize(result)
     finally:

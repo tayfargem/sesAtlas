@@ -82,9 +82,7 @@ def test_guard_ignores_a_corrupt_claim_file(tmp_path: Path):
     guard.release()
 
 
-def test_guard_loses_cleanly_when_another_starter_wins_the_reclaim(
-    tmp_path: Path, monkeypatch
-):
+def test_guard_loses_cleanly_when_another_starter_wins_the_reclaim(tmp_path: Path, monkeypatch):
     """B23 regression guard: reclaiming a stale claim must verify it still
     owns the file afterwards. Losing the race to another starter must refuse
     startup, not silently overwrite the winner's claim."""
