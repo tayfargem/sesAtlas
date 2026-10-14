@@ -329,7 +329,10 @@ HTTP middleware never runs for WebSocket connections, so the stream applies the 
 itself. With `api.auth_required: true` the handshake must carry
 `Authorization: Bearer <token>` or a `?token=<token>` query parameter (browsers cannot set
 headers on a WebSocket handshake); an unauthorized socket is answered with one
-`{"type":"error","error":"UNAUTHORIZED"}` message and closed with code `4401`. Each
+`{"type":"error","error":"UNAUTHORIZED"}` message and closed with code `4401`. The query
+form is a deliberate tradeoff for browser clients: query strings are recorded in access and
+proxy logs, so with authentication on, treat the server's access logs as secret and have
+non-browser clients send the `Authorization` header instead. Each
 connection also counts against the per-IP rate limit (`api.rate_limit_requests`); a limited
 socket receives `{"type":"error","error":"RATE_LIMITED","retryAfterSeconds":…}` and close
 code `4429`.
