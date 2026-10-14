@@ -128,12 +128,15 @@ calibration fingerprint omits two score-scale settings (fixed — guards:
 connection leaked on
 `OperationalError` (fixed by later work, re-verified 2026-10-14).
 
-### 🟢 S2-15 API minor batch
+### 🟢 S2-15 API minor batch — FIXED
 
 Job stop/pause TOCTOU (fixed by later work, re-verified 2026-10-14); unreaped
 worker on timeout (fixed — guard: `test_kill_reaps_the_child_process`); LRU
 eviction resets limited clients' windows (fixed by later work, re-verified
-2026-10-14); `?token=` in access logs; `InstanceGuard` check-then-write (fixed
+2026-10-14); `?token=` in access logs (accepted as a documented browser
+tradeoff — the header stays available to non-browser clients, and log
+sensitivity is now stated in api-and-ui.md); `InstanceGuard` check-then-write
+(fixed
 — guard: `test_guard_loses_cleanly_when_another_starter_wins_the_reclaim`);
 `Accept-Ranges` advertised but unimplemented (fixed by the Starlette upgrade —
 FileResponse serves real 206/Content-Range, verified live 2026-10-14);
