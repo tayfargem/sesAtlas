@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.14] - 2026-10-14
+
+- fix: Bound the decision audit tail read to a growing window. DecisionAuditLog.tail() loaded the whole audit file into memory per request. It now reads a 256 KiB tail window, drops a line cut by the seek, and doubles the window only when it held fewer records than requested. Regression guards test_tail_reads_a_bounded_window_not_the_whole_file and test_tail_drops_a_line_cut_by_the_window_boundary.
+
 ## [0.101.13] - 2026-10-14
 
 - fix: Map storage-level OSErrors to 503 instead of 422. Every OSError reached clients as 422, presenting server-side faults (disk full, read-only filesystem, fd exhaustion, broken permissions) as client errors. The handler now splits on errno: storage faults answer 503 SERVICE_UNAVAILABLE, path-shape errors stay 422. Regression guard test_storage_os_errors_map_to_503_and_path_errors_to_422. Also closes the Accept-Ranges finding: the Starlette upgrade made FileResponse serve real 206/Content-Range responses (verified live).

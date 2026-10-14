@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,6 +26,10 @@ logger = logging.getLogger("sa_app.api.decision_audit")
 
 class DecisionAuditLog:
     """Append-only JSONL decision log; one line per identity decision."""
+
+    #: Bytes read per tail() attempt; widened only when it holds fewer
+    #: records than requested.
+    _TAIL_BYTES = 256 * 1024
 
     def __init__(self, path: Path) -> None:
         self._path = path
@@ -56,15 +61,39 @@ class DecisionAuditLog:
                 logger.exception("decision audit write failed path=%s", self._path)
 
     def tail(self, limit: int = 50) -> list[dict[str, Any]]:
-        """The newest ``limit`` records, newest first; unreadable lines are skipped."""
+        """The newest ``limit`` records, newest first; unreadable lines are skipped.
+
+        Reads a bounded tail window and only widens it (doubling) when it held
+        fewer records than requested, so a large audit log costs a small read
+        instead of a full load into memory.
+        """
         try:
-            lines = self._path.read_text(encoding="utf-8").splitlines()
+            size = self._path.stat().st_size
         except OSError:
             return []
+        window = self._TAIL_BYTES
+        while True:
+            records = self._read_tail_records(window)
+            if len(records) >= limit or window >= size:
+                return records[:limit]
+            window *= 2
+
+    def _read_tail_records(self, window: int) -> list[dict[str, Any]]:
+        try:
+            with self._path.open("rb") as handle:
+                handle.seek(0, os.SEEK_END)
+                size = handle.tell()
+                start = max(0, size - window)
+                handle.seek(start)
+                chunk = handle.read().decode("utf-8", errors="replace")
+        except OSError:
+            return []
+        lines = chunk.splitlines()
+        if start > 0 and lines:
+            # The seek can cut the first line mid-record; drop it.
+            lines = lines[1:]
         records: list[dict[str, Any]] = []
         for line in reversed(lines):
-            if len(records) >= limit:
-                break
             try:
                 item = json.loads(line)
             except ValueError:

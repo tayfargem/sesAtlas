@@ -33,6 +33,44 @@ def test_tail_skips_corrupt_lines_and_missing_files(tmp_path: Path):
     assert [item["decision"] for item in log.tail(5)] == ["UNKNOWN"]
 
 
+def test_tail_reads_a_bounded_window_not_the_whole_file(tmp_path: Path, monkeypatch):
+    log = DecisionAuditLog(tmp_path / "decisions.jsonl")
+    total = 3_000
+    for index in range(total):
+        log.record({"operation": "verify", "decision": f"D{index}", "pad": "x" * 64})
+    assert log.path.stat().st_size > 2 * DecisionAuditLog._TAIL_BYTES
+
+    def forbidden(self, *args, **kwargs):
+        raise AssertionError("tail() must not read the whole file into memory")
+
+    monkeypatch.setattr(Path, "read_text", forbidden)
+
+    newest = log.tail(5)
+    assert [item["decision"] for item in newest] == [f"D{total - 1 - i}" for i in range(5)]
+
+    # A limit beyond one window still widens the read and returns everything.
+    every = log.tail(total)
+    assert len(every) == total
+    assert every[0]["decision"] == f"D{total - 1}"
+
+
+def test_tail_drops_a_line_cut_by_the_window_boundary(tmp_path: Path, monkeypatch):
+    lines = [
+        json.dumps({"operation": "verify", "decision": f"D{index}", "pad": "p" * 80}) + "\n"
+        for index in range(5)
+    ]
+    log = DecisionAuditLog(tmp_path / "decisions.jsonl")
+    log.path.write_text("".join(lines), encoding="utf-8")
+
+    # A window that ends inside the fourth line: the cut fragment must be
+    # dropped instead of surfacing as a corrupt or truncated record.
+    window = len(lines[-1]) + 20
+    monkeypatch.setattr(DecisionAuditLog, "_TAIL_BYTES", window)
+
+    records = log.tail(1)
+    assert records == [json.loads(lines[-1])]
+
+
 def test_record_decision_is_a_no_op_without_a_log_and_rounds_scores(tmp_path: Path):
     # Auditing disabled: no log instance, nothing raised, nothing written.
     record_decision(
