@@ -149,7 +149,8 @@ growth (fixed — guard:
 `current_services()` on the event loop (fixed — guard:
 `test_async_enrollment_resolves_services_off_the_event_loop`); `/ready` leaks
 exception text (fixed — guard: `test_ready_does_not_leak_exception_text`);
-422-vs-404 inconsistency for unknown sources.
+422-vs-404 inconsistency for unknown sources (fixed — guard:
+`test_unknown_source_id_is_404_across_routers`).
 
 ### 🟢 S2-16 App-core minor batch — FIXED
 

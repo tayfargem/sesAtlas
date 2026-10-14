@@ -134,7 +134,11 @@ def resolve_batch_entries(
             registered = data_sources.get(source_id)
             ensure_allowed_data_path(registered["path"])
             resolved = [data_sources.resolve_audio(source_id, str(item)) for item in raw_paths]
-        except (KeyError, OSError, ValueError) as exc:
+        except KeyError as exc:
+            # Unknown source id: the same condition the data-source router
+            # answers with 404.
+            raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
+        except (OSError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         root = Path(registered["path"]).resolve()
         return [(str(path.relative_to(root)).replace("\\", "/"), path) for path in resolved]

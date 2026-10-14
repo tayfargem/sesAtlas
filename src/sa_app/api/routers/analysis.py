@@ -200,7 +200,10 @@ def process_data_source_audio(
             speaker_id=str(payload.get("speakerId") or "").strip() or None,
             handle=handle,
         )
-    except (KeyError, OSError, SpeakerRecognitionError, ValueError) as exc:
+    except KeyError as exc:
+        handle.fail(str(exc))
+        raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
+    except (OSError, SpeakerRecognitionError, ValueError) as exc:
         handle.fail(str(exc))
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:

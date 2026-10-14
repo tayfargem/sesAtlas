@@ -458,8 +458,10 @@ def enroll_from_data_source(
             payload,
             handle,
         )
+    except KeyError as exc:
+        handle.fail(str(exc))
+        raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
     except (
-        KeyError,
         OSError,
         SpeakerRecognitionError,
         ValueError,
