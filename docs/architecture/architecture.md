@@ -28,14 +28,14 @@ sa_core  →  (no other sa_* package)
 | `sa_speaker`  | Speaker engine: `embedding`, `search`, `matching`, `calibration`, `identification`, `enrollment`, `persistence`, result types (`types.py`), configuration sections (`config.py`) and the `SpeakerEngine` facade class in `speaker_engine.py` | Moved |
 | `sa_stt`      | Speech-to-text: the engine ABC, provider adapters, the artifact-writing service, the `stt` configuration section | Moved |
 | `sa_emotion`  | Acoustic emotion and sentiment: the engine ABC, Emotion2Vec/fake analyzers, the window service, result types (`types.py`), the `emotion` configuration section | Moved |
-| `sa_tts`      | Text-to-speech: only the `TTSConfig` section and the package document; the productization is the next phase in `docs/plans/tts.md` | Placeholder (the scope-boundary test already applies) |
+| `sa_tts`      | Text-to-speech: the engine ABC, the `antalia-mini` (Antalia-2 Mini) adapter, the artifact-writing service, the `tts` configuration section | Moved |
 
 The order below explains the layers and today's target packages together:
 
 1. `config/`: YAML loading and Pydantic validation. Sections are owned per package:
    `sa_core.config.models` (shared), `sa_speaker.config`, `sa_emotion.config`,
-   `sa_stt.config`; `sa_app/config/assembly.py` joins them all in `ApplicationConfig`,
-   `sa_app/config/loader.py` reads the YAML.
+   `sa_stt.config`, `sa_tts.config`; `sa_app/config/assembly.py` joins them all in
+   `ApplicationConfig`, `sa_app/config/loader.py` reads the YAML.
 2. `domain/`: audio, segment, candidate and result data models (`sa_core/types` +
    `sa_speaker/types` + `sa_emotion/types`).
 3. `audio/`: file reading, duration limits, resampling and the channel decision

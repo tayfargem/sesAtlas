@@ -40,18 +40,24 @@ from sa_app.orchestration.services import ApplicationServices, create_services
 from sa_core.exceptions import InvalidAudioError, ModelUnavailableError
 from sa_core.utils.request_context import request_id_context
 
-from .serializers import processing_payload, serialize, transcription_payload
+from .serializers import (
+    processing_payload,
+    serialize,
+    synthesis_payload,
+    transcription_payload,
+)
 
 
 def run_operation(
     operation: str,
     runtime: ApplicationServices,
-    path: str | Path,
+    path: str | Path | None = None,
     *,
     metric: str | None = None,
     speaker_id: str | None = None,
     filename: str | None = None,
     include_embedding: bool = False,
+    text: str | None = None,
 ) -> dict[str, Any]:
     """Run one analysis operation and return a JSON-safe response payload.
 
@@ -60,6 +66,13 @@ def run_operation(
     """
     if isinstance(path, str):
         path = Path(path)
+    if operation == "synthesize":
+        if runtime.synthesis is None:
+            raise ModelUnavailableError("Speech synthesis is disabled")
+        speech_result, speech_artifacts = runtime.synthesis.synthesize(text or "")
+        return synthesis_payload(speech_result, speech_artifacts)
+    if path is None:
+        raise ValueError(f"Operation {operation} requires an audio path")
     if operation == "identify_metrics":
         results = runtime.pipeline.identify_metrics(path, ["hybrid", "cosine", "l2", "hamming"])
         return {"results": serialize(results)}
@@ -169,6 +182,7 @@ def _serve_one(runtime: ApplicationServices, line: str) -> dict[str, Any]:
             speaker_id=envelope.get("speakerId"),
             filename=envelope.get("filename"),
             include_embedding=bool(envelope.get("includeEmbedding", False)),
+            text=envelope.get("text"),
         )
         return {"ok": True, "payload": payload}
     except Exception as exc:  # noqa: BLE001 - the parent maps every failure mode

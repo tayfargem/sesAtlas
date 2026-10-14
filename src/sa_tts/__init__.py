@@ -1,23 +1,30 @@
-"""Speech synthesis engine (reserved slot; no implementation yet).
+"""Speech-synthesis engine.
 
-This package is a deliberate hole in the engine layout, not an oversight. The
-split gives speech synthesis a home of its own so that `sa_app` never has to
-grow a TTS branch, and so the boundary rules already apply to it from day one.
-Only the typed configuration section exists so operators can see and validate
-the contract before any runtime exists.
+This package owns the optional Turkish text-to-speech backend. The heavy model
+runtime is `antalia-mini` (Antalia-2 Mini), an Apache-2.0 package that is imported
+lazily only when synthesis actually runs, so importing `sa_tts` and building the
+application work with the backend absent.
 
-The design that will be implemented here is
-[`docs/plans/tts.md`](../docs/plans/tts.md): one supervised child process per
-request, a dedicated Python environment for the heavy synthesis runtime, and
-local artifacts only. That work is a separate feature phase; nothing in this
-package synthesizes audio yet, and no route exposes it.
+The engine is documented in `docs/engines/text-to-speech.md`: the model runs
+inside the shared supervised subprocess inference executor, so a native crash
+can never take down the API worker, and outputs are local artifacts labelled as
+synthetic speech.
 
-Like every engine, `sa_tts` may import only `sa_core`. It is already covered by
+Like every engine, `sa_tts` may import only `sa_core`. It is covered by
 `tests/unit/test_architecture_boundaries.py` and
-`tests/unit/test_engine_import_isolation.py`, so the first runtime added here
-cannot quietly depend on the host layer or on a web framework.
+`tests/unit/test_engine_import_isolation.py`, so the runtime added here cannot
+quietly depend on the host layer or on a web framework.
 """
 
+from .base import SynthesisResult, TurkishTTSEngine
 from .config import TTSConfig
+from .factory import create_synthesis_service
+from .service import SynthesisService
 
-__all__ = ["TTSConfig"]
+__all__ = [
+    "SynthesisResult",
+    "SynthesisService",
+    "TTSConfig",
+    "TurkishTTSEngine",
+    "create_synthesis_service",
+]

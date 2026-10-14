@@ -44,8 +44,10 @@ from sa_app.api.benchmark_runs import (
     run_builtin_smoke_benchmark,
 )
 from sa_app.api.helpers import ensure_allowed_data_path
+from sa_app.api.inference_executor import InferenceRequest
 from sa_app.api.jobs import JobBusyError
 from sa_app.api.playback import audio_media_type
+from sa_app.api.runtime import run_inference, with_playback
 from sa_app.api.serializers import serialize, serialize_reference
 from sa_app.api.source_inventory import available_data_sources, directory_entries
 from sa_app.api.workflows import (
@@ -84,7 +86,13 @@ from sa_app.ui.i18n import (
     translate,
     translator,
 )
-from sa_core.exceptions import EnrollmentValidationError, SpeakerNotFoundError
+from sa_core.exceptions import (
+    EnrollmentValidationError,
+    ModelUnavailableError,
+    SpeakerNotFoundError,
+    SpeakerRecognitionError,
+    SynthesisBusyError,
+)
 from sa_speaker.config import compute_fingerprint, extract_extraction_config
 from sa_speaker.enrollment.coherence import build_coherence_report, extraction_config_diff
 from sa_speaker.enrollment.dedup import DuplicateCluster, detect_duplicates, merge_cluster
@@ -139,6 +147,7 @@ _NAV_ITEMS = (
     NavItem("enroll", "/ui/enroll", "shell.nav.enroll", "person"),
     NavItem("analyze", "/ui/analyze", "shell.nav.analyze", "waveform"),
     NavItem("stt", "/ui/analyze?operation=transcribe", "shell.nav.stt", "captions"),
+    NavItem("tts", "/ui/tts", "shell.nav.tts", "sound"),
     NavItem("emotion", "/ui/analyze?operation=emotion", "shell.nav.emotion", "smiley"),
     NavItem("source-analysis", "/ui/source-analysis", "shell.nav.source_analysis", "chart"),
     NavItem("jobs", "/ui/jobs", "shell.nav.jobs", "queue"),
@@ -1953,6 +1962,90 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
 @router.get("/ui/source-analysis", response_class=HTMLResponse, include_in_schema=False)
 def source_analysis_ui(request: Request):
     return _source_analysis_page(request)
+
+
+def _tts_context(
+    request: Request,
+    *,
+    text: str = "",
+    error: str | None = None,
+    payload: dict[str, Any] | None = None,
+    audio_url: str | None = None,
+    artifact_path: str | None = None,
+) -> dict[str, Any]:
+    values = _context(request, "tts")
+    values.update(
+        tts_enabled=bool(request.app.state.service_state.config.tts.enabled),
+        tts_max_characters=request.app.state.service_state.config.tts.max_characters,
+        tts_text=text,
+        tts_error=error,
+        tts_result=(payload or {}).get("synthesis"),
+        tts_audio_url=audio_url,
+        tts_artifact_path=artifact_path,
+    )
+    return values
+
+
+def _tts_response(
+    request: Request,
+    *,
+    text: str = "",
+    error: str | None = None,
+    payload: dict[str, Any] | None = None,
+    audio_url: str | None = None,
+    artifact_path: str | None = None,
+    status_code: int = 200,
+):
+    """Render the synthesis page, or its result region alone for an HTMX form."""
+    context = _tts_context(
+        request,
+        text=text,
+        error=error,
+        payload=payload,
+        audio_url=audio_url,
+        artifact_path=artifact_path,
+    )
+    name = "partials/tts_result.html" if request.headers.get("HX-Request") else "tts.html"
+    return templates.TemplateResponse(
+        request=request, name=name, context=context, status_code=status_code
+    )
+
+
+@router.get("/ui/tts", response_class=HTMLResponse, include_in_schema=False)
+def tts_ui(request: Request):
+    """Standalone synthesis page: text in, labelled synthetic audio out."""
+    return _tts_response(request)
+
+
+@router.post("/ui/tts", response_class=HTMLResponse, include_in_schema=False)
+async def synthesize_ui(request: Request, text: Annotated[str, Form()] = ""):
+    state = request.app.state.service_state
+    if not state.config.tts.enabled:
+        return _tts_response(
+            request, text=text, error=_msg(request, "tts.error.disabled"), status_code=503
+        )
+    try:
+        payload = await run_in_threadpool(
+            run_inference,
+            state,
+            request.app.state.job_manager,
+            InferenceRequest(operation="synthesize", path="", text=text),
+        )
+    except SynthesisBusyError as exc:
+        return _tts_response(request, text=text, error=str(exc), status_code=409)
+    except ModelUnavailableError as exc:
+        return _tts_response(request, text=text, error=str(exc), status_code=503)
+    except SpeakerRecognitionError as exc:
+        return _tts_response(request, text=text, error=str(exc), status_code=422)
+    audio_file = state.config.tts.output_directory / payload["artifacts"]["audioPath"]
+    payload = with_playback(request.app.state.playback, payload, audio_file)
+    return _tts_response(
+        request,
+        text=text,
+        payload=payload,
+        audio_url=f"/v1/playback/{payload['playbackToken']}",
+        artifact_path=payload["artifacts"]["audioPath"],
+    )
 
 
 @router.get("/ui/jobs", response_class=HTMLResponse, include_in_schema=False)

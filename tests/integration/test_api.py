@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
 from sa_stt import STTResult, TranscriptionService, TranscriptSegment
+from sa_tts import SynthesisResult, SynthesisService, TurkishTTSEngine
 
 
 class StubSTTEngine:
@@ -17,6 +18,25 @@ class StubSTTEngine:
             segments=[TranscriptSegment(0.0, 0.5, "Deneme metni.")],
             processing_time_seconds=0.01,
             model_name="stub-tr",
+        )
+
+
+class StubTTSEngine(TurkishTTSEngine):
+    def synthesize(self, text, destination):
+        destination.write_bytes(b"RIFFstub")
+        return SynthesisResult(
+            text=text,
+            normalized_text=text.lower(),
+            model_name="cloud0day3/antalia-mini",
+            model_revision="stub-rev",
+            variant="fp32",
+            sample_rate=48000,
+            duration_seconds=0.5,
+            processing_time_seconds=0.01,
+            seed=1,
+            steps=8,
+            cfg=2.0,
+            speed=0.95,
         )
 
 
@@ -413,6 +433,37 @@ def test_transcription_endpoint_returns_and_persists_result(demo_config, tone_fa
     transcripts = list((tmp_path / "transcripts").glob("*/*/transcript.txt"))
     assert len(transcripts) == 1
     assert transcripts[0].read_text(encoding="utf-8") == "Deneme metni.\n"
+
+
+def test_synthesis_endpoint_returns_audio_and_retains_playback(demo_config, tmp_path):
+    demo_config.tts.output_directory = tmp_path / "speech"
+    app = create_app(demo_config)
+    app.state.service_state.get().synthesis = SynthesisService(StubTTSEngine(), tmp_path / "speech")
+
+    with TestClient(app) as client:
+        response = client.post("/v1/synthesize", json={"text": "Merhaba dünya"})
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["synthesis"]["text"] == "Merhaba dünya"
+    assert payload["synthesis"]["modelName"] == "cloud0day3/antalia-mini"
+    assert payload["synthesis"]["synthetic"] is True
+    assert payload["artifacts"]["audioPath"].endswith("/speech.wav")
+    assert "playbackToken" in payload
+
+    wavs = list((tmp_path / "speech").glob("*/*/speech.wav"))
+    assert len(wavs) == 1
+    metadata = list((tmp_path / "speech").glob("*/*/result.json"))
+    assert len(metadata) == 1
+    assert '"synthetic": true' in metadata[0].read_text(encoding="utf-8")
+
+
+def test_synthesis_endpoint_is_unavailable_when_disabled(demo_config):
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        response = client.post("/v1/synthesize", json={"text": "Merhaba"})
+
+    assert response.status_code == 503
 
 
 def test_save_configuration_applies_to_session_and_persists(monkeypatch, tmp_path, demo_config):

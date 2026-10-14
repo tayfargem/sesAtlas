@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sesatlas-poc"
-version = "0.100.1"
+version = "0.101.0"
 description = "SesAtlas speaker recognition and voice analysis platform"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
@@ -46,6 +46,9 @@ stt-wav2vec = [
 ]
 stt-noisy = [
   "torch>=2.5,<3", "transformers>=4.40,<6", "accelerate>=1.0,<2",
+]
+tts = [
+  "torch>=2.5,<3", "antalia-mini==1.0.1", "huggingface-hub>=0.30,<2",
 ]
 benchmark = ["psutil>=6,<8", "pyannote.metrics>=3.2,<4"]
 dev = [
@@ -114,6 +117,7 @@ check_untyped_defs = true
 
 [[tool.mypy.overrides]]
 module = [
+  "antalia_mini", "antalia_mini.*",
   "faiss", "faster_whisper.*", "funasr.*", "models_utils", "modelscope.*", "onnxruntime.*", "pyannote.*",
   "psutil", "scipy.*", "sherpa_onnx.*", "silero_vad.*", "soundfile",
   "speechbrain.*", "torch.*", "torchaudio.*", "transformers.*",

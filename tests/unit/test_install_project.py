@@ -69,6 +69,14 @@ def test_invalid_model_selection_is_rejected():
         script.main(["--skip-hooks", "--skip-dependencies", "--models", "moving-latest"])
 
 
+def test_tts_model_group_resolves_to_antalia_mini():
+    script = load_install_script()
+
+    assert script.resolve_models("tts") == ("antalia_mini",)
+    # The default installation must not pull the optional TTS snapshot.
+    assert "antalia_mini" not in script.resolve_models("default")
+
+
 def test_optional_stt_type_imports_do_not_require_model_extras():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     wheel = project["tool"]["hatch"]["build"]["targets"]["wheel"]

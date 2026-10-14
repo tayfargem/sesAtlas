@@ -22,4 +22,5 @@ ALGORITHM_VERSIONS: Final[dict[str, str]] = {
     "enrollment": module_version(2),
     "emotion": module_version(1),
     "transcription": module_version(1),
+    "synthesis": module_version(1),
 }

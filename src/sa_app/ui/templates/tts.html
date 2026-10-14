@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}SesAtlas · {{ t('shell.nav.tts') }}{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">{{ t('tts.eyebrow') }}</p>
+    <h1>{{ t('tts.title') }}</h1>
+    <p class="lede">{{ t('tts.lede') }}</p>
+  </div>
+</section>
+
+<section class="card" aria-label="{{ t('tts.title') }}">
+  {% if not tts_enabled %}
+    <div class="empty-state" role="status">
+      <h2>{{ t('tts.disabled.title') }}</h2>
+      <p>{{ t('tts.disabled.help') }}</p>
+      {% if tts_error %}<div class="notice error" role="alert">{{ tts_error }}</div>{% endif %}
+    </div>
+  {% else %}
+    <form hx-post="/ui/tts" hx-target="#tts-result" hx-swap="innerHTML"
+          hx-indicator="#tts-progress" method="post" action="/ui/tts">
+      <label for="tts-text">{{ t('tts.form.label') }}</label>
+      <textarea id="tts-text" name="text" rows="5" maxlength="{{ tts_max_characters }}"
+                required data-count-template="{{ t('tts.count') }}"
+                data-count-target="#tts-count">{{ tts_text }}</textarea>
+      <p id="tts-count" class="muted" aria-live="polite"></p>
+      <p class="muted">{{ t('tts.form.help') }}</p>
+      <button class="button" type="submit">{{ t('tts.form.submit') }}</button>
+      <span id="tts-progress" class="htmx-indicator muted"
+            aria-live="polite">{{ t('tts.form.busy') }}</span>
+    </form>
+    <div id="tts-result" aria-live="polite">
+      {% include "partials/tts_result.html" %}
+    </div>
+  {% endif %}
+</section>
+
+{% if tts_enabled %}
+<script>
+  (function () {
+    var area = document.getElementById('tts-text');
+    if (!area) return;
+    var out = document.querySelector(area.dataset.countTarget);
+    var template = area.dataset.countTemplate || '{count} / {max}';
+    function update() {
+      if (out) {
+        out.textContent = template
+          .replace('{count}', area.value.length)
+          .replace('{max}', area.maxLength);
+      }
+    }
+    area.addEventListener('input', update);
+    update();
+  })();
+</script>
+{% endif %}
+{% endblock %}

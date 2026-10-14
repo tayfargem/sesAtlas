@@ -22,6 +22,7 @@ from sa_speaker.persistence import SpeakerRepository
 from sa_speaker.search.base import SpeakerSearchBackend
 from sa_speaker.speaker_engine import SpeakerEngine, create_speaker_engine
 from sa_stt import TranscriptionService, create_transcription_service
+from sa_tts import SynthesisService, create_synthesis_service
 
 
 @dataclass(slots=True)
@@ -34,6 +35,7 @@ class ApplicationServices:
     enrollment: EnrollmentService
     emotion: EmotionAnalysisService | None = None
     transcription: TranscriptionService | None = None
+    synthesis: SynthesisService | None = None
 
     def close(self) -> None:
         self.repository.close()
@@ -48,6 +50,7 @@ def create_services(
     )
     emotion = create_emotion_service(config) if config.emotion.enabled else None
     transcription = create_transcription_service(config.stt) if config.stt.enabled else None
+    synthesis = create_synthesis_service(config.tts) if config.tts.enabled else None
     if engine.search is None or engine.enrollment is None:
         raise SpeakerRecognitionError(
             "create_speaker_engine must return an engine with a search backend and an "
@@ -62,4 +65,5 @@ def create_services(
         enrollment=engine.enrollment,
         emotion=emotion,
         transcription=transcription,
+        synthesis=synthesis,
     )

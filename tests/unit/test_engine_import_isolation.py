@@ -34,6 +34,8 @@ BLOCKED = (
     "speechbrain",
     "transformers",
     "silero_vad",
+    "antalia_mini",
+    "cmudict",
     "fastapi",
     "uvicorn",
     "jinja2",

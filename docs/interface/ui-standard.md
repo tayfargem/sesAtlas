@@ -180,9 +180,10 @@ persisted choice.
   so a vendoring step must include htmx and Alpine as well, not just the optional
   wavesurfer/Chart enhancements. This widens the vendoring step and must be
   answered before it starts.
-- **Call-center surfaces** (call pool, NetGSM ingestion, live transcription UI, TTS lab)
+- **Call-center surfaces** (call pool, NetGSM ingestion, live transcription UI, a richer TTS lab)
   are gated on backend work and owner answers. They are not UI-only tasks and are tracked
-  in [../plans/TODO.md](../plans/TODO.md) and [../plans/tts.md](../plans/tts.md), not here.
+  in [../plans/TODO.md](../plans/TODO.md), not here. (The core text-to-speech screen shipped as
+  `/ui/tts` and is documented in [api-and-ui.md](api-and-ui.md).)
 
 **Decided since:** primary navigation is a fixed left panel (`0.63.0`); since `0.69.0` it is
 the shell's only chrome, carrying the brand, the live job/readiness status, the language

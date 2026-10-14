@@ -21,6 +21,8 @@ from sa_core.exceptions import (
     SearchIndexMismatchError,
     SpeakerNotFoundError,
     SpeakerRecognitionError,
+    SynthesisBusyError,
+    SynthesisError,
     TranscriptionError,
 )
 
@@ -82,7 +84,9 @@ def register_handlers(app: FastAPI) -> None:
             status = 404
         elif isinstance(exc, ModelUnavailableError | DiarizationError):
             status = 503
-        elif isinstance(exc, SearchIndexMismatchError | EmbeddingDimensionMismatchError):
+        elif isinstance(
+            exc, SearchIndexMismatchError | EmbeddingDimensionMismatchError | SynthesisBusyError
+        ):
             status = 409
         elif isinstance(
             exc,
@@ -90,7 +94,8 @@ def register_handlers(app: FastAPI) -> None:
             | NoSpeechDetectedError
             | EnrollmentValidationError
             | EmotionAnalysisError
-            | TranscriptionError,
+            | TranscriptionError
+            | SynthesisError,
         ):
             status = 422
         else:

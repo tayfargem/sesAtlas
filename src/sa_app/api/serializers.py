@@ -75,3 +75,7 @@ def processing_payload(result: Any, emotion: Any | None = None) -> dict[str, Any
 
 def transcription_payload(result: Any, artifacts: dict[str, str]) -> dict[str, Any]:
     return {"transcript": serialize(result), "artifacts": artifacts}
+
+
+def synthesis_payload(result: Any, artifacts: dict[str, str]) -> dict[str, Any]:
+    return {"synthesis": serialize(result), "artifacts": artifacts}
