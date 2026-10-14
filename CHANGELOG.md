@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.18] - 2026-10-14
+
+- fix: Keep readiness failures out of the auth-exempt response body. /ready returned str(exc) to unauthenticated clients, leaking paths and driver details. The failure is now logged server-side and the 503 answers with a generic detail. Regression guard test_ready_does_not_leak_exception_text.
+
 ## [0.101.17] - 2026-10-14
 
 - fix: Resolve enrollment services inside the threadpool worker. The async enroll endpoints called current_services() on the event loop, so the first request blocked every other request for the duration of the model load. Services now resolve inside the run_in_threadpool call in /v1/enrollment, /v1/enrollment/batch and /v1/enrollment/recording. Regression guard test_async_enrollment_resolves_services_off_the_event_loop.

@@ -1,6 +1,6 @@
 # Test Coverage Report
 
-Generated: 2026-10-14 18:20 (local) — line coverage, worst first within each group.
+Generated: 2026-10-14 18:26 (local) — line coverage, worst first within each group.
 Branch-aware total: 83.9%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
@@ -9,14 +9,14 @@ Overall line coverage per package:
 
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| sa_app | 5663 | 6716 | 84.3% |
+| sa_app | 5668 | 6719 | 84.4% |
 | sa_stt | 171 | 195 | 87.7% |
 | sa_emotion | 249 | 283 | 88.0% |
 | sa_speaker | 3234 | 3656 | 88.5% |
 | sa_core | 659 | 703 | 93.7% |
 | sa_tts | 164 | 170 | 96.5% |
 
-## sa_app — 84.3%
+## sa_app — 84.4%
 
 ### cli — 61.1%
 
@@ -34,7 +34,7 @@ Overall line coverage per package:
 | api/routers/analysis.py | 262 | 327 | 80.1% |
 | api/routers/speakers.py | 194 | 218 | 89.0% |
 | api/routers/sources.py | 178 | 200 | 89.0% |
-| api/routers/system.py | 134 | 150 | 89.3% |
+| api/routers/system.py | 139 | 153 | 90.8% |
 | api/routers/audit.py | 11 | 12 | 91.7% |
 | api/routers/__init__.py | 0 | 0 | 100.0% |
 | api/routers/playback.py | 20 | 20 | 100.0% |

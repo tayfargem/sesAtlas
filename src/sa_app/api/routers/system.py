@@ -6,6 +6,7 @@ composition root, matching the other routers under ``sa_app/api/routers/``.
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
@@ -36,6 +37,8 @@ from sa_app.resources import (
 from sa_app.versions import ALGORITHM_VERSIONS
 from sa_core.utils.device import resolve_device
 from sa_speaker.embedding.registry import known_embedding_models
+
+logger = logging.getLogger("sa_app.api.routers.system")
 
 router = APIRouter()
 
@@ -153,10 +156,16 @@ def ready(request: Request):
                 "stt": current.stt.model if runtime.transcription is not None else "disabled",
             },
         }
-    except Exception as exc:
+    except Exception:
+        # /ready is auth-exempt: raw exception text (paths, driver details)
+        # stays in the server log, not in an unauthenticated response body.
+        logger.exception("readiness check failed")
         return JSONResponse(
             status_code=503,
-            content={"status": "not_ready", "detail": str(exc)},
+            content={
+                "status": "not_ready",
+                "detail": "A component failed its readiness check; see the server log",
+            },
         )
 
 
