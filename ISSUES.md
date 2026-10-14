@@ -130,9 +130,15 @@ connection leaked on
 
 ### 🟢 S2-15 API minor batch
 
-Job stop/pause TOCTOU; unreaped worker on timeout; LRU eviction resets limited
-clients' windows; `?token=` in access logs; `InstanceGuard` check-then-write;
-`Accept-Ranges` advertised but unimplemented; `OSError`→422 mapping; audit
+Job stop/pause TOCTOU (fixed by later work, re-verified 2026-10-14); unreaped
+worker on timeout (fixed — guard: `test_kill_reaps_the_child_process`); LRU
+eviction resets limited clients' windows (fixed by later work, re-verified
+2026-10-14); `?token=` in access logs; `InstanceGuard` check-then-write (fixed
+— guard: `test_guard_loses_cleanly_when_another_starter_wins_the_reclaim`);
+`Accept-Ranges` advertised but unimplemented (fixed by the Starlette upgrade —
+FileResponse serves real 206/Content-Range, verified live 2026-10-14);
+`OSError`→422 mapping (fixed — storage faults now 503; guard:
+`test_storage_os_errors_map_to_503_and_path_errors_to_422`); audit
 `tail()` reads the whole file; `jobs.db` unbounded growth; CWD-relative
 `gsm-analyze` CSV; `current_services()` on the event loop; `/ready` leaks
 exception text; 422-vs-404 inconsistency for unknown sources.

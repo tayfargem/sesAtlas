@@ -1,5 +1,6 @@
 """Centralized exception-to-HTTP mapping for API."""
 
+import errno
 import sqlite3
 from typing import Any, Final
 
@@ -111,7 +112,24 @@ def register_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(OSError)
     async def os_error_handler(_: Request, exc: OSError) -> JSONResponse:
-        return JSONResponse(status_code=422, content={"error": "OSError", "detail": str(exc)})
+        # Storage-level faults (disk full, read-only filesystem, fd exhaustion,
+        # broken permissions on the server's own files) are the server's
+        # problem even when they surface as OSError; a client retrying a valid
+        # request later must see 503, not a client error.
+        if exc.errno in {
+            errno.EACCES,
+            errno.EDQUOT,
+            errno.EIO,
+            errno.EMFILE,
+            errno.ENFILE,
+            errno.ENOSPC,
+            errno.EPERM,
+            errno.EROFS,
+        }:
+            status = 503
+        else:
+            status = 422
+        return JSONResponse(status_code=status, content={"error": "OSError", "detail": str(exc)})
 
     @app.exception_handler(sqlite3.DatabaseError)
     async def db_error_handler(_: Request, exc: sqlite3.DatabaseError) -> JSONResponse:
