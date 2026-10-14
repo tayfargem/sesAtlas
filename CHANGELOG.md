@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.99.5] - 2026-10-14
+
+- test: Gate source coverage per file so new modules cannot ship untested. tests/unit/test_coverage_completeness.py turns coverage.json into a gate: every module under src/ must appear in the report, and a measured module must have at least one covered line. The tests skip when no coverage.json exists, so a plain pytest tests/unit on a fresh clone still passes. PRE_EXISTING_GAPS records today's uncovered modules (benchmark/two_speaker, diarization/refine, cohort, embedding/redimnet2, stt/types and the in-progress enrollment/owner) so the set can only shrink, and a third test fails when an entry gains coverage. The Quality and Coverage workflows both write coverage.json, so the gate is active in CI.
+
 ## [0.99.4] - 2026-10-12
 
 - fix: Improve UI styling, typography scale, and contextual section eyebrows. Replace duplicate section eyebrow headings with distinct category labels across benchmark, catalog, and speaker views, add status palette CSS variables with complete dark theme overrides, normalize chip padding and rem typography, and add text overflow ellipsis protection to compact badges and slot notes.
