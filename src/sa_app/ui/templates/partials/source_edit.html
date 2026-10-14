@@ -24,7 +24,7 @@
       <label>
         {{ t('src.form.layout') }}
         <select name="folder_layout">
-          {% for value, key in [('auto', 'src.form.layout_auto'), ('flat', 'src.form.layout_flat'), ('gsm', 'src.form.layout_gsm')] %}
+          {% for value, key in [('auto', 'src.form.layout_auto'), ('flat', 'src.form.layout_flat'), ('owner', 'src.form.layout_owner'), ('gsm', 'src.form.layout_gsm')] %}
             <option value="{{ value }}" {% if (source.get('folderLayout') or 'auto') == value %}selected{% endif %}>{{ t(key) }}</option>
           {% endfor %}
         </select>

@@ -90,6 +90,23 @@ def test_preview_flat_layout_keeps_speaker_folders(demo_config, tmp_path):
     assert [item["speakerId"] for item in payload["speakers"]] == ["ali"]
 
 
+def test_preview_owner_layout_keeps_speaker_folders(demo_config, tmp_path):
+    root = tmp_path / "owners"
+    (root / "ali" / "raw_wav_files").mkdir(parents=True)
+    (root / "ali" / "raw_wav_files" / "a.wav").write_bytes(b"a")
+    client = make_client(demo_config)
+
+    response = client.get(
+        "/v1/data-sources/preview-speakers",
+        params={"path": str(root), "layout": "owner"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["layout"] == "owner"
+    assert [item["speakerId"] for item in payload["speakers"]] == ["ali"]
+
+
 def _add_source_with_gsm_inventory(demo_config, tmp_path):
     root = make_gsm_root(tmp_path / "gsm")
     demo_config.enrollment.gsm_use_channel_sides = True

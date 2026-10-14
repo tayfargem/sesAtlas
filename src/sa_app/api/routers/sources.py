@@ -221,8 +221,8 @@ def preview_data_source_speakers(
     try:
         allowed_path = ensure_allowed_data_path(path, state.config.api.allowed_data_roots)
         requested_layout = str(layout or "auto").strip().lower()
-        if requested_layout not in {"flat", "gsm", "auto"}:
-            raise ValueError("layout must be one of: flat, gsm, auto")
+        if requested_layout not in {"flat", "gsm", "owner", "auto"}:
+            raise ValueError("layout must be one of: flat, gsm, owner, auto")
         detection: dict[str, Any] | None = None
         if requested_layout == "auto":
             detection = detect_folder_layout(allowed_path)
@@ -277,7 +277,7 @@ def preview_data_source_speakers(
     return {
         "path": str(allowed_path),
         "speakerIdPattern": pattern,
-        "layout": "flat",
+        "layout": requested_layout,
         "detection": detection,
         "speakers": [
             {"speakerId": speaker_id, "fileCount": len(files)}

@@ -237,6 +237,15 @@ GSM folders can also be managed directly from the Data Sources screen. The `fold
 field of a folder source record decides the layout:
 
 - `flat`: current behaviour; every sub-folder is one speaker.
+- `owner` (owner-anchored): every sub-folder names one owner, but its recordings may hold
+  other parties too (a phone call). Each recording is diarized, the persona voiceprints are
+  clustered across the whole folder, and the cluster present in the most recordings is taken
+  to be the owner — in a folder named after one person, that person is the constant party.
+  The owner's speech becomes the references; every other cluster is reported as skipped in
+  the run warnings, so a mixed call cannot contaminate the profile. Without a diarizer the
+  whole recording is enrolled as the owner with a warning. The clusters are joined at
+  `enrollment.owner_cluster_similarity` (default `0.5`); persona minimums and the persona cap
+  reuse `registration_min_persona_speech_seconds` and `registration_max_personas`.
 - `gsm`: sub-folders are phone numbers; every recording picks the customer/call-center
   channel from the gelen/giden token in its file name (default mode). With
   `gsm_use_channel_sides: true` the stereo left/right channels count as separate speakers.
@@ -253,7 +262,7 @@ running behind the Preview or inventory endpoint. Within one source only the sel
 is processed: unlabelled/mono sub-folders are left out of enrollment and shown in the
 warning list.
 
-Related endpoints: `GET /v1/data-sources/preview-speakers?layout=auto|flat|gsm`,
+Related endpoints: `GET /v1/data-sources/preview-speakers?layout=auto|flat|owner|gsm`,
 `GET /v1/data-sources/{id}/inventory` (returns `phones` + `warnings` for GSM),
 `POST /v1/data-sources/{id}/enroll` (the selection is per phone) and the `folderLayout`
 field in the `POST /v1/data-sources` / `PATCH /v1/data-sources/{id}` bodies.

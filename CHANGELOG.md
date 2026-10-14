@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.100.0] - 2026-10-14
+
+- feat: Add owner-anchored folder layout for mixed recordings. A new folderLayout value, owner, treats the first-level folder as the speaker identity while separating the other parties inside each recording. Every recording is diarized, persona voiceprints are clustered across the folder at enrollment.owner_cluster_similarity, and the cluster present in the most recordings is attributed to the owner; every other cluster is reported as a skipped persona instead of contaminating the profile. Without a diarizer the whole recording is enrolled with a warning, and a folder below the speech minimum is skipped. The preview endpoint accepts layout=owner, the source forms offer it, and the enrollment run records per-folder warnings, used recordings and skips. Adds tests/unit/test_owner_enrollment.py plus layout tests; trims owner.py and three already-covered entries from the coverage guard allowlist.
+
 ## [0.99.6] - 2026-10-14
 
 - docs: Require tests and coverage discipline from agent work. AGENTS.md behavioral rule 6 now requires a deterministic test with every behavior change and a regression test for bug fixes, and the new rule 7 requires make coverage after touching src/ and forbids silent coverage regressions. The design constraints point at tests/unit/test_architecture_boundaries.py as the place to encode new layering rules, and the Verification section now uses the platform-neutral make targets instead of Windows-only interpreter paths.

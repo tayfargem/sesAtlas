@@ -176,6 +176,10 @@ CATALOG: dict[str, dict[str, str]] = {
     "src.form.layout": {"tr": "Klasör düzeni", "en": "Folder layout"},
     "src.form.layout_auto": {"tr": "Otomatik algıla", "en": "Detect automatically"},
     "src.form.layout_flat": {"tr": "Düz / konuşmacı klasörleri", "en": "Flat / speaker folders"},
+    "src.form.layout_owner": {
+        "tr": "Sahip klasörleri / karışık kayıtlar",
+        "en": "Owner folders / mixed recordings",
+    },
     "src.form.layout_gsm": {"tr": "GSM / iki taraf", "en": "GSM / two-party"},
     "src.form.pattern": {
         "tr": "Konuşmacı kimliği deseni (isteğe bağlı)",

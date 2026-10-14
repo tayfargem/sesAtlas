@@ -22,7 +22,7 @@ from sa_app.record_filters import RecordFilters
 
 AUDIO_SUFFIXES = {".aif", ".aiff", ".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"}
 REGISTRY_SCHEMA_VERSION = 1
-FOLDER_LAYOUTS = ("flat", "gsm")
+FOLDER_LAYOUTS = ("flat", "gsm", "owner")
 GSM_CORRELATION_LIMIT = 0.95
 logger = logging.getLogger("sa_app.data_sources")
 
@@ -78,14 +78,14 @@ def resolve_speaker_id(folder_name: str, pattern: re.Pattern[str] | None) -> str
 
 
 def normalize_folder_layout(value: str | None) -> str | None:
-    """Validate a requested folder layout; returns 'flat', 'gsm', 'auto' or None."""
+    """Validate a requested folder layout; returns 'flat', 'gsm', 'owner' or None."""
     if value is None or not str(value).strip():
         return None
     cleaned = str(value).strip().lower()
     if cleaned == "auto":
         return "auto"
     if cleaned not in FOLDER_LAYOUTS:
-        raise ValueError("folderLayout must be one of: flat, gsm, auto")
+        raise ValueError("folderLayout must be one of: flat, gsm, owner, auto")
     return cleaned
 
 
