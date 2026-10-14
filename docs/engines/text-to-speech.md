@@ -14,7 +14,12 @@ need it while TTS is off.
 The model is pinned by revision (`tts.model_revision`), so a run is reproducible and
 never silently tracks the moving `main` branch. `tts.model` is the Hugging Face repo
 id; set `tts.model_directory` to a local model directory for a fully offline install
-(a local directory takes precedence and ignores the revision).
+(a local directory takes precedence and ignores the revision). A local directory in the
+shared layout (`<models>/antalia_mini/release`, what `scripts/download_models.py
+antalia_mini` creates) is checksum-verified against the generated
+`models/model-manifest.json` at load time, like every other engine's weights; a damaged
+or partial download fails with an actionable `ModelUnavailableError` instead of an
+opaque package failure.
 
 `POST /v1/synthesize` accepts JSON `{"text": "..."}`. The "Seslendir" action in the
 interface posts to the same endpoint. The response contains the synthesized text (raw

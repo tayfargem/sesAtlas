@@ -1,6 +1,6 @@
 # Test Coverage Report
 
-Generated: 2026-10-14 15:44 (local) — line coverage, worst first within each group.
+Generated: 2026-10-14 15:51 (local) — line coverage, worst first within each group.
 Branch-aware total: 83.7%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
@@ -13,8 +13,8 @@ Overall line coverage per package:
 | sa_stt | 171 | 195 | 87.7% |
 | sa_emotion | 249 | 283 | 88.0% |
 | sa_speaker | 3234 | 3657 | 88.4% |
-| sa_core | 653 | 700 | 93.3% |
-| sa_tts | 159 | 165 | 96.4% |
+| sa_core | 654 | 700 | 93.4% |
+| sa_tts | 164 | 170 | 96.5% |
 
 ## sa_app — 84.0%
 
@@ -221,7 +221,7 @@ Overall line coverage per package:
 | persistence/speaker_repository.py | 336 | 344 | 97.7% |
 | persistence/__init__.py | 2 | 2 | 100.0% |
 
-## sa_core — 93.3%
+## sa_core — 93.4%
 
 ### vad — 77.3%
 
@@ -241,13 +241,13 @@ Overall line coverage per package:
 | diarization/refine.py | 31 | 32 | 96.9% |
 | diarization/postprocess.py | 43 | 44 | 97.7% |
 
-### utils — 93.8%
+### utils — 94.8%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | utils/normalization.py | 13 | 15 | 86.7% |
-| utils/model_manifest.py | 24 | 26 | 92.3% |
 | utils/speaker_ids.py | 32 | 34 | 94.1% |
+| utils/model_manifest.py | 25 | 26 | 96.2% |
 | utils/__init__.py | 2 | 2 | 100.0% |
 | utils/device.py | 15 | 15 | 100.0% |
 | utils/request_context.py | 2 | 2 | 100.0% |
@@ -279,13 +279,13 @@ Overall line coverage per package:
 | exceptions.py | 38 | 38 | 100.0% |
 | types.py | 48 | 48 | 100.0% |
 
-## sa_tts — 96.4%
+## sa_tts — 96.5%
 
-### sa_tts — 96.4%
+### sa_tts — 96.5%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| engines.py | 31 | 35 | 88.6% |
+| engines.py | 36 | 40 | 90.0% |
 | base.py | 24 | 25 | 96.0% |
 | service.py | 59 | 60 | 98.3% |
 | __init__.py | 5 | 5 | 100.0% |
