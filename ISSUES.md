@@ -96,17 +96,23 @@ Stop marks the job cancelled while the enrollment runs to completion.
 Default-on plus the unauthenticated base profile lets concurrent calls starve
 every sync endpoint.
 
-### 🟡 S2-12 Frontend medium batch
+### 🟡 S2-12 Frontend medium batch — FIXED
 
 Open-redirect bypass `/\evil.com` in `set_locale`; the
 `allow_local_file_dialog` checkbox cannot be turned off from the admin form;
 the catalog live search ignores `includeInactive`; the running-job card shows
-no live progress over healthy SSE.
+no live progress over healthy SSE. The redirect guard, the checkbox
+derivation and the SSE live progress were fixed by later feature work
+(re-verified 2026-10-14 by observation); the catalog trigger scoping is fixed
+now. Regression guard:
+`test_catalog_live_search_trigger_covers_the_inactive_checkbox`.
 
-### 🟢 S2-13 Frontend minor batch
+### 🟢 S2-13 Frontend minor batch — FIXED
 
 Raw exception text as HTML (404); unencoded `speaker_id` in a redirect query;
-CSV formula injection in the job export.
+CSV formula injection in the job export. The exception sink was escaped with
+the S2-1 fix; the redirect now uses `quote_plus` and the export sanitizes
+every cell (`_sanitize_csv_cell`) — both re-verified 2026-10-14.
 
 ### 🟢 S2-14 Engine minor batch
 

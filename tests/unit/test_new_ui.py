@@ -209,6 +209,28 @@ def test_reference_audio_route_escapes_unknown_speaker_ids(demo_config):
     assert "&lt;img src=x onerror=alert(1)&gt;" in response.text
 
 
+def test_catalog_live_search_trigger_covers_the_inactive_checkbox(demo_config):
+    """Toggling `includeInactive` must re-query without a manual submit.
+
+    htmx resolves a `from:` selector to a single element, and the bare
+    `find input` resolved to the search box only, so the checkbox sat dead
+    until the operator typed. Each trigger clause is scoped to the control it
+    belongs to: typing is debounced on the query box, the checkbox toggles
+    immediately through its own `change` clause.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get("/ui/catalog")
+
+    assert page.status_code == 200
+    body = page.text
+    assert (
+        'hx-trigger="input delay:300ms from:#catalog-query, '
+        'change from:find input[type=checkbox], search from:#catalog-query"' in body
+    )
+    # The ambiguous first-match scoping that silenced the checkbox is gone.
+    assert "from:find input," not in body
+
+
 def test_workspace_has_no_fake_state_checklist(demo_config):
     """The old "first check" card showed static ✓/→ marks that never changed.
 
