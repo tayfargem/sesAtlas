@@ -33,7 +33,6 @@ and documentation from disk. Preserve unrelated user changes.
 - Never add secrets, downloaded model weights, recordings, transcripts, databases, or indexes.
 - Update relevant docs when configuration, behavior, CLI/API, or artifact layouts change.
 
-
 ## Behavioral Rules
 
 Bias toward caution over speed. Use judgment on trivial tasks.
@@ -61,41 +60,23 @@ Bias toward caution over speed. Use judgment on trivial tasks.
 
 ## Versioning and commits
 
-The project version is synchronized in `pyproject.toml` and `src/sa_app/__init__.py`.
-The application package roots are `sa_core`, `sa_stt`, `sa_emotion`, `sa_speaker`, `sa_tts`
-(reserved) and `sa_app`.
-Use Semantic Versioning. SesAtlas has no 1.0.0 release yet, so MAJOR stays 0 during
-active development:
+Bump versions with `scripts/bump_version.py bump` (or `make version-bump`): it synchronizes
+`pyproject.toml`, `src/sa_app/__init__.py`, and the CHANGELOG, and enforces the rules below.
 
-- patch: fixes, refactors, docs, tests, or maintenance;
-- minor: backward-compatible features (and breaking changes while pre-1.0);
-- major: a 1.0.0 release, only on explicit owner approval, and only via
-  `SESATLAS_APPROVE_MAJOR=1` (the tool refuses a major bump without it).
-
-Allowed commit types are `fix`, `feat`, `release`, `docs`, `test`, and `maint`.
-Use `{type}(sesatlas {version}): {summary}` and add a short body explaining the main change.
-Every completed task should be removed from `docs/plans/TODO.md` immediately before its
-commit.
-Use `scripts/bump_version.py bump` for future automated bumps; it enforces major/release,
-minor/feat, and patch/fix|docs|test|maint pairings.
-
-Version numbers increment once per commit: each commit carries a version that has not been
-used before on this branch (e.g. `fix(sesatlas 0.9.4)` → `fix(sesatlas 0.9.5)` →
-`docs(sesatlas 0.9.6)`), never a repeat of the current version. Bump the version files
-(`pyproject.toml`, package `__init__`, CHANGELOG entry) inside the first commit that uses the
-new version.
-
-Preserve unrelated working-tree changes (for example a user's `.gitignore` edit) and never
-fold them into a commit. When rewriting unpushed history with `rebase`/`amend`
-(`--autostash` especially), review the rewritten commits with `git show --stat` for leaked
-unrelated files and restore them to the working tree.
+- Semantic Versioning; MAJOR stays 0 until the 1.0.0 release, which needs explicit owner
+  approval via `SESATLAS_APPROVE_MAJOR=1`.
+- Level/type pairing: patch ↔ `fix`/`docs`/`test`/`maint`, minor ↔ `feat`, major ↔ `release`.
+- Commit format: `{type}(sesatlas {version}): {summary}` plus a short body explaining the
+  main change. Every commit carries a version new to this branch, never a repeat.
+- Remove the completed task from `docs/plans/TODO.md` immediately before its commit.
+- Never fold unrelated working-tree changes into a commit. After rewriting unpushed history
+  with `rebase`/`amend`, review with `git show --stat` and restore any leaked files.
 
 ## Verification
 
-Run checks from the repository root. Prefer the `make` targets; they use the project
-virtual environment when one exists and otherwise the interpreter on `PATH` (the virtual
-environment lives at `.venv\Scripts\python.exe` on Windows and `.venv/bin/python`
-elsewhere, so the raw interpreter path differs by platform):
+Run checks from the repository root with the `make` targets; they use the project virtual
+environment when one exists and otherwise the interpreter on `PATH` (`.venv\Scripts\python.exe`
+on Windows, `.venv/bin/python` elsewhere):
 
 - Unit tests: `make test`
 - Lint: `make lint`
