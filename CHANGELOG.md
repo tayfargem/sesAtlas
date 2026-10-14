@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.100.1] - 2026-10-14
+
+- docs: Track the remaining coverage gap in the task list. Only sa_speaker/embedding/redimnet2.py and the known-dead sa_stt/types.py still have no covered line; the redimnet2 backend imports torch lazily and is therefore reachable only from tests/integration. Recorded as a Maintenance item so the last PRE_EXISTING_GAPS entry has an owner.
+
 ## [0.100.0] - 2026-10-14
 
 - feat: Add owner-anchored folder layout for mixed recordings. A new folderLayout value, owner, treats the first-level folder as the speaker identity while separating the other parties inside each recording. Every recording is diarized, persona voiceprints are clustered across the folder at enrollment.owner_cluster_similarity, and the cluster present in the most recordings is attributed to the owner; every other cluster is reported as a skipped persona instead of contaminating the profile. Without a diarizer the whole recording is enrolled with a warning, and a folder below the speech minimum is skipped. The preview endpoint accepts layout=owner, the source forms offer it, and the enrollment run records per-folder warnings, used recordings and skips. Adds tests/unit/test_owner_enrollment.py plus layout tests; trims owner.py and three already-covered entries from the coverage guard allowlist.

@@ -13,6 +13,10 @@ When an item is done, remove it in the same commit.
 - [ ] Decide the default for `enrollment.store_reference_audio`.
 - [ ] Stop mutating the shared configuration at the composition root (`state.apply`).
 - [ ] Decide the fate of the pre-existing dead code (`sa_stt/types.py`, `_top_indices`, `HUMAN_TAG`/`ROBOT_TAG`, unreachable guards, the legacy `float` union in `SpeakerVerifier`).
+- [ ] Cover `sa_speaker/embedding/redimnet2.py`: it imports torch lazily, so it is reachable
+      only from `tests/integration`. Add an integration test for the redimnet2 embedding
+      path or an explicit coverage exclusion; until then it is the only real
+      `PRE_EXISTING_GAPS` entry in `tests/unit/test_coverage_completeness.py`.
 
 ## Decision-gated
 
