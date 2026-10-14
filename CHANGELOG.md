@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.3] - 2026-10-14
+
+- fix: Scope the catalog live-search triggers per control. htmx resolves a from: selector to a single element, so the bare 'find input' in the catalog toolbar resolved to the search box only and toggling the includeInactive checkbox never re-queried the table until the operator typed. Each trigger clause is now scoped to its own control: typing stays debounced on the query box and the checkbox toggles immediately through its own change clause. Regression guard: test_catalog_live_search_trigger_covers_the_inactive_checkbox. The other three S2-12 items (redirect guard, checkbox derivation, SSE live progress) were verified fixed by later feature work and are marked accordingly in ISSUES.md. Coverage docs regenerated; totals unchanged (83.7% branch-aware).
+
 ## [0.101.2] - 2026-10-14
 
 - docs: Shorten rules 6 and 7 in the agent guide. Condense the 'Prove it runs' and 'Keep coverage honest' behavioral rules to their essential requirements; the per-file guard path remains referenced in the Verification section.

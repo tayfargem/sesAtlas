@@ -17,10 +17,12 @@
      the checkbox. `input delay` would fire on every keystroke and re-query per
      character, which is the frozen-screen case; only the table region comes back,
      so a large catalog never re-renders the integrity card or the duplicate
-     cross-check while searching. #}
+     cross-check while searching. Each `from:` clause is scoped to its own
+     control: a bare `find input` resolves to one (first) element — the search
+     box — which left the checkbox dead. #}
   <form method="get" action="/ui/catalog" class="catalog-toolbar"
         hx-get="/ui/catalog" hx-target="#catalog-speakers-region" hx-swap="outerHTML"
-        hx-trigger="input delay:300ms from:find input, change from:find input, search from:find input"
+        hx-trigger="input delay:300ms from:#catalog-query, change from:find input[type=checkbox], search from:#catalog-query"
         hx-vals='{"speakersOnly": "1"}'
         hx-indicator="#catalog-search-progress">
     <div>
