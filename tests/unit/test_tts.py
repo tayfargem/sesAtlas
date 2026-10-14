@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sys
 import types
@@ -217,3 +218,55 @@ def test_engine_turns_empty_output_into_domain_error(monkeypatch, tmp_path):
     engine = AntaliaMiniEngine("cloud0day3/antalia-mini", "rev")
     with pytest.raises(SynthesisError, match="produced no audio"):
         engine.synthesize("!!!", tmp_path / "out.wav")
+
+
+def _model_tree(tmp_path: Path, manifest: dict) -> Path:
+    """A shared downloaded tree: ``models/antalia_mini/release`` plus manifest."""
+    models = tmp_path / "models"
+    release = models / "antalia_mini" / "release"
+    release.mkdir(parents=True)
+    (release / "acoustic.safetensors").write_bytes(b"weights")
+    (models / "model-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return release
+
+
+def _matching_entry() -> dict:
+    return {
+        "source": "cloud0day3/antalia-mini",
+        "revision": "8a795287",
+        "root": "antalia_mini/release",
+        "files": {"acoustic.safetensors": hashlib.sha256(b"weights").hexdigest()},
+    }
+
+
+def test_engine_verifies_local_model_cache_against_the_manifest(monkeypatch, tmp_path):
+    """A local release directory matching the generated manifest loads normally."""
+    _fake_antalia(monkeypatch)
+    release = _model_tree(tmp_path, {"antalia_mini": _matching_entry()})
+
+    engine = AntaliaMiniEngine("cloud0day3/antalia-mini", "8a795287", model_directory=release)
+
+    assert engine.model_revision == "8a795287"
+
+
+def test_engine_rejects_local_tree_missing_from_the_manifest(monkeypatch, tmp_path):
+    """A manifest without the provider entry fails with the actionable error
+    instead of an opaque package load failure."""
+    _fake_antalia(monkeypatch)
+    release = _model_tree(tmp_path, {"campplus": {"root": "campplus", "files": {}}})
+
+    with pytest.raises(
+        ModelUnavailableError, match="no entry for selected provider 'antalia_mini'"
+    ):
+        AntaliaMiniEngine("cloud0day3/antalia-mini", "8a795287", model_directory=release)
+
+
+def test_engine_rejects_checksum_mismatch_in_local_tree(monkeypatch, tmp_path):
+    """A partial or damaged download fails the checksum verification."""
+    _fake_antalia(monkeypatch)
+    entry = _matching_entry()
+    entry["files"]["acoustic.safetensors"] = "0" * 64
+    release = _model_tree(tmp_path, {"antalia_mini": entry})
+
+    with pytest.raises(ModelUnavailableError, match="checksum mismatch"):
+        AntaliaMiniEngine("cloud0day3/antalia-mini", "8a795287", model_directory=release)

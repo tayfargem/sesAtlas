@@ -3,6 +3,7 @@ from time import perf_counter
 
 from sa_core.exceptions import ModelUnavailableError, SynthesisError
 from sa_core.utils.device import DevicePreference, resolve_device
+from sa_core.utils.model_manifest import verify_model_cache
 
 from .base import SynthesisResult, TurkishTTSEngine
 
@@ -43,6 +44,15 @@ class AntaliaMiniEngine(TurkishTTSEngine):
         # with an actionable message.
         device = None if device_preference == "auto" else resolve_device(device_preference)
         source: str | Path = model_directory if model_directory is not None else model_id
+        if model_directory is not None:
+            # Loading from the shared downloaded tree (the layout
+            # scripts/download_models.py creates: <models>/antalia_mini/release,
+            # manifest two levels up). A damaged or partial download surfaces as
+            # an actionable checksum error here instead of an opaque package
+            # failure. A custom directory without a manifest verifies nothing.
+            resolved = model_directory.resolve()
+            if len(resolved.parents) >= 2:
+                verify_model_cache(resolved.parents[1], "antalia_mini")
         try:
             self._model = Antalia(
                 source,

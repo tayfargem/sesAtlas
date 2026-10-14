@@ -220,5 +220,18 @@
       "model.pt": "be501a01f26fcdc7663a062dff86af839afbaef7c4de32f5e42d7e1ad2784da4",
       "tokens.txt": "dd99b40d17b0a78483480f02f24027f4761d65bdc7a866aacf5a8b68b5d3a564"
     }
+  },
+  "antalia_mini": {
+    "source": "cloud0day3/antalia-mini",
+    "revision": "8a79528770af2ed5cb6d3b9ac1248d370429f272",
+    "root": "antalia_mini/release",
+    "files": {
+      "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "NOTICE": "d1b449f397184c59b6037701a92f63892abc5774e1e91cca2048f7f017577bba",
+      "README.md": "7f03d9cb619c8f7315589ff5df0f79d91e54b6706764563eb9452e60019e7394",
+      "acoustic.safetensors": "72c36a6855ce95dc1d35960a7b61515136813313406e5b9ae1c2ebe6cd2ad428",
+      "config.json": "e22ec7fcbe635dced92070f81e6f1ee83b0d25a23877b0c9ab7fc86e7abe4cd7",
+      "vocoder.safetensors": "89ca374cc55864b38a36f9ea87c41e1b17376e5d6d68e3a0458332861509bbf6"
+    }
   }
 }

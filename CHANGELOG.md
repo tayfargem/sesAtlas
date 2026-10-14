@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.4] - 2026-10-14
+
+- fix: Verify the Antalia-2 Mini model cache and register it in the manifest. Completes 0.101.0: the antalia_mini entry was missing from the tracked models/model-manifest.json, and the engine was the only one that never verified its downloaded weights. A local tts.model_directory in the shared layout is now checksum-verified against the generated manifest at load time, so a partial or damaged download fails with an actionable ModelUnavailableError instead of an opaque package failure. The two rejection tests fail on the pre-fix code (verified by reverting the engine change); coverage of sa_tts rises to 96.5% with the new branches exercised.
+
 ## [0.101.3] - 2026-10-14
 
 - fix: Scope the catalog live-search triggers per control. htmx resolves a from: selector to a single element, so the bare 'find input' in the catalog toolbar resolved to the search box only and toggling the includeInactive checkbox never re-queried the table until the operator typed. Each trigger clause is now scoped to its own control: typing stays debounced on the query box and the checkbox toggles immediately through its own change clause. Regression guard: test_catalog_live_search_trigger_covers_the_inactive_checkbox. The other three S2-12 items (redirect guard, checkbox derivation, SSE live progress) were verified fixed by later feature work and are marked accordingly in ISSUES.md. Coverage docs regenerated; totals unchanged (83.7% branch-aware).
