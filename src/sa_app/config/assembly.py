@@ -75,6 +75,10 @@ class ApiConfig(StrictModel):
     # score and threshold) under paths.decision_audit. Toggleable without a
     # restart via /v1/config/apply.
     decision_audit: bool = True
+    # Retention for durable job history in jobs.db: once more than this many
+    # jobs have finished (completed/failed/cancelled), the oldest are deleted
+    # so the file stays bounded. 0 keeps everything.
+    job_history_retention: int = Field(500, ge=0)
     # Where native inference runs. "subprocess" isolates every analysis call in
     # a supervised child process so a segfault / CUDA abort in the native stack
     # can never take the API worker down; "inline" runs in-process (tests, or an

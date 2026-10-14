@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.91.1 working tree (2026-10-03)
+Status verified: 0.101.15 working tree (2026-10-14)
 
 ## Persistent background jobs
 
@@ -47,6 +47,11 @@ matched speaker, decision, score, threshold and metric; no audio, embeddings or 
 `api.decision_audit: false` turns recording off (apply-time, no restart). The trail is
 append-only and rotates externally; treat it as a compliance artifact with the same
 retention sensitivity as the catalog itself.
+
+Background jobs persist durably in `jobs.db` next to the speaker catalog. Finished
+jobs (completed/failed/cancelled) are pruned to the `api.job_history_retention`
+(default 500) newest rows whenever a job finishes and at startup, so the file stays
+bounded; running and paused rows are never deleted. `0` keeps everything.
 
 Every JSON error response uses one shape: `{"error": <CODE>, "detail": <message>}`.
 Domain errors carry the exception class name or a fixed code (`JOB_BUSY`,
