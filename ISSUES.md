@@ -137,10 +137,15 @@ clients' windows; `?token=` in access logs; `InstanceGuard` check-then-write;
 `gsm-analyze` CSV; `current_services()` on the event loop; `/ready` leaks
 exception text; 422-vs-404 inconsistency for unknown sources.
 
-### 🟢 S2-16 App-core minor batch
+### 🟢 S2-16 App-core minor batch — FIXED
 
-Benchmark warmup unprotected; `NO_SPEAKER` skips the checkpoint; zero-valued
-duration filters ignored; `resolve_process_source` ignores disabled sources.
+Benchmark warmup unprotected (fixed — guard:
+`test_benchmark_warmup_survives_a_bad_first_row`); `NO_SPEAKER` skips the
+checkpoint (fixed — guard:
+`test_known_row_without_detected_speaker_still_reports_progress`);
+zero-valued duration filters ignored (fixed by later work, re-verified
+2026-10-14); `resolve_process_source` ignores disabled sources (fixed —
+guard: `test_source_resolution_rejects_disabled_folder_source`).
 
 ## Session 1 — scope and environment
 

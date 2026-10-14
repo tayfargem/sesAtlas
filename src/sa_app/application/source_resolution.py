@@ -74,6 +74,10 @@ def resolve_process_source(
     for item in data_sources.list():
         if item.get("sourceType") != "folder":
             continue
+        if not item.get("enabled", True):
+            # A disabled source is operator-removed from the workflow; its
+            # files must not stay reachable through process-save either.
+            continue
         try:
             root = Path(item["path"]).expanduser().resolve()
         except (OSError, TypeError, ValueError):
