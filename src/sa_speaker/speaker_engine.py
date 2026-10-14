@@ -511,10 +511,11 @@ def create_speaker_engine(
     repository = SpeakerRepository(config.paths.database)
     try:
         embedder = create_embedder(config.embedding, config.paths.models)
-        apply_calibration(config, embedder.model_key)
         # Matching-time reference weighting must follow the enrollment saturation
-        # knob so both stages agree on what "long enough" means.
+        # knob so both stages agree on what "long enough" means. Applied before
+        # calibration so the fingerprint check sees the effective value.
         config.search.duration_saturation_seconds = config.enrollment.duration_saturation_seconds
+        apply_calibration(config, embedder.model_key)
         if config.enrollment.aggregation == "sub_center":
             ensure_profile_sub_centers(
                 repository,
