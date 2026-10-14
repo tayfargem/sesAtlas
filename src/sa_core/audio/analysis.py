@@ -66,9 +66,12 @@ def vad_levelled_copy(
         config.target_frame_rms_dbfs - diagnostics.frame_rms_dbfs,
     )
     ceiling = 10.0 ** (config.peak_ceiling_dbfs / 20.0)
-    gain = min(
-        10.0 ** (requested_gain_db / 20.0),
-        ceiling / max(diagnostics.peak, _EPSILON),
+    # The leveller only runs on signals that need boosting, so the gain never
+    # drops below 1: a loud transient in otherwise quiet speech is limited by
+    # the clip below, not by attenuating the whole signal.
+    gain = max(
+        1.0,
+        min(10.0 ** (requested_gain_db / 20.0), ceiling / max(diagnostics.peak, _EPSILON)),
     )
     gain_db = _dbfs(gain)
     samples = np.ascontiguousarray(

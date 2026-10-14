@@ -118,8 +118,11 @@ every cell (`_sanitize_csv_cell`) — both re-verified 2026-10-14.
 
 Enrollment cache ignores `channel_index` on hit (fixed — guard:
 `test_enrollment_cache_separates_channels_of_the_same_file`); multi-stream
-fallback bypasses `mono_merge`; `vad_levelled_copy` can attenuate; calibration
-fingerprint omits two score-scale settings; SQLite connection leaked on
+fallback bypasses `mono_merge` (fixed — guard:
+`test_enrollment_fallback_honors_configured_mono_merge`);
+`vad_levelled_copy` can attenuate (fixed — guard:
+`test_vad_levelled_copy_never_attenuates_quiet_signal_with_loud_transient`);
+calibration fingerprint omits two score-scale settings; SQLite connection leaked on
 `OperationalError` (fixed by later work, re-verified 2026-10-14).
 
 ### 🟢 S2-15 API minor batch

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.8] - 2026-10-14
+
+- fix: Stop the VAD leveller from attenuating quiet speech. vad_levelled_copy could apply a gain below 1.0 when a loud transient pushed the peak above the ceiling, making already-quiet speech quieter. The gain is now floored at 1.0 and transients are peak-limited by the clip; regression guard test_vad_levelled_copy_never_attenuates_quiet_signal_with_loud_transient.
+
 ## [0.101.7] - 2026-10-14
 
 - fix: Route the enrollment multi-stream fallback through mono_merge. When a multi-stream file arrived without an explicit channel_index, enrollment fell back to a plain channel mean, ignoring a configured energy_select merge. AudioPreprocessor gained merged_stream() shared by streams() and the enrollment fallback so both stages hear the same mixture; regression guard test_enrollment_fallback_honors_configured_mono_merge.
