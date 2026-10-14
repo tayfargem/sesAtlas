@@ -54,6 +54,24 @@ def test_vad_levelled_copy_does_not_amplify_silence_or_loud_signal():
     assert np.array_equal(loud.samples, np.full(16_000, 0.2, dtype=np.float32))
 
 
+def test_vad_levelled_copy_never_attenuates_quiet_signal_with_loud_transient():
+    samples = np.full(16_000, 0.001, dtype=np.float32)
+    samples[8_000] = 1.0  # one loud transient above the -1 dBFS ceiling
+    source = AudioStream("transient", samples, 16_000)
+    config = VadRobustnessConfig()
+
+    levelled, diagnostics = vad_levelled_copy(source, config)
+
+    assert diagnostics.frame_rms_dbfs < config.target_frame_rms_dbfs
+    assert diagnostics.applied_gain_db >= 0.0
+    # The quiet body must not shrink: the transient is peak-limited by the
+    # clip, not by scaling the whole signal down.
+    assert np.allclose(np.delete(levelled.samples, 8_000), 0.001)
+    assert float(np.max(np.abs(levelled.samples))) <= 10.0 ** (
+        config.peak_ceiling_dbfs / 20.0
+    ) + 1e-6
+
+
 def test_duration_reject(tone_factory):
     audio = load_audio(tone_factory("long.wav", 440, duration=0.5))
     with pytest.raises(InvalidAudioError):
