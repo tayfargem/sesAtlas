@@ -159,14 +159,21 @@ async def enroll(
                     status_code=422,
                     detail="A display name or speaker id is required in newPerson mode",
                 )
-            repository = current_services(state).repository
-            external_id = generate_unique_speaker_id(label, repository.has_speaker)
-            result = await run_in_threadpool(
-                current_services(state).enrollment.enroll, external_id, paths, label
-            )
+
+            def _enroll_new_person():
+                # Services resolve inside the worker thread: the first
+                # resolution loads the models and must not block the event
+                # loop (every other request would wait behind it).
+                repository = current_services(state).repository
+                external_id = generate_unique_speaker_id(label, repository.has_speaker)
+                return current_services(state).enrollment.enroll(external_id, paths, label)
+
+            result = await run_in_threadpool(_enroll_new_person)
             return serialize({**asdict(result), "generatedId": True})
         result = await run_in_threadpool(
-            current_services(state).enrollment.enroll, speaker_id, paths, effective_display
+            lambda: current_services(state).enrollment.enroll(
+                speaker_id, paths, effective_display
+            )
         )
         return serialize(result)
     finally:
@@ -285,13 +292,13 @@ async def _run_batch_enrollment(
             source = manifest_file.filename or "manifest-upload"
 
         handle.update(done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll")
-        runtime = current_services(state)
         result = await run_in_threadpool(
-            _run_enroll_batch,
-            handle,
-            runtime.enrollment,
-            entries,
-            source,
+            lambda: _run_enroll_batch(
+                handle,
+                current_services(state).enrollment,
+                entries,
+                source,
+            )
         )
         return serialize(result)
 
@@ -318,12 +325,13 @@ async def enroll_recording_endpoint(
             if not effective_id:
                 raise HTTPException(status_code=422, detail="recording_id is required")
             result = await run_in_threadpool(
-                _run_enroll_recording,
-                handle,
-                current_services(state).enrollment,
-                effective_id,
-                path,
-                display_name,
+                lambda: _run_enroll_recording(
+                    handle,
+                    current_services(state).enrollment,
+                    effective_id,
+                    path,
+                    display_name,
+                )
             )
             return serialize(result)
     except (EnrollmentValidationError, SpeakerRecognitionError) as exc:
