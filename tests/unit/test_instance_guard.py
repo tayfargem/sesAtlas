@@ -68,7 +68,6 @@ def test_guard_reclaims_a_stale_claim_from_a_dead_process(tmp_path: Path):
     worker.wait()
     claim = tmp_path / "api-instance.json"
     claim.write_text(json.dumps({"pid": worker.pid}))
-
     guard = InstanceGuard(claim)
     guard.acquire()
     guard.release()
@@ -81,3 +80,38 @@ def test_guard_ignores_a_corrupt_claim_file(tmp_path: Path):
     guard = InstanceGuard(claim)
     guard.acquire()
     guard.release()
+
+
+def test_guard_loses_cleanly_when_another_starter_wins_the_reclaim(
+    tmp_path: Path, monkeypatch
+):
+    """B23 regression guard: reclaiming a stale claim must verify it still
+    owns the file afterwards. Losing the race to another starter must refuse
+    startup, not silently overwrite the winner's claim."""
+    worker = _sleeper()
+    try:
+        claim = tmp_path / "api-instance.json"
+        claim.write_text(json.dumps({"pid": 999_999_999}))  # stale owner
+        guard = InstanceGuard(claim)
+        original = InstanceGuard._owner_pid
+        checks = {"count": 0}
+
+        def racing_owner(self):
+            checks["count"] += 1
+            if checks["count"] == 1:
+                # The first check still sees the stale owner...
+                return original(self)
+            # ...but by the next read another starter has won the claim.
+            claim.write_text(json.dumps({"pid": worker.pid}))
+            return original(self)
+
+        monkeypatch.setattr(InstanceGuard, "_owner_pid", racing_owner)
+
+        with pytest.raises(RuntimeError, match="single-process"):
+            guard.acquire()
+
+        # The winner's claim survives untouched.
+        assert json.loads(claim.read_text())["pid"] == worker.pid
+    finally:
+        worker.kill()
+        worker.wait()

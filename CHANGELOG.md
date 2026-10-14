@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.12] - 2026-10-14
+
+- fix: Take the instance claim exclusively instead of check-then-write. InstanceGuard.acquire() read the claim owner and then overwrote the file, so two processes starting at the same moment could both believe they owned the data directory. The claim is now an O_EXCL create (exactly one starter wins) and reclaiming a stale claim goes through an atomic replace plus a confirming re-read; the loser refuses startup with the winner's claim intact. Regression guard test_guard_loses_cleanly_when_another_starter_wins_the_reclaim.
+
 ## [0.101.11] - 2026-10-14
 
 - fix: Reap the inference child on timeout kill. _WarmWorker.kill() sent SIGKILL without waiting, so a timed-out worker lingered as a zombie whenever the pool had already moved to a replacement. kill() now waits for the child; regression guard test_kill_reaps_the_child_process.
