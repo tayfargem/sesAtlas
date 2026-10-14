@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.10] - 2026-10-14
+
+- fix: Harden benchmark warmup, progress and disabled-source checks. The benchmark warmup crashed the whole run when the first manifest row was a bad file (now falls through to the next row); a known row with no detected speaker skipped progress reporting and the job checkpoint (now ticks progress before continuing); resolve_process_source still accepted paths under a disabled folder source (now rejected like every other disabled-source path). Regression guards test_benchmark_warmup_survives_a_bad_first_row, test_known_row_without_detected_speaker_still_reports_progress and test_source_resolution_rejects_disabled_folder_source.
+
 ## [0.101.9] - 2026-10-14
 
 - fix: Cover l2_transform and duration saturation in the calibration fingerprint. calibration_scope omitted the search l2_transform and duration_saturation_seconds settings, and the engine overwrote duration_saturation_seconds only after the fingerprint check, so thresholds calibrated under one score-scale regime survived a change of the other. Both fields now reach the fingerprint and the normalization runs before apply_calibration; deployments recalibrate once via scripts/calibrate_threshold.py (documented in backup-and-restore.md). Regression guards test_calibration_scope_tracks_score_scale_settings and test_engine_checks_calibration_after_saturation_normalization.

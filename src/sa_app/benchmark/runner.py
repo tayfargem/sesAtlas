@@ -126,6 +126,10 @@ def _run_rows(
             stats["attempts"] += 1
             if speaker is None:
                 reason_counts["NO_SPEAKER"] = reason_counts.get("NO_SPEAKER", 0) + 1
+                if progress_cb is not None:
+                    # Keep checkpointing and progress moving: this row still
+                    # counts, and pause/stop must take effect after it.
+                    progress_cb(index, total_rows, row["path"])
                 continue
             if speaker.similarity is not None:
                 similarities.append(float(speaker.similarity))
@@ -238,7 +242,14 @@ def run_benchmark(
         raise ValueError("Benchmark manifest is empty")
     warmups = runtime.config.benchmark.warmup_runs if warmup_runs is None else warmup_runs
     for _ in range(warmups):
-        runtime.pipeline.process(source_rows[0]["path"])
+        # Warmup is best-effort: a bad first row must not abort the measured
+        # run, so fall through to the next row until one warms the pipeline.
+        for row in source_rows:
+            try:
+                runtime.pipeline.process(row["path"])
+            except (InvalidAudioError, NoSpeechDetectedError, AudioSkippedError):
+                continue
+            break
     if file_count is None:
         rows = source_rows
     else:

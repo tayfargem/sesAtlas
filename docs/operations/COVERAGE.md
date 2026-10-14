@@ -1,6 +1,6 @@
 # Test Coverage Report
 
-Generated: 2026-10-14 17:30 (local) — line coverage, worst first within each group.
+Generated: 2026-10-14 17:39 (local) — line coverage, worst first within each group.
 Branch-aware total: 83.7%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
@@ -9,7 +9,7 @@ Overall line coverage per package:
 
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| sa_app | 5585 | 6650 | 84.0% |
+| sa_app | 5594 | 6659 | 84.0% |
 | sa_stt | 171 | 195 | 87.7% |
 | sa_emotion | 249 | 283 | 88.0% |
 | sa_speaker | 3234 | 3656 | 88.5% |
@@ -41,7 +41,7 @@ Overall line coverage per package:
 | api/routers/stt.py | 14 | 14 | 100.0% |
 | api/routers/tts.py | 15 | 15 | 100.0% |
 
-### benchmark — 80.3%
+### benchmark — 80.6%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
@@ -50,7 +50,7 @@ Overall line coverage per package:
 | benchmark/comparison.py | 40 | 47 | 85.1% |
 | benchmark/diarization.py | 32 | 36 | 88.9% |
 | benchmark/two_speaker.py | 43 | 47 | 91.5% |
-| benchmark/runner.py | 129 | 135 | 95.6% |
+| benchmark/runner.py | 136 | 142 | 95.8% |
 | benchmark/__init__.py | 3 | 3 | 100.0% |
 
 ### streaming — 87.8%
@@ -86,12 +86,12 @@ Overall line coverage per package:
 | api/runtime.py | 32 | 32 | 100.0% |
 | api/source_inventory.py | 19 | 19 | 100.0% |
 
-### application — 88.4%
+### application — 88.6%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| application/source_resolution.py | 39 | 45 | 86.7% |
 | application/benchmark_sampling.py | 99 | 114 | 86.8% |
+| application/source_resolution.py | 41 | 47 | 87.2% |
 | application/benchmark_config.py | 23 | 25 | 92.0% |
 | application/benchmark_sources.py | 15 | 15 | 100.0% |
 

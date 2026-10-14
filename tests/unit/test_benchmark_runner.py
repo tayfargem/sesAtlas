@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from sa_app.benchmark.runner import _run_rows
+from sa_app.benchmark.runner import _run_rows, run_benchmark
 from sa_core.exceptions import ModelUnavailableError, NoSpeechDetectedError
 
 
@@ -98,6 +98,60 @@ def test_known_row_without_detected_speaker_is_counted_and_not_crashing():
     assert report["top1Accuracy"] == 0.0
     assert report["decisionReasons"] == {"NO_SPEAKER": 1}
     assert report["similarityStats"]["mean"] is None
+
+
+def test_known_row_without_detected_speaker_still_reports_progress():
+    class EmptyPipeline:
+        def process(self, path):
+            return SimpleNamespace(speakers=[])
+
+    runtime = _runtime(EmptyPipeline(), enrolled=["A"])
+    rows = [
+        {"speaker_id": "A", "path": "a1.wav", "is_known": "true"},
+        {"speaker_id": "A", "path": "a2.wav", "is_known": "true"},
+    ]
+    ticks: list[tuple[int, int, str]] = []
+
+    def tick(done: int, total: int, current: str) -> None:
+        ticks.append((done, total, current))
+
+    report = _run_rows(runtime, rows, tick)
+
+    assert report["decisionReasons"] == {"NO_SPEAKER": 2}
+    assert [(done, total) for done, total, _ in ticks] == [(0, 2), (1, 2), (2, 2)]
+
+
+def test_benchmark_warmup_survives_a_bad_first_row(tmp_path):
+    class FailingFirstRow:
+        def __init__(self):
+            self.processed: list[str] = []
+
+        def process(self, path):
+            self.processed.append(path)
+            if path.endswith("bad.wav"):
+                raise NoSpeechDetectedError("No usable speech")
+            return SimpleNamespace(speakers=[])
+
+    pipeline = FailingFirstRow()
+    runtime = SimpleNamespace(
+        pipeline=pipeline,
+        embedder=SimpleNamespace(model_key="test_model"),
+        repository=SimpleNamespace(list_profiles=lambda model_key: []),
+        config=SimpleNamespace(benchmark=SimpleNamespace(warmup_runs=1)),
+    )
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text(
+        "speaker_id,path,is_known\nA,bad.wav,true\nA,good.wav,true\n",
+        encoding="utf-8",
+    )
+
+    report = run_benchmark(runtime, manifest, record=False)
+
+    assert report["files"] == 2
+    assert report["processingErrors"] == 1
+    assert report["decisionReasons"] == {"NO_SPEAKER": 1}
+    # The warmup fell through the bad first row to a processable one.
+    assert pipeline.processed[:2] == ["bad.wav", "good.wav"]
     assert {item["speakerId"]: item for item in report["perSpeaker"]}["A"]["attempts"] == 1
 
 
