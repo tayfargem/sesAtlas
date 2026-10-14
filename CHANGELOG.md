@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.15] - 2026-10-14
+
+- fix: Prune finished jobs to a retention cap. jobs.db kept every finished job forever. JobStore now deletes the oldest completed/failed/cancelled rows beyond api.job_history_retention (default 500, 0 keeps everything) whenever a job finishes and at startup; running and paused rows are never touched. Documented in docs/interface/api-and-ui.md. Regression guard test_job_store_prunes_oldest_finished_jobs_beyond_retention.
+
 ## [0.101.14] - 2026-10-14
 
 - fix: Bound the decision audit tail read to a growing window. DecisionAuditLog.tail() loaded the whole audit file into memory per request. It now reads a 256 KiB tail window, drops a line cut by the seek, and doubles the window only when it held fewer records than requested. Regression guards test_tail_reads_a_bounded_window_not_the_whole_file and test_tail_drops_a_line_cut_by_the_window_boundary.

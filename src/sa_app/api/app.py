@@ -140,7 +140,10 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     # double the warm inference pool.
     guard = InstanceGuard(selected.paths.database.with_name("api-instance.json"))
     guard.acquire()
-    job_store = JobStore(selected.paths.database.with_name("jobs.db"))
+    job_store = JobStore(
+        selected.paths.database.with_name("jobs.db"),
+        retention=selected.api.job_history_retention,
+    )
     job_store.fail_orphans("Job was interrupted by an application restart")
     job_manager = JobManager(job_store)
     playback = PlaybackStore(

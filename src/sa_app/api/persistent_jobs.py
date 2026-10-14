@@ -19,13 +19,17 @@ class JobStore:
     """Persist job snapshots without storing audio, embeddings, or credentials.
 
     The store is intentionally small: one row per job and a JSON snapshot column
-    keeps the schema stable while progress payloads evolve.
+    keeps the schema stable while progress payloads evolve. Finished jobs are
+    pruned to the ``retention`` newest rows so the database stays bounded.
     """
 
-    def __init__(self, path: Path) -> None:
+    TERMINAL_STATES = ("completed", "failed", "cancelled")
+
+    def __init__(self, path: Path, *, retention: int = 500) -> None:
         self.path = path
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self._retention = retention
         with self._connect() as connection:
             connection.execute(
                 """
@@ -44,6 +48,7 @@ class JobStore:
             columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)").fetchall()}
             if "owner_pid" not in columns:
                 connection.execute("ALTER TABLE jobs ADD COLUMN owner_pid INTEGER")
+            self._prune(connection)
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -80,6 +85,33 @@ class JobStore:
                 """,
                 (job_id, request_id, kind, snapshot["state"], now, now, encoded, os.getpid()),
             )
+            if snapshot["state"] in self.TERMINAL_STATES:
+                self._prune(connection)
+
+    def _prune(self, connection: sqlite3.Connection) -> int:
+        """Delete the oldest finished jobs beyond the retention cap.
+
+        Running and paused rows are never touched: they belong to a live
+        process (or await ``fail_orphans``). Returns how many rows were
+        deleted.
+        """
+        if self._retention <= 0:
+            return 0
+        placeholders = ", ".join("?" for _ in self.TERMINAL_STATES)
+        cursor = connection.execute(
+            f"""
+            DELETE FROM jobs
+            WHERE state IN ({placeholders})
+              AND job_id NOT IN (
+                  SELECT job_id FROM jobs
+                  WHERE state IN ({placeholders})
+                  ORDER BY updated_at DESC
+                  LIMIT ?
+              )
+            """,
+            (*self.TERMINAL_STATES, *self.TERMINAL_STATES, self._retention),
+        )
+        return cursor.rowcount or 0
 
     def get(self, job_id: str) -> dict[str, Any] | None:
         with self._lock, self._connect() as connection:

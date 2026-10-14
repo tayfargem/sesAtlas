@@ -118,3 +118,31 @@ def test_job_store_fail_orphans_spares_rows_owned_by_a_live_process(tmp_path):
 
     assert store.fail_orphans("restart") == 1
     assert store.get("live-job")["state"] == "failed"
+
+
+def test_job_store_prunes_oldest_finished_jobs_beyond_retention(tmp_path):
+    import time as time_module
+
+    store = JobStore(tmp_path / "jobs.db", retention=2)
+    for index in range(4):
+        manager = JobManager(store)
+        handle = manager.begin("analysis", 1, request_id=f"req-{index}")
+        handle.set_result({"index": index})
+        manager.finish()
+        time_module.sleep(0.01)  # distinct updated_at ordering
+
+    assert [item["requestId"] for item in store.list()] == ["req-3", "req-2"]
+
+    # A running job is never pruned, even beyond the cap.
+    manager = JobManager(store)
+    running = manager.begin("enroll", 1, request_id="req-running")
+    assert store.get(running.job_id) is not None
+
+    # Retention 0 keeps everything.
+    unlimited = JobStore(tmp_path / "unbounded.db", retention=0)
+    for index in range(3):
+        manager = JobManager(unlimited)
+        handle = manager.begin("analysis", 1, request_id=f"req-{index}")
+        manager.finish()
+        time_module.sleep(0.01)
+    assert len(unlimited.list()) == 3
