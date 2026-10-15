@@ -27,8 +27,9 @@ from sa_core.exceptions import (
     TranscriptionError,
 )
 
+from .catalog_gate import CatalogBusyError
 from .inference_executor import InferenceCrashError, InferenceTimeoutError
-from .jobs import JobBusyError, JobCancelledError
+from .jobs import JobBusyError, JobCancelledError, JobLimitError
 
 _ERROR_CODES_BY_STATUS: Final[dict[int, str]] = {
     400: "BAD_REQUEST",
@@ -67,6 +68,18 @@ def register_handlers(app: FastAPI) -> None:
     @app.exception_handler(JobBusyError)
     async def job_busy_handler(_: Request, exc: JobBusyError) -> JSONResponse:
         return JSONResponse(status_code=409, content={"error": "JOB_BUSY", "detail": str(exc)})
+
+    @app.exception_handler(JobLimitError)
+    async def job_limit_handler(_: Request, exc: JobLimitError) -> JSONResponse:
+        return JSONResponse(
+            status_code=429,
+            content={"error": "TOO_MANY_JOBS", "detail": str(exc)},
+            headers={"Retry-After": "5"},
+        )
+
+    @app.exception_handler(CatalogBusyError)
+    async def catalog_busy_handler(_: Request, exc: CatalogBusyError) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"error": exc.code, "detail": str(exc)})
 
     @app.exception_handler(JobCancelledError)
     async def job_cancelled_handler(_: Request, exc: JobCancelledError) -> JSONResponse:

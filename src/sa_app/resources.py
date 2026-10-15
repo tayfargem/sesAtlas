@@ -113,9 +113,11 @@ def detect_memory_budget_mb(
 def detect_thread_budget(cpu_budget: int | None = None, *, headroom: int | None = None) -> int:
     """Native thread ceiling for the process that performs the heavy work.
 
-    Heavy analysis is serialized by the single-slot ``JobManager``, so one
-    process may use nearly every core; ``headroom`` keeps the API/event-loop
-    process responsive while an inference child is busy.
+    One-shot jobs may run concurrently (bounded warm-worker pool), so several
+    inference children can be busy at once; ``headroom`` keeps the API/event-
+    loop process responsive while they work. Native libraries may oversubscribe
+    the CPU budget when the pool is saturated — a documented tradeoff of the
+    concurrent scheduling model (docs/plans/multi-job-scheduling.md).
     """
     cpu = max(1, cpu_budget) if cpu_budget else detect_cpu_budget()
     if headroom is None:

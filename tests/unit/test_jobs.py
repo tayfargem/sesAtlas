@@ -7,6 +7,7 @@ from sa_app.api.jobs import (
     JobBusyError,
     JobCancelledError,
     JobHandle,
+    JobLimitError,
     JobManager,
 )
 from sa_app.api.persistent_jobs import JobStore
@@ -44,6 +45,86 @@ def test_job_manager_allows_single_job_and_reports_busy():
     assert manager.snapshot()["kind"] == "benchmark"
     manager.finish()
     assert manager.snapshot() is None
+
+
+def test_begin_infers_the_writer_class_from_the_kind():
+    manager = JobManager()
+    assert manager.begin("benchmark", 1).job_class == "writer"
+    manager.finish()
+    assert manager.begin("enroll", 1).job_class == "writer"
+    manager.finish()
+    assert manager.begin("analysis", 1).job_class == "shared"
+    manager.finish()
+    with pytest.raises(ValueError, match="Unknown job class"):
+        manager.begin("analysis", 1, job_class="other")
+    assert manager.snapshot() is None
+
+
+def test_shared_jobs_run_concurrently_up_to_the_cap():
+    manager = JobManager(max_shared_jobs=2)
+    first = manager.begin("analysis", 1)
+    second = manager.begin("analysis", 1)
+    with pytest.raises(JobLimitError):
+        manager.begin("analysis", 1)
+    assert {job["jobId"] for job in manager.snapshots()} == {first.job_id, second.job_id}
+    manager.finish(first.job_id)
+    third = manager.begin("analysis", 1)
+    manager.finish(second.job_id)
+    manager.finish(third.job_id)
+    assert manager.snapshot() is None
+
+
+def test_writer_runs_alongside_shared_jobs_but_not_another_writer():
+    manager = JobManager()
+    writer = manager.begin("benchmark", 1, job_class="writer")
+    shared = manager.begin("analysis", 1)
+    with pytest.raises(JobBusyError):
+        manager.begin("enroll", 1)
+
+    # The writer is the primary job and comes first in the full list.
+    assert manager.snapshot()["jobId"] == writer.job_id
+    assert [job["jobId"] for job in manager.snapshots()] == [writer.job_id, shared.job_id]
+
+    # Finishing the shared job leaves the writer running in its own slot.
+    manager.finish(shared.job_id)
+    assert manager.snapshot()["jobId"] == writer.job_id
+    manager.finish(writer.job_id)
+    assert manager.snapshot() is None
+
+
+def test_get_returns_only_the_requested_running_job():
+    manager = JobManager()
+    first = manager.begin("analysis", 1)
+    second = manager.begin("analysis", 1)
+    assert manager.get(first.job_id)["jobId"] == first.job_id
+    assert manager.get(second.job_id)["jobId"] == second.job_id
+    manager.finish(first.job_id)
+    assert manager.get(first.job_id) is None
+    assert manager.get(second.job_id)["jobId"] == second.job_id
+    manager.finish(second.job_id)
+
+
+def test_checkpoint_reports_yield_while_parked_at_a_pause():
+    handle = JobHandle("benchmark", 5, controllable=True)
+    handle.pause()
+    # Paused but not parked yet: the owning thread has not reached a checkpoint.
+    assert handle.wait_yielded(timeout=0.1) is False
+
+    parked = threading.Event()
+
+    def worker() -> None:
+        parked.set()
+        handle.checkpoint()
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    assert parked.wait(timeout=5)
+    assert handle.wait_yielded(timeout=5) is True
+
+    handle.resume()
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert handle.snapshot()["state"] == "running"
 
 
 def test_job_manager_finish_clears_error_state_for_next_run():

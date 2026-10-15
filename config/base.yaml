@@ -99,5 +99,8 @@ api:
   inference_executor: subprocess
   inference_timeout_seconds: 600
   inference_worker_idle_seconds: 900
+  inference_workers: 2
+  max_concurrent_jobs: 5
+  catalog_maintenance_timeout_seconds: 30
   thread_budget: null
 logging: {}  # deprecated and inert; kept only so saved configurations still load

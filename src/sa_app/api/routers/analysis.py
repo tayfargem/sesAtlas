@@ -137,7 +137,12 @@ def _run_analysis_batch(
 
 def _begin_analysis_batch(job_manager: JobManager, entries: list[tuple[str, Path]]) -> JobHandle:
     return job_manager.begin(
-        "analysis", len(entries), "Sesler analiz ediliyor…", phase="analyze", controllable=True
+        "analysis",
+        len(entries),
+        "Sesler analiz ediliyor…",
+        phase="analyze",
+        controllable=True,
+        job_class="shared",
     )
 
 
@@ -176,7 +181,7 @@ def _run_json_batch(request: Request, payload: dict[str, Any]) -> dict[str, Any]
             audio_url_prefix=audio_url_prefix,
         )
     finally:
-        request.app.state.job_manager.finish()
+        request.app.state.job_manager.finish(handle.job_id)
 
 
 @router.post("/v1/data-sources/{source_id}/process")
@@ -186,7 +191,12 @@ def process_data_source_audio(
     state = request.app.state.service_state
     job_manager = request.app.state.job_manager
     handle = job_manager.begin(
-        "analysis", 1, "Ses analizi çalışıyor…", phase="analyze", controllable=True
+        "analysis",
+        1,
+        "Ses analizi çalışıyor…",
+        phase="analyze",
+        controllable=True,
+        job_class="shared",
     )
     try:
         return analyze_data_source_file(
@@ -210,7 +220,7 @@ def process_data_source_audio(
         handle.fail(str(exc))
         raise
     finally:
-        job_manager.finish()
+        job_manager.finish(handle.job_id)
 
 
 @router.post("/v1/data-sources/{source_id}/process-batch")
@@ -273,6 +283,7 @@ async def batch_analysis(request: Request):
         "Yüklemeler hazırlanıyor…",
         phase="upload",
         controllable=True,
+        job_class="shared",
     )
     try:
         with tempfile.TemporaryDirectory(prefix="speaker-batch-analysis-") as temporary:
@@ -308,7 +319,7 @@ async def batch_analysis(request: Request):
                 response["retentionToken"] = request.app.state.playback.retain_tree(upload_root)
             return response
     finally:
-        job_manager.finish()
+        job_manager.finish(handle.job_id)
 
 
 @router.get("/v1/jobs")
@@ -363,6 +374,45 @@ def stop_job(request: Request):
     if not job_manager.stop(snapshot["jobId"]):
         raise HTTPException(status_code=409, detail="No active job to stop")
     return job_manager.snapshot()
+
+
+@router.get("/v1/jobs/active/all")
+def all_active_jobs(request: Request):
+    """Every running job (writer first is not guaranteed; order is start order)."""
+    jobs = request.app.state.job_manager.snapshots()
+    return {"active": bool(jobs), "jobs": jobs}
+
+
+def _control_job_by_id(request: Request, job_id: str, action: str) -> dict[str, Any]:
+    job_manager = request.app.state.job_manager
+    snapshot = job_manager.get(job_id)
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="Job is not active")
+    if not snapshot["controllable"]:
+        raise HTTPException(status_code=409, detail="This job does not support controls")
+    if action == "pause" and snapshot["state"] != "running":
+        raise HTTPException(status_code=409, detail=f"Cannot pause a {snapshot['state']} job")
+    if action == "resume" and snapshot["state"] != "paused":
+        raise HTTPException(status_code=409, detail=f"Cannot resume a {snapshot['state']} job")
+    if not getattr(job_manager, action)(job_id):
+        raise HTTPException(status_code=409, detail="Job is not active")
+    updated = job_manager.get(job_id)
+    return updated if updated is not None else snapshot
+
+
+@router.post("/v1/jobs/{job_id}/pause")
+def pause_job_by_id(request: Request, job_id: str):
+    return _control_job_by_id(request, job_id, "pause")
+
+
+@router.post("/v1/jobs/{job_id}/resume")
+def resume_job_by_id(request: Request, job_id: str):
+    return _control_job_by_id(request, job_id, "resume")
+
+
+@router.post("/v1/jobs/{job_id}/stop")
+def stop_job_by_id(request: Request, job_id: str):
+    return _control_job_by_id(request, job_id, "stop")
 
 
 @router.get("/v1/jobs/{job_id}")

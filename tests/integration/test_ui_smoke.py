@@ -815,18 +815,14 @@ def test_job_progress_falls_back_to_polling_when_sse_is_unavailable(
             browser.close()
 
 
-def test_second_job_is_refused_with_a_message_naming_the_holder(
-    live_server: str, tone_factory, tmp_path
-) -> None:
-    """The single slot refuses a second job and says what is holding it.
+def test_second_writer_job_is_refused_with_a_message_naming_the_holder(live_server: str) -> None:
+    """The writer slot refuses a second benchmark and says what is holding it.
 
-    `docs/interface/ui-standard.md` §5: the slot is single and a second job is rejected, not
-    queued. The operator must be told plainly, in Turkish, what occupies it.
+    One catalog writer (a benchmark or an enrollment) runs at a time; a second
+    one is rejected, not queued. The operator must be told plainly, in Turkish,
+    what occupies the slot. One-shot analysis jobs are no longer refused here —
+    they run alongside the writer (multi-job scheduling).
     """
-    source_root = tmp_path / "busy"
-    (source_root / "alice").mkdir(parents=True)
-    tone_factory("busy/alice/one.wav", 330, duration=1.0)
-
     with sync_playwright() as playwright:
         try:
             browser = playwright.chromium.launch()
@@ -834,56 +830,31 @@ def test_second_job_is_refused_with_a_message_naming_the_holder(
             pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
         page = browser.new_page()
         try:
-            created = page.request.post(
-                f"{live_server}/v1/data-sources",
-                data=json.dumps(
-                    {
-                        "name": "Busy",
-                        "path": str(source_root),
-                        "sourceType": "folder",
-                        "folderLayout": "flat",
-                    }
-                ),
-                headers={"Content-Type": "application/json"},
+            form = {"dataset_path": "__builtin_smoke__"}
+            # The first benchmark occupies the writer slot (the job begins
+            # while the request is handled, before the response is sent).
+            first = page.request.post(
+                f"{live_server}/ui/admin/benchmarks/run", form=form, max_redirects=0
             )
-            assert created.ok, created.text()
-            source_id = created.json()["source"]["id"]
-
-            # Occupy the single slot from the test, then try the UI route.
+            assert first.status in (200, 303), first.text()
+            # A second benchmark while the first runs must be a clear 409 with
+            # a Turkish explanation, or a fresh run if the slot freed up first.
+            second = None
             for _ in range(50):
-                response = page.request.post(
-                    f"{live_server}/ui/analyze",
-                    form={
-                        "source_id": source_id,
-                        "relative_path": "alice/one.wav",
-                        "operation": "process",
-                    },
-                    max_redirects=0,
+                second = page.request.post(
+                    f"{live_server}/ui/admin/benchmarks/run", form=form, max_redirects=0
                 )
-                if response.status in (303, 409):
+                if second.status in (303, 409):
                     break
                 time.sleep(0.1)
-            # Whatever happened, a second attempt must be a clear 409 with a
-            # Turkish explanation, or a fresh job if the slot freed up first.
-            second = page.request.post(
-                f"{live_server}/ui/analyze",
-                form={
-                    "source_id": source_id,
-                    "relative_path": "alice/one.wav",
-                    "operation": "process",
-                },
-                max_redirects=0,
-            )
+            assert second is not None
             if second.status == 409:
-                assert "tek ağır iş slotu" in second.text()
+                assert "yazıcı slotu" in second.text()
                 assert "yeniden deneyin" in second.text()
                 # Machine-facing error text stays English on the API contract.
                 assert "already running" not in second.text()
-                # The strip tells the operator the slot is single.
-                jobs_page = page.request.get(f"{live_server}/ui/jobs")
-                assert "tek slot" in jobs_page.text()
             else:
-                pytest.skip("the job slot freed before a second job could be refused")
+                pytest.skip("the benchmark finished before a second job could be refused")
         finally:
             browser.close()
 

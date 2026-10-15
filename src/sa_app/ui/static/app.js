@@ -41,9 +41,10 @@
     "shell.theme_to_dark": "Koyu temaya geç",
     "src.form.path_taken": "Yol forma alındı; kaynağı eklemek için adı da doldurun.",
     "strip.idle": "Hazır",
-    "strip.single_slot_hint":
-      "Sistemde tek ağır iş slotu vardır; yeni bir iş bu bitene kadar başlatılamaz.",
-    "strip.single_slot": "tek slot",
+    "strip.slot_hint":
+      "Aynı anda bir uzun iş (benchmark / toplu kayıt) ve sınırlı sayıda kısa iş çalışabilir.",
+    "strip.slot_note": "eşzamanlı iş",
+    "strip.active_count": "{count} iş",
     "strip.job_details": "İş ayrıntıları",
     "strip.job": "İş",
     "strip.running": "Çalışıyor",
@@ -1125,7 +1126,7 @@
       idle.textContent = t("strip.idle");
       strip.append(idle);
     };
-    const renderActive = (job) => {
+    const renderActive = (job, total) => {
       let current = strip.querySelector("[data-job-current]");
       let kind = strip.querySelector("strong");
       if (!current || !kind) {
@@ -1138,13 +1139,24 @@
         current.dataset.jobCurrent = "true";
         const note = document.createElement("span");
         note.className = "job-slot-note";
-        note.title = t("strip.single_slot_hint");
-        note.textContent = t("strip.single_slot");
+        note.title = t("strip.slot_hint");
+        note.textContent = t("strip.slot_note");
         const link = document.createElement("a");
         link.href = "/ui/jobs";
         link.textContent = t("strip.job_details");
         strip.append(dot, kind, current, note, link);
       }
+      let count = strip.querySelector("[data-job-count]");
+      if (total > 1 && !count) {
+        count = document.createElement("span");
+        count.className = "job-count";
+        count.dataset.jobCount = "true";
+        strip.insertBefore(count, strip.querySelector("a"));
+      } else if (total <= 1 && count) {
+        count.remove();
+        count = null;
+      }
+      if (count) count.textContent = t("strip.active_count").replace("{count}", String(total));
       const progress = job.total ? ` ${job.done || 0} / ${job.total}` : "";
       kind.textContent = job.kind || t("strip.job");
       // The job snapshot names the file under `currentFile`; `current` is not a field.
@@ -1152,14 +1164,17 @@
     };
     const refresh = async () => {
       try {
-        const response = await fetch("/v1/jobs/active", { headers: { Accept: "application/json" } });
+        const response = await fetch("/v1/jobs/active/all", {
+          headers: { Accept: "application/json" },
+        });
         if (!response.ok) return;
-        const job = await response.json();
-        if (!job || job.active === false) {
+        const payload = await response.json();
+        const jobs = (payload && payload.jobs) || [];
+        if (!jobs.length) {
           renderIdle();
           return;
         }
-        renderActive(job);
+        renderActive(jobs[0], jobs.length);
       } catch (_) {
         // Offline/server-restart states are represented by the server-rendered strip.
       }

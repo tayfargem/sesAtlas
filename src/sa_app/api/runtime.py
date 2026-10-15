@@ -62,10 +62,14 @@ def run_inference(
 
     Heavy native inference (sherpa-onnx / onnxruntime / ctranslate2) executes
     in a supervised child process by default so a segfault or CUDA abort can
-    never take this API worker down mid-request. The single-slot JobManager
-    also serializes analysis against bulk enrollment.
+    never take this API worker down mid-request. One-shot inference jobs are
+    shared-class: several may run at once (bounded by
+    ``api.max_concurrent_jobs`` and the warm-worker pool); only the catalog
+    writers (benchmark, enrollment) are serialized against each other.
     """
-    handle = job_manager.begin("analysis", 0, "Ses analizi çalışıyor…", controllable=True)
+    handle = job_manager.begin(
+        "analysis", 0, "Ses analizi çalışıyor…", controllable=True, job_class="shared"
+    )
     try:
         # A stop or pause issued while the request was queued takes effect
         # here; once the (single) inference call is running it runs to
@@ -73,7 +77,7 @@ def run_inference(
         handle.checkpoint()
         return execute_request(state, request)
     finally:
-        job_manager.finish()
+        job_manager.finish(handle.job_id)
 
 
 def with_playback(playback: PlaybackStore, payload: dict[str, Any], path: Path) -> dict[str, Any]:

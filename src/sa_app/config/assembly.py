@@ -90,6 +90,17 @@ class ApiConfig(StrictModel):
     # A warm inference child holds the models in memory between requests; after
     # this many idle seconds it is recycled so resident memory stays bounded.
     inference_worker_idle_seconds: float = Field(900, gt=0)
+    # How many warm inference children may serve requests at once. One-shot
+    # jobs (analysis, TTS, STT) check out a child each, so this bounds true
+    # parallel execution (and the model memory resident per child).
+    inference_workers: int = Field(2, ge=1)
+    # Cap on concurrently running shared one-shot jobs; beyond this a new
+    # one-shot job is refused with 429 instead of queueing unboundedly. The
+    # single catalog-writer job (benchmark or enrollment) is not counted.
+    max_concurrent_jobs: int = Field(5, ge=1)
+    # How long a catalog mutation that accepted benchmark risk waits for the
+    # benchmark to reach a pause checkpoint before giving up with 409.
+    catalog_maintenance_timeout_seconds: float = Field(30.0, gt=0)
     # Native thread ceiling (OpenMP/OpenBLAS/MKL) for the API process and its
     # inference children. None auto-detects the container CPU budget, so the run
     # command needs no worker/thread argument. An explicit value is enforced on

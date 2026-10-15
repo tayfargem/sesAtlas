@@ -25,6 +25,7 @@ from sa_core.utils.request_context import request_id_context
 
 from .audit import emit_audit_event
 from .auth import bearer_authorized, bearer_from_authorization
+from .catalog_gate import CatalogGate
 from .decision_audit import DecisionAuditLog
 from .exception_handlers import register_handlers
 from .inference_executor import shutdown_inference_pool
@@ -145,7 +146,11 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         retention=selected.api.job_history_retention,
     )
     job_store.fail_orphans("Job was interrupted by an application restart")
-    job_manager = JobManager(job_store)
+    job_manager = JobManager(job_store, max_shared_jobs=selected.api.max_concurrent_jobs)
+    catalog_gate = CatalogGate(
+        job_manager,
+        maintenance_timeout_seconds=selected.api.catalog_maintenance_timeout_seconds,
+    )
     playback = PlaybackStore(
         selected.api.playback_ttl_seconds,
         max_entries=selected.api.playback_max_entries,
@@ -164,6 +169,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     application = FastAPI(title="SesAtlas", version=__version__, lifespan=lifespan)
     application.state.service_state = state
     application.state.job_manager = job_manager
+    application.state.catalog_gate = catalog_gate
     application.state.job_store = job_store
     application.state.data_sources = data_sources
     application.state.playback = playback

@@ -11,6 +11,7 @@ reasoning.
 
 | Plan | Scope | State |
 |---|---|---|
+| [multi-job-scheduling.md](multi-job-scheduling.md) | Concurrent long + one-shot jobs, warm-worker pool, catalog-mutation gating | Delivered in 0.102.0; kept as the decision record |
 | [issues.md](issues.md) | Documentation claims that the repository does not satisfy; each needs an owner decision | Open |
 
 Plans record intent and reasoning, not shipped behaviour. When a plan is executed, move what

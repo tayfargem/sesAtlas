@@ -144,8 +144,9 @@ this:
 
 1. The API process only does the `data_sources` safety validation, the temporary upload and
    `JobManager` scheduling.
-2. `SubprocessExecutor` keeps ONE warm `sa_app.api.inference_worker` child alive
-   (`PYTHONPATH` is set to include the package's physical location): the child starts
+2. `SubprocessExecutor` keeps a bounded pool of warm `sa_app.api.inference_worker`
+   children alive (`api.inference_workers`, default 2; `PYTHONPATH` is set to include the
+   package's physical location): each child starts
    with a JSON config snapshot, builds its service tree with `create_services` **once**,
    and then serves newline-delimited JSON requests on stdin, answering with
    newline-delimited JSON outcomes on stdout.
@@ -198,9 +199,12 @@ reports the memory budget in MiB, and removes the need to pass machine-specific
 - The `resources` field of the `/v1/version` response reports `cpuBudget`, `memoryBudgetMb`
   and `threadBudget`.
 
-Because heavy work is serialized on the single-slot `JobManager`, a single process does not
-corrupt the lock; the goal is that one uvicorn process plus one inference child can share the
-cores while the API stays responsive.
+Heavy work is no longer serialized on a single job slot: one catalog writer (benchmark or
+enrollment) runs alongside a bounded number of shared one-shot jobs, and the warm-child pool
+serves them in parallel (`docs/plans/multi-job-scheduling.md`). Native thread budgets may
+therefore oversubscribe the cores when the pool is saturated; the goal remains that one
+uvicorn process plus its inference children share the cores while the API stays
+responsive.
 
 ## Shared data-source flow
 

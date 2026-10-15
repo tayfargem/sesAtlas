@@ -1188,10 +1188,14 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "The system is running another heavy job. Try again when it finishes.",
     },
     "error.job_busy_detail": {
-        "tr": "Tek ağır iş slotu şu anda dolu: {kind}{detail} çalışıyor. "
+        "tr": "Katalog yazıcı slotu şu anda dolu: {kind}{detail} çalışıyor. "
         "Bu iş tamamlanınca yeniden deneyin; ilerlemeyi İşler sayfasından izleyebilirsiniz.",
-        "en": "The single heavy job slot is busy: {kind}{detail} is running. "
+        "en": "The catalog-writer slot is busy: {kind}{detail} is running. "
         "Try again once it finishes; you can track it on the Jobs page.",
+    },
+    "error.job_limit_detail": {
+        "tr": "Eşzamanlı kısa iş sınırına ulaşıldı. Bir iş bitince yeniden deneyin.",
+        "en": "The concurrent one-shot job limit is reached. Try again once a job finishes.",
     },
     "jobkind.analyze": {"tr": "analiz", "en": "analysis"},
     "jobkind.enroll": {"tr": "toplu kayıt", "en": "bulk registration"},
@@ -1261,11 +1265,14 @@ CATALOG: dict[str, dict[str, str]] = {
     # --- job strip ---------------------------------------------------------
     "strip.idle": {"tr": "Hazır", "en": "Ready"},
     "strip.job_details": {"tr": "İş ayrıntıları", "en": "Job details"},
-    "strip.single_slot": {"tr": "tek slot", "en": "single slot"},
-    "strip.single_slot_hint": {
-        "tr": "Sistemde tek ağır iş slotu vardır; yeni bir iş bu bitene kadar başlatılamaz.",
-        "en": "The system has one heavy job slot; a new job cannot start until this one finishes.",
+    "strip.slot_note": {"tr": "eşzamanlı iş", "en": "concurrent jobs"},
+    "strip.slot_hint": {
+        "tr": "Aynı anda bir uzun iş (benchmark / toplu kayıt) ve sınırlı sayıda kısa iş "
+        "çalışabilir; ayrıntılar İşler sayfasında.",
+        "en": "One long job (benchmark / bulk enrollment) and a bounded number of one-shot "
+        "jobs may run at once; details on the Jobs page.",
     },
+    "strip.active_count": {"tr": "{count} iş", "en": "{count} jobs"},
     "strip.job": {"tr": "İş", "en": "Job"},
     "strip.running": {"tr": "Çalışıyor", "en": "Running"},
 
