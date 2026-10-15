@@ -247,7 +247,7 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `GET /v1/benchmark-datasets` | Available manifests and the built-in smoke check. |
 | `GET/POST /v1/data-sources` | Lists the local inventory or adds a source; synthetic `active-database` and `library-store` entries are listed alongside. |
 | `GET /v1/data-sources/preview-speakers` | Unique speaker and skipped-folder preview for a path+pattern (root-protected). |
-| `POST /v1/data-sources/select-path` | System file dialog for a local folder/SQLite path; requires `api.allow_local_file_dialog=true` (default). |
+| `POST /v1/data-sources/select-path` | System file dialog for a local folder/SQLite path; requires `api.allow_local_file_dialog=true` (default). Only one dialog runs at a time — a request while another dialog is open answers 409. |
 | `GET /v1/data-sources/browse` | Directories and files under `api.allowed_data_roots` (nothing filtered; directories first). For remote/headless clients. |
 | `PATCH/DELETE /v1/data-sources/{id}` | Refreshes, enables or removes the source. |
 | `GET /v1/data-sources/{id}/inventory` | People, profiles and audio files in the source. |
@@ -284,10 +284,13 @@ benchmarks dashboard's threshold/margin fields auto-fill from the selected metri
 profile; edits update only that profile.
 
 **Job checkpoints.** Bulk enrollment (`/v1/enrollment/batch`,
-`/v1/data-sources/{id}/enroll`, `/v1/enrollment/gsm-enroll`) and bulk analysis
+`/v1/data-sources/{id}/enroll`, `/v1/enrollment/gsm-enroll`,
+`/v1/enrollment/recording`) and bulk analysis
 (`/v1/analysis/batch` multipart/JSON, `/v1/data-sources/{id}/process-batch`,
 `/v1/library/process`) checkpoint between items: pause holds, resume continues, stop closes
-with `409 JOB_CANCELLED`; completed items stay enrolled. `/v1/enrollment/batch` moves through
+with `409 JOB_CANCELLED`; completed items stay enrolled. Recording enrollment checkpoints
+between diarized speakers (personas already embedded but not yet committed are dropped on
+cancel). `/v1/enrollment/batch` moves through
 `phase=upload → enroll`; uploading batch analysis through `phase=upload → analyze`; per-file
 failures do not stop the job. Benchmark runs checkpoint in the progress callback; single-file
 analysis jobs can be paused/stopped before the inference starts, and a running inference is

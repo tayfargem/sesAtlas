@@ -439,3 +439,38 @@ def test_registration_audio_config_tail_and_full():
 def test_registration_config_rejects_empty_suffix():
     with pytest.raises(ValueError, match="registration_id_suffix"):
         EnrollmentConfig(registration_id_suffix="")
+
+
+def test_enroll_recording_reports_progress_and_stops_at_persona_boundary(tmp_path, monkeypatch):
+    """S2-10 regression guard: the persona loop must offer a checkpoint. A
+    callback that raises (what handle.checkpoint does on stop) aborts the
+    registration at that boundary instead of running to completion."""
+    service, audio, source = _build(tmp_path, diarizer=_two_persona_diarizer())
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+    calls: list[tuple[int, int]] = []
+
+    def stopping_cb(done: int, total: int, current: str) -> None:
+        calls.append((done, total))
+        if len(calls) == 2:
+            raise RuntimeError("job-cancelled")
+
+    with pytest.raises(RuntimeError, match="job-cancelled"):
+        service.enroll_recording("544111", source, progress_cb=stopping_cb)
+
+    assert calls == [(0, 2), (1, 2)]
+    # The second persona never enrolled: nothing reached the repository.
+    service.repository.add_reference.assert_not_called()
+    service.repository.upsert_profile.assert_not_called()
+
+
+def test_enroll_recording_reports_progress_without_callback_behaving(tmp_path, monkeypatch):
+    service, audio, source = _build(tmp_path, diarizer=_two_persona_diarizer())
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+    calls: list[tuple[int, int]] = []
+
+    result = service.enroll_recording(
+        "544111", source, progress_cb=lambda done, total, current: calls.append((done, total))
+    )
+
+    assert calls == [(0, 2), (1, 2)]
+    assert [item.status for item in result.personas] == ["ENROLLED", "ENROLLED"]
