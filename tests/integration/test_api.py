@@ -1494,6 +1494,30 @@ def test_upload_playback_retain_serve_and_expiry(tmp_path, demo_config, tone_fac
         assert unknown.status_code == 404
 
 
+def test_upload_payloads_report_client_filename_not_temp_name(demo_config, tone_factory):
+    """S1-7 regression guard: uploaded analysis results must name the client's
+    file, not the server-side temp file the upload landed in."""
+    path = tone_factory("kayit.wav", 440)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        processed = client.post(
+            "/v1/process",
+            files={"audio_file": ("kayit.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert processed.status_code == 200, processed.text
+        assert processed.json()["file"] == "kayit.wav"
+        if "emotion" in processed.json():
+            assert processed.json()["emotion"]["file"] == "kayit.wav"
+
+        emotion = client.post(
+            "/v1/emotion",
+            files={"audio_file": ("kayit.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert emotion.status_code == 200, emotion.text
+        assert emotion.json()["file"] == "kayit.wav"
+
+
 def test_identify_and_process_return_playback_token(demo_config, tone_factory):
     path = tone_factory("id-play.wav", 300)
     app = create_app(demo_config)
