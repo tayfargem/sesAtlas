@@ -148,6 +148,29 @@ class EnrollmentService:
             ),
         )
 
+    def _retain_reference_audio(self, speaker_id: str, items: Sequence[dict[str, Any]]) -> None:
+        """Copy the enrolled source files into the retained-audio store.
+
+        Every enrollment path writes this one layout — a SHA-256-derived folder
+        per speaker with one subfolder per embedding model — because the
+        catalog's listen-and-judge control and ``purge_speaker`` read it back
+        by listing it, not by knowing which flow wrote it. Each item carries
+        the source ``path`` and the ``audio_hash`` its reference row already
+        stores, so a retained file can be matched to the reference it belongs
+        to. No-op unless ``store_reference_audio`` is enabled.
+        """
+        if not self.config.store_reference_audio:
+            return
+        speaker_folder = sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
+        destination = self.audio_store / speaker_folder / self.embedder.model_key
+        destination.mkdir(parents=True, exist_ok=True)
+        for index, item in enumerate(items, start=1):
+            source = item["path"]
+            shutil.copy2(
+                source,
+                destination / f"{index:03d}_{item['audio_hash']}{source.suffix.lower()}",
+            )
+
     def _stream(self, audio, channel_index: int | None) -> AudioStream:
         if channel_index is not None:
             if channel_index < 0 or channel_index >= audio.channels:
@@ -614,6 +637,7 @@ class EnrollmentService:
                 {
                     "speaker_id": speaker_id,
                     "display_name": persona_display,
+                    "path": source,
                     "embedding": query.centroid,
                     "speech_seconds": speech_seconds,
                     "quality": quality,
@@ -685,6 +709,15 @@ class EnrollmentService:
             added_refs = bool(embedded)
         if rebuild_index and added_refs:
             self.rebuild_search_index()
+        # Retained audio is what the catalog's duplicate report plays when an
+        # operator judges a match by ear; each persona keeps a copy of the
+        # recording it was derived from in its own speaker folder, the same
+        # store layout enroll() writes.
+        retained: dict[str, list[dict[str, Any]]] = {}
+        for payload in embedded:
+            retained.setdefault(payload["speaker_id"], []).append(payload)
+        for persona_speaker_id, retained_items in retained.items():
+            self._retain_reference_audio(persona_speaker_id, retained_items)
         return RecordingEnrollmentResult(
             recording_id=recording_id,
             source_path=str(source),
@@ -970,6 +1003,11 @@ class EnrollmentService:
                     self.search.revision = self.repository.catalog_revision
                     self.search.save()
 
+        # The owner's own recordings are retained in the shared store layout,
+        # so the catalog can play them back when judging this speaker's
+        # matches; personas skipped as other parties are left out with their
+        # references.
+        self._retain_reference_audio(owner_id, owner_personas)
         return OwnerFolderReport(
             owner_id=owner_id,
             status="ENROLLED",
@@ -1227,16 +1265,7 @@ class EnrollmentService:
                     self.search.save()
             added = len(processed)
 
-        if self.config.store_reference_audio:
-            speaker_folder = sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
-            destination = self.audio_store / speaker_folder / self.embedder.model_key
-            destination.mkdir(parents=True, exist_ok=True)
-            for index, item in enumerate(processed, start=1):
-                source = item["path"]
-                shutil.copy2(
-                    source,
-                    destination / f"{index:03d}_{item['audio_hash']}{source.suffix.lower()}",
-                )
+        self._retain_reference_audio(speaker_id, processed)
 
         return EnrollmentResult(
             speaker_id=speaker_id,

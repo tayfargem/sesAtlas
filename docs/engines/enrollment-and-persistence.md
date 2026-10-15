@@ -1,6 +1,6 @@
 # Enrollment and persistence
 
-Status verified: 0.91.1 working tree (2026-10-03)
+Status verified: 0.103.1 working tree (2026-10-15)
 
 ## Enrollment validation
 
@@ -457,8 +457,13 @@ together. Rebuilding only the FAISS file does not create a missing model profile
 ## Raw audio storage
 
 `store_reference_audio=false` is the default. When enabled, the speaker ID is not used
-directly as the folder name; files are copied into a SHA-256-derived folder, per model. Even
-with this feature on, access control, encryption and deletion time are not provided by the
+directly as the folder name; files are copied into a SHA-256-derived folder, per model.
+Every enrollment path honors the setting and writes that one layout: single-speaker
+enrolment (`enroll`), owner-folder registration (`enroll_owner_recordings`) and
+multi-speaker recording registration (`enroll_recording`) each copy the enrolled source
+files into the speaker's folder — for persona registration the whole source recording is
+retained, since a persona's speech is diarization-derived rather than a file of its own.
+Even with this feature on, access control, encryption and deletion time are not provided by the
 PoC.
 
 ## Alternative persistence designs

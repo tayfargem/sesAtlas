@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.103.1] - 2026-10-15
+
+- fix: Retain reference audio in owner-folder and recording enrollment. enrollment.store_reference_audio was honored only by the plain enroll() path, so speakers enrolled through owner-folder data sources or multi-speaker recording registration never got retained audio and the catalog's duplicate report (and analysis match candidates) showed no play control for them. The retained-audio copy now lives in one shared helper that every enrollment path calls, writing the same hashed per-speaker store layout.
+
 ## [0.103.0] - 2026-10-15
 
 - feat: Store UI job run configs with re-run and edit-to-rerun. Analyze, enroll and benchmark jobs launched from the operator forms persist their normalized launch configuration in the durable job snapshot. Finished jobs offer re-run (POST /ui/jobs/{id}/rerun) and an edit link that reopens the originating form pre-filled; the stored payload is re-validated through typed Pydantic models before relaunch.

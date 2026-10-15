@@ -66,7 +66,13 @@ def _positive(seconds=8.0, sample_rate=16000) -> AudioData:
     return AudioData(samples.reshape(1, -1), sample_rate)
 
 
-def _config(*, min_total=5.0, persona_minimum=1.0, aggregation="multi_reference"):
+def _config(
+    *,
+    min_total=5.0,
+    persona_minimum=1.0,
+    aggregation="multi_reference",
+    store_reference_audio=False,
+):
     return EnrollmentConfig(
         min_total_speech_seconds=min_total,
         max_total_speech_seconds=180.0,
@@ -74,6 +80,7 @@ def _config(*, min_total=5.0, persona_minimum=1.0, aggregation="multi_reference"
         registration_min_persona_speech_seconds=persona_minimum,
         registration_max_personas=4,
         aggregation=aggregation,
+        store_reference_audio=store_reference_audio,
     )
 
 
@@ -174,6 +181,51 @@ def test_owner_folder_without_diarizer_enrolls_whole_recording(tmp_path, monkeyp
     assert report.reference_count == 1
     assert report.owner_cluster_recordings == 1
     assert report.skipped_personas == []
+
+
+def test_owner_folder_retains_the_owners_recordings(tmp_path, monkeypatch):
+    """With store_reference_audio on, the owner's enrolled recordings are
+    copied into the shared retained-audio store, so the catalog's duplicate
+    report can play them when judging a match. Skipped other-party personas
+    contribute no reference, so they retain nothing of their own."""
+    from hashlib import sha256
+
+    repository = SpeakerRepository(tmp_path / "speakers.db")
+    service = _build(
+        tmp_path,
+        repository=repository,
+        diarizer=_MixedDiarizer(),
+        config=_config(store_reference_audio=True),
+    )
+    audio_a = _write(tmp_path / "ownerA" / "a.wav", b"a-bytes")
+    audio_b = _write(tmp_path / "ownerA" / "b.wav", b"b-bytes")
+    monkeypatch.setattr(
+        service_module, "load_audio", lambda path: _mixed() if path == audio_a else _positive()
+    )
+
+    report = service.enroll_owner_recordings(
+        "ownerA",
+        [("ownerA/a.wav", audio_a), ("ownerA/b.wav", audio_b)],
+        rebuild_index=False,
+    )
+
+    assert report.status == "ENROLLED"
+    assert report.reference_count == 2
+    digest = sha256(b"ownerA").hexdigest()[:24]
+    files = list((service.audio_store / digest / "unit_test").glob("*.wav"))
+    assert len(files) == 2, "one retained file per enrolled owner recording"
+    assert {item.read_bytes() for item in files} == {b"a-bytes", b"b-bytes"}
+
+
+def test_owner_folder_without_retention_writes_no_audio(tmp_path, monkeypatch):
+    """The store stays empty when the setting is off."""
+    service = _build(tmp_path)
+    source = _write(tmp_path / "ownerA" / "a.wav")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: _positive())
+
+    service.enroll_owner_recordings("ownerA", [("ownerA/a.wav", source)], rebuild_index=False)
+
+    assert not service.audio_store.exists() or not any(service.audio_store.rglob("*.wav"))
 
 
 def test_owner_folder_below_minimum_speech_is_skipped(tmp_path, monkeypatch):
