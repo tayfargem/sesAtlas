@@ -42,6 +42,22 @@
     {% if job.get('error') %}
       <div class="notice error" role="alert">{{ job.get('error') }}</div>
     {% endif %}
+    {% if job.get('config') %}
+      {# The launch parameters the run was started with: what a re-run or an
+         edit round-trips. Keys are machine-facing identifiers (UI standard
+         rule 10), so only the enclosing label is localized. #}
+      <details class="result-details job-config">
+        <summary>{{ t('job.config') }}</summary>
+        <dl class="result-summary" aria-label="{{ t('job.config') }}">
+          {% for key, value in job.get('config').items() %}
+            <div>
+              <dt>{{ key }}</dt>
+              <dd>{% if value is string or value is number %}{{ value }}{% else %}{{ value | tojson }}{% endif %}</dd>
+            </div>
+          {% endfor %}
+        </dl>
+      </details>
+    {% endif %}
     {% set result = job.get('result') %}
     {% if result is not none %}
       {% if result is mapping %}
@@ -389,6 +405,16 @@
         <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/resume"><button class="button secondary" type="submit">{{ t('job.resume') }}</button></form>
       {% endif %}
       <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/stop"><button class="button danger" type="submit">{{ t('job.stop') }}</button></form>
+    </div>
+  {% endif %}
+  {# A finished run with a stored configuration can be relaunched as-is or
+     taken back into the form that started it; running and paused jobs show
+     the configuration above read-only because their worker is still live. #}
+  {% set edit_routes = {'analyze': '/ui/analyze', 'enroll': '/ui/enroll', 'benchmark': '/ui/admin/benchmarks'} %}
+  {% if is_terminal and job.get('config') and job.get('kind') in edit_routes %}
+    <div class="button-row">
+      <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/rerun"><button class="button primary" type="submit">{{ t('job.rerun') }}</button></form>
+      <a class="button secondary" href="{{ edit_routes.get(job.get('kind')) }}?edit={{ job.get('jobId') }}">{{ t('job.edit_run') }}</a>
     </div>
   {% endif %}
 </article>

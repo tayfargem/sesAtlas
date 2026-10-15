@@ -45,6 +45,13 @@ from sa_app.api.benchmark_runs import (
 )
 from sa_app.api.helpers import ensure_allowed_data_path
 from sa_app.api.inference_executor import InferenceRequest
+from sa_app.api.job_configs import (
+    RERUNNABLE_KINDS,
+    AnalyzeJobConfig,
+    BenchmarkJobConfig,
+    EnrollJobConfig,
+    parse_job_config,
+)
 from sa_app.api.jobs import JobBusyError, JobLimitError
 from sa_app.api.playback import audio_media_type
 from sa_app.api.runtime import run_inference, with_playback
@@ -1262,6 +1269,7 @@ def _admin_page(
     *,
     error: str | None = None,
     status_code: int = 200,
+    prefill: Any = None,
 ) -> Any:
     state = request.app.state.service_state
     context: dict[str, Any] = {
@@ -1293,6 +1301,9 @@ def _admin_page(
             "similarityThreshold": profile.similarity_threshold,
             "margin": profile.min_top1_top2_margin,
         }
+        # The stored configuration of the job named by ``?edit=``, so the form
+        # opens with the dataset and settings the previous run used.
+        context["benchmark_prefill"] = prefill
     elif section == "system":
         system, system_error = _system_snapshot(request)
         context["system_status"] = system
@@ -1457,6 +1468,7 @@ def _enroll_page(
     job_id: str | None = None,
     error: str | None = None,
     status_code: int = 200,
+    prefill: Any = None,
 ) -> Any:
     state = request.app.state.service_state
     sources = available_data_sources(request.app.state.data_sources, state.config)
@@ -1492,6 +1504,9 @@ def _enroll_page(
             "job": _stored_job(request, job_id) if job_id else None,
             "region_id": _ENROLL_JOB_REGION,
             "notice": _enroll_notice(request),
+            # The stored configuration of the job named by ``?edit=``, so the
+            # form opens with the scope the previous run used.
+            "enroll_prefill": prefill,
         },
         status_code=status_code,
     )
@@ -1572,10 +1587,15 @@ def _queue_ui_job(
     phase: str,
     controllable: bool,
     job_class: str = "shared",
+    config: dict[str, Any] | None = None,
 ) -> Any:
-    """Register a durable job and return its mutable handle."""
+    """Register a durable job and return its mutable handle.
 
-    return request.app.state.job_manager.begin(
+    ``config`` is the job's normalized launch configuration: persisted with the
+    snapshot so a finished run can be re-run or taken back into its form.
+    """
+
+    handle = request.app.state.job_manager.begin(
         kind,
         total,
         current,
@@ -1583,6 +1603,9 @@ def _queue_ui_job(
         controllable=controllable,
         job_class=job_class,
     )
+    if config is not None:
+        handle.set_config(config)
+    return handle
 
 
 def _stored_job(request: Request, job_id: str) -> dict[str, Any] | None:
@@ -1596,6 +1619,28 @@ def _stored_job(request: Request, job_id: str) -> dict[str, Any] | None:
     if job is None:
         job = request.app.state.job_manager.get(job_id)
     return job
+
+
+def _job_prefill(request: Request, kind: str) -> Any:
+    """The parsed run configuration named by ``?edit=``, for form prefilling.
+
+    The edit link is only rendered for a finished job that has a stored
+    configuration, but the query parameter is still untrusted input: anything
+    that does not resolve to a matching, valid configuration is ignored and
+    the form renders fresh rather than half-filled.
+    """
+    job_id = request.query_params.get("edit", "").strip()
+    if not job_id:
+        return None
+    job = _stored_job(request, job_id)
+    if job is None or job.get("kind") != kind:
+        return None
+    if job.get("state") not in {"completed", "failed", "cancelled"}:
+        return None
+    try:
+        return parse_job_config(kind, job.get("config"))
+    except (ValueError, ValidationError):
+        return None
 
 
 def _source_list_context(request: Request) -> dict[str, Any]:
@@ -1661,7 +1706,14 @@ def sources_ui(request: Request):
 
 @router.get("/ui/enroll", response_class=HTMLResponse, include_in_schema=False)
 def enroll_ui(request: Request):
-    return _enroll_page(request, job_id=request.query_params.get("job"))
+    prefill = _job_prefill(request, "enroll")
+    source_param = request.query_params.get("source", "").strip()
+    return _enroll_page(
+        request,
+        job_id=request.query_params.get("job"),
+        source_id=source_param or (prefill.source_id if prefill else None),
+        prefill=prefill,
+    )
 
 
 def _analyze_page(
@@ -1671,6 +1723,7 @@ def _analyze_page(
     job_id: str | None = None,
     error: str | None = None,
     status_code: int = 200,
+    prefill: Any = None,
 ) -> Any:
     state = request.app.state.service_state
     sources = available_data_sources(request.app.state.data_sources, state.config)
@@ -1692,7 +1745,7 @@ def _analyze_page(
             )
         except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
             inventory_error = str(exc)
-    operation = _analysis_operation(request)
+    operation = _analysis_operation(request) or (prefill.operation if prefill else "")
     return _render(
         request,
         "analyze.html",
@@ -1704,6 +1757,9 @@ def _analyze_page(
             "analysis_operation": operation,
             "analysis_operations": _ANALYSIS_OPERATIONS,
             "analysis_speakers": _verifiable_speakers(request),
+            # The stored configuration of the job named by ``?edit=``, so the
+            # form opens with the file and parameters the previous run used.
+            "analysis_prefill": prefill,
             # The job the operator last started, so the result renders on this
             # page instead of sending them to /ui/jobs: running one operation is
             # usually a step in a series on the same recording.
@@ -1721,7 +1777,14 @@ def _analyze_page(
 
 @router.get("/ui/analyze", response_class=HTMLResponse, include_in_schema=False)
 def analyze_ui(request: Request):
-    return _analyze_page(request, job_id=request.query_params.get("job"))
+    prefill = _job_prefill(request, "analyze")
+    source_param = request.query_params.get("source", "").strip()
+    return _analyze_page(
+        request,
+        job_id=request.query_params.get("job"),
+        source_id=source_param or (prefill.source_id if prefill else None),
+        prefill=prefill,
+    )
 
 
 def _seconds_label(value: float, t: Any) -> str:
@@ -2296,7 +2359,7 @@ def admin_advanced_settings_ui(request: Request):
 
 @router.get("/ui/admin/benchmarks", response_class=HTMLResponse, include_in_schema=False)
 def admin_benchmarks_ui(request: Request):
-    return _admin_page(request, "benchmarks")
+    return _admin_page(request, "benchmarks", prefill=_job_prefill(request, "benchmark"))
 
 
 @router.get("/ui/admin/benchmarks/{run_id}", response_class=HTMLResponse, include_in_schema=False)
@@ -3196,6 +3259,7 @@ async def start_benchmark_ui(request: Request, background_tasks: BackgroundTasks
         except (TypeError, ValueError) as exc:
             return fail(str(exc), 422)
         options["scope"] = scope
+    config = BenchmarkJobConfig(dataset_path=dataset_path, options=options)
     try:
         handle = _queue_ui_job(
             request,
@@ -3205,6 +3269,7 @@ async def start_benchmark_ui(request: Request, background_tasks: BackgroundTasks
             phase="benchmark",
             controllable=True,
             job_class="writer",
+            config=config.stored(),
         )
     except JobBusyError:
         return fail(_busy_message(request), 409)
@@ -3318,6 +3383,14 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
     except (TypeError, ValueError, KeyError, OSError, sqlite3.DatabaseError) as exc:
         return fail(str(exc))
 
+    config = EnrollJobConfig(
+        source_id=source_id,
+        selection=selection,
+        speaker_ids=requested_ids,
+        limit=limit,
+        fixed_channel_index=payload["fixedChannelIndex"],
+        gsm_mode=gsm_mode,
+    )
     try:
         handle = _queue_ui_job(
             request,
@@ -3327,6 +3400,7 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
             phase="enroll",
             controllable=True,
             job_class="writer",
+            config=config.stored(),
         )
     except JobBusyError:
         return fail(_busy_message(request), 409)
@@ -3518,6 +3592,13 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
         request.app.state.data_sources.resolve_audio(source_id, relative_path)
     except (KeyError, OSError, ValueError) as exc:
         return fail(str(exc), 422)
+    config = AnalyzeJobConfig(
+        source_id=source_id,
+        relative_path=relative_path,
+        operation=operation,
+        metric=metric,
+        speaker_id=speaker_id,
+    )
     try:
         handle = _queue_ui_job(
             request,
@@ -3527,16 +3608,13 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
             phase="analyze",
             controllable=True,
             job_class="shared",
+            config=config.stored(),
         )
     except JobBusyError:
         return fail(_busy_message(request), 409)
     except JobLimitError:
         return fail(_limit_message(request), 429)
-    payload = {
-        "operation": operation,
-        "metric": metric,
-        "speakerId": speaker_id,
-    }
+    payload = config.payload()
     background_tasks.add_task(
         _run_ui_analysis,
         request.app,
@@ -3668,6 +3746,137 @@ async def job_events(request: Request, job_id: str):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.post("/ui/jobs/{job_id}/rerun", include_in_schema=False)
+def rerun_job(request: Request, job_id: str, background_tasks: BackgroundTasks):
+    """Re-run a finished job from its stored launch configuration.
+
+    The configuration is validated again at this boundary — the store is a
+    database, not a trusted memory of what a form once sent — and the same
+    per-kind checks the form handlers apply run before a new job is queued,
+    so a source deleted since the original run is refused here rather than
+    failing in the background. Errors surface like the control actions: a
+    plain status response, because a re-run that cannot start has no job to
+    stream.
+    """
+    job = _stored_job(request, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job was not found")
+    if job.get("state") not in {"completed", "failed", "cancelled"}:
+        raise HTTPException(status_code=409, detail="Only finished jobs can be re-run")
+    if job.get("kind") not in RERUNNABLE_KINDS:
+        raise HTTPException(status_code=409, detail="This job has no re-runnable configuration")
+    try:
+        config = parse_job_config(str(job.get("kind")), job.get("config"))
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail=f"Stored run configuration is invalid: {exc}"
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    state = request.app.state.service_state
+    sources = available_data_sources(request.app.state.data_sources, state.config)
+
+    def usable_source(source_id: str) -> dict[str, Any] | None:
+        source = next((item for item in sources if str(item.get("id")) == source_id), None)
+        if source is None or not source.get("managed", True) or not source.get("enabled", True):
+            return None
+        return source
+
+    try:
+        if isinstance(config, AnalyzeJobConfig):
+            source = usable_source(config.source_id)
+            if source is None:
+                raise HTTPException(
+                    status_code=409, detail="The source this job ran on is no longer available"
+                )
+            if config.operation == "verify" and (
+                not config.speaker_id
+                or config.speaker_id
+                not in {item["speakerId"] for item in _verifiable_speakers(request)}
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="The speaker this job verified is no longer verifiable",
+                )
+            try:
+                ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
+                request.app.state.data_sources.resolve_audio(config.source_id, config.relative_path)
+            except (KeyError, OSError, ValueError) as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            handle = _queue_ui_job(
+                request,
+                kind="analyze",
+                total=1,
+                current="Ses dosyası hazırlanıyor…",
+                phase="analyze",
+                controllable=True,
+                job_class="shared",
+                config=config.stored(),
+            )
+            background_tasks.add_task(
+                _run_ui_analysis,
+                request.app,
+                config.source_id,
+                config.relative_path,
+                config.payload(),
+                handle,
+            )
+            return RedirectResponse(
+                f"/ui/analyze?source={quote_plus(config.source_id)}"
+                f"&operation={config.operation}&job={handle.job_id}&notice=queued",
+                status_code=303,
+            )
+        if isinstance(config, EnrollJobConfig):
+            if usable_source(config.source_id) is None:
+                raise HTTPException(
+                    status_code=409, detail="The source this job ran on is no longer available"
+                )
+            # The total starts at zero like a benchmark's does: the original
+            # form computed it from a live inventory scan, and the enrollment
+            # workflow sets the real total itself once it has walked the source.
+            handle = _queue_ui_job(
+                request,
+                kind="enroll",
+                total=0,
+                current="Envanter taranıyor…",
+                phase="enroll",
+                controllable=True,
+                job_class="writer",
+                config=config.stored(),
+            )
+            background_tasks.add_task(
+                _run_ui_enrollment, request.app, config.source_id, config.payload(), handle
+            )
+            return RedirectResponse(
+                f"/ui/enroll?source={quote_plus(config.source_id)}"
+                f"&job={handle.job_id}&notice=queued",
+                status_code=303,
+            )
+        assert isinstance(config, BenchmarkJobConfig)
+        handle = _queue_ui_job(
+            request,
+            kind="benchmark",
+            total=0,
+            current="Yapılandırma hazırlanıyor…",
+            phase="benchmark",
+            controllable=True,
+            job_class="writer",
+            config=config.stored(),
+        )
+        background_tasks.add_task(
+            _run_ui_benchmark, request.app, config.dataset_path, config.options, handle
+        )
+        return RedirectResponse(
+            f"/ui/admin/benchmarks?job={handle.job_id}&notice=benchmark_queued",
+            status_code=303,
+        )
+    except JobBusyError:
+        raise HTTPException(status_code=409, detail=_busy_message(request)) from None
+    except JobLimitError:
+        raise HTTPException(status_code=429, detail=_limit_message(request)) from None
 
 
 @router.post("/ui/jobs/{job_id}/{action}", include_in_schema=False)
