@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.28] - 2026-10-15
+
+- docs: Mark the S1-R4 STT dtype split as a documented tradeoff. The fp16-on-CUDA / fp32-on-CPU dtype split in NoisyWhisperTurkishEngine is the standard per-device choice and the divergence is inherent to differing hardware, matching S1-3's documented non-reproducibility; the ISSUES.md header now carries the disposition. No code change.
+
 ## [0.101.27] - 2026-10-15
 
 - docs: Document threshold precedence, STT determinism and remaining findings. configuration.md gains a Similarity threshold precedence section (the headline similarity_threshold binds cosine only; other metrics read their metric_profiles entry - S1-5, inheritance rejected because it would silently move the hybrid default from 0.82 to 0.7). speech-to-text.md gains a Determinism section stating transcripts are not bit-reproducible under ctranslate2 thread-parallel inference (S1-3). ISSUES.md closes the scan log: S1-7 and S1-8 fixed, S1-3 and S1-5 documented, S1-6 deferred as environmental, S1-9 deferred to Session 3, S1-10 informational. Refreshed Status verified stamps on the touched reference documents.
