@@ -64,6 +64,7 @@ def _config(
     max_personas=4,
     analysis="tail",
     aggregation="multi_reference",
+    store_reference_audio=False,
 ) -> EnrollmentConfig:
     return EnrollmentConfig(
         register_recordings_split=register_split,
@@ -72,6 +73,7 @@ def _config(
         registration_min_persona_speech_seconds=persona_minimum,
         min_reference_speech_seconds=persona_minimum,
         aggregation=aggregation,
+        store_reference_audio=store_reference_audio,
     )
 
 
@@ -306,6 +308,39 @@ def test_reregistration_reuses_existing_persona_ids(tmp_path, monkeypatch):
         references = repository.list_references("unit_test", speaker_id, active_only=False)
         assert len(references) == 2
         assert {item.recording_id for item in references} == {"544111"}
+
+
+def test_registration_retains_each_personas_recording(tmp_path, monkeypatch):
+    """With store_reference_audio on, every persona keeps a playable copy of
+    the recording it was derived from, in the store layout the catalog's
+    listen-and-judge control reads (one hashed folder per speaker)."""
+    from hashlib import sha256
+
+    service, audio, source = _build(
+        tmp_path,
+        diarizer=_two_persona_diarizer(),
+        config=_config(store_reference_audio=True),
+    )
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll_recording("544111", source, rebuild_index=False)
+
+    for persona in result.personas:
+        digest = sha256(persona.speaker_id.encode("utf-8")).hexdigest()[:24]
+        files = list((service.audio_store / digest / "unit_test").glob("*.wav"))
+        assert len(files) == 1, f"{persona.speaker_id}: expected one retained recording"
+        assert files[0].read_bytes() == b"recording-bytes"
+
+
+def test_registration_without_retention_writes_no_audio(tmp_path, monkeypatch):
+    """The store stays empty when the setting is off, so the catalog says
+    'audio not retained' rather than offering a dead play control."""
+    service, audio, source = _build(tmp_path, diarizer=_two_persona_diarizer())
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    service.enroll_recording("544111", source, rebuild_index=False)
+
+    assert not service.audio_store.exists() or not any(service.audio_store.rglob("*.wav"))
 
 
 def test_register_gsm_recordings_split(tmp_path, monkeypatch):

@@ -1,6 +1,6 @@
 # Test Coverage Report
 
-Generated: 2026-10-15 16:43 (local) — line coverage, worst first within each group.
+Generated: 2026-10-15 17:16 (local) — line coverage, worst first within each group.
 Branch-aware total: 84.5%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
@@ -12,7 +12,7 @@ Overall line coverage per package:
 | sa_app | 6046 | 7085 | 85.3% |
 | sa_stt | 171 | 195 | 87.7% |
 | sa_emotion | 249 | 283 | 88.0% |
-| sa_speaker | 3245 | 3667 | 88.5% |
+| sa_speaker | 3254 | 3676 | 88.5% |
 | sa_core | 659 | 703 | 93.7% |
 | sa_tts | 164 | 170 | 96.5% |
 
@@ -183,7 +183,7 @@ Overall line coverage per package:
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | enrollment/owner.py | 83 | 99 | 83.8% |
-| enrollment/service.py | 440 | 494 | 89.1% |
+| enrollment/service.py | 449 | 503 | 89.3% |
 | enrollment/batch.py | 151 | 168 | 89.9% |
 | enrollment/gsm.py | 252 | 277 | 91.0% |
 | enrollment/centroids.py | 52 | 55 | 94.5% |
