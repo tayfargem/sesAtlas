@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.27] - 2026-10-15
+
+- docs: Document threshold precedence, STT determinism and remaining findings. configuration.md gains a Similarity threshold precedence section (the headline similarity_threshold binds cosine only; other metrics read their metric_profiles entry - S1-5, inheritance rejected because it would silently move the hybrid default from 0.82 to 0.7). speech-to-text.md gains a Determinism section stating transcripts are not bit-reproducible under ctranslate2 thread-parallel inference (S1-3). ISSUES.md closes the scan log: S1-7 and S1-8 fixed, S1-3 and S1-5 documented, S1-6 deferred as environmental, S1-9 deferred to Session 3, S1-10 informational. Refreshed Status verified stamps on the touched reference documents.
+
 ## [0.101.26] - 2026-10-15
 
 - fix: Silence the faiss loader fallback chatter on import. faiss.loader logs every instruction-set fallback it tries (AVX512, AVX2, SVE) at INFO, including ModuleNotFoundError reprs when the optimized extension is missing from the wheel, so the noise landed in the API log on every worker boot. The backend now silences the faiss.loader logger around its lazy import; the fallback itself is expected behaviour and keeps working. Regression guard test_faiss_import_silences_loader_chatter.

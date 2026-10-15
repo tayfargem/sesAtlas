@@ -1,6 +1,6 @@
 # Turkish speech-to-text (STT)
 
-Status verified: 0.91.1 working tree (2026-10-03)
+Status verified: 0.101.24 working tree (2026-10-15)
 
 STT is optional and disabled by default. After `stt.enabled: true`, the API uses the
 provider and model id selected on the Settings screen. Heavy runtimes are loaded lazily; the
@@ -36,3 +36,18 @@ fixed by the model itself and these knobs do not apply.
 The uploaded raw audio is processed from a temporary file and deleted after the response.
 Wav2Vec returns a single whole-recording segment because it does not produce native
 timestamps. Streaming is not supported in this release.
+
+## Determinism
+
+Transcripts are **not bit-reproducible across runs**. The `faster_whisper` provider runs
+CTranslate2 int8 CPU inference with thread-parallel reductions, so re-transcribing the same
+audio with the same configuration can yield slightly different texts, confidences and
+segment boundaries (observed across subprocess and inline modes). The speaker-identification
+stack is deterministic by comparison — identical scores across repeated runs. Consequences:
+
+- retry or caching logic must not assume transcript stability;
+- comparing two runs of the same recording on transcript equality will report false
+  differences — compare on speaker identity instead.
+
+There is no configuration knob that pins the thread count today; a deterministic mode would
+trade single-threaded inference for throughput and is not planned for the default profile.

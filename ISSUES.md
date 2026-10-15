@@ -241,7 +241,7 @@ index-mismatch reason, diagnostics) survive the round trip. Regression
 guards: `test_speaker_not_found_maps_to_domain_error_not_crash` and
 `test_domain_error_attributes_survive_the_roundtrip`.
 
-### 🟡 S1-3 STT transcripts are not reproducible across runs
+### 🟡 S1-3 STT transcripts are not reproducible across runs — DOCUMENTED
 
 Three runs (subprocess, inline, inline-emotion) of `/v1/transcribe` on the
 same audio with the same configuration produced three different transcripts
@@ -249,10 +249,10 @@ same audio with the same configuration produced three different transcripts
 is deterministic by comparison (identical scores across four runs). Cause is
 presumably ctranslate2 int8 CPU inference with thread-parallel reductions.
 Impact: re-running transcription yields different text; any retry/caching
-logic cannot assume stability.
-
-**Suggested fix direction:** pin `intra_threads` for the ctranslate2 engine
-(and verify), or document the nondeterminism.
+logic cannot assume stability. Documented in
+`docs/engines/speech-to-text.md` (Determinism section): transcripts are not
+bit-reproducible, retries/caching must not assume stability, and no thread
+pinning knob exists today (a deterministic mode would trade throughput).
 
 ### 🟡 S1-4 CUDA-unavailable boot failure presents as INFERENCE_CRASH in subprocess mode — FIXED
 
@@ -265,7 +265,7 @@ typed error through the protocol channel before exiting, so the parent maps
 it to the real domain error. Regression guard:
 `test_worker_boot_failure_reports_domain_error_not_crash`.
 
-### 🟡 S1-5 The headline similarity threshold is dead under the default metric
+### 🟡 S1-5 The headline similarity threshold is dead under the default metric — DOCUMENTED
 
 `identification.similarity_threshold` / `verification.similarity_threshold`
 (base.yaml, 0.7) bind only the **cosine** metric (`profile_for` /
@@ -274,32 +274,42 @@ it to the real domain error. Regression guard:
 (0.82, `config.py:166/206`). Observed: identify at hybrid 0.783 returned
 `BELOW_THRESHOLD` despite the configured 0.7. An operator tuning the
 documented knob sees no effect on the default pipeline.
+Documented in `docs/architecture/configuration.md` (Similarity threshold
+precedence): the headline knob binds cosine only, other metrics read their
+`metric_profiles` entry, and tuning/calibrating a non-cosine pipeline goes
+through that metric's profile. Inheriting the generic value into the
+per-metric profiles was rejected: it would silently move the hybrid default
+from 0.82 to 0.7 and flip live decisions.
 
-**Suggested fix direction:** either let the per-metric profiles inherit the
-generic value unless explicitly overridden, or state the precedence in
-`docs/architecture/configuration.md`.
-
-### 🟢 S1-6 Windows-only pre-existing unit test failures
+### 🟢 S1-6 Windows-only pre-existing unit test failures — DEFERRED (environmental)
 
 - `test_new_ui.py::test_serialize_and_ui_sanitizer_handle_path_values`
   expects POSIX path rendering; `str(Path("/srv/…"))` yields backslashes on
-  Windows (`serialize` in `src/sa_app/api/serializers.py`).
+  Windows (`serialize` in `src/sa_app/api/serializers.py`). A platform-neutral
+  rewrite needs a Windows run to verify; left as is.
 - The two architecture-boundary tests fail locally because stale gitignored
   `src/speaker_recognition/__pycache__` files remain on disk (state git
   cannot represent; a fresh clone passes).
 
-### 🟢 S1-7 Analysis payloads report the server-side temp upload name
+### 🟢 S1-7 Analysis payloads report the server-side temp upload name — FIXED
 
 `/v1/process`, `/v1/emotion` and friends return `file: "tmpXXXX.wav"` (the
 `NamedTemporaryFile` name from `temp_upload_file`), not the uploaded
 filename, so clients cannot correlate a response with their input by name.
+Fixed: the upload endpoints forward the client filename and `run_operation`
+reports it for the `process` and `emotion` payloads (inline and subprocess
+executors alike). Regression guard:
+`test_upload_payloads_report_client_filename_not_temp_name`.
 
-### 🟢 S1-8 faiss AVX2 fallback warning pollutes server logs
+### 🟢 S1-8 faiss AVX2 fallback warning pollutes server logs — FIXED
 
 `ModuleNotFoundError("No module named 'faiss.swigfaiss_avx2'")` is printed
-into the API log on CPUs without the AVX2 build. Noise only.
+into the API log on CPUs without the AVX2 build. Noise only. Fixed: the
+backend's faiss import silences the `faiss.loader` logger while the package
+loads, so the fallback chatter stays out of the server log. Regression
+guard: `test_faiss_import_silences_loader_chatter`.
 
-### 🟢 S1-9 Worker boot eagerly loads every enabled engine
+### 🟢 S1-9 Worker boot eagerly loads every enabled engine — DEFERRED (Session 3)
 
 `create_services` constructs emotion + STT + diarization engines at worker
 boot even for identify-only traffic: first-request latency ≈ 25s on this
@@ -307,7 +317,7 @@ machine (66s including faster-whisper's first inference). The warm pool
 mitigates steady-state, but every recycle (config apply, timeout, S1-2's
 false crash) pays it again. Optimization material for Session 3.
 
-### 🟢 S1-10 Venv launcher doubles the visible worker process count
+### 🟢 S1-10 Venv launcher doubles the visible worker process count — INFORMATIONAL
 
 `.venv\Scripts\python.exe` is a launcher shim that spawns the base
 interpreter (`Python312\python.exe`) with an identical command line, so each

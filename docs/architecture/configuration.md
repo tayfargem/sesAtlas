@@ -1,6 +1,6 @@
 # Configuration Profiles (shipped yaml layout)
 
-Status verified: 0.91.1 working tree (2026-10-03)
+Status verified: 0.101.24 working tree (2026-10-15)
 
 > **Shipped files:** `config/base.yaml` (full schema), `config/application-docker.yaml`
 > (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`),
@@ -254,6 +254,18 @@ return to other modes, and the FAISS index is automatically rebuilt on a `profil
 mismatch. Invalid combinations (`centroid` + out-of-range sub-center parameters) are
 rejected by Pydantic validation; API responses return the active `aggregation` and its
 parameters.
+
+## Similarity threshold precedence
+
+`identification.similarity_threshold` and `verification.similarity_threshold`
+(`config/base.yaml`, default 0.7) bind **only the cosine metric**. Every other metric
+reads its own profile instead: `identification.metric_profiles.<metric>.similarity_threshold`
+and `verification.metric_profiles.<metric>.similarity_threshold`. The default
+`search.metric: hybrid` therefore uses `metric_profiles.hybrid.similarity_threshold`
+(default 0.82), not the headline 0.7 — an operator tuning the headline knob sees no effect
+on the default pipeline. Tuning a non-cosine pipeline means tuning (or threshold-calibrating)
+that metric's profile; `scripts/calibrate_threshold.py` writes the profile of the metric
+it measures. `min_top1_top2_margin` follows the same precedence.
 
 ## Duplicate speaker detection and merge settings
 

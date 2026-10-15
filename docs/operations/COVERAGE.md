@@ -1,6 +1,6 @@
 # Test Coverage Report
 
-Generated: 2026-10-15 10:05 (local) — line coverage, worst first within each group.
+Generated: 2026-10-15 10:25 (local) — line coverage, worst first within each group.
 Branch-aware total: 84.1%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
@@ -9,10 +9,10 @@ Overall line coverage per package:
 
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| sa_app | 5712 | 6744 | 84.7% |
+| sa_app | 5720 | 6752 | 84.7% |
 | sa_stt | 171 | 195 | 87.7% |
 | sa_emotion | 249 | 283 | 88.0% |
-| sa_speaker | 3237 | 3659 | 88.5% |
+| sa_speaker | 3245 | 3667 | 88.5% |
 | sa_core | 659 | 703 | 93.7% |
 | sa_tts | 164 | 170 | 96.5% |
 
@@ -75,8 +75,8 @@ Overall line coverage per package:
 |---|---:|---:|---:|
 | api/__init__.py | 8 | 15 | 53.3% |
 | api/instance_guard.py | 57 | 77 | 74.0% |
-| api/inference_worker.py | 82 | 107 | 76.6% |
 | api/benchmark_runs.py | 171 | 220 | 77.7% |
+| api/inference_worker.py | 90 | 115 | 78.3% |
 | api/workflows.py | 120 | 145 | 82.8% |
 | api/helpers.py | 44 | 52 | 84.6% |
 | api/exception_handlers.py | 54 | 61 | 88.5% |
@@ -190,14 +190,14 @@ Overall line coverage per package:
 | enrollment/__init__.py | 6 | 6 | 100.0% |
 | enrollment/run_recorder.py | 20 | 20 | 100.0% |
 
-### search — 93.3%
+### search — 93.4%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | search/factory.py | 32 | 37 | 86.5% |
 | search/numpy_search.py | 98 | 107 | 91.6% |
 | search/base.py | 97 | 104 | 93.3% |
-| search/faiss_search.py | 259 | 273 | 94.9% |
+| search/faiss_search.py | 267 | 281 | 95.0% |
 | search/__init__.py | 2 | 2 | 100.0% |
 
 ### sa_speaker — 94.9%
