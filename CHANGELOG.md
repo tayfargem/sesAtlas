@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.26] - 2026-10-15
+
+- fix: Silence the faiss loader fallback chatter on import. faiss.loader logs every instruction-set fallback it tries (AVX512, AVX2, SVE) at INFO, including ModuleNotFoundError reprs when the optimized extension is missing from the wheel, so the noise landed in the API log on every worker boot. The backend now silences the faiss.loader logger around its lazy import; the fallback itself is expected behaviour and keeps working. Regression guard test_faiss_import_silences_loader_chatter.
+
 ## [0.101.25] - 2026-10-15
 
 - fix: Report the client filename in upload analysis payloads. Uploads land in a NamedTemporaryFile, so /v1/process and /v1/emotion answered with file: tmpXXXX.wav and clients could not correlate a response with their input by name. The endpoints forward the uploaded filename and run_operation reports it for the process and emotion payloads in both inline and subprocess executors. Regression guard test_upload_payloads_report_client_filename_not_temp_name.

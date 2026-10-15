@@ -183,3 +183,47 @@ def test_ivf_flat_metadata_mismatch_detects_reindex(tmp_path):
 def test_config_rejects_unreachable_nprobe():
     with pytest.raises(ValueError):
         FaissConfig(index_type="ivf_flat", nlist=4, nprobe=8)
+
+
+def test_faiss_import_silences_loader_chatter():
+    """S1-8 regression guard: the backend's faiss import must not leak the
+    loader's instruction-set fallback chatter into the server log.
+
+    Self-proving: the same capture harness first demonstrates that a plain
+    (unguarded) faiss import does emit INFO records, so the empty capture
+    below is not vacuous.
+    """
+    import logging
+    import sys
+
+    pytest.importorskip("faiss")
+    from sa_speaker.search.faiss_search import _import_faiss
+
+    def drop_faiss_modules() -> None:
+        for name in [n for n in sys.modules if n == "faiss" or n.startswith("faiss.")]:
+            del sys.modules[name]
+
+    loader_logger = logging.getLogger("faiss.loader")
+    records: list[logging.LogRecord] = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    prior_level, prior_disabled = loader_logger.level, loader_logger.disabled
+    loader_logger.setLevel(logging.INFO)
+    loader_logger.addHandler(handler)
+    try:
+        # 1. Unguarded import: the loader's INFO chatter is captured.
+        drop_faiss_modules()
+        import faiss  # noqa: F401
+
+        assert records, "expected faiss.loader INFO records on a plain import"
+        records.clear()
+
+        # 2. Guarded import: the same chatter stays out of the log.
+        drop_faiss_modules()
+        module = _import_faiss()
+        assert module is not None
+        assert records == []
+    finally:
+        loader_logger.removeHandler(handler)
+        loader_logger.setLevel(prior_level)
+        loader_logger.disabled = prior_disabled
