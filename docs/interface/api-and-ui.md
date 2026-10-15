@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.102.0 working tree (2026-10-15)
+Status verified: 0.103.0 working tree (2026-10-15)
 
 ## Persistent background jobs
 
@@ -68,6 +68,18 @@ Background jobs persist durably in `jobs.db` next to the speaker catalog. Finish
 jobs (completed/failed/cancelled) are pruned to the `api.job_history_retention`
 (default 500) newest rows whenever a job finishes and at startup, so the file stays
 bounded; running and paused rows are never deleted. `0` keeps everything.
+
+Jobs launched from the operator UI forms (`analyze`, `enroll`, `benchmark`) also store
+their normalized launch configuration (`config` in the snapshot; JSON API jobs do not).
+A finished job with a stored configuration can be re-run as-is through
+`POST /ui/jobs/{jobId}/rerun`, which validates the stored payload through typed models
+(`sa_app.api.job_configs`) and the same source/speaker checks the form applies before
+queueing a fresh job, or edited through `?edit={jobId}` on the originating screen
+(`/ui/analyze`, `/ui/enroll`, `/ui/admin/benchmarks`), which reopens that form
+pre-filled. An edit link that names a missing, mismatched or invalid job is ignored
+and the form renders fresh. Running and paused jobs show their configuration
+read-only, because their worker is still live; a re-run that would collide with the
+writer slot is refused with the existing busy error.
 
 Every JSON error response uses one shape: `{"error": <CODE>, "detail": <message>}`.
 Domain errors carry the exception class name or a fixed code (`JOB_BUSY`,
@@ -152,7 +164,9 @@ it has no place in the source-centric analysis form.
   falls back to 1 s HTMX polling, and with JavaScript off a "Refresh status" link remains.
   Terminal cards carry a result summary (enrollment totals or
   `ProcessingResult.speakers[]`); shapes without countable results (`verify`, `emotion`,
-  `transcribe`) show none.
+  `transcribe`) show none. Cards show the stored run configuration, and finished UI jobs
+  (`analyze`, `enroll`, `benchmark`) offer Re-run and an Edit link back into the form
+  that started them.
 - `/ui/catalog`: search/filter (debounced type-to-filter via HTMX, plain GET fallback),
   bulk select (every selectable list has Select-all / Deselect-all), reference operations and
   the integrity summary. `speakersOnly=1` returns just the speaker table, so the duplicate

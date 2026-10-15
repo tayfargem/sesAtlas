@@ -1303,6 +1303,9 @@ CATALOG: dict[str, dict[str, str]] = {
     "job.enrolled_note": {"tr": "Not", "en": "Note"},
     "job.skipped_count": {"tr": "kayıt atlandı", "en": "skipped"},
     "job.csv": {"tr": "CSV indir", "en": "Download CSV"},
+    "job.config": {"tr": "Çalıştırma yapılandırması", "en": "Run configuration"},
+    "job.rerun": {"tr": "Yeniden çalıştır", "en": "Run again"},
+    "job.edit_run": {"tr": "Düzenle ve çalıştır", "en": "Edit and run"},
     "job.results_soon": {
         "tr": "Sonuç hazırlanıyor; iş bitince bu kart güncellenir.",
         "en": "Preparing the result; this card updates when the job finishes.",

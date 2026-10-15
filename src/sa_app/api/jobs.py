@@ -79,6 +79,7 @@ class JobHandle:
         self.errors = 0
         self.error: str | None = None
         self._result: Any = None
+        self._config: dict[str, Any] | None = None
         self.started_at = time.monotonic()
         self.last_tick = self.started_at
         self.state = "running"
@@ -164,6 +165,20 @@ class JobHandle:
         json.dumps(result, ensure_ascii=False)
         with self._lock:
             self._result = result
+            self.last_tick = time.monotonic()
+        self._persist()
+
+    def set_config(self, config: dict[str, Any]) -> None:
+        """Persist the JSON-safe launch parameters this job was started with.
+
+        Re-run and edit flows read the configuration back from the durable
+        snapshot, so a run started from a form can be relaunched unchanged or
+        taken back into its form after it has reached a terminal state.
+        """
+
+        json.dumps(config, ensure_ascii=False)
+        with self._lock:
+            self._config = config
             self.last_tick = time.monotonic()
         self._persist()
 
@@ -263,6 +278,7 @@ class JobHandle:
                 "error": self.error,
                 "elapsedSeconds": round(elapsed, 1),
                 "lastUpdateAgeSeconds": round(age, 1),
+                **({"config": self._config} if self._config is not None else {}),
                 **({"result": self._result} if self._result is not None else {}),
             }
 

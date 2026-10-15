@@ -43,10 +43,11 @@
     <form method="post" action="/ui/admin/benchmarks/run" class="stack-form workflow-form"
           hx-post="/ui/admin/benchmarks/run" hx-target="#benchmark-job-region" hx-swap="outerHTML">
       <label for="bench-dataset">{{ t('adm.bench.dataset') }}</label>
+      {% set prefill = benchmark_prefill %}
       <select id="bench-dataset" name="dataset_path" required>
-        <option value="__builtin_smoke__">{{ t('adm.bench.builtin_smoke') }}</option>
+        <option value="__builtin_smoke__" {% if prefill and prefill.dataset_path == '__builtin_smoke__' %}selected{% endif %}>{{ t('adm.bench.builtin_smoke') }}</option>
         {% for dataset in benchmark_datasets %}
-          <option value="{{ dataset.path }}" {% if not dataset.ready %}disabled{% endif %}>{{ dataset.name }} · {{ dataset.rows }} {{ t('adm.bench.rows') }}{% if not dataset.ready %} · {{ t('adm.bench.not_ready') }}{% endif %}</option>
+          <option value="{{ dataset.path }}" {% if not dataset.ready %}disabled{% endif %}{% if prefill and dataset.path == prefill.dataset_path %} selected{% endif %}>{{ dataset.name }} · {{ dataset.rows }} {{ t('adm.bench.rows') }}{% if not dataset.ready %} · {{ t('adm.bench.not_ready') }}{% endif %}</option>
         {% endfor %}
       </select>
       <fieldset class="operation-picker">
@@ -56,63 +57,65 @@
           <label for="bench-metric">{{ t('ana.metric') }}</label>
           <select id="bench-metric" name="metric">
             {% for metric in ['cosine', 'l2', 'hamming', 'hybrid'] %}
-              <option value="{{ metric }}" {% if metric == benchmark_defaults.metric %}selected{% endif %}>{{ metric | capitalize }}</option>
+              <option value="{{ metric }}" {% if metric == (prefill.options.get('metric') if prefill else benchmark_defaults.metric) %}selected{% endif %}>{{ metric | capitalize }}</option>
             {% endfor %}
           </select>
         </div>
         <div class="bench-field">
           <label for="bench-threshold">{{ t('adm.bench.threshold') }}</label>
-          <input id="bench-threshold" name="similarity_threshold" type="number" step="0.01" min="0" max="1" value="{{ benchmark_defaults.similarityThreshold }}">
+          <input id="bench-threshold" name="similarity_threshold" type="number" step="0.01" min="0" max="1" value="{{ (prefill.options.get('similarityThreshold') if prefill else None) or benchmark_defaults.similarityThreshold }}">
         </div>
         <div class="bench-field">
           <label for="bench-margin">{{ t('adm.bench.margin') }}</label>
-          <input id="bench-margin" name="margin" type="number" step="0.01" min="0" max="1" value="{{ benchmark_defaults.margin }}">
+          <input id="bench-margin" name="margin" type="number" step="0.01" min="0" max="1" value="{{ (prefill.options.get('margin') if prefill else None) or benchmark_defaults.margin }}">
         </div>
         </div>
       </fieldset>
       <fieldset class="operation-picker">
         <legend>{{ t('adm.bench.scope') }}</legend>
+        {% set prefill_mode = (prefill.options.get('scope') or {}).get('mode') if prefill else None %}
+        {% set prefill_scope = (prefill.options.get('scope') or {}) if prefill else {} %}
         <div class="operation-cards">
           <div class="operation-card">
-            <input type="radio" id="scope-full" name="mode" value="full" checked>
+            <input type="radio" id="scope-full" name="mode" value="full" {% if prefill_mode != 'sample' %}checked{% endif %}>
             <label for="scope-full"><strong>{{ t('adm.bench.mode_full') }}</strong><small>{{ t('adm.bench.mode_full_help') }}</small></label>
           </div>
           <div class="operation-card">
-            <input type="radio" id="scope-sample" name="mode" value="sample">
+            <input type="radio" id="scope-sample" name="mode" value="sample" {% if prefill_mode == 'sample' %}checked{% endif %}>
             <label for="scope-sample"><strong>{{ t('adm.bench.mode_sample') }}</strong><small>{{ t('adm.bench.mode_sample_help') }}</small></label>
           </div>
         </div>
         <div class="scope-sample bench-grid">
           <div class="bench-field">
             <label for="bench-min-duration">{{ t('adm.bench.min_duration') }}</label>
-            <input id="bench-min-duration" name="min_duration_seconds" type="number" step="0.1" min="0" placeholder="—">
+            <input id="bench-min-duration" name="min_duration_seconds" type="number" step="0.1" min="0" placeholder="—" {% if prefill_scope.get('minDurationSeconds') %}value="{{ prefill_scope.get('minDurationSeconds') }}"{% endif %}>
           </div>
           <div class="bench-field">
             <label for="bench-max-duration">{{ t('adm.bench.max_duration') }}</label>
-            <input id="bench-max-duration" name="max_duration_seconds" type="number" step="0.1" min="0" placeholder="—">
+            <input id="bench-max-duration" name="max_duration_seconds" type="number" step="0.1" min="0" placeholder="—" {% if prefill_scope.get('maxDurationSeconds') %}value="{{ prefill_scope.get('maxDurationSeconds') }}"{% endif %}>
           </div>
           <div class="bench-field">
             <label for="bench-min-size">{{ t('adm.bench.min_size') }}</label>
-            <input id="bench-min-size" name="min_size_bytes" type="number" step="1" min="0" placeholder="—">
+            <input id="bench-min-size" name="min_size_bytes" type="number" step="1" min="0" placeholder="—" {% if prefill_scope.get('minSizeBytes') %}value="{{ prefill_scope.get('minSizeBytes') }}"{% endif %}>
           </div>
           <div class="bench-field">
             <label for="bench-limit-kind">{{ t('adm.bench.limit_kind') }}</label>
             <select id="bench-limit-kind" name="limit_kind">
-              <option value="per_speaker" selected>{{ t('adm.bench.limit_per_speaker') }}</option>
-              <option value="max_files">{{ t('adm.bench.limit_max_files') }}</option>
-              <option value="max_duration_seconds">{{ t('adm.bench.limit_max_duration') }}</option>
+              <option value="per_speaker" {% if prefill_scope.get('limitKind') == 'per_speaker' or not prefill_scope.get('limitKind') %}selected{% endif %}>{{ t('adm.bench.limit_per_speaker') }}</option>
+              <option value="max_files" {% if prefill_scope.get('limitKind') == 'max_files' %}selected{% endif %}>{{ t('adm.bench.limit_max_files') }}</option>
+              <option value="max_duration_seconds" {% if prefill_scope.get('limitKind') == 'max_duration_seconds' %}selected{% endif %}>{{ t('adm.bench.limit_max_duration') }}</option>
             </select>
           </div>
           <div class="bench-field">
             <label for="bench-limit-value">{{ t('adm.bench.limit_value') }}</label>
-            <input id="bench-limit-value" name="limit_value" type="number" step="1" min="1" placeholder="—">
+            <input id="bench-limit-value" name="limit_value" type="number" step="1" min="1" placeholder="—" {% if prefill_scope.get('limitValue') %}value="{{ prefill_scope.get('limitValue') }}"{% endif %}>
           </div>
           <div class="bench-field">
             <label for="bench-strategy">{{ t('adm.bench.strategy') }}</label>
             <select id="bench-strategy" name="sample_strategy">
-              <option value="longest">{{ t('adm.bench.strategy_longest') }}</option>
-              <option value="median">{{ t('adm.bench.strategy_median') }}</option>
-              <option value="alphabetical" selected>{{ t('adm.bench.strategy_alphabetical') }}</option>
+              <option value="longest" {% if prefill_scope.get('strategy') == 'longest' %}selected{% endif %}>{{ t('adm.bench.strategy_longest') }}</option>
+              <option value="median" {% if prefill_scope.get('strategy') == 'median' %}selected{% endif %}>{{ t('adm.bench.strategy_median') }}</option>
+              <option value="alphabetical" {% if prefill_scope.get('strategy') == 'alphabetical' or not prefill_scope.get('strategy') %}selected{% endif %}>{{ t('adm.bench.strategy_alphabetical') }}</option>
             </select>
           </div>
         </div>

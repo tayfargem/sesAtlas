@@ -48,11 +48,12 @@
       <form method="post" action="/ui/analyze" class="stack-form workflow-form"
             hx-post="/ui/analyze" hx-target="#analysis-job-region" hx-swap="outerHTML">
         <input type="hidden" name="source_id" value="{{ selected_source.id }}">
+        {% set prefill = analysis_prefill %}
         <label for="analysis-file">{{ t('ana.file') }}</label>
         <select id="analysis-file" name="relative_path" data-audio-picker required>
           <option value="">{{ t('ana.pick_file') }}</option>
           {% for file in analysis_files %}
-            <option value="{{ file.relativePath }}" {% if loop.first %}selected{% endif %}>{{ file.relativePath }}{% if file.speakerId %} · {{ file.speakerId }}{% endif %} · {{ file.durationSeconds | record_duration }}</option>
+            <option value="{{ file.relativePath }}" {% if (prefill and file.relativePath == prefill.relative_path) or (loop.first and not (prefill and prefill.relative_path)) %}selected{% endif %}>{{ file.relativePath }}{% if file.speakerId %} · {{ file.speakerId }}{% endif %} · {{ file.durationSeconds | record_duration }}</option>
           {% endfor %}
         </select>
         {# A native select cannot be searched, so a large source is offered in
@@ -86,10 +87,10 @@
           <label for="analysis-metric">{{ t('ana.metric') }}</label>
           <select id="analysis-metric" name="metric">
             <option value="">{{ t('ana.metric_auto') }}</option>
-            <option value="cosine">Cosine</option>
-            <option value="l2">L2</option>
-            <option value="hamming">Hamming</option>
-            <option value="hybrid">Hybrid</option>
+            <option value="cosine" {% if prefill and prefill.metric == 'cosine' %}selected{% endif %}>Cosine</option>
+            <option value="l2" {% if prefill and prefill.metric == 'l2' %}selected{% endif %}>L2</option>
+            <option value="hamming" {% if prefill and prefill.metric == 'hamming' %}selected{% endif %}>Hamming</option>
+            <option value="hybrid" {% if prefill and prefill.metric == 'hybrid' %}selected{% endif %}>Hybrid</option>
           </select>
         </div>
         {# Verification is the only operation that needs a reference speaker, and
@@ -100,7 +101,7 @@
           <select id="analysis-speaker" name="speaker_id">
             <option value="">{{ t('ana.verify_speaker_pick') }}</option>
             {% for speaker in analysis_speakers %}
-              <option value="{{ speaker.speakerId }}">{{ speaker.speakerId }} · {{ speaker.displayName }}</option>
+              <option value="{{ speaker.speakerId }}" {% if prefill and prefill.speaker_id == speaker.speakerId %}selected{% endif %}>{{ speaker.speakerId }} · {{ speaker.displayName }}</option>
             {% endfor %}
           </select>
           {% if not analysis_speakers %}

@@ -54,15 +54,17 @@
       <form method="post" action="/ui/enroll" class="stack-form workflow-form"
             hx-post="/ui/enroll" hx-target="#enroll-job-region" hx-swap="outerHTML">
         <input type="hidden" name="source_id" value="{{ selected_source.id }}">
+        {% set prefill = enroll_prefill %}
+        {% set prefill_selection = prefill.selection if prefill else 'all' %}
         <fieldset>
           <legend>{{ t('enr.scope') }}</legend>
-          <label class="choice"><input type="radio" name="selection" value="all" checked> {{ t('enr.scope_all') }}</label>
-          <label class="choice"><input type="radio" name="selection" value="count"> {{ t('enr.scope_first_n') }}</label>
-          <label class="choice"><input type="radio" name="selection" value="selected"> {{ t('enr.scope_pick') }}</label>
+          <label class="choice"><input type="radio" name="selection" value="all" {% if prefill_selection == 'all' %}checked{% endif %}> {{ t('enr.scope_all') }}</label>
+          <label class="choice"><input type="radio" name="selection" value="count" {% if prefill_selection == 'count' %}checked{% endif %}> {{ t('enr.scope_first_n') }}</label>
+          <label class="choice"><input type="radio" name="selection" value="selected" {% if prefill_selection == 'selected' %}checked{% endif %}> {{ t('enr.scope_pick') }}</label>
         </fieldset>
         <div class="scope-field" data-scope="count">
           <label for="enroll-limit">{{ t('enr.n_label') }} <small>{{ t('enr.n_help') }}</small></label>
-          <input id="enroll-limit" name="limit" type="number" min="1" inputmode="numeric" placeholder="{{ t('enr.n_ph') }}">
+          <input id="enroll-limit" name="limit" type="number" min="1" inputmode="numeric" placeholder="{{ t('enr.n_ph') }}" {% if prefill and prefill.limit %}value="{{ prefill.limit }}"{% endif %}>
         </div>
 
         <fieldset class="scope-field" data-scope="selected">
@@ -84,7 +86,7 @@
                  the speaker id to read its record would tick its checkbox. #}
               <div class="choice">
                 <label class="choice-label" for="enroll-speaker-{{ loop.index }}">
-                  <input id="enroll-speaker-{{ loop.index }}" type="checkbox" name="speaker_ids" value="{{ item.speakerId }}">
+                  <input id="enroll-speaker-{{ loop.index }}" type="checkbox" name="speaker_ids" value="{{ item.speakerId }}" {% if prefill and item.speakerId in prefill.speaker_ids %}checked{% endif %}>
                   <span><strong>{{ item.speakerId }}</strong>{% if item.get('displayName') %}<small>{{ item.get('displayName') }}</small>{% endif %}<small>{{ item.fileCount }} {{ t('src.files') }} · {{ item.durationSeconds | record_duration }}</small></span>
                 </label>
                 <a class="choice-detail" href="/ui/speakers/{{ item.speakerId | urlencode }}">{{ t('spk.open_detail') }}</a>
@@ -97,12 +99,12 @@
         {% if selected_source.folderLayout == 'gsm' %}
           <label for="gsm-mode">{{ t('enr.gsm_mode') }}</label>
           <select id="gsm-mode" name="gsm_mode">
-            <option value="roles">{{ t('enr.gsm_roles') }}</option>
-            <option value="split">{{ t('enr.gsm_split') }}</option>
+            <option value="roles" {% if prefill and prefill.gsm_mode == 'roles' %}selected{% endif %}>{{ t('enr.gsm_roles') }}</option>
+            <option value="split" {% if prefill and prefill.gsm_mode == 'split' %}selected{% endif %}>{{ t('enr.gsm_split') }}</option>
           </select>
         {% endif %}
         <label for="fixed-channel">{{ t('enr.fixed_channel') }} <small>{{ t('enr.fixed_channel_help') }}</small></label>
-        <input id="fixed-channel" name="fixed_channel_index" type="number" min="0" inputmode="numeric">
+        <input id="fixed-channel" name="fixed_channel_index" type="number" min="0" inputmode="numeric" {% if prefill and prefill.fixed_channel_index is not none %}value="{{ prefill.fixed_channel_index }}"{% endif %}>
         <div class="button-row">
           <button class="button primary" type="submit">{{ t('enr.start') }}</button>
           <a class="button secondary" href="/ui/analyze?source={{ selected_source.id }}">{{ t('enr.to_analysis') }}</a>

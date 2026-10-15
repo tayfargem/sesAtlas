@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.103.0] - 2026-10-15
+
+- feat: Store UI job run configs with re-run and edit-to-rerun. Analyze, enroll and benchmark jobs launched from the operator forms persist their normalized launch configuration in the durable job snapshot. Finished jobs offer re-run (POST /ui/jobs/{id}/rerun) and an edit link that reopens the originating form pre-filled; the stored payload is re-validated through typed Pydantic models before relaunch.
+
 ## [0.102.0] - 2026-10-15
 
 - feat: Support concurrent jobs with a catalog-writer slot and a warm-worker pool. JobManager becomes a multi-slot registry: one catalog writer (benchmark or enrollment) runs alongside up to api.max_concurrent_jobs shared one-shot jobs (analysis, TTS, STT), executed in parallel by a bounded pool of api.inference_workers warm inference children. Catalog mutations (merge, auto-merge, delete, purge, reference removal, index rebuild) are gated through the new CatalogGate: refused with 409 CATALOG_BUSY while an enrollment runs, and with 409 BENCHMARK_ACTIVE while a benchmark runs unless the request carries acceptBenchmarkRisk, which pauses the benchmark at its next checkpoint, applies the mutation and resumes it automatically. New endpoints GET /v1/jobs/active/all and POST /v1/jobs/{jobId}/pause|resume|stop; the legacy single-job surface keeps its shape. One-shot saturation maps to 429 TOO_MANY_JOBS. New unit tests cover the class matrix, the pause-mutate-resume handshake, pool bounds and the API surface; the decision record lives in docs/plans/multi-job-scheduling.md. Coverage 84.25% (gate floor 72%).

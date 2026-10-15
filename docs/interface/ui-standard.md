@@ -1,6 +1,6 @@
 # UI standard — as built
 
-Status verified: 0.102.0 working tree (2026-10-15)
+Status verified: 0.103.0 working tree (2026-10-15)
 
 **Status:** this is the governing UI document. The operator/admin UI described here is
 implemented and live; this file records the rules it must keep obeying, not a proposal.
@@ -226,9 +226,10 @@ analysis path and responsive layout; Ruff and mypy; and wheel inspection confirm
 packaged assets are present and the retired Python presentation modules are absent.
 
 **Explicitly outside the UI scope.** These are separate follow-up work, not unfinished
-presentation items: benchmark execution controls (the UI manages history and detail only),
-browser session-cookie authentication and role enforcement (the existing bearer API behaviour
-is unchanged), TTS implementation, and broader API/service decomposition.
+presentation items: benchmark execution controls beyond history, detail and re-running
+a stored configuration (the UI manages those three only), browser session-cookie
+authentication and role enforcement (the existing bearer API behaviour is unchanged),
+TTS implementation, and broader API/service decomposition.
 
 ## 9. Related documents
 
