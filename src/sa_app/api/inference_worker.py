@@ -30,6 +30,7 @@ import faulthandler
 import json
 import os
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -100,13 +101,22 @@ def run_operation(
         else:
             result = runtime.pipeline.process(path, metric)
             emotion = runtime.emotion.analyze_audio(path) if runtime.emotion else None
+        # Uploads arrive as server-side temp files; report the client's
+        # original filename instead of the temp name in the payload.
+        if filename:
+            result = replace(result, file=Path(filename).name)
+            if emotion is not None:
+                emotion = replace(emotion, file=Path(filename).name)
         return processing_payload(result, emotion)
     if operation == "diarize":
         return {"segments": serialize(runtime.pipeline.diarize(path))}
     if operation == "emotion":
         if runtime.emotion is None:
             raise ModelUnavailableError("Emotion analysis is disabled")
-        return serialize(runtime.emotion.analyze_audio(path))
+        emotion_result = runtime.emotion.analyze_audio(path)
+        if filename:
+            emotion_result = replace(emotion_result, file=Path(filename).name)
+        return serialize(emotion_result)
     if operation == "transcribe":
         if runtime.transcription is None:
             raise ModelUnavailableError("Speech-to-text is disabled")

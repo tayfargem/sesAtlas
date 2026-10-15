@@ -488,7 +488,12 @@ async def process(
             run_inference,
             state,
             request.app.state.job_manager,
-            InferenceRequest(operation="process", path=str(path), metric=metric),
+            InferenceRequest(
+                operation="process",
+                path=str(path),
+                metric=metric,
+                filename=audio_file.filename,
+            ),
         )
         if state.config.api.decision_audit:
             model_key = (payload.get("processing") or {}).get("embeddingModel")
@@ -514,7 +519,7 @@ async def analyze_emotion(request: Request, audio_file: Annotated[UploadFile, Fi
             run_inference,
             state,
             request.app.state.job_manager,
-            InferenceRequest(operation="emotion", path=str(path)),
+            InferenceRequest(operation="emotion", path=str(path), filename=audio_file.filename),
         )
         return with_playback(request.app.state.playback, payload, path)
 

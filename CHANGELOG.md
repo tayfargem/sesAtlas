@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.25] - 2026-10-15
+
+- fix: Report the client filename in upload analysis payloads. Uploads land in a NamedTemporaryFile, so /v1/process and /v1/emotion answered with file: tmpXXXX.wav and clients could not correlate a response with their input by name. The endpoints forward the uploaded filename and run_operation reports it for the process and emotion payloads in both inline and subprocess executors. Regression guard test_upload_payloads_report_client_filename_not_temp_name.
+
 ## [0.101.24] - 2026-10-15
 
 - fix: Make the native file dialog single-flight. The Tk folder dialog blocks its threadpool worker until the user closes it, so concurrent select-path calls could starve every sync endpoint. The dialog is now guarded by a non-blocking lock: a request while another dialog is open answers 409 immediately, and the lock is released when the dialog closes. Regression guards test_second_dialog_request_fails_fast_while_one_is_open, test_dialog_lock_is_released_after_the_dialog_closes and test_select_path_endpoint_answers_409_while_a_dialog_is_open.
