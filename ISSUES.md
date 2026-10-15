@@ -373,12 +373,15 @@ terminates the worker with `self.kill()`, and raises `InferenceTimeoutError`.
 However, `_warm_run` only catches `InferenceCrashError` to execute `_pool = None`.
 Fixed by clearing `self._pool = None` on `InferenceTimeoutError`.
 
-### 🟡 S1-R4 Precision divergence between CUDA (fp16) and CPU (fp32) in STT
+### 🟡 S1-R4 Precision divergence between CUDA (fp16) and CPU (fp32) in STT — DOCUMENTED
 
 `NoisyWhisperTurkishEngine` in `src/sa_stt/engines.py:124` hardcodes
 `torch_dtype=torch.float16 if device == "cuda" else torch.float32`. This produces
 numerical discrepancies in model outputs between GPU and CPU runs.
-Documented precision difference; configurable device dtype.
+Documented precision difference; configurable device dtype. The dtype split is
+the standard per-device choice (fp16 on CUDA, fp32 on CPU) and the divergence
+is inherent to differing hardware, matching S1-3's documented
+non-reproducibility; a dtype knob stays out until an operator needs it.
 
 ### 🟢 S1-R5 `JobHandle.snapshot()` calculates unclamped `percent` when `done > total` — FIXED
 
