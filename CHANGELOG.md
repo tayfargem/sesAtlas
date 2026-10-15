@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.22] - 2026-10-15
+
+- fix: Validate the smoke benchmark metric before profiling. run_builtin_smoke_benchmark assigned the metric override without validation, so an unknown value escaped as a bare KeyError (HTTP 500) with the job handle never failed. The metric is now checked against the supported set and override failures fail the job and answer 422. Regression guards test_builtin_smoke_rejects_unknown_metric_with_422 and test_builtin_smoke_accepts_every_supported_metric.
+
 ## [0.101.21] - 2026-10-14
 
 - maint: Apply ruff format to the recent fix files. Formatting-only pass over the files touched by the Session 2 fixes: ruff check passed but ruff format wanted different line wrapping. No behavior change.

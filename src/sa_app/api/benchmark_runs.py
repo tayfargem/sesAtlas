@@ -9,7 +9,7 @@ from __future__ import annotations
 import csv
 import tempfile
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, cast, get_args
 
 import numpy as np
 import soundfile as sf
@@ -277,7 +277,12 @@ def run_builtin_smoke_benchmark(
         candidate.diarization.enabled = False
         candidate.emotion.enabled = False
         candidate.search.backend = "numpy"
-        candidate.search.metric = cast(MatchingMetric, str(options.get("metric", "cosine")))
+        metric_value = str(options.get("metric", "cosine"))
+        if metric_value not in get_args(MatchingMetric):
+            # profile_for would raise a bare KeyError on an unknown metric;
+            # surface it as a validation error and fail the job cleanly.
+            raise ValueError(f"Unsupported metric: {metric_value!r}")
+        candidate.search.metric = cast(MatchingMetric, metric_value)
         candidate.search.on_mismatch = "rebuild"
         profile = candidate.identification.profile_for(candidate.search.metric)
         profile.similarity_threshold = float(options.get("similarityThreshold", 0.7))
@@ -298,6 +303,9 @@ def run_builtin_smoke_benchmark(
         candidate.benchmark.warmup_runs = int(options.get("warmupRuns", 0))
         candidate.benchmark.test_runs = int(options.get("testRuns", 4))
         return _builtin_smoke_body(candidate, options, handle)
+    except (KeyError, TypeError, ValueError) as exc:
+        handle.fail(str(exc))
+        raise ValueError(str(exc)) from exc
     except Exception as exc:
         handle.fail(str(exc))
         raise

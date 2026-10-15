@@ -1,7 +1,7 @@
 # Test Coverage Report
 
-Generated: 2026-10-14 18:31 (local) — line coverage, worst first within each group.
-Branch-aware total: 83.9%.
+Generated: 2026-10-15 10:05 (local) — line coverage, worst first within each group.
+Branch-aware total: 84.1%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
 
@@ -9,14 +9,14 @@ Overall line coverage per package:
 
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| sa_app | 5676 | 6727 | 84.4% |
+| sa_app | 5712 | 6744 | 84.7% |
 | sa_stt | 171 | 195 | 87.7% |
 | sa_emotion | 249 | 283 | 88.0% |
-| sa_speaker | 3234 | 3656 | 88.5% |
+| sa_speaker | 3237 | 3659 | 88.5% |
 | sa_core | 659 | 703 | 93.7% |
 | sa_tts | 164 | 170 | 96.5% |
 
-## sa_app — 84.4%
+## sa_app — 84.7%
 
 ### cli — 61.1%
 
@@ -25,15 +25,15 @@ Overall line coverage per package:
 | cli/main.py | 138 | 226 | 61.1% |
 | cli/__init__.py | 0 | 0 | 100.0% |
 
-### api/routers — 80.3%
+### api/routers — 80.4%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| api/routers/enrollment.py | 200 | 261 | 76.6% |
 | api/routers/ui.py | 1282 | 1664 | 77.0% |
+| api/routers/enrollment.py | 202 | 261 | 77.4% |
 | api/routers/analysis.py | 265 | 330 | 80.3% |
 | api/routers/speakers.py | 194 | 218 | 89.0% |
-| api/routers/sources.py | 178 | 200 | 89.0% |
+| api/routers/sources.py | 180 | 202 | 89.1% |
 | api/routers/system.py | 139 | 153 | 90.8% |
 | api/routers/audit.py | 11 | 12 | 91.7% |
 | api/routers/__init__.py | 0 | 0 | 100.0% |
@@ -69,18 +69,18 @@ Overall line coverage per package:
 | application/benchmark_config.py | 23 | 25 | 92.0% |
 | application/benchmark_sources.py | 15 | 15 | 100.0% |
 
-### api — 88.7%
+### api — 89.8%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| api/local_path_picker.py | 2 | 20 | 10.0% |
 | api/__init__.py | 8 | 15 | 53.3% |
 | api/instance_guard.py | 57 | 77 | 74.0% |
-| api/benchmark_runs.py | 164 | 214 | 76.6% |
 | api/inference_worker.py | 82 | 107 | 76.6% |
+| api/benchmark_runs.py | 171 | 220 | 77.7% |
 | api/workflows.py | 120 | 145 | 82.8% |
 | api/helpers.py | 44 | 52 | 84.6% |
-| api/exception_handlers.py | 53 | 61 | 86.9% |
+| api/exception_handlers.py | 54 | 61 | 88.5% |
+| api/local_path_picker.py | 26 | 29 | 89.7% |
 | api/inference_executor.py | 199 | 211 | 94.3% |
 | api/decision_audit.py | 70 | 74 | 94.6% |
 | api/app.py | 180 | 188 | 95.7% |
@@ -181,7 +181,7 @@ Overall line coverage per package:
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | enrollment/owner.py | 83 | 99 | 83.8% |
-| enrollment/service.py | 437 | 491 | 89.0% |
+| enrollment/service.py | 440 | 494 | 89.1% |
 | enrollment/batch.py | 151 | 168 | 89.9% |
 | enrollment/gsm.py | 252 | 277 | 91.0% |
 | enrollment/centroids.py | 52 | 55 | 94.5% |
