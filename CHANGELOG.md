@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.23] - 2026-10-15
+
+- fix: Checkpoint the recording enrollment job between personas. The enrollment/recording job was controllable but never checkpointed, so stop merely marked the job cancelled while enrollment ran to completion. enroll_recording gained a progress_cb invoked at every persona boundary, wired to handle.checkpoint; pause holds between speakers and stop aborts at the boundary with 409 JOB_CANCELLED. Regression guards test_enroll_recording_reports_progress_and_stops_at_persona_boundary and test_enroll_recording_reports_progress_without_callback_behaving.
+
 ## [0.101.22] - 2026-10-15
 
 - fix: Validate the smoke benchmark metric before profiling. run_builtin_smoke_benchmark assigned the metric override without validation, so an unknown value escaped as a bare KeyError (HTTP 500) with the job handle never failed. The metric is now checked against the supported set and override failures fail the job and answer 422. Regression guards test_builtin_smoke_rejects_unknown_metric_with_422 and test_builtin_smoke_accepts_every_supported_metric.

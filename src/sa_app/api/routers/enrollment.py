@@ -93,7 +93,12 @@ def _run_enroll_recording(
     display_name: str | None,
 ) -> RecordingEnrollmentResult:
     handle.claim_ownership()
-    return service.enroll_recording(recording_id, path, display_name=display_name)
+    return service.enroll_recording(
+        recording_id,
+        path,
+        display_name=display_name,
+        progress_cb=partial(_checkpoint_update, handle),
+    )
 
 
 def _resolve_process_source(request: Request, source: dict[str, Any]) -> Path:

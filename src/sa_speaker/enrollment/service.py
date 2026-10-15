@@ -1,6 +1,6 @@
 import logging
 import shutil
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import suppress
 from hashlib import sha256
 from pathlib import Path
@@ -453,6 +453,7 @@ class EnrollmentService:
         *,
         display_name: str | None = None,
         rebuild_index: bool = True,
+        progress_cb: Callable[[int, int, str], None] | None = None,
     ) -> RecordingEnrollmentResult:
         """Register every diarized speaker of one recording under derived ids.
 
@@ -464,6 +465,9 @@ class EnrollmentService:
         off, diarization fails, or the stream exceeds
         ``diarization.max_stream_seconds``, the whole recording registers as
         ``{recording_id}`` with a warning.
+
+        ``progress_cb(done, total, current)`` runs at every persona boundary
+        so a controllable job can checkpoint (pause/stop) between speakers.
         """
         source = Path(path)
         if not source.is_file():
@@ -532,7 +536,12 @@ class EnrollmentService:
         embedded: list[dict[str, Any]] = []
         total_speech = 0.0
         audio_hash = _file_sha256(source)
+        total_personas = len(personas)
         for index, (segments, candidate) in enumerate(zip(personas, candidates, strict=True)):
+            if progress_cb is not None:
+                # Persona boundary: a controllable job pauses or stops here
+                # instead of running to completion after being cancelled.
+                progress_cb(index, total_personas, f"{recording_id} - Konuşmacı {index + 1}")
             speech_seconds = sum(item.duration_seconds for item in segments)
             if speech_seconds < persona_minimum:
                 warning = (
