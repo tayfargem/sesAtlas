@@ -82,19 +82,29 @@ silently drop the true match. Fixed by holding the (reentrant) backend lock
 across the rerank loop; the lock now lives on the shared base class. Regression
 guard: `test_search_rerank_is_atomic_with_a_concurrent_rebuild`.
 
-### 🟡 S2-9 Invalid benchmark `metric` override raises uncaught `KeyError` → 500
+### 🟡 S2-9 Invalid benchmark `metric` override raises uncaught `KeyError` → 500 — FIXED
 
 `profile_for` runs before validation and `KeyError` is not caught; the created
-job handle is never failed.
+job handle is never failed. Fixed: the smoke benchmark validates the metric
+against the supported set and fails the job with a clean 422. Regression
+guard: `test_builtin_smoke_rejects_unknown_metric_with_422`.
 
-### 🟡 S2-10 `enrollment/recording` job is `controllable` but never checkpoints
+### 🟡 S2-10 `enrollment/recording` job is `controllable` but never checkpoints — FIXED
 
-Stop marks the job cancelled while the enrollment runs to completion.
+Stop marks the job cancelled while the enrollment runs to completion. Fixed:
+`enroll_recording` gained a `progress_cb` invoked at every persona boundary,
+wired to the job checkpoint. Regression guards:
+`test_enroll_recording_reports_progress_and_stops_at_persona_boundary` and
+`test_enroll_recording_reports_progress_without_callback_behaving`.
 
-### 🟡 S2-11 Tk folder dialog blocks threadpool threads indefinitely
+### 🟡 S2-11 Tk folder dialog blocks threadpool threads indefinitely — FIXED
 
 Default-on plus the unauthenticated base profile lets concurrent calls starve
-every sync endpoint.
+every sync endpoint. Fixed: the native dialog is single-flight — a request
+while another dialog is open answers 409 `DIALOG_BUSY` instead of queueing a
+blocked thread. Regression guards: `test_second_dialog_request_fails_fast_while_one_is_open`,
+`test_dialog_lock_is_released_after_the_dialog_closes` and
+`test_select_path_endpoint_answers_409_while_a_dialog_is_open`.
 
 ### 🟡 S2-12 Frontend medium batch — FIXED
 
@@ -114,7 +124,7 @@ CSV formula injection in the job export. The exception sink was escaped with
 the S2-1 fix; the redirect now uses `quote_plus` and the export sanitizes
 every cell (`_sanitize_csv_cell`) — both re-verified 2026-10-14.
 
-### 🟢 S2-14 Engine minor batch
+### 🟢 S2-14 Engine minor batch — FIXED
 
 Enrollment cache ignores `channel_index` on hit (fixed — guard:
 `test_enrollment_cache_separates_channels_of_the_same_file`); multi-stream
