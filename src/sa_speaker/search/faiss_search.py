@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 from collections.abc import Sequence
 from pathlib import Path
@@ -23,6 +24,26 @@ from sa_speaker.types import (
 from .base import CandidateSearchBackend
 
 
+def _import_faiss():
+    """Import faiss without its loader's fallback chatter in the server log.
+
+    ``faiss.loader`` logs every instruction-set fallback it tries (AVX512,
+    AVX2, SVE) at INFO — including ``ModuleNotFoundError`` reprs when an
+    optimized extension is missing from the installed wheel. That is an
+    expected fallback, not a fault, so the backend keeps it out of the log.
+    """
+    logger = logging.getLogger("faiss.loader")
+    prior_disabled = logger.disabled
+    logger.disabled = True
+    try:
+        import faiss
+    except ImportError as exc:
+        raise ModelUnavailableError("FAISS is selected but faiss-cpu is not installed") from exc
+    finally:
+        logger.disabled = prior_disabled
+    return faiss
+
+
 class FaissSearchBackend(CandidateSearchBackend):
     scoring_version = 3
 
@@ -34,10 +55,7 @@ class FaissSearchBackend(CandidateSearchBackend):
         config: SearchConfig | None = None,
         profile_mode: str = "multi_reference",
     ):
-        try:
-            import faiss
-        except ImportError as exc:
-            raise ModelUnavailableError("FAISS is selected but faiss-cpu is not installed") from exc
+        faiss = _import_faiss()
         super().__init__(model_key, dimension, config)
         self.faiss = faiss
         self.path = path
