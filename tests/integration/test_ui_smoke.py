@@ -815,6 +815,87 @@ def test_job_progress_falls_back_to_polling_when_sse_is_unavailable(
             browser.close()
 
 
+def test_job_progress_polling_fallback_keeps_updating_a_slow_job(
+    live_server: str, tone_factory, tmp_path, monkeypatch
+) -> None:
+    """A dropped stream polls for the whole run, not once.
+
+    The fallback used to arm ``load delay:1s``, a trigger htmx fires only for
+    nodes it has never initialized. The card swapped in by the first poll is
+    initialized by that very swap, so no further poll ever fired and a run
+    longer than one poll froze the card at its last state until the operator
+    reloaded. A slow enrollment (several poll cycles) pins the interval
+    fallback: the card must advance in place and reach its terminal state
+    without any reload.
+    """
+    import sa_app.api.workflows as workflows_module
+
+    real_enroll_batch = workflows_module.enroll_batch
+
+    def slow_enroll_batch(service, entries, source, progress_cb=None, **kwargs):
+        def slow_progress(done, total, current):
+            if progress_cb is not None:
+                progress_cb(done, total, current)
+            time.sleep(0.8)
+
+        return real_enroll_batch(service, entries, source, progress_cb=slow_progress, **kwargs)
+
+    monkeypatch.setattr(workflows_module, "enroll_batch", slow_enroll_batch)
+
+    source_root = tmp_path / "slowpoll"
+    for name in ("ada", "bob", "cyd", "dan"):
+        (source_root / name).mkdir(parents=True)
+        tone_factory(f"slowpoll/{name}/one.wav", 330, duration=1.0)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            page.route("**/ui/jobs/*/events", lambda route: route.abort())
+            created = page.request.post(
+                f"{live_server}/v1/data-sources",
+                data=json.dumps(
+                    {
+                        "name": "Slow poll",
+                        "path": str(source_root),
+                        "sourceType": "folder",
+                        "folderLayout": "flat",
+                    }
+                ),
+                headers={"Content-Type": "application/json"},
+            )
+            assert created.ok, created.text()
+            source_id = created.json()["source"]["id"]
+
+            page.goto(f"{live_server}/ui/enroll?source={source_id}", wait_until="load")
+            page.get_by_role("button", name="Kaydı başlat").click()
+
+            # Sample the progress line until the card reports a terminal state;
+            # the run spans several poll cycles, so the polling fallback has to
+            # keep re-rendering the card for this loop to end at all.
+            progress_states: set[str] = set()
+            deadline = time.time() + 60
+            while time.time() < deadline:
+                status = page.locator(".job-detail .status").first.inner_text(timeout=2000).strip()
+                if status in {"completed", "failed", "cancelled"}:
+                    break
+                muted = page.locator(".job-detail-body > p.muted").first
+                progress_states.add(muted.inner_text(timeout=2000).strip())
+                time.sleep(0.3)
+            else:
+                raise AssertionError("the slow job never reached a terminal state in place")
+
+            assert status == "completed", status
+            assert len(progress_states) >= 2, (
+                f"the card did not advance between polls: {sorted(progress_states)}"
+            )
+        finally:
+            browser.close()
+
+
 def test_second_writer_job_is_refused_with_a_message_naming_the_holder(live_server: str) -> None:
     """The writer slot refuses a second benchmark and says what is holding it.
 

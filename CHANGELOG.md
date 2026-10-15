@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.103.2] - 2026-10-15
+
+- fix: Keep the job card polling after the SSE fallback's first swap. The polling fallback armed hx-trigger load delay:1s, but htmx fires a load trigger only for nodes it has never initialized, and every card swapped in by a poll response is initialized by that very swap. A dropped event stream (for example the 600-iteration cap on a long enrollment run) therefore polled at most once and froze the card at its last state until a manual reload, which is exactly the reported enroll card stuck at 0/49 that only showed the completed result after refreshing. The fallback now arms every 1s, which re-arms on each swapped card and stops itself when the terminal card, or a healthy stream on a fresh card, takes over. Regression guard test_job_progress_polling_fallback_keeps_updating_a_slow_job, which freezes at the old behaviour.
+
 ## [0.103.1] - 2026-10-15
 
 - fix: Retain reference audio in owner-folder and recording enrollment. enrollment.store_reference_audio was honored only by the plain enroll() path, so speakers enrolled through owner-folder data sources or multi-speaker recording registration never got retained audio and the catalog's duplicate report (and analysis match candidates) showed no play control for them. The retained-audio copy now lives in one shared helper that every enrollment path calls, writing the same hashed per-speaker store layout.

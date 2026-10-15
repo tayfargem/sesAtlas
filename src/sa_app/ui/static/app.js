@@ -470,13 +470,21 @@
   const TERMINAL_STATES = new Set(["completed", "failed", "cancelled"]);
   const openStreams = new Set();
 
+  // The poll must be an interval trigger, not `load delay:1s`: htmx fires the
+  // `load` trigger only while a node is uninitialized, and every card swapped
+  // in by a poll response has already been initialized by that swap. A `load`
+  // trigger armed afterwards therefore fires at most once (the card that the
+  // form swap inserted), and any later fallback freezes the card until the
+  // operator reloads. `every 1s` re-arms on each swapped card, and it stops on
+  // its own when the terminal card — which carries no stream hook — is swapped
+  // in, or when a healthy stream keeps the new card error-free.
   const enablePollingFallback = (card) => {
     if (!card || card.dataset.jobPolling === "true") return;
     const jobId = card.dataset.jobStream;
     if (!jobId) return;
     card.dataset.jobPolling = "true";
     card.setAttribute("hx-get", `/ui/partials/jobs/${encodeURIComponent(jobId)}`);
-    card.setAttribute("hx-trigger", "load delay:1s");
+    card.setAttribute("hx-trigger", "every 1s");
     card.setAttribute("hx-swap", "outerHTML");
     if (window.htmx) window.htmx.process(card);
   };
