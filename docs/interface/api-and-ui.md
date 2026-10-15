@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.101.15 working tree (2026-10-14)
+Status verified: 0.101.24 working tree (2026-10-15)
 
 ## Persistent background jobs
 
