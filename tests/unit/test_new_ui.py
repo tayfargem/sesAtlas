@@ -1460,7 +1460,7 @@ def test_busy_message_is_turkish_and_names_the_slot_holder(demo_config):
     from sa_app.api.routers.ui import _busy_message
 
     app = create_app(demo_config)
-    app.state.job_manager.begin(kind="analyze", total=3, current="alice/two.wav", phase="analyze")
+    app.state.job_manager.begin(kind="enroll", total=3, current="alice/two.wav", phase="enroll")
     try:
         request = Request(
             {
@@ -1476,8 +1476,8 @@ def test_busy_message_is_turkish_and_names_the_slot_holder(demo_config):
             }
         )
         message = _busy_message(request)
-        assert "ağır iş slotu" in message
-        assert "analiz" in message
+        assert "yazıcı slotu" in message
+        assert "toplu kayıt" in message
         assert "alice/two.wav" in message
         assert "yeniden deneyin" in message
         # The machine-facing JobBusyError string stays English and must not leak here.

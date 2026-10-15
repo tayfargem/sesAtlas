@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import time
 from types import SimpleNamespace
 
@@ -199,7 +200,7 @@ def test_dead_pool_worker_is_recycled_for_the_next_request():
 
     assert _run(command)["served"] == 1
     with executor_module._pool_lock:
-        worker = executor_module._pool
+        worker = executor_module._pool._free[0]
     assert worker is not None
     worker.kill()
     deadline = time.monotonic() + 10
@@ -223,6 +224,10 @@ def test_repeatedly_dead_worker_reports_kept_dying(monkeypatch):
         def alive(self) -> bool:
             return False
 
+        @property
+        def retired(self) -> bool:
+            return False
+
         def idle_for(self) -> float:
             return 0.0
 
@@ -240,6 +245,7 @@ def test_repeatedly_dead_worker_reports_kept_dying(monkeypatch):
             timeout_seconds=5,
             worker_command=["unused"],
             idle_seconds=900,
+            max_workers=2,
         )
     assert shutdowns == ["shutdown", "shutdown"]
 
@@ -265,6 +271,55 @@ def test_subprocess_reuses_one_warm_worker_across_requests():
     assert _run(command)["served"] == 1
     assert _run(command)["served"] == 2
     assert _run(command)["served"] == 3
+
+
+_SERVING_DELAYED = (
+    "import json,sys,time\n"
+    "count = 0\n"
+    "for line in sys.stdin:\n"
+    "    count += 1\n"
+    "    time.sleep(0.4)\n"
+    "    sys.stdout.write(json.dumps({'ok': True, 'payload': {'served': count}}) + '\\n')\n"
+    "    sys.stdout.flush()\n"
+)
+
+
+def _run_concurrently(executor: SubprocessExecutor, count: int) -> list[dict]:
+    results: list[dict] = []
+    failures: list[Exception] = []
+
+    def run_one() -> None:
+        try:
+            results.append(executor.run(_request(), config=ApplicationConfig()))
+        except Exception as exc:  # noqa: BLE001 - reported as a failure list
+            failures.append(exc)
+
+    threads = [threading.Thread(target=run_one) for _ in range(count)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+    assert not failures, failures
+    return results
+
+
+def test_pool_serves_concurrent_requests_on_separate_children():
+    """With a worker budget of two, overlapping requests get two children."""
+    executor = SubprocessExecutor(worker_command=_script(_SERVING_DELAYED), max_workers=2)
+
+    results = _run_concurrently(executor, 2)
+
+    # Each child answered its own first request instead of queueing on one.
+    assert sorted(item["served"] for item in results) == [1, 1]
+
+
+def test_pool_bounds_concurrency_to_the_worker_budget():
+    """A budget of one serializes overlapping requests on a single child."""
+    executor = SubprocessExecutor(worker_command=_script(_SERVING_DELAYED), max_workers=1)
+
+    results = _run_concurrently(executor, 2)
+
+    assert sorted(item["served"] for item in results) == [1, 2]
 
 
 def test_subprocess_recycles_worker_when_the_config_changes():

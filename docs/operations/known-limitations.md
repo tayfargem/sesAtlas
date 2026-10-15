@@ -5,8 +5,9 @@ one place, with context. The list of unfinished work is in `docs/plans/TODO.md`;
 of resolved findings lives in git history; the code and module documents are the authority
 for implementation details.
 
-Status verified: 0.91.1 working tree (2026-10-03); re-verified after the rate-limiter,
-error-shape, watchdog and warm-worker changes of 0.89.4–0.91.0. The per-release history of
+Status verified: 0.102.0 working tree (2026-10-15); re-verified after the rate-limiter,
+error-shape, watchdog and warm-worker changes of 0.89.4–0.91.0, and the multi-job
+scheduling changes. The per-release history of
 earlier checks lives in git.
 
 ## Security and data governance
@@ -39,10 +40,15 @@ earlier checks lives in git.
   services further is a later maintenance task.
 - The data-source registry uses a SQLite control plane and an in-process `RLock`; this
   security and concurrency boundary must be re-evaluated in a multi-worker deployment.
-- `JobManager` runs with a persistent single-slot `JobStore`; it has progress, pause/resume,
-  cancel and terminal error/result snapshots. UI jobs start with `BackgroundTasks`; there is
-  no external queue, no post-restart worker claim mechanism and no distributed lock. Heavy
-  JSON API jobs still run as synchronous requests.
+- `JobManager` runs multiple concurrent slots with a persistent `JobStore`: one catalog
+  writer (benchmark or enrollment) plus up to `api.max_concurrent_jobs` shared one-shot jobs
+  (analysis, TTS, STT), each with progress, pause/resume, cancel and terminal error/result
+  snapshots. Catalog mutations are gated against the writer (pause → mutate → resume for an
+  accepted-risk benchmark, fail-fast for enrollment). UI jobs start with `BackgroundTasks`;
+  there is no external queue, no post-restart worker claim mechanism and no distributed lock.
+  Heavy JSON API jobs still run as synchronous requests. Execution parallelism is bounded by
+  the warm-child pool (`api.inference_workers`); native thread budgets are not divided per
+  child, so a saturated pool can oversubscribe the CPU budget (documented tradeoff).
 - Enrollment is not covered by the subprocess inference isolation: `/v1/enrollment`,
   `/v1/enrollment/recording`, the GSM enrollment endpoints, the WebSocket emotion branch
   and the live stream run VAD + embedding in the API process, so a native crash there

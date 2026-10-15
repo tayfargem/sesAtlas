@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.101.24 working tree (2026-10-15)
+Status verified: 0.102.0 working tree (2026-10-15)
 
 ## Persistent background jobs
 
@@ -12,12 +12,28 @@ as the `requestId` correlation key. Pause/resume/cancel run on the existing cont
 cancelled jobs report `cancelled`, failed jobs `failed`. Audio, embedding and identity data
 are never written to the snapshot.
 
-The single job slot is watched: a handle whose owning thread has died is released at the
-next `begin` or progress poll and reported `failed`, so a lost worker cannot wedge every
-later heavy operation behind `JOB_BUSY`. Async endpoints hand the handle to the worker
-thread that runs the heavy work (`JobHandle.claim_ownership`, a no-op when already
-owned), so the watched owner is the thread that can actually die mid-job. Still-running
-rows left by a previous process are marked `failed` when the store opens after a restart.
+Several jobs run at once. One catalog *writer* (a benchmark or an enrollment job) may be
+active at a time, alongside up to `api.max_concurrent_jobs` *shared* one-shot jobs
+(single-file analysis, TTS, STT). A second writer is refused with `409 JOB_BUSY`; a shared
+job beyond the cap with `429 TOO_MANY_JOBS`. The legacy `GET /v1/jobs/active` reports the
+primary job (the writer when one runs, else the newest); `GET /v1/jobs/active/all` lists
+every running job and `POST /v1/jobs/{jobId}/pause|resume|stop` control one specific job.
+Every slot is watched: a handle whose owning thread has died is released at the next `begin`
+or progress poll and reported `failed`, so a lost worker cannot wedge a slot. Async
+endpoints hand the handle to the worker thread that runs the heavy work
+(`JobHandle.claim_ownership`, a no-op when already owned), so the watched owner is the
+thread that can actually die mid-job. Still-running rows left by a previous process are
+marked `failed` when the store opens after a restart.
+
+Catalog mutations (merge, auto-merge, bulk delete/restore, delete, purge, reference
+removal, index rebuild) are gated against the writer job. They proceed while one-shot
+readers (analysis, TTS, STT) run, but are refused with `409 CATALOG_BUSY` while an
+enrollment runs. While a benchmark runs they are refused with `409 BENCHMARK_ACTIVE`
+unless the request carries `acceptBenchmarkRisk` (a JSON field on merge/auto-merge, a
+query parameter elsewhere): the benchmark is then paused at its next checkpoint, the
+mutation applied, and the benchmark resumed automatically. A benchmark that does not
+park within `api.catalog_maintenance_timeout_seconds` degrades the request to
+`409 CATALOG_BUSY` with nothing mutated.
 
 The `sa_app.api.audit` logger also writes every HTTP request as a JSON audit record
 (`requestId`, method, path, status, duration, `jobId` when present). Records contain no
@@ -55,7 +71,8 @@ bounded; running and paused rows are never deleted. `0` keeps everything.
 
 Every JSON error response uses one shape: `{"error": <CODE>, "detail": <message>}`.
 Domain errors carry the exception class name or a fixed code (`JOB_BUSY`,
-`INFERENCE_TIMEOUT`, `RATE_LIMITED`, …) and may add keys such as `code` or
+`TOO_MANY_JOBS`, `CATALOG_BUSY`, `BENCHMARK_ACTIVE`, `INFERENCE_TIMEOUT`,
+`RATE_LIMITED`, …) and may add keys such as `code` or
 `diagnostics`. Plain HTTP failures map their status to a code (`NOT_FOUND`,
 `METHOD_NOT_ALLOWED`, `VALIDATION_ERROR`, …), and request-validation failures report
 the field errors as the `detail` list. Details are English; the operator UI shows its
@@ -172,9 +189,11 @@ palette colours live in one place (`--dark-*`).
 **Language switch:** links to `GET /ui/lang/{locale}?next=…` — contract in
 [ui-standard.md](ui-standard.md) §4a.
 
-**Busy slot:** a second heavy job is rejected with a clear 409. The UI shows which file fills
-the single slot instead of the English `JobBusyError` text, and the job strip carries the
-"single slot" note. No queueing.
+**Busy writer slot:** a second catalog writer (benchmark or enrollment) is rejected with a
+clear 409. The UI shows which job fills the writer slot instead of the English
+`JobBusyError` text, and the job strip carries the "concurrent jobs" note plus a count of
+the running jobs. One-shot jobs beyond `api.max_concurrent_jobs` are refused with 429; the
+warm-worker pool queues accepted jobs it cannot yet serve.
 
 **Terminal result card:** four views — waveform (wavesurfer, optional), speaker timeline,
 match-score chart (Chart.js, optional), result tables — in two columns on wide screens, one
@@ -217,11 +236,11 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `POST /v1/enrollment` | Creates/replaces a profile from multiple references. `mode=newPerson` uses the given name as the display name and generates a unique `slug-xxxx` id; the default `existing` appends. |
 | `POST /v1/enrollment/batch` | Creates/replaces multiple profiles from a folder layout or a CSV mapping. |
 | `POST /v1/enrollment/recording` | Diarizes one recording and enrolls every speaker as a separate persona (multipart `audio_file`; optional `recording_id`, `display_name`). Persona ids are `{recording-id}_s1/_s2/…` (single speaker → the plain id). Re-runs append to the same ids; id collisions fall back to a `-xxxx` suffix. CLI: `register-recording`. |
-| `DELETE /v1/speakers/{id}` | Soft-delete and index rebuild. |
+| `DELETE /v1/speakers/{id}` | Soft-delete and index rebuild. Gated like the other catalog mutations (`?acceptBenchmarkRisk=true`). |
 | `POST /v1/speakers/bulk` | `{action: "delete"\|"restore", speakerIds: [...]}` — one call, one index rebuild; 404 for missing ids. |
-| `POST /v1/speakers/merge` | Moves the source's references into the target (byte-identical audio dropped), recomputes the affected centroids and removes the source id. |
+| `POST /v1/speakers/merge` | Moves the source's references into the target (byte-identical audio dropped), recomputes the affected centroids and removes the source id. Gated: `409 BENCHMARK_ACTIVE` while a benchmark runs unless the body carries `acceptBenchmarkRisk: true` (pause → merge → resume); `409 CATALOG_BUSY` while an enrollment runs. |
 | `GET /v1/speakers/duplicates` | Re-compares the active catalog (current search backend + `score_speaker`, `speaker_management.dedup_top_k` candidates per person). Pairs above `duplicate_score_threshold` → `autoMergeCandidates` as linked components; between that and `suggestion_score_threshold` → `suggestions`; response adds `metric`, thresholds and `catalogSize`. `enabled: false` when dedup or search is off. |
-| `POST /v1/speakers/duplicates/auto-merge` | Re-runs the scan and merges every auto-merge group into its canonical (most-referenced) id; optional `{canonicalIds: [...]}` selects groups. References move (byte-identical audio dropped), centroids recomputed, index rebuilt once; per group `{canonicalId, mergedIds, movedReferenceCount, droppedDuplicateCount}`. No group → `status: "NO_DUPLICATES"`. |
+| `POST /v1/speakers/duplicates/auto-merge` | Re-runs the scan and merges every auto-merge group into its canonical (most-referenced) id; optional `{canonicalIds: [...]}` or `acceptBenchmarkRisk: true` (see the merge gate) selects/confirms the run. References move (byte-identical audio dropped), centroids recomputed, index rebuilt once; per group `{canonicalId, mergedIds, movedReferenceCount, droppedDuplicateCount}`. No group → `status: "NO_DUPLICATES"`. |
 | `POST /v1/embed` | Single-audio embedding metadata; raw vector off by default. |
 | `POST /v1/identify` | Single-speaker-stream search; `all_metrics=true` returns all four metrics. |
 | `POST /v1/verify` | ACCEPT/REJECT against the claimed single profile. |
@@ -239,11 +258,13 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `DELETE /v1/benchmarks/{id}` | Moves the run record into the history folder's `trash/`. |
 | `POST /v1/benchmarks/{id}/undelete` | Restores a run record from trash. |
 | `POST /v1/benchmarks/run` | Runs the test on the selected dataset with temporary metric/threshold overrides. CSV datasets run every manifest row exactly once (`testRuns`/`warmupRuns` ignored, warmup forced to 0); only `datasetPath=__builtin_smoke__` still reads them (default 0/4). |
-| `GET /v1/jobs/active` | Live snapshot of the running heavy job (`{"active":false}` when idle). `state` = `running\|paused\|cancelled`, `phase` = `upload`/`enroll`/`analyze` (the counted unit), `controllable` = checkpoints are taken, so pause/stop can take effect; playable records carry `currentAudioUrl`. |
+| `GET /v1/jobs/active` | Live snapshot of the primary running job (`{"active":false}` when idle): the catalog writer when one runs, else the newest job. `state` = `running\|paused\|cancelled`, `phase` = `upload`/`enroll`/`analyze` (the counted unit), `controllable` = checkpoints are taken, so pause/stop can take effect; playable records carry `currentAudioUrl`; `jobClass` = `writer`\|`shared`. |
+| `GET /v1/jobs/active/all` | Every running job in the same snapshot shape (`{"active":bool,"jobs":[…]}`, writer first). |
 | `GET /v1/audit/decisions` | Newest identity-decision records, newest first (`?limit=`, default 50). Empty when `api.decision_audit` is off. |
 | `POST /v1/jobs/pause` | Keeps a controllable running job waiting at the next checkpoint; 409 when none is busy, the job is not `running`, or it is not controllable. |
 | `POST /v1/jobs/resume` | Continues a controllable paused job; 409 when none is busy, the job is not `paused`, or it is not controllable. |
 | `POST /v1/jobs/stop` | Cancels a controllable job at the next checkpoint (`409 JOB_CANCELLED`); 409 when none is busy or not controllable. |
+| `POST /v1/jobs/{jobId}/pause\|resume\|stop` | Per-job controls for one specific running job; 404 when that job is not active, 409 for a non-controllable or wrong-state job. |
 | `GET /v1/benchmark-datasets` | Available manifests and the built-in smoke check. |
 | `GET/POST /v1/data-sources` | Lists the local inventory or adds a source; synthetic `active-database` and `library-store` entries are listed alongside. |
 | `GET /v1/data-sources/preview-speakers` | Unique speaker and skipped-folder preview for a path+pattern (root-protected). |
@@ -261,7 +282,7 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `GET /v1/data-sources/{id}/audio?path=…` | Validates a relative path and streams the audio; `Range` supported. |
 | `POST /v1/playback/retain` | Stores an uploaded audio under a short-lived token; returns `playbackToken`. |
 | `GET /v1/playback/{token}` | Serves the retained upload for `api.playback_ttl_seconds` (default 1800 s). |
-| `POST /v1/index/rebuild` | Builds the index from the active profiles of the selected model. |
+| `POST /v1/index/rebuild` | Builds the index from the active profiles of the selected model. Gated like the other catalog mutations (`?acceptBenchmarkRisk=true`). |
 
 **Folder-source identity.** The speaker id is the first-level folder name under the root;
 files may live in intermediate sub-folders, and loose root-level files count as `unassigned`.
@@ -294,18 +315,22 @@ cancel). `/v1/enrollment/batch` moves through
 `phase=upload → enroll`; uploading batch analysis through `phase=upload → analyze`; per-file
 failures do not stop the job. Benchmark runs checkpoint in the progress callback; single-file
 analysis jobs can be paused/stopped before the inference starts, and a running inference is
-never cut. The fixed-header job strip polls `GET /v1/jobs/active` — 1 s while a job runs,
+never cut. The fixed-header job strip polls `GET /v1/jobs/active/all` — 1 s while a job runs,
 5 s when idle, immediate on tab focus — and shows the phase, percentage, elapsed time,
-current file and a linear remaining estimate. While a job is paused the record stays busy and
-new heavy jobs get `409 JOB_BUSY`.
+current file, a linear remaining estimate and a count of the running jobs. While a job is
+paused its record stays busy; a paused writer still blocks other writers with
+`409 JOB_BUSY`, and one-shot jobs beyond the cap get `429 TOO_MANY_JOBS`.
 
 **Inference isolation.** Analysis endpoints run heavy local model code in a separate child
 process by default (`api.inference_executor=subprocess`); `504 INFERENCE_TIMEOUT` on
 `api.inference_timeout_seconds` (default 600 s), `503 INFERENCE_CRASH` on a signal/bad exit,
-`X-Request-ID` correlation on responses. One warm child serves many requests without a model
-load per request; it is recycled when the configuration changes, after
-`api.inference_worker_idle_seconds` (default 900 s) idle, or when it dies. Environments that
-cannot spawn a child process use `api.inference_executor=inline` with identical responses.
+`X-Request-ID` correlation on responses. A bounded pool of `api.inference_workers`
+(default 2) warm children serves many requests without a model load per request, so
+one-shot jobs run in parallel up to the pool size and queue on the pool beyond that; a
+child is recycled when the configuration changes, after
+`api.inference_worker_idle_seconds` (default 900 s) idle, or when it dies. Environments
+that cannot spawn a child process use `api.inference_executor=inline` with identical
+responses.
 **Residual risk:** enrollment and the live stream are not isolated. `/v1/enrollment`,
 `/v1/enrollment/recording`, the GSM enrollment endpoints, the WebSocket emotion branch and
 `/v1/stream` run VAD + embedding

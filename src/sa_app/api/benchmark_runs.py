@@ -218,7 +218,13 @@ def execute_benchmark(
     if own_handle:
         if job_manager is None:
             raise ValueError("job_manager is required when handle is not provided")
-        handle = job_manager.begin("benchmark", 0, "Yapılandırma hazırlanıyor…", controllable=True)
+        handle = job_manager.begin(
+            "benchmark",
+            0,
+            "Yapılandırma hazırlanıyor…",
+            controllable=True,
+            job_class="writer",
+        )
     assert handle is not None
     try:
         try:
@@ -247,7 +253,7 @@ def execute_benchmark(
             runtime.close()
     finally:
         if own_handle and job_manager is not None:
-            job_manager.finish()
+            job_manager.finish(handle.job_id)
 
 
 def run_builtin_smoke_benchmark(
@@ -263,7 +269,11 @@ def run_builtin_smoke_benchmark(
         if job_manager is None:
             raise ValueError("job_manager is required when handle is not provided")
         handle = job_manager.begin(
-            "benchmark", 4, "Hazır doğrulama hazırlanıyor…", controllable=True
+            "benchmark",
+            4,
+            "Hazır doğrulama hazırlanıyor…",
+            controllable=True,
+            job_class="writer",
         )
     assert handle is not None
     try:
@@ -311,7 +321,7 @@ def run_builtin_smoke_benchmark(
         raise
     finally:
         if own_handle and job_manager is not None:
-            job_manager.finish()
+            job_manager.finish(handle.job_id)
 
 
 def _builtin_smoke_body(

@@ -206,6 +206,7 @@ async def enroll_batch_endpoint(
         "Yüklemeler hazırlanıyor…",
         phase="upload",
         controllable=True,
+        job_class="writer",
     )
     try:
         return await _run_batch_enrollment(
@@ -222,7 +223,7 @@ async def enroll_batch_endpoint(
         handle.fail(str(exc))
         raise
     finally:
-        job_manager.finish()
+        job_manager.finish(handle.job_id)
 
 
 async def _run_batch_enrollment(
@@ -321,7 +322,14 @@ async def enroll_recording_endpoint(
     """
     state = request.app.state.service_state
     job_manager: JobManager = request.app.state.job_manager
-    handle = job_manager.begin("enroll", 1, "Kayıt işleniyor…", phase="enroll", controllable=True)
+    handle = job_manager.begin(
+        "enroll",
+        1,
+        "Kayıt işleniyor…",
+        phase="enroll",
+        controllable=True,
+        job_class="writer",
+    )
     try:
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
             effective_id = (recording_id or "").strip() or Path(audio_file.filename or "").stem
@@ -341,7 +349,7 @@ async def enroll_recording_endpoint(
         handle.fail(str(exc))
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:
-        job_manager.finish()
+        job_manager.finish(handle.job_id)
 
 
 @router.post("/v1/enrollment/gsm-analyze")
@@ -395,7 +403,7 @@ def gsm_enroll_endpoint(request: Request, payload: Annotated[dict[str, Any], Bod
     state = request.app.state.service_state
     job_manager: JobManager = request.app.state.job_manager
     handle = job_manager.begin(
-        "enroll", 0, "GSM klasörü taranıyor…", phase="enroll", controllable=True
+        "enroll", 0, "GSM klasörü taranıyor…", phase="enroll", controllable=True, job_class="writer"
     )
     try:
         directory = ensure_allowed_data_path(
@@ -440,7 +448,7 @@ def gsm_enroll_endpoint(request: Request, payload: Annotated[dict[str, Any], Bod
         handle.fail(str(exc))
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:
-        job_manager.finish()
+        job_manager.finish(handle.job_id)
 
 
 @router.post("/v1/data-sources/{source_id}/enroll")
@@ -450,7 +458,7 @@ def enroll_from_data_source(
     state = request.app.state.service_state
     job_manager: JobManager = request.app.state.job_manager
     handle = job_manager.begin(
-        "enroll", 0, "Envanter taranıyor…", phase="enroll", controllable=True
+        "enroll", 0, "Envanter taranıyor…", phase="enroll", controllable=True, job_class="writer"
     )
     try:
         return enroll_data_source(
@@ -475,7 +483,7 @@ def enroll_from_data_source(
         handle.fail(str(exc))
         raise
     finally:
-        job_manager.finish()
+        job_manager.finish(handle.job_id)
 
 
 @router.post("/v1/process/enroll")

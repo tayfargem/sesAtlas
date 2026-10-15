@@ -51,13 +51,27 @@ def test_run_inference_returns_payload_and_releases_the_job_slot():
     assert manager.snapshot() is None
 
 
-def test_run_inference_reports_busy_while_another_job_holds_the_slot():
+def test_run_inference_runs_alongside_the_writer_job():
+    """One-shot analysis is shared-class: it must not wait for a benchmark."""
     state = _inline_state()
+    manager = JobManager()
+    writer = manager.begin("benchmark", 1)
+
+    payload = run_inference(state, manager, InferenceRequest(operation="diarize", path="a.wav"))
+
+    assert payload["segments"][0]["speakerLabel"] == "A"
+    # The one-shot finished itself; the writer keeps running in its own slot.
+    assert manager.snapshot()["kind"] == "benchmark"
+    manager.finish(writer.job_id)
+    assert manager.snapshot() is None
+
+
+def test_run_inference_reports_busy_while_a_writer_holds_the_slot():
     manager = JobManager()
     manager.begin("benchmark", 1)
 
     with pytest.raises(JobBusyError):
-        run_inference(state, manager, InferenceRequest(operation="diarize", path="a.wav"))
+        manager.begin("enroll", 5)
 
     manager.finish()
     assert manager.snapshot() is None

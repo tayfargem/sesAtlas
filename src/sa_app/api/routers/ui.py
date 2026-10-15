@@ -45,7 +45,7 @@ from sa_app.api.benchmark_runs import (
 )
 from sa_app.api.helpers import ensure_allowed_data_path
 from sa_app.api.inference_executor import InferenceRequest
-from sa_app.api.jobs import JobBusyError
+from sa_app.api.jobs import JobBusyError, JobLimitError
 from sa_app.api.playback import audio_media_type
 from sa_app.api.runtime import run_inference, with_playback
 from sa_app.api.serializers import serialize, serialize_reference
@@ -519,8 +519,10 @@ def _context(request: Request, active_page: str) -> dict[str, Any]:
     config = state.config
     sources = available_data_sources(request.app.state.data_sources, config)
     try:
+        active_jobs = request.app.state.job_manager.snapshots()
         active_job = request.app.state.job_manager.snapshot()
     except RuntimeError:
+        active_jobs = []
         active_job = None
     locale = resolve_locale(
         request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
@@ -534,6 +536,7 @@ def _context(request: Request, active_page: str) -> dict[str, Any]:
         "sources": sources,
         "selected_source": _selected_source(request, sources),
         "active_job": active_job,
+        "active_jobs": active_jobs,
         "source_warning": request.app.state.data_sources.warning,
         "locale": locale,
         "t": translator(locale),
@@ -649,12 +652,12 @@ def _unusable_source_notice(
 
 
 def _busy_message(request: Request) -> str:
-    """Operator-facing text for the single heavy job slot being occupied.
+    """Operator-facing text for the catalog-writer slot being occupied.
 
-    The slot is single by design and a second job is refused rather than queued
-    (`docs/interface/ui-standard.md` §5), so the message has to say plainly what holds the slot
-    and where to watch it. UI copy is Turkish while the machine-facing
-    `JobBusyError` text stays English.
+    Only one catalog writer (a benchmark or a bulk registration) may run at a
+    time, so a second one is refused rather than queued and the message has to
+    say plainly what holds the slot and where to watch it. UI copy is Turkish
+    while the machine-facing `JobBusyError` text stays English.
     """
     try:
         active = request.app.state.job_manager.snapshot()
@@ -667,6 +670,11 @@ def _busy_message(request: Request) -> str:
     current = str(active.get("currentFile") or "").strip()
     detail = f" · {current}" if current else ""
     return _msg(request, "error.job_busy_detail", kind=kind, detail=detail)
+
+
+def _limit_message(request: Request) -> str:
+    """Operator-facing text for the one-shot concurrency cap being reached."""
+    return _msg(request, "error.job_limit_detail")
 
 
 def _recent_result(request: Request) -> dict[str, Any] | None:
@@ -1516,7 +1524,7 @@ def _run_ui_enrollment(app: Any, source_id: str, payload: dict[str, Any], handle
     except Exception as exc:  # background failures are reported by JobHandle
         handle.fail(str(exc))
     finally:
-        manager.finish()
+        manager.finish(handle.job_id)
 
 
 def _run_ui_analysis(
@@ -1552,7 +1560,7 @@ def _run_ui_analysis(
     except Exception as exc:
         handle.fail(str(exc))
     finally:
-        manager.finish()
+        manager.finish(handle.job_id)
 
 
 def _queue_ui_job(
@@ -1563,8 +1571,9 @@ def _queue_ui_job(
     current: str,
     phase: str,
     controllable: bool,
+    job_class: str = "shared",
 ) -> Any:
-    """Reserve the single durable-job slot and return its mutable handle."""
+    """Register a durable job and return its mutable handle."""
 
     return request.app.state.job_manager.begin(
         kind,
@@ -1572,6 +1581,7 @@ def _queue_ui_job(
         current,
         phase=phase,
         controllable=controllable,
+        job_class=job_class,
     )
 
 
@@ -1584,8 +1594,7 @@ def _stored_job(request: Request, job_id: str) -> dict[str, Any] | None:
     """
     job = request.app.state.job_store.get(job_id)
     if job is None:
-        active = request.app.state.job_manager.snapshot()
-        job = active if active and active.get("jobId") == job_id else None
+        job = request.app.state.job_manager.get(job_id)
     return job
 
 
@@ -3132,7 +3141,7 @@ def _run_ui_benchmark(app: Any, dataset_path: str, options: dict[str, Any], hand
     except Exception as exc:  # background failures are reported by JobHandle
         handle.fail(str(exc))
     finally:
-        manager.finish()
+        manager.finish(handle.job_id)
 
 
 @router.post("/ui/admin/benchmarks/run", response_class=HTMLResponse, include_in_schema=False)
@@ -3195,6 +3204,7 @@ async def start_benchmark_ui(request: Request, background_tasks: BackgroundTasks
             current="Yapılandırma hazırlanıyor…",
             phase="benchmark",
             controllable=True,
+            job_class="writer",
         )
     except JobBusyError:
         return fail(_busy_message(request), 409)
@@ -3316,6 +3326,7 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
             current="Envanter taranıyor…",
             phase="enroll",
             controllable=True,
+            job_class="writer",
         )
     except JobBusyError:
         return fail(_busy_message(request), 409)
@@ -3515,9 +3526,12 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
             current="Ses dosyası hazırlanıyor…",
             phase="analyze",
             controllable=True,
+            job_class="shared",
         )
     except JobBusyError:
         return fail(_busy_message(request), 409)
+    except JobLimitError:
+        return fail(_limit_message(request), 429)
     payload = {
         "operation": operation,
         "metric": metric,
@@ -3661,14 +3675,14 @@ def control_job(request: Request, job_id: str, action: str):
     if action not in {"pause", "resume", "stop"}:
         raise HTTPException(status_code=404, detail="Job action was not found")
     manager = request.app.state.job_manager
-    active = manager.snapshot()
-    if active is None or active.get("jobId") != job_id:
+    active = manager.get(job_id)
+    if active is None:
         raise HTTPException(status_code=409, detail="Job is not active")
     if not active.get("controllable", False):
         raise HTTPException(status_code=409, detail="This job does not support controls")
     if not getattr(manager, action)(job_id):
         raise HTTPException(status_code=409, detail="Job is not active")
-    job = request.app.state.job_store.get(job_id) or manager.snapshot()
+    job = request.app.state.job_store.get(job_id) or manager.get(job_id)
     if request.headers.get("HX-Request") and job is not None:
         return _partial(
             request,

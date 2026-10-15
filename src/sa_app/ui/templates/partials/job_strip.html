@@ -6,8 +6,11 @@
     {% if active_job.get('total') %}
       <span>{{ active_job.get('done', 0) }} / {{ active_job.get('total') }}</span>
     {% endif %}
+    {% if active_jobs and active_jobs|length > 1 %}
+      <span class="job-count">{{ t('strip.active_count').replace('{count}', active_jobs|length|string) }}</span>
+    {% endif %}
     <a href="/ui/jobs">{{ t('strip.job_details') }}</a>
-    <span class="muted job-slot-note" title="{{ t('strip.single_slot_hint') }}">{{ t('strip.single_slot') }}</span>
+    <span class="muted job-slot-note" title="{{ t('strip.slot_hint') }}">{{ t('strip.slot_note') }}</span>
   {% else %}
     <span class="job-idle">{{ t('strip.idle') }}</span>
   {% endif %}

@@ -1,6 +1,6 @@
 # UI standard — as built
 
-Status verified: 0.91.1 working tree (2026-10-03)
+Status verified: 0.102.0 working tree (2026-10-15)
 
 **Status:** this is the governing UI document. The operator/admin UI described here is
 implemented and live; this file records the rules it must keep obeying, not a proposal.
@@ -21,7 +21,7 @@ multi-tenant. Every rule below follows from that number.
 | Charts | Chart.js 4.4.3 | Loaded lazily, guarded against non-finite values. |
 | Real-time | SSE for job progress; HTMX polling as default | WebSocket only for true audio streaming. |
 | Storage | local disk + SQLite | Single host. A Docker image is also shipped (§4). |
-| Jobs | FastAPI `BackgroundTasks` + single-slot `JobManager` | Durable snapshots in `JobStore`. |
+| Jobs | FastAPI `BackgroundTasks` + multi-slot `JobManager` (one catalog writer + bounded one-shot jobs) | Durable snapshots in `JobStore`. |
 | Build step | **none** | No `npm`, no `node_modules`, no Vite/Webpack/esbuild, no `package.json`. |
 
 All five browser libraries load from a CDN. Vendoring is an open resilience decision
@@ -99,7 +99,7 @@ sa_core        audio I/O, VAD, diarization, shared types, exceptions, utils
 | Absent | Reality |
 |---|---|
 | Browser session auth / roles | Not implemented. JSON API keeps its bearer token. Acceptable on a trusted LAN; revisit before any install is shared beyond one company, and before a call-detail surface is added. |
-| Redis / Celery / RQ | Explicitly rejected. Single-slot `JobManager` + `BackgroundTasks` is the intended design for this scale. A general queue is not on the roadmap. |
+| Redis / Celery / RQ | Explicitly rejected. The in-process multi-slot `JobManager` + `BackgroundTasks` is the intended design for this scale. A general queue is not on the roadmap. |
 | Kubernetes / managed deploy | Not part of this project's scope. |
 | ECharts, Bootstrap, Tailwind, Shadcn, component libraries | Rejected on merit. Chart.js and Pico are the choices. |
 | S3 / MinIO | Not planned. Local disk is sufficient at this scale. |
@@ -168,8 +168,9 @@ persisted choice.
   "Record" entry: a browser mic cannot satisfy the channel contract the endpoint requires, so
   such a screen would render results it cannot produce. Supporting a mono browser capture is
   a backend change to the stream handler, not a UI task, and is not in scope.
-- **The job slot is single.** A second concurrent job is rejected with an explicit busy
-  error, not queued. Surface that clearly; do not build queueing to hide it.
+- **The catalog-writer slot is single.** A second benchmark or enrollment is rejected with an
+  explicit busy error, not queued. One-shot jobs run concurrently up to the configured cap;
+  surface both facts clearly; do not build queueing to hide them.
 - **Word-level timestamps do not exist.** `STTResult` carries segments only, so
   click-to-seek is per *segment*, not per word.
 

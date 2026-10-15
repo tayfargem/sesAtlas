@@ -13,6 +13,11 @@ can label each stage instead of showing a percentage that jumps when the unit
 changes. ``controllable`` is true only for jobs whose loop calls
 :meth:`JobHandle.checkpoint`, so clients never offer pause/stop controls for an
 operation that cannot act on them.
+
+Several jobs may run at once: one catalog writer (a benchmark or an enrollment)
+plus a bounded number of shared one-shot jobs (analysis, TTS, STT). A second
+writer, or a shared job beyond the cap, is refused with :class:`JobBusyError`
+or :class:`JobLimitError`.
 """
 
 from __future__ import annotations
@@ -29,7 +34,11 @@ from .persistent_jobs import JobStore
 
 
 class JobBusyError(RuntimeError):
-    """Raised when a second heavy operation starts while one is already running."""
+    """Raised when a second catalog writer starts while one is already running."""
+
+
+class JobLimitError(RuntimeError):
+    """Raised when a shared job would exceed the concurrent one-shot cap."""
 
 
 class JobCancelledError(RuntimeError):
@@ -54,11 +63,13 @@ class JobHandle:
         job_id: str | None = None,
         request_id: str = "-",
         store: JobStore | None = None,
+        job_class: str = "shared",
     ):
         self.job_id = job_id or uuid.uuid4().hex
         self.request_id = request_id
         self._store = store
         self.kind = kind
+        self.job_class = job_class
         self.total = max(int(total), 0)
         self.done = 0
         self.current = current
@@ -76,6 +87,10 @@ class JobHandle:
         self.owner_ident = threading.get_ident()
         self._lock = threading.Lock()
         self._condition = threading.Condition(self._lock)
+        # True while the owning thread is parked inside checkpoint() with the
+        # job paused — the only moment a catalog mutation may safely run
+        # around a paused benchmark.
+        self._yielded = False
 
     def claim_ownership(self) -> None:
         """
@@ -192,12 +207,35 @@ class JobHandle:
         Heavy loops call this between items so pause/resume/stop take effect
         at item boundaries. Called from the request's own worker thread, so the
         pause state blocks only that thread until it is resumed or stopped.
+        While parked here with the job paused, ``_yielded`` is set so a catalog
+        mutation holding the pause knows the owning thread is truly out of the
+        inference loop (see :meth:`wait_yielded`).
         """
         with self._condition:
             while not self.cancelled and self.paused:
+                if not self._yielded:
+                    self._yielded = True
+                    self._condition.notify_all()
                 self._condition.wait(timeout=0.25)
+            self._yielded = False
             if self.cancelled:
                 raise JobCancelledError("Job was stopped")
+
+    def wait_yielded(self, timeout: float) -> bool:
+        """Wait until the owning thread is parked in :meth:`checkpoint`.
+
+        Returns ``True`` once the job is paused *and* its worker thread has
+        reached a checkpoint, ``False`` on timeout or when the job left the
+        paused state without yielding (resumed, cancelled or finished).
+        """
+        deadline = time.monotonic() + max(timeout, 0.0)
+        with self._condition:
+            while not self._yielded and self.paused and not self.cancelled:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                self._condition.wait(timeout=min(remaining, 0.25))
+            return self._yielded
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -209,6 +247,7 @@ class JobHandle:
                 "jobId": self.job_id,
                 "requestId": self.request_id,
                 "kind": self.kind,
+                "jobClass": self.job_class,
                 "state": self.state,
                 "paused": self.paused,
                 "phase": self.phase,
@@ -228,30 +267,65 @@ class JobHandle:
             }
 
 
-class JobManager:
-    """Single-slot registry of the currently running heavy operation.
+# Kinds that write the catalog and must never overlap: a benchmark measures
+# the catalog as it is and an enrollment writes references and the index.
+# ``begin`` infers the class from the kind so a caller that forgets the
+# explicit ``job_class`` cannot silently schedule a writer as shared.
+_WRITER_KINDS = frozenset({"benchmark", "enroll"})
 
-    The slot is watched lazily: ``begin`` and ``snapshot`` first release a
-    handle whose owning thread has died, so a worker lost mid-job (a hard
-    crash or a code path that skipped ``finish``) wedges the slot only until
-    the next heavy request or progress poll instead of until restart.
+
+class JobManager:
+    """Registry of concurrently running jobs.
+
+    At most one catalog *writer* (a benchmark or an enrollment job) runs at a
+    time, alongside a bounded number of *shared* one-shot jobs (analysis,
+    TTS, STT). A second writer is refused with :class:`JobBusyError`; a
+    shared job beyond the cap with :class:`JobLimitError`.
+
+    Slots are watched lazily: ``begin`` and the snapshot readers first
+    release a handle whose owning thread has died, so a worker lost mid-job
+    (a hard crash or a code path that skipped ``finish``) wedges its slot
+    only until the next heavy request or progress poll instead of until
+    restart.
     """
 
-    def __init__(self, store: JobStore | None = None) -> None:
+    def __init__(self, store: JobStore | None = None, *, max_shared_jobs: int = 5) -> None:
         self._lock = threading.Lock()
-        self._handle: JobHandle | None = None
+        self._handles: dict[str, JobHandle] = {}
         self._store = store
+        self._max_shared_jobs = max(1, int(max_shared_jobs))
 
     def _release_if_wedged(self) -> None:
         with self._lock:
-            handle = self._handle
-            if handle is None or any(
-                thread.ident == handle.owner_ident for thread in threading.enumerate()
-            ):
-                return
-            self._handle = None
-        handle.fail("Job was wedged by a dead worker thread and has been released")
-        handle.complete()
+            wedged = [
+                handle
+                for handle in self._handles.values()
+                if not any(thread.ident == handle.owner_ident for thread in threading.enumerate())
+            ]
+            for handle in wedged:
+                self._handles.pop(handle.job_id, None)
+        for handle in wedged:
+            handle.fail("Job was wedged by a dead worker thread and has been released")
+            handle.complete()
+
+    def _primary(self) -> JobHandle | None:
+        """The job legacy single-slot consumers see: the writer, else the newest."""
+        handles = list(self._handles.values())
+        if not handles:
+            return None
+        for handle in handles:
+            if handle.job_class == "writer":
+                return handle
+        return max(handles, key=lambda item: item.started_at)
+
+    def writer_handle(self) -> JobHandle | None:
+        """The running catalog-writer job, if any (benchmark or enrollment)."""
+        self._release_if_wedged()
+        with self._lock:
+            for handle in self._handles.values():
+                if handle.job_class == "writer":
+                    return handle
+        return None
 
     def begin(
         self,
@@ -261,13 +335,29 @@ class JobManager:
         phase: str = "",
         controllable: bool = False,
         request_id: str = "-",
+        job_class: str | None = None,
     ) -> JobHandle:
+        if job_class is None:
+            job_class = "writer" if kind in _WRITER_KINDS else "shared"
+        if job_class not in {"writer", "shared"}:
+            raise ValueError(f"Unknown job class: {job_class}")
         self._release_if_wedged()
         with self._lock:
-            if self._handle is not None:
-                raise JobBusyError(
-                    f"'{self._handle.kind}' is already running; wait for it to finish"
+            if job_class == "writer":
+                writer = next(
+                    (handle for handle in self._handles.values() if handle.job_class == "writer"),
+                    None,
                 )
+                if writer is not None:
+                    raise JobBusyError(f"'{writer.kind}' is already running; wait for it to finish")
+            if job_class == "shared":
+                running = sum(
+                    1 for handle in self._handles.values() if handle.job_class == "shared"
+                )
+                if running >= self._max_shared_jobs:
+                    raise JobLimitError(
+                        f"{running} one-shot jobs are already running; wait for one to finish"
+                    )
             handle = JobHandle(
                 kind,
                 total,
@@ -276,38 +366,47 @@ class JobManager:
                 controllable,
                 request_id=request_id if request_id != "-" else request_id_context.get(),
                 store=self._store,
+                job_class=job_class,
             )
-            self._handle = handle
+            self._handles[handle.job_id] = handle
             handle._persist()
             return handle
 
-    def finish(self) -> None:
+    def finish(self, job_id: str | None = None) -> None:
         with self._lock:
-            handle = self._handle
-            self._handle = None
+            handle = self._handles.get(job_id) if job_id is not None else self._primary()
+            if handle is not None:
+                self._handles.pop(handle.job_id, None)
         if handle is not None:
             handle.complete()
 
+    def get(self, job_id: str) -> dict[str, Any] | None:
+        """Snapshot of one running job; ``None`` when it is not active."""
+        self._release_if_wedged()
+        with self._lock:
+            handle = self._handles.get(job_id)
+        return handle.snapshot() if handle is not None else None
+
     def pause(self, job_id: str | None = None) -> bool:
         with self._lock:
-            handle = self._handle
-            if handle is None or (job_id is not None and handle.job_id != job_id):
+            handle = self._handles.get(job_id) if job_id is not None else self._primary()
+            if handle is None:
                 return False
             handle.pause()
             return True
 
     def resume(self, job_id: str | None = None) -> bool:
         with self._lock:
-            handle = self._handle
-            if handle is None or (job_id is not None and handle.job_id != job_id):
+            handle = self._handles.get(job_id) if job_id is not None else self._primary()
+            if handle is None:
                 return False
             handle.resume()
             return True
 
     def stop(self, job_id: str | None = None) -> bool:
         with self._lock:
-            handle = self._handle
-            if handle is None or (job_id is not None and handle.job_id != job_id):
+            handle = self._handles.get(job_id) if job_id is not None else self._primary()
+            if handle is None:
                 return False
             handle.stop()
             return True
@@ -315,5 +414,15 @@ class JobManager:
     def snapshot(self) -> dict[str, Any] | None:
         self._release_if_wedged()
         with self._lock:
-            handle = self._handle
+            handle = self._primary()
         return handle.snapshot() if handle is not None else None
+
+    def snapshots(self) -> list[dict[str, Any]]:
+        """Snapshots of every running job; the writer comes first, then age."""
+        self._release_if_wedged()
+        with self._lock:
+            handles = sorted(
+                self._handles.values(),
+                key=lambda item: (item.job_class != "writer", item.started_at),
+            )
+        return [handle.snapshot() for handle in handles]
