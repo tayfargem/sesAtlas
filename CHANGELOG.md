@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.101.24] - 2026-10-15
+
+- fix: Make the native file dialog single-flight. The Tk folder dialog blocks its threadpool worker until the user closes it, so concurrent select-path calls could starve every sync endpoint. The dialog is now guarded by a non-blocking lock: a request while another dialog is open answers 409 immediately, and the lock is released when the dialog closes. Regression guards test_second_dialog_request_fails_fast_while_one_is_open, test_dialog_lock_is_released_after_the_dialog_closes and test_select_path_endpoint_answers_409_while_a_dialog_is_open.
+
 ## [0.101.23] - 2026-10-15
 
 - fix: Checkpoint the recording enrollment job between personas. The enrollment/recording job was controllable but never checkpointed, so stop merely marked the job cancelled while enrollment ran to completion. enroll_recording gained a progress_cb invoked at every persona boundary, wired to handle.checkpoint; pause holds between speakers and stop aborts at the boundary with 409 JOB_CANCELLED. Regression guards test_enroll_recording_reports_progress_and_stops_at_persona_boundary and test_enroll_recording_reports_progress_without_callback_behaving.

@@ -16,7 +16,7 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
 from sa_app.api.helpers import ensure_allowed_data_path
-from sa_app.api.local_path_picker import select_local_path
+from sa_app.api.local_path_picker import DialogBusyError, select_local_path
 from sa_app.api.playback import audio_media_type
 from sa_app.api.runtime import current_services
 from sa_app.api.source_inventory import available_data_sources, directory_entries
@@ -301,6 +301,8 @@ def select_data_source_path(request: Request, payload: Annotated[dict[str, Any],
             selected_path = ensure_allowed_data_path(
                 selected_path, state.config.api.allowed_data_roots
             )
+    except DialogBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except (OSError, RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
