@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.106.10] - 2026-10-16
+
+- fix: Harden the architecture-boundary tests against stale source directories. When a directory holds only gitignored __pycache__ leftovers (e.g. src/speaker_recognition/ on a workstation), it was misclassified as a package. The shim check now looks for Python source files, and the 'only six declared packages' check only counts directories that actually contain Python source. Regression guard: boundary tests pass with a __pycache__-only stale dir planted.
+
 ## [0.106.9] - 2026-10-16
 
 - fix: Say each record fact once across the operator lists. The speaker reference row no longer repeats the file name stem as a parenthesised recording id nor the source name beside it; job progress, the jobs table's duplicate view link, the speaker lede's type, the duplicates card's repeated catalog size, the source row's hover copy of its visible path and a re-assigned emotion set are each said or computed once. Context keys no template reads are dropped: catalog row and model counts, the speaker page's updatedAt/runId/settings.current and its sources shadow, the jobs page's selected_job alias, the benchmark's completedAt, the partial's error key, and the two i18n keys the removed jobs column orphaned.

@@ -16,7 +16,7 @@ of reasoning.
 | [issues.md](issues.md) | Documentation claims that the repository does not satisfy; each needs an owner decision | Open |
 | [two-speaker-diarization-matching-speed.md](two-speaker-diarization-matching-speed.md) | Second-speaker recall, score consistency, speed for call-center recordings | Phases 0–3 + C2/C3/C5 delivered (0.98.0–0.99.0); ablations and C4/C6 open, tracked in TODO.md |
 | [SESSION_AUDITS_CLEANUP.md](SESSION_AUDITS_CLEANUP.md) | 2026-10-16 re-verification of every Session 1–3 audit finding against 0.103.2 | All findings fixed/documented; verification record |
-| [refinement-gui-dedup.md](refinement-gui-dedup.md) | Redundancy, duplication and stale-code cleanup across the UI, router, i18n and engine packages (2026-10-16 audit) | Phases 0/1/5.1 delivered 0.106.3–0.106.5; Phases 2–5 open |
+| [refinement-gui-dedup.md](refinement-gui-dedup.md) | Redundancy, duplication and stale-code cleanup across the UI, router, i18n and engine packages (2026-10-16 audit) | Phases 0/1/5.1 delivered in the 0.106.x series; Phases 2–5 open |
 
 Plans record intent and reasoning, not shipped behaviour. When a plan is executed, move what
 became true into the matching cluster document and delete the plan. `revizeUI.md` (a rejected
