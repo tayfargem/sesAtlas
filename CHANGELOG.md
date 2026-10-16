@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.106.12] - 2026-10-16
+
+- maint: Delete the fourteen stale translation keys. Twelve keys the 2026-10-16 audit found unreferenced (error.merge_same_speaker, result.summary.processed, result.dash, job.kind, job.results_soon, spk.updated, src_analysis.size_eyebrow, cat.dup.audio_retained, cat.apply, common.back, common.name, adm.detail) plus the two orphaned by the removed jobs-table view column. The plan file's delivered-version references are reworded to the 0.106.x series because parallel commits shifted the numbers.
+
 ## [0.106.11] - 2026-10-16
 
 - docs: Document the Windows venv launcher process count and record disposition of Windows test issues. known-limitations.md notes the .venv\Scripts\python.exe launcher produces two OS processes per logical worker (semantics of kill() still hold, so monitor api.inference_workers). ISSUES.md updates: S1-6 marked FIXED with the as_posix fix and boundary-test hardening against stale __pycache__; S1-10 marked DOCUMENTED with the known-limitations reference. Stamps refreshed to 0.106.10.
