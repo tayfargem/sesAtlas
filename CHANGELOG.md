@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.103.5] - 2026-10-16
+
+- maint: Resolve the make interpreter venv-first instead of bare python. Mirror the .githooks find_python policy in the Makefile (PYTHON override, then .venv, then python3/python) so make targets work in a non-activated shell, add a version-check target, and point the agent guide's session start at it.
+
 ## [0.103.4] - 2026-10-16
 
 - docs: Add HTMX load-trigger and SSE fallback lessons to lessons-learned. Document the root cause of the frozen enrollment job card: htmx 2.0.4 fires 'load' triggers only for never-initialized nodes (firstInitCompleted guard), so the polling fallback armed via htmx.process after a swap was a silent no-op; interval triggers re-arm on each swapped card. Capture the debugging lessons: degradation paths need workloads spanning several degradation cycles, Starlette TestClient stalls SSE streams (harness artifact, not a repro), and verify streaming against the real server stack.

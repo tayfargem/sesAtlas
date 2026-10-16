@@ -3,7 +3,7 @@
 ## Session start
 
 Before planning or editing, run `git status --short`, `git log --oneline -10`, and
-`python scripts/bump_version.py check`. Re-read the relevant source, tests, configuration,
+`make version-check`. Re-read the relevant source, tests, configuration,
 and documentation from disk. Preserve unrelated user changes.
 
 ## Repository map
@@ -106,6 +106,7 @@ on Windows, `.venv/bin/python` elsewhere):
   to be measured with at least one covered line; the 72% branch-aware total is the
   binding floor — thin modules are tracked debt, not gate failures.
 - Full local quality gate: `make quality`
+- Version sync: `make version-check` — `pyproject.toml` and `src/sa_app/__init__.py` agree
 - Integration tests: `make test-integration` only when their optional dependencies and
   model assets are installed.
 

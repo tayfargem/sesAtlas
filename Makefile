@@ -1,4 +1,6 @@
-PYTHON ?= python
+# Interpreter policy mirrors .githooks find_python: an explicit PYTHON=... wins,
+# then the project virtualenv (Windows, then POSIX), then python3/python on PATH.
+PYTHON ?= $(firstword $(wildcard .venv/Scripts/python.exe) $(wildcard .venv/bin/python) python3 python)
 CONFIG ?= config/base.yaml
 # `make run` must not force SPEAKER_CONFIG: the loader prefers .gui-local.json
 # (what the admin screen's "Save and apply" writes) unless the variable is set,
@@ -18,7 +20,7 @@ INSTALL_MODELS ?= false
 # tests job in quality.yml, so local and CI coverage share one baseline.
 TEST_TARGETS ?= tests/unit tests/integration/test_api.py tests/integration/test_pipeline.py tests/integration/test_benchmark.py tests/integration/test_faiss_parity.py
 
-.PHONY: hooks install install-models test test-unit test-integration coverage lint format type-check quality version-bump run run-demo benchmark benchmark-turkish rebuild-index docker-build demo clean
+.PHONY: hooks install install-models test test-unit test-integration coverage lint format type-check quality version-check version-bump run run-demo benchmark benchmark-turkish rebuild-index docker-build demo clean
 hooks:
 	git config core.hooksPath .githooks
 install:
@@ -45,6 +47,8 @@ format:
 type-check:
 	$(PYTHON) -m mypy
 quality: test lint format type-check
+version-check:
+	$(PYTHON) scripts/bump_version.py check
 version-bump:
 	$(PYTHON) scripts/bump_version.py bump $(BUMP) --type $(TYPE) --description "$(DESCRIPTION)" --details "$(DETAILS)"
 run:
