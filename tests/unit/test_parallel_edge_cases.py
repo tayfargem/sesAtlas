@@ -437,3 +437,334 @@ def test_windowing_stitches_short_segments_fallback() -> None:
     )
     assert query_set.windows.shape[0] == 1
     assert query_set.centroid.shape[0] == 8
+
+
+# ============================================================================
+# Multi-Job Scheduling, CUDA Batching & Intra-Job Parallelism Regression Tests
+# ============================================================================
+
+
+def test_job_manager_multi_writer_and_set_limits() -> None:
+    """JobManager supports configurable multi-writer concurrency, set_limits, and submit."""
+    from sa_app.api.jobs import JobBusyError, JobManager
+
+    manager = JobManager(max_shared_jobs=4, max_writer_jobs=3)
+    handles = [manager.begin("enrollment", 10, job_class="writer") for _ in range(3)]
+    assert len(manager.writer_handles()) == 3
+
+    with pytest.raises(JobBusyError):
+        manager.begin("benchmark", 5, job_class="writer")
+
+    manager.set_limits(max_shared_jobs=8, max_writer_jobs=4)
+    fourth = manager.begin("benchmark", 5, job_class="writer")
+    assert len(manager.writer_handles()) == 4
+
+    fut = manager.submit(lambda x: x + 1, 41)
+    assert fut.result(timeout=5.0) == 42
+
+    for h in [*handles, fourth]:
+        manager.finish(h.job_id)
+    manager.shutdown()
+
+
+def test_silero_vad_cuda_device_and_instance_pool(monkeypatch) -> None:
+    """SileroVoiceActivityDetector resolves CUDA device and pools model instances across threads."""
+    vad = SileroVoiceActivityDetector(VadConfig(), device="cuda")
+    created = 0
+    create_lock = threading.Lock()
+
+    def fake_create():
+        nonlocal created
+        with create_lock:
+            created += 1
+            return {"id": created}
+
+    monkeypatch.setattr(vad, "_create_model", fake_create)
+    b1 = vad._acquire_model()
+    b2 = vad._acquire_model()
+    vad._release_model(b1)
+    vad._release_model(b2)
+    b3 = vad._acquire_model()
+    vad._release_model(b3)
+    assert created == 2
+
+
+def test_sherpa_diarizer_cuda_provider_and_pool(monkeypatch, tmp_path: Path) -> None:
+    """SherpaOnnxDiarizer selects CUDA provider when available and pools pipelines."""
+    from sa_core.config.models import DiarizationConfig
+    from sa_core.diarization.sherpa_diarizer import (
+        SherpaOnnxDiarizer,
+        _resolve_onnx_provider,
+    )
+
+    diarizer = SherpaOnnxDiarizer(DiarizationConfig(enabled=True), tmp_path, device="cuda")
+    fake_ort = SimpleNamespace(
+        get_available_providers=lambda: ["CUDAExecutionProvider", "CPUExecutionProvider"]
+    )
+    monkeypatch.setitem(sys.modules, "onnxruntime", fake_ort)
+    assert _resolve_onnx_provider("cuda") == "cuda"
+
+    created = 0
+
+    def fake_build():
+        nonlocal created
+        created += 1
+        return SimpleNamespace(id=created), SimpleNamespace(id=created)
+
+    monkeypatch.setattr(diarizer, "_build_pipeline", fake_build)
+    p1 = diarizer._acquire_pipeline()
+    p2 = diarizer._acquire_pipeline()
+    diarizer._release_pipeline(p1)
+    diarizer._release_pipeline(p2)
+    p3 = diarizer._acquire_pipeline()
+    diarizer._release_pipeline(p3)
+    assert created == 2
+
+
+def test_embedders_variable_length_batching(monkeypatch, tmp_path: Path) -> None:
+    """CampPlus, ECAPA, and ReDimNet2 batch variable-length waveforms and preserve order."""
+    from sa_speaker.embedding.campplus import CampPlusEmbedder
+    from sa_speaker.embedding.ecapa import EcapaEmbedder
+    from sa_speaker.embedding.redimnet2 import RedimNet2Embedder
+
+    class FakeTensor:
+        def __init__(self, arr: np.ndarray):
+            self.arr = np.asarray(arr, dtype=np.float32)
+
+        def to(self, _dev: str) -> FakeTensor:
+            return self
+
+        def detach(self) -> FakeTensor:
+            return self
+
+        def cpu(self) -> FakeTensor:
+            return self
+
+        def numpy(self) -> np.ndarray:
+            return self.arr
+
+    fake_torch = SimpleNamespace(
+        from_numpy=lambda a: FakeTensor(a),
+        inference_mode=threading.Lock,
+    )
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+
+    waveforms = [
+        np.ones(8000, dtype=np.float32) * 0.1,
+        np.ones(16000, dtype=np.float32) * 0.2,
+        np.ones(12000, dtype=np.float32) * 0.3,
+    ]
+
+    # ReDimNet2 variable-length batching
+    redim = RedimNet2Embedder(tmp_path, "b2", "cpu", batch_size=2)
+    batch_calls: list[int] = []
+
+    def fake_redim_model(tensor: FakeTensor) -> FakeTensor:
+        batch_calls.append(tensor.arr.shape[0])
+        out = np.zeros((tensor.arr.shape[0], 8), dtype=np.float32)
+        for i in range(tensor.arr.shape[0]):
+            out[i, 0] = float(tensor.arr[i, 0])
+            out[i, 1] = 1.0
+        return FakeTensor(out)
+
+    monkeypatch.setattr(redim, "_load", lambda: fake_redim_model)
+    redim_out = redim.embed_batch(waveforms, 16000)
+    assert redim_out.shape == (3, 8)
+    assert batch_calls == [2, 1]
+    assert redim_out[0, 0] < redim_out[1, 0] < redim_out[2, 0]
+
+    # ECAPA variable-length batching
+    ecapa = EcapaEmbedder(tmp_path, "cpu", batch_size=2)
+    ecapa_calls: list[int] = []
+
+    class FakeClassifier:
+        def encode_batch(self, tensor: FakeTensor, wav_lens: Any = None) -> FakeTensor:
+            ecapa_calls.append(tensor.arr.shape[0])
+            out = np.zeros((tensor.arr.shape[0], 8), dtype=np.float32)
+            for i in range(tensor.arr.shape[0]):
+                out[i, 0] = float(tensor.arr[i, 0])
+                out[i, 1] = 1.0
+            return FakeTensor(out)
+
+    monkeypatch.setattr(ecapa, "_load", lambda: FakeClassifier())
+    ecapa_out = ecapa.embed_batch(waveforms, 16000)
+    assert ecapa_out.shape == (3, 8)
+    assert ecapa_calls == [2, 1]
+    assert ecapa_out[0, 0] < ecapa_out[1, 0] < ecapa_out[2, 0]
+
+    # CampPlus variable-length batching
+    camp = CampPlusEmbedder(tmp_path, "cpu", batch_size=2)
+    camp_calls: list[int] = []
+
+    def fake_infer_chunk(_inf: Any, chunk: list[np.ndarray]) -> np.ndarray:
+        camp_calls.append(len(chunk))
+        out = np.zeros((len(chunk), 8), dtype=np.float32)
+        for i, arr in enumerate(chunk):
+            out[i, 0] = float(arr[0])
+            out[i, 1] = 1.0
+        return out
+
+    monkeypatch.setattr(camp, "_load", lambda: "fake_inf")
+    monkeypatch.setattr(camp, "_infer_chunk", fake_infer_chunk)
+    camp_out = camp.embed_batch(waveforms, 16000)
+    assert camp_out.shape == (3, 8)
+    assert camp_calls == [2, 1]
+    assert camp_out[0, 0] < camp_out[1, 0] < camp_out[2, 0]
+
+
+def test_emotion2vec_predict_batch_chunks_by_batch_size(monkeypatch, tmp_path: Path) -> None:
+    """Emotion2VecEmotionAnalyzer.predict_batch chunks waveforms by batch_size."""
+    from sa_emotion.emotion2vec import Emotion2VecEmotionAnalyzer
+
+    analyzer = Emotion2VecEmotionAnalyzer(tmp_path, "cpu", batch_size=2)
+    generate_calls: list[int] = []
+
+    class FakeModel:
+        def generate(self, input, **kwargs):
+            generate_calls.append(len(input))
+            return [{"labels": ["neutral", "happy"], "scores": [0.8, 0.2]} for _ in input]
+
+    monkeypatch.setattr(analyzer, "_load", lambda: FakeModel())
+    waves = [np.zeros(4000, dtype=np.float32) for _ in range(5)]
+    results = analyzer.predict_batch(waves, 16000)
+    assert len(results) == 5
+    assert generate_calls == [2, 2, 1]
+    assert all(r["neutral"] == pytest.approx(0.8) for r in results)
+
+
+def test_faiss_search_gpu_transfer_and_fallback(monkeypatch, tmp_path: Path) -> None:
+    """FaissSearchBackend transfers index to GPU when use_gpu=True and falls back cleanly."""
+    import sa_speaker.search.faiss_search as faiss_mod
+    from sa_speaker.config import FaissConfig, SearchConfig
+    from sa_speaker.search.faiss_search import FaissSearchBackend
+
+    transferred: list[Any] = []
+
+    def fake_to_gpu(res: Any, dev: int, idx: Any) -> str:
+        transferred.append((res, dev, idx))
+        return "gpu_idx"
+
+    fake_faiss = SimpleNamespace(
+        IndexFlatIP=lambda d: "cpu_idx",
+        IndexFlatL2=lambda d: "cpu_idx",
+        IndexIDMap2=lambda idx: idx,
+        IndexBinaryFlat=lambda b: "bin_idx",
+        IndexBinaryIDMap2=lambda idx: idx,
+        StandardGpuResources=lambda: "gpu_res",
+        index_cpu_to_gpu=fake_to_gpu,
+        index_gpu_to_cpu=lambda idx: "cpu_idx_back",
+    )
+    monkeypatch.setattr(faiss_mod, "_import_faiss", lambda: fake_faiss)
+    cfg = SearchConfig(faiss=FaissConfig(use_gpu=True))
+    backend = FaissSearchBackend(tmp_path / "idx.faiss", "test_model", 8, config=cfg)
+    assert backend._maybe_to_gpu("cpu_idx") == "gpu_idx"
+    assert ("gpu_res", 0, "cpu_idx") in transferred
+    assert backend._maybe_to_cpu("gpu_idx") == "cpu_idx_back"
+
+    # Fallback when GPU resources are unavailable
+    no_gpu_faiss = SimpleNamespace(
+        IndexFlatIP=lambda d: "cpu_idx",
+        IndexFlatL2=lambda d: "cpu_idx",
+        IndexIDMap2=lambda idx: idx,
+        IndexBinaryFlat=lambda b: "bin_idx",
+        IndexBinaryIDMap2=lambda idx: idx,
+    )
+    monkeypatch.setattr(faiss_mod, "_import_faiss", lambda: no_gpu_faiss)
+    fallback_backend = FaissSearchBackend(tmp_path / "idx2.faiss", "test_model", 8, config=cfg)
+    assert fallback_backend._maybe_to_gpu("cpu_idx") == "cpu_idx"
+
+
+def test_intra_job_parallel_enroll_batch_and_analysis_and_benchmark(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """enroll_batch, run_analysis_batch, and _run_rows execute in parallel and preserve order."""
+    import sa_app.api.workflows as workflows_mod
+    from sa_app.api.jobs import JobHandle
+    from sa_app.api.workflows import run_analysis_batch
+    from sa_app.benchmark.runner import _run_rows
+
+    # 1. Parallel enroll_batch
+    entries = [
+        BatchEnrollmentEntry(f"SPK_{i:02d}", [tmp_path / f"{i}.wav"], f"Speaker {i}")
+        for i in range(8)
+    ]
+    rebuilt = 0
+    seen_threads: set[int] = set()
+    lock = threading.Lock()
+
+    class ParallelServiceStub:
+        config = SimpleNamespace(workers=4)
+
+        def has_profile(self, speaker_id: str) -> bool:
+            return False
+
+        def enroll(self, speaker_id: str, files: list[Path], display_name: str | None, **kwargs):
+            with lock:
+                seen_threads.add(threading.get_ident())
+            time.sleep(0.01)
+            return EnrollmentResult(
+                speaker_id=speaker_id,
+                reference_count=len(files),
+                speech_duration_seconds=4.0,
+                embedding_model="test",
+                dimension=8,
+            )
+
+        def rebuild_search_index(self) -> None:
+            nonlocal rebuilt
+            rebuilt += 1
+
+    ticks: list[tuple[int, int, str]] = []
+    batch_res = enroll_batch(
+        ParallelServiceStub(),  # type: ignore[arg-type]
+        entries,
+        tmp_path,
+        progress_cb=lambda d, t, c: ticks.append((d, t, c)),
+    )
+    assert batch_res.enrolled_count == 8
+    assert [item.speaker_id for item in batch_res.items] == [e.speaker_id for e in entries]
+    assert rebuilt == 1
+    assert len(ticks) == 16
+    assert len(seen_threads) >= 2
+
+    # 2. Parallel run_analysis_batch
+    handle = JobHandle("analysis", 6, controllable=True)
+    analysis_entries = [(f"file_{i}.wav", tmp_path / f"file_{i}.wav") for i in range(6)]
+    monkeypatch.setattr(
+        workflows_mod,
+        "execute_request",
+        lambda _state, req: {"file": req.filename, "score": 0.9},
+    )
+    state = SimpleNamespace(
+        config=SimpleNamespace(api=SimpleNamespace(intra_job_workers=3)),
+    )
+    analysis_res = run_analysis_batch(state, handle, analysis_entries, "identify")  # type: ignore[arg-type]
+    assert analysis_res["completed"] == 6
+    assert [r["file"] for r in analysis_res["results"]] == [f"file_{i}.wav" for i in range(6)]
+
+    # 3. Parallel benchmark _run_rows
+    bench_rows = [
+        {"speaker_id": f"SPK_{i}", "path": f"row_{i}.wav", "is_known": "true"} for i in range(6)
+    ]
+    runtime = SimpleNamespace(
+        config=SimpleNamespace(api=SimpleNamespace(intra_job_workers=3)),
+        pipeline=SimpleNamespace(
+            process=lambda path: SimpleNamespace(
+                speakers=[
+                    SimpleNamespace(
+                        identity=f"SPK_{path.split('_')[1].split('.')[0]}",
+                        decision="MATCH",
+                        reason="MATCH",
+                        similarity=0.95,
+                        candidates=[],
+                        speech_duration_seconds=2.0,
+                    )
+                ]
+            )
+        ),
+        embedder=SimpleNamespace(model_key="test"),
+        repository=SimpleNamespace(list_profiles=lambda mk: []),
+    )
+    bench_report = _run_rows(runtime, bench_rows)  # type: ignore[arg-type]
+    assert bench_report["files"] == 6
+    assert bench_report["top1Accuracy"] == 1.0
