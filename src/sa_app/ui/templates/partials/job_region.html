@@ -14,5 +14,10 @@
   {% if region_error %}
     <div class="notice error" role="alert">{{ region_error }}</div>
   {% endif %}
-  {% if job %}{% include "partials/job_detail.html" %}{% endif %}
+  {% set cards = region_jobs if region_jobs is defined and region_jobs else ([job] if job else []) %}
+  {% for item in cards %}
+    {% with job=item %}
+      {% include "partials/job_detail.html" %}
+    {% endwith %}
+  {% endfor %}
 </div>
