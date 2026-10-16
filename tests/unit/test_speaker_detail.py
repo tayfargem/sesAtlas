@@ -286,6 +286,40 @@ def test_detail_page_shows_recordings_settings_and_runs(demo_config, tmp_path):
         client.close()
 
 
+def test_detail_page_reads_the_newest_reference_settings_not_only_the_profile(demo_config):
+    """A speaker holding references but no profile still shows its stored settings.
+
+    The page's contract is "the newest reference's settings, or the profile's when
+    there are none" — the state a speaker lands in when a merge leaves reference
+    rows without a matching profile. The settings were read through the serialized
+    payload, which never carried them, so such a speaker wrongly said "no stored
+    settings" instead of listing the reference's parameters.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        with client.app.state.service_state.lease() as runtime:
+            runtime.repository.add_reference(
+                "BOB",
+                "Bob",
+                runtime.embedder.model_key,
+                np.ones(4, dtype=np.float32),
+                audio_sha256="hash-bob",
+                source_name="call.wav",
+                recording_id=None,
+                channel_index=0,
+                speech_duration_seconds=3.0,
+                vad_activity_ratio=0.9,
+                clipping_ratio=0.0,
+                quality_score=0.8,
+                extraction_config={"window_seconds": 9.5},
+            )
+        page = client.get("/ui/speakers/BOB")
+        assert page.status_code == 200
+        # The settings table renders the reference's stored parameter rather
+        # than the "no stored settings" note.
+        assert "window_seconds" in page.text
+        assert "9.5" in page.text
+
+
 def test_detail_page_is_reachable_from_the_catalog_and_the_enroll_screen(demo_config, tmp_path):
     client, source_id = _enrolled_client(demo_config, tmp_path)
     try:
