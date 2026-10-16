@@ -418,14 +418,18 @@
       <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/stop"><button class="button danger" type="submit">{{ t('job.stop') }}</button></form>
     </div>
   {% endif %}
-  {# A finished run with a stored configuration can be relaunched as-is or
-     taken back into the form that started it; running and paused jobs show
-     the configuration above read-only because their worker is still live. #}
-  {% set edit_routes = {'analyze': '/ui/analyze', 'enroll': '/ui/enroll', 'benchmark': '/ui/admin/benchmarks'} %}
-  {% if is_terminal and job.get('config') and job.get('kind') in edit_routes %}
+  {# A finished run whose stored configuration this surface can act on can be
+     relaunched as-is or (where a form matches) taken back into the form that
+     started it; running and paused jobs show the configuration above
+     read-only because their worker is still live. #}
+  {% if is_terminal and (job.get('cardRerun') or job.get('cardEditRoute')) %}
     <div class="button-row">
+      {% if job.get('cardRerun') %}
       <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/rerun"><button class="button primary" type="submit">{{ t('job.rerun') }}</button></form>
-      <a class="button secondary" href="{{ edit_routes.get(job.get('kind')) }}?edit={{ job.get('jobId') }}">{{ t('job.edit_run') }}</a>
+      {% endif %}
+      {% if job.get('cardEditRoute') %}
+      <a class="button secondary" href="{{ job.get('cardEditRoute') }}?edit={{ job.get('jobId') }}">{{ t('job.edit_run') }}</a>
+      {% endif %}
     </div>
   {% endif %}
 </article>

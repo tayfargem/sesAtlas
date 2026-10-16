@@ -46,11 +46,19 @@ from sa_app.api.inference_executor import InferenceRequest
 from sa_app.api.job_configs import (
     RERUNNABLE_KINDS,
     AnalyzeJobConfig,
+    ApiBenchmarkConfig,
+    ApiDataSourceEnrollConfig,
+    ApiJobConfig,
+    ApiProcessFileConfig,
     BenchmarkJobConfig,
     EnrollJobConfig,
+    parse_api_job_config,
     parse_job_config,
+    ui_card_actions,
+    ui_form_config,
 )
 from sa_app.api.jobs import JobBusyError, JobLimitError
+from sa_app.api.reruns import prepare_api_rerun
 from sa_app.api.runtime import run_inference, with_playback
 from sa_app.api.serializers import serialize, serialize_reference
 from sa_app.api.source_inventory import available_data_sources, directory_entries
@@ -1679,17 +1687,42 @@ def _launch_benchmark(
     return handle
 
 
+#: The originating form for each job kind the UI can take back into editing.
+_EDIT_ROUTES = {
+    "analyze": "/ui/analyze",
+    "enroll": "/ui/enroll",
+    "benchmark": "/ui/admin/benchmarks",
+}
+
+
+def _annotate_card_actions(job: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Add this surface's Re-run/Edit affordances to a stored job snapshot.
+
+    The buttons only render for a finished job whose stored configuration
+    this surface can act on (see :func:`ui_card_actions`), so a card never
+    offers an action that could only answer with a refusal — a JSON API
+    upload launch, for example, consumed its files with its request.
+    """
+
+    if job is not None:
+        rerun, editable = ui_card_actions(str(job.get("kind")), job.get("config"))
+        job["cardRerun"] = rerun
+        job["cardEditRoute"] = _EDIT_ROUTES.get(str(job.get("kind")), "") if editable else ""
+    return job
+
+
 def _stored_job(request: Request, job_id: str) -> dict[str, Any] | None:
     """The stored job with this id, falling back to the running one.
 
     The store holds every job a run has written, but a job that was only just
     queued lives in the manager until it persists, so the active snapshot is
-    consulted before giving up.
+    consulted before giving up. The snapshot carries the card's Re-run/Edit
+    affordances (see :func:`_annotate_card_actions`), computed once per read.
     """
     job = request.app.state.job_store.get(job_id)
     if job is None:
         job = request.app.state.job_manager.get(job_id)
-    return job
+    return _annotate_card_actions(job)
 
 
 def _job_prefill(request: Request, kind: str) -> Any:
@@ -1709,7 +1742,13 @@ def _job_prefill(request: Request, kind: str) -> Any:
     if job.get("state") not in {"completed", "failed", "cancelled"}:
         return None
     try:
-        return parse_job_config(kind, job.get("config"))
+        raw = job.get("config")
+        if isinstance(raw, dict) and raw.get("via") == "api":
+            # A JSON API launch maps back onto a form only where its stored
+            # values line up with the form's fields; anything else renders
+            # fresh, like any other unresolvable edit link.
+            return ui_form_config(kind, raw)
+        return parse_job_config(kind, raw)
     except (ValueError, ValidationError):
         return None
 
@@ -2208,7 +2247,11 @@ def jobs_ui(request: Request):
     store = request.app.state.job_store
     jobs = store.list(30)
     job_id = request.query_params.get("job", "").strip()
-    selected_job = store.get(job_id) if job_id else request.app.state.job_manager.snapshot()
+    selected_job = (
+        _annotate_card_actions(store.get(job_id))
+        if job_id
+        else request.app.state.job_manager.snapshot()
+    )
     return _render(
         request,
         "jobs.html",
@@ -3703,6 +3746,26 @@ async def job_events(request: Request, job_id: str):
     )
 
 
+def _api_rerun_target(config: ApiJobConfig, job_id: str) -> str:
+    """The screen that shows a re-queued JSON API launch, by endpoint.
+
+    Source-bound runs land back on their source's page like the UI's own
+    re-runs; batch and phone-folder runs have no source page, so they land
+    on the job history where the new job's card streams its result.
+    """
+
+    if isinstance(config, ApiProcessFileConfig):
+        return (
+            f"/ui/analyze?source={quote_plus(config.source_id)}"
+            f"&operation={config.operation}&job={job_id}&notice=queued"
+        )
+    if isinstance(config, ApiDataSourceEnrollConfig):
+        return f"/ui/enroll?source={quote_plus(config.source_id)}&job={job_id}&notice=queued"
+    if isinstance(config, ApiBenchmarkConfig):
+        return f"/ui/admin/benchmarks?job={job_id}&notice=benchmark_queued"
+    return f"/ui/jobs?job={quote_plus(job_id)}&notice=queued"
+
+
 @router.post("/ui/jobs/{job_id}/rerun", include_in_schema=False)
 def rerun_job(request: Request, job_id: str, background_tasks: BackgroundTasks):
     """Re-run a finished job from its stored launch configuration.
@@ -3713,13 +3776,33 @@ def rerun_job(request: Request, job_id: str, background_tasks: BackgroundTasks):
     so a source deleted since the original run is refused here rather than
     failing in the background. Errors surface like the control actions: a
     plain status response, because a re-run that cannot start has no job to
-    stream.
+    stream. A JSON API launch replays through the API's own machinery (see
+    ``sa_app.api.reruns``) and lands back on the screen that shows it.
     """
     job = _stored_job(request, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job was not found")
     if job.get("state") not in {"completed", "failed", "cancelled"}:
         raise HTTPException(status_code=409, detail="Only finished jobs can be re-run")
+    raw_config = job.get("config")
+    if isinstance(raw_config, dict) and raw_config.get("via") == "api":
+        try:
+            api_config = parse_api_job_config(str(job.get("kind")), raw_config)
+        except ValidationError as exc:
+            raise HTTPException(
+                status_code=422, detail=f"Stored run configuration is invalid: {exc}"
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        try:
+            handle = prepare_api_rerun(
+                api_config, app=request.app, background_tasks=background_tasks
+            )
+        except JobBusyError:
+            raise HTTPException(status_code=409, detail=_busy_message(request)) from None
+        except JobLimitError:
+            raise HTTPException(status_code=429, detail=_limit_message(request)) from None
+        return RedirectResponse(_api_rerun_target(api_config, handle.job_id), status_code=303)
     if job.get("kind") not in RERUNNABLE_KINDS:
         raise HTTPException(status_code=409, detail="This job has no re-runnable configuration")
     try:

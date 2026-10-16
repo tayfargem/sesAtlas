@@ -14,10 +14,10 @@ from contextlib import suppress
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal
-from urllib.parse import quote
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Body,
     File,
     Form,
@@ -28,6 +28,7 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
+from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
@@ -45,14 +46,22 @@ from sa_app.api.helpers import (
     temp_upload_file,
 )
 from sa_app.api.inference_executor import (
-    InferenceCrashError,
     InferenceRequest,
-    InferenceTimeoutError,
 )
-from sa_app.api.jobs import JobHandle, JobManager
-from sa_app.api.runtime import current_services, execute_request, run_inference, with_playback
+from sa_app.api.job_configs import (
+    ApiAnalysisBatchConfig,
+    ApiAnalysisUploadConfig,
+    ApiProcessFileConfig,
+    parse_api_job_config,
+)
+from sa_app.api.reruns import prepare_api_rerun
+from sa_app.api.runtime import current_services, run_inference, with_playback
 from sa_app.api.serializers import processing_payload, serialize
-from sa_app.api.workflows import analyze_data_source_file
+from sa_app.api.workflows import (
+    analyze_data_source_file,
+    begin_analysis_batch,
+    run_analysis_batch,
+)
 from sa_app.streaming.live_stream import TelephonyLiveStreamHandler, parse_stream_command
 from sa_core.exceptions import (
     EnrollmentValidationError,
@@ -68,82 +77,6 @@ router = APIRouter()
 
 def _allowed_path(state: ServiceState, raw: str | Path) -> Path:
     return ensure_allowed_data_path(raw, state.config.api.allowed_data_roots)
-
-
-def _run_analysis_batch(
-    state: ServiceState,
-    handle: JobHandle,
-    entries: list[tuple[str, Path]],
-    operation: str,
-    *,
-    speaker_id: str | None = None,
-    metric: str | None = None,
-    audio_url_prefix: str | None = None,
-) -> dict[str, Any]:
-    """Run one operation over many audio files under a shared job handle.
-
-    Entries are ``(label, path)`` pairs; the label is the file name/relative
-    path shown in the UI. A per-file failure (invalid audio, worker crash or
-    timeout, missing model) becomes an ``ERROR`` row instead of aborting the
-    batch. A user stop surfaces as ``409 JOB_CANCELLED`` at the next
-    :meth:`JobHandle.checkpoint`. The batch loop runs the executor directly
-    so it can checkpoint between files instead of claiming the analysis slot
-    once per file like :func:`run_inference`. ``audio_url_prefix``, when the
-    source can serve its own files, turns each label into the playable URL
-    the progress card offers for the file under processing.
-    """
-    handle.claim_ownership()
-    results: list[dict[str, Any]] = []
-    for label, path in entries:
-        handle.checkpoint()
-        audio_url = f"{audio_url_prefix}{quote(label)}" if audio_url_prefix else None
-        # Set before the call, so the progress card names (and can play) the
-        # file currently being processed rather than the previous one.
-        handle.update(current=label, audio_url=audio_url)
-        item: dict[str, Any] = {"file": label, "path": str(path), "sourcePath": label}
-        try:
-            payload = execute_request(
-                state,
-                InferenceRequest(
-                    operation=operation,
-                    path=str(path),
-                    metric=metric,
-                    speaker_id=speaker_id,
-                    filename=path.name,
-                ),
-            )
-            item.update({"status": "COMPLETED", **payload})
-        except (
-            SpeakerRecognitionError,
-            InferenceCrashError,
-            InferenceTimeoutError,
-            ValueError,
-            OSError,
-        ) as exc:
-            handle.advance(current=label, error=True)
-            item["status"] = "ERROR"
-            item["error"] = str(exc)
-        else:
-            handle.advance(current=label)
-        results.append(item)
-    completed = sum(1 for item in results if item["status"] == "COMPLETED")
-    return {
-        "total": len(results),
-        "completed": completed,
-        "failed": len(results) - completed,
-        "results": results,
-    }
-
-
-def _begin_analysis_batch(job_manager: JobManager, entries: list[tuple[str, Path]]) -> JobHandle:
-    return job_manager.begin(
-        "analysis",
-        len(entries),
-        "Sesler analiz ediliyor…",
-        phase="analyze",
-        controllable=True,
-        job_class="shared",
-    )
 
 
 def _run_json_batch(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
@@ -163,7 +96,8 @@ def _run_json_batch(request: Request, payload: dict[str, Any]) -> dict[str, Any]
         ensure_allowed_data_path=partial(_allowed_path, state),
         store_root=state.config.paths.enrollment.resolve(),
     )
-    handle = _begin_analysis_batch(request.app.state.job_manager, entries)
+    handle = begin_analysis_batch(request.app.state.job_manager, entries)
+    handle.set_config(ApiAnalysisBatchConfig.model_construct(payload=payload).stored())
     # A data-source batch can serve its own files, so the progress card gets a
     # listen control for the file under processing; uploaded and library
     # batches have no such URL (uploads are deleted with the request).
@@ -171,7 +105,7 @@ def _run_json_batch(request: Request, payload: dict[str, Any]) -> dict[str, Any]
     if str(source.get("type", "")) == "data-source" and str(source.get("id", "")).strip():
         audio_url_prefix = f"/v1/data-sources/{str(source['id']).strip()}/audio?path="
     try:
-        return _run_analysis_batch(
+        return run_analysis_batch(
             state,
             handle,
             entries,
@@ -197,6 +131,15 @@ def process_data_source_audio(
         phase="analyze",
         controllable=True,
         job_class="shared",
+    )
+    handle.set_config(
+        ApiProcessFileConfig.model_construct(
+            source_id=source_id,
+            relative_path=str(payload.get("relativePath", "")),
+            operation=str(payload.get("operation", "identify")),
+            metric=str(payload.get("metric") or "") or None,
+            speaker_id=str(payload.get("speakerId") or "").strip() or None,
+        ).stored()
     )
     try:
         return analyze_data_source_file(
@@ -285,6 +228,15 @@ async def batch_analysis(request: Request):
         controllable=True,
         job_class="shared",
     )
+    handle.set_config(
+        ApiAnalysisUploadConfig.model_construct(
+            operation=operation,
+            metric=metric,
+            speaker_id=speaker_id,
+            all_metrics=all_metrics,
+            relative_paths=relative_paths,
+        ).stored()
+    )
     try:
         with tempfile.TemporaryDirectory(prefix="speaker-batch-analysis-") as temporary:
             upload_root = Path(temporary)
@@ -305,7 +257,7 @@ async def batch_analysis(request: Request):
             handle.update(done=len(audio_files), current="", phase="analyze")
             worker_operation = batch_worker_operation(operation, all_metrics)
             response = await run_in_threadpool(
-                _run_analysis_batch,
+                run_analysis_batch,
                 state,
                 handle,
                 entries,
@@ -421,6 +373,38 @@ def job_detail(request: Request, job_id: str):
     if snapshot is None:
         raise HTTPException(status_code=404, detail="Job not found")
     return snapshot
+
+
+@router.post("/v1/jobs/{job_id}/rerun", status_code=202)
+def rerun_api_job(
+    request: Request, job_id: str, background_tasks: BackgroundTasks
+) -> dict[str, Any]:
+    """Re-run a finished JSON-API job from its stored launch configuration.
+
+    The stored payload is untrusted input: this endpoint re-parses it through
+    the typed models and delegates the boundary checks and the background
+    replay to :func:`sa_app.api.reruns.prepare_api_rerun`, shared with the
+    operator UI. It answers 202 with the fresh job's snapshot; the run
+    reports its outcome through the new job's durable result. UI-launched
+    jobs are refused here — the UI re-runs its own launches.
+    """
+    job_manager = request.app.state.job_manager
+    store = request.app.state.job_store
+    job = store.get(job_id) or job_manager.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job was not found")
+    if job.get("state") not in {"completed", "failed", "cancelled"}:
+        raise HTTPException(status_code=409, detail="Only finished jobs can be re-run")
+    try:
+        config = parse_api_job_config(str(job.get("kind")), job.get("config"))
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail=f"Stored run configuration is invalid: {exc}"
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    handle = prepare_api_rerun(config, app=request.app, background_tasks=background_tasks)
+    return handle.snapshot()
 
 
 @router.post("/v1/embed")
