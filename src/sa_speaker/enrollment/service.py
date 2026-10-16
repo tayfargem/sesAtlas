@@ -23,6 +23,7 @@ from sa_core.types import (
     AudioStream,
     SpeechSegment,
 )
+from sa_core.utils.normalization import normalize_l2
 from sa_core.utils.speaker_ids import generate_unique_speaker_id, recording_persona_ids
 from sa_core.vad.base import VoiceActivityDetector
 from sa_speaker.config import (
@@ -454,6 +455,110 @@ class EnrollmentService:
             return candidate
         return generate_unique_speaker_id(candidate, self.repository.has_speaker)
 
+    def _persona_anchor_embeddings(
+        self, recording_id: str, suffix: str, limit: int
+    ) -> dict[str, np.ndarray]:
+        """Stored voice vectors of the personas this recording already owns.
+
+        Split-registration ids follow the ``{recording_id}`` /
+        ``{recording_id}{suffix}n`` pattern, so this recording's personas are
+        discovered by probing that pattern, bounded by ``limit`` (the persona
+        cap plus the new persona count — a rerun cannot have created more
+        without also growing past what the pattern here can reach).
+        Ownership follows the reference rows, or the pattern itself in
+        centroid mode, which stores no reference rows. The anchor vector is
+        the mean of this recording's reference embeddings, or the stored
+        profile centroid.
+        """
+        model_key = self.embedder.model_key
+        probe = [recording_id] if self.repository.has_speaker(recording_id) else []
+        index = 1
+        while len(probe) < limit and self.repository.has_speaker(f"{recording_id}{suffix}{index}"):
+            probe.append(f"{recording_id}{suffix}{index}")
+            index += 1
+        anchors: dict[str, np.ndarray] = {}
+        for speaker_id in probe:
+            references = self.repository.list_references(model_key, speaker_id, active_only=False)
+            if references:
+                owned = [item for item in references if item.recording_id == recording_id]
+                if owned:
+                    anchors[speaker_id] = normalize_l2(
+                        np.mean([item.embedding for item in owned], axis=0)
+                    )
+                continue
+            if speaker_id != recording_id and not speaker_id.startswith(f"{recording_id}{suffix}"):
+                continue
+            try:
+                profile = self.repository.get_profile(speaker_id, model_key)
+                embedding = np.asarray(profile.embedding, dtype=np.float32)
+            except (SpeakerNotFoundError, TypeError, ValueError):
+                continue
+            if embedding.size:
+                anchors[speaker_id] = normalize_l2(embedding)
+        return anchors
+
+    def _assign_persona_ids(self, recording_id: str, embedded: list[dict[str, Any]]) -> list[str]:
+        """Give every embedded persona an id, anchoring reruns to stored voices.
+
+        A rerun's duration-ranked candidates used to be reused purely by
+        pattern ownership, so a re-ranked clustering appended one person's
+        voice to another person's persona. Now each new cluster centroid is
+        matched against the stored voices of this recording's personas
+        (cosine, greedy one-to-one, best similarity first, deterministic
+        tie-break); a match reuses that persona's id — references still
+        append — and everything else registers under the next free pattern
+        id. Without stored personas the historical ``_resolve_persona_id``
+        behaviour is unchanged.
+        """
+        suffix = self.config.registration_id_suffix
+        anchors = self._persona_anchor_embeddings(
+            recording_id, suffix, self.config.registration_max_personas + len(embedded)
+        )
+        if not anchors:
+            return [
+                self._resolve_persona_id(payload["candidate"], recording_id, suffix)
+                for payload in embedded
+            ]
+        threshold = self.config.registration_rerun_match_threshold
+        pairs: list[tuple[float, int, str]] = []
+        for persona_index, payload in enumerate(embedded):
+            vector = normalize_l2(np.asarray(payload["embedding"], dtype=np.float32))
+            for speaker_id, stored in anchors.items():
+                similarity = float(np.dot(vector, stored))
+                if similarity >= threshold:
+                    pairs.append((similarity, persona_index, speaker_id))
+        pairs.sort(key=lambda item: (-item[0], item[1], item[2]))
+        assigned: dict[int, str] = {}
+        used: set[str] = set()
+        for _, persona_index, speaker_id in pairs:
+            if persona_index in assigned or speaker_id in used:
+                continue
+            assigned[persona_index] = speaker_id
+            used.add(speaker_id)
+        result: list[str] = []
+        next_index = 1
+        for persona_index in range(len(embedded)):
+            if persona_index in assigned:
+                result.append(assigned[persona_index])
+                continue
+            # An unmatched cluster never takes an existing persona's id (that
+            # is the mis-merge this anchors away); it takes the next pattern
+            # slot that no speaker owns yet, ownership-checked as a fallback
+            # for foreign collisions.
+            while True:
+                candidate = f"{recording_id}{suffix}{next_index}"
+                next_index += 1
+                if (
+                    candidate not in anchors
+                    and candidate not in used
+                    and not self.repository.has_speaker(candidate)
+                ):
+                    break
+            resolved = self._resolve_persona_id(candidate, recording_id, suffix)
+            used.add(resolved)
+            result.append(resolved)
+        return result
+
     def _split_allowed(self, stream: AudioStream) -> bool:
         if self.app_config is None:
             return True
@@ -555,7 +660,7 @@ class EnrollmentService:
         total_speech = 0.0
         audio_hash = _file_sha256(source)
         total_personas = len(personas)
-        for index, (segments, candidate) in enumerate(zip(personas, candidates, strict=True)):
+        for index, segments in enumerate(personas):
             if progress_cb is not None:
                 # Persona boundary: a controllable job pauses or stops here
                 # instead of running to completion after being cancelled.
@@ -619,18 +724,18 @@ class EnrollmentService:
                     )
                 )
                 continue
-            speaker_id = self._resolve_persona_id(
-                candidate, recording_id, self.config.registration_id_suffix
-            )
             single = len(personas) == 1 and not split_applied
             persona_display = (
                 display_name or recording_id
                 if single
                 else f"{display_name or recording_id} - Konuşmacı {index + 1}"
             )
+            # The speaker id is resolved after the loop: anchoring a rerun's
+            # clusters to stored voices needs every persona's embedding.
             embedded.append(
                 {
-                    "speaker_id": speaker_id,
+                    "persona_index": index + 1,
+                    "candidate": candidates[index],
                     "display_name": persona_display,
                     "embedding": query.centroid,
                     "speech_seconds": speech_seconds,
@@ -642,19 +747,24 @@ class EnrollmentService:
                     "speech_segments": _segment_ranges(segments, stream.origin_seconds),
                 }
             )
-            items.append(
-                PersonaEnrollmentItem(
-                    speaker_id=speaker_id,
-                    persona_index=index + 1,
-                    status="ENROLLED",
-                    speech_duration_seconds=speech_seconds,
-                    reference_count=1,
-                )
-            )
             total_speech += speech_seconds
 
         if not embedded:
             raise EnrollmentValidationError("No usable speech for any speaker of the recording")
+
+        speaker_ids = self._assign_persona_ids(recording_id, embedded)
+        for payload, speaker_id in zip(embedded, speaker_ids, strict=True):
+            payload["speaker_id"] = speaker_id
+            items.append(
+                PersonaEnrollmentItem(
+                    speaker_id=speaker_id,
+                    persona_index=payload["persona_index"],
+                    status="ENROLLED",
+                    speech_duration_seconds=payload["speech_seconds"],
+                    reference_count=1,
+                )
+            )
+        items.sort(key=lambda item: item.persona_index)
 
         if isinstance(self.repository, SpeakerRepository) and self.config.aggregation in (
             "multi_reference",
