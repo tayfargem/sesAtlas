@@ -24,10 +24,16 @@ from sa_app.api.helpers import (
     ensure_allowed_data_path,
     temp_upload_file,
 )
+from sa_app.api.job_configs import (
+    ApiDataSourceEnrollConfig,
+    ApiEnrollmentBatchConfig,
+    ApiEnrollmentRecordingConfig,
+    ApiGsmEnrollConfig,
+)
 from sa_app.api.jobs import JobHandle, JobManager
 from sa_app.api.runtime import current_services
 from sa_app.api.serializers import serialize
-from sa_app.api.workflows import enroll_data_source
+from sa_app.api.workflows import enroll_data_source, run_gsm_enroll
 from sa_app.application.source_resolution import (
     SourceExpiredError,
     SourceNotFoundError,
@@ -50,10 +56,7 @@ from sa_speaker.enrollment import (
     enroll_batch,
     entries_from_directory,
     entries_from_external_mapping,
-    entries_from_gsm_directory,
     entries_from_manifest,
-    filter_entries_by_phones,
-    register_gsm_recordings_split,
     serialize_gsm_report,
     write_gsm_csv_report,
 )
@@ -208,6 +211,15 @@ async def enroll_batch_endpoint(
         controllable=True,
         job_class="writer",
     )
+    handle.set_config(
+        ApiEnrollmentBatchConfig.model_construct(
+            source_type=source_type,
+            relative_paths=relative_paths,
+            fixed_channel_index=fixed_channel_index,
+            manifest_name=manifest_file.filename if manifest_file is not None else None,
+            mapping_name=mapping_file.filename if mapping_file is not None else None,
+        ).stored()
+    )
     try:
         return await _run_batch_enrollment(
             state,
@@ -330,6 +342,13 @@ async def enroll_recording_endpoint(
         controllable=True,
         job_class="writer",
     )
+    handle.set_config(
+        ApiEnrollmentRecordingConfig.model_construct(
+            recording_id=recording_id,
+            display_name=display_name,
+            file_name=audio_file.filename,
+        ).stored()
+    )
     try:
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
             effective_id = (recording_id or "").strip() or Path(audio_file.filename or "").stem
@@ -405,45 +424,15 @@ def gsm_enroll_endpoint(request: Request, payload: Annotated[dict[str, Any], Bod
     handle = job_manager.begin(
         "enroll", 0, "GSM klasörü taranıyor…", phase="enroll", controllable=True, job_class="writer"
     )
+    handle.set_config(
+        ApiGsmEnrollConfig.model_construct(
+            directory=str(payload.get("directory", "")),
+            split=bool(payload.get("split", False)),
+            phone_numbers=[str(item) for item in payload.get("phoneNumbers", []) if str(item)],
+        ).stored()
+    )
     try:
-        directory = ensure_allowed_data_path(
-            str(payload.get("directory", "")), state.config.api.allowed_data_roots
-        )
-        enrollment_config = state.config.enrollment
-        runtime = current_services(state)
-        split = bool(payload.get("split", False))
-        selected_phones = {str(item) for item in payload.get("phoneNumbers", []) if str(item)}
-        if split:
-            reports = register_gsm_recordings_split(
-                directory,
-                runtime.enrollment,
-                selected_phones=selected_phones or None,
-                progress_cb=partial(_checkpoint_update, handle),
-            )
-            return serialize(reports)
-        entries = entries_from_gsm_directory(
-            directory,
-            preprocessor=runtime.enrollment.preprocessor,
-            vad=runtime.enrollment.vad,
-            use_channel_sides=enrollment_config.gsm_use_channel_sides,
-            extract_roles=enrollment_config.gsm_extract_roles,
-            max_correlation=enrollment_config.gsm_max_correlation,
-            min_energy=enrollment_config.gsm_min_channel_energy,
-            customer_label=enrollment_config.gsm_customer_label,
-            cc_label=enrollment_config.gsm_cc_label,
-        )
-        entries = filter_entries_by_phones(entries, selected_phones)
-        if not entries:
-            raise ValueError("No phone number selection matches enrollable speakers")
-        handle.update(done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll")
-        return serialize(
-            enroll_batch(
-                runtime.enrollment,
-                entries,
-                directory,
-                progress_cb=partial(_checkpoint_advance, handle),
-            )
-        )
+        return run_gsm_enroll(state.config, current_services(state), payload, handle)
     except (EnrollmentValidationError, OSError, ValueError) as exc:
         handle.fail(str(exc))
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -459,6 +448,9 @@ def enroll_from_data_source(
     job_manager: JobManager = request.app.state.job_manager
     handle = job_manager.begin(
         "enroll", 0, "Envanter taranıyor…", phase="enroll", controllable=True, job_class="writer"
+    )
+    handle.set_config(
+        ApiDataSourceEnrollConfig.model_construct(source_id=source_id, payload=payload).stored()
     )
     try:
         return enroll_data_source(

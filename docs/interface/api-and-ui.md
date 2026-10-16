@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.105.0 working tree (2026-10-16)
+Status verified: 0.106.0 working tree (2026-10-16)
 
 ## Persistent background jobs
 
@@ -69,19 +69,38 @@ jobs (completed/failed/cancelled) are pruned to the `api.job_history_retention`
 (default 500) newest rows whenever a job finishes and at startup, so the file stays
 bounded; running and paused rows are never deleted. `0` keeps everything.
 
-Jobs launched from the operator UI forms (`analyze`, `enroll`, `benchmark`) also store
-their normalized launch configuration (`config` in the snapshot; JSON API jobs do not).
-A finished job with a stored configuration can be re-run as-is through
-`POST /ui/jobs/{jobId}/rerun`, which validates the stored payload through typed models
-(`sa_app.api.job_configs`) and the same source/speaker checks the form applies before
-queueing a fresh job, or edited through `?edit={jobId}` on the originating screen
-(`/ui/analyze`, `/ui/enroll`, `/ui/admin/benchmarks`), which reopens that form
-pre-filled and labels itself: a notice names the job being edited, links to it and
-offers a fresh form, so a prefilled form is never mistaken for a new one. An edit
-link that names a missing, mismatched or invalid job is ignored and the form
-renders fresh. Running and paused jobs show their configuration
-read-only, because their worker is still live; a re-run that would collide with the
-writer slot is refused with the existing busy error.
+Every durable launch stores its normalized launch configuration (`config` in the
+snapshot): UI form launches store their form values, JSON API launches the raw request
+values marked `via: "api"` (`sa_app.api.job_configs` types both). A finished job can be
+re-run as-is through `POST /ui/jobs/{jobId}/rerun`, which validates the stored payload
+through the typed models and the same source/speaker checks the originating request
+applied before queueing a fresh job — the UI re-runs its own launches and, through the
+shared replay machinery in `sa_app.api.reruns`, JSON API launches too, with the
+redirect landing back on the screen that shows the job. It can also be edited through
+`?edit={jobId}` on the originating screen (`/ui/analyze`, `/ui/enroll`,
+`/ui/admin/benchmarks`), which reopens that form pre-filled and labels itself: a notice
+names the job being edited, links to it and offers a fresh form, so a prefilled form is
+never mistaken for a new one; JSON API launches map back where their stored values line
+up with a form (source enrollment and benchmarks). An edit link that names a missing,
+mismatched, unmappable or invalid job is ignored and the form renders fresh. Running and
+paused jobs show their configuration read-only, because their worker is still live; a
+re-run that would collide with the writer slot is refused with the existing busy error.
+Job cards offer exactly what the surface can honor: Re-run wherever the stored launch
+can replay — upload launches consumed their files with their request and offer neither
+action — and Edit only where a form matches.
+
+JSON clients re-run their launches through `POST /v1/jobs/{jobId}/rerun`, which answers
+`202` with the fresh job's snapshot. The stored payload is untrusted input, so it is
+re-validated through the API's typed models and every boundary check of the original
+request — payload validation, source existence, entry resolution, the path allowlist,
+benchmark dataset resolution — runs synchronously before anything is queued; only the
+run itself moves to the background, reporting its outcome through the new job's durable
+result, so a re-run is observable exactly like the original response. UI-launched jobs
+are refused there with `409` (the UI re-runs its own); so is a job without a stored
+configuration — a one-shot recognition request (`/v1/embed`, `/v1/verify`,
+`/v1/identify`, …) — and a source that has since been removed (`"The source this job
+ran on is no longer available"`). An invalid stored configuration or an unreadable
+benchmark dataset answers `422`.
 
 Every JSON error response uses one shape: `{"error": <CODE>, "detail": <message>}`.
 Domain errors carry the exception class name or a fixed code (`JOB_BUSY`,
@@ -166,9 +185,10 @@ it has no place in the source-centric analysis form.
   falls back to 1 s HTMX polling, and with JavaScript off a "Refresh status" link remains.
   Terminal cards carry a result summary (enrollment totals or
   `ProcessingResult.speakers[]`); shapes without countable results (`verify`, `emotion`,
-  `transcribe`) show none. Cards show the stored run configuration, and finished UI jobs
-  (`analyze`, `enroll`, `benchmark`) offer Re-run and an Edit link back into the form
-  that started them.
+  `transcribe`) show none. Cards show the stored run configuration, and finished jobs
+  offer Re-run wherever the stored launch can replay — UI form launches and JSON API
+  launches alike, upload launches never — plus an Edit link back into the originating
+  form where one matches.
 - `/ui/catalog`: search/filter (debounced type-to-filter via HTMX, plain GET fallback),
   bulk select (every selectable list has Select-all / Deselect-all), reference operations and
   the integrity summary. `speakersOnly=1` returns just the speaker table, so the duplicate
@@ -283,6 +303,7 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `POST /v1/jobs/resume` | Continues a controllable paused job; 409 when none is busy, the job is not `paused`, or it is not controllable. |
 | `POST /v1/jobs/stop` | Cancels a controllable job at the next checkpoint (`409 JOB_CANCELLED`); 409 when none is busy or not controllable. |
 | `POST /v1/jobs/{jobId}/pause\|resume\|stop` | Per-job controls for one specific running job; 404 when that job is not active, 409 for a non-controllable or wrong-state job. |
+| `POST /v1/jobs/{jobId}/rerun` | Re-runs a finished JSON API launch: `202` with the fresh job's snapshot once the stored payload and every original boundary check pass synchronously; `404` unknown job, `409` non-terminal, UI-launched, configuration-less or stale source, `422` invalid stored configuration, upload launches and unreadable benchmark datasets. The replay reports through the new job's durable result. |
 | `GET /v1/benchmark-datasets` | Available manifests and the built-in smoke check. |
 | `GET/POST /v1/data-sources` | Lists the local inventory or adds a source; synthetic `active-database` and `library-store` entries are listed alongside. |
 | `GET /v1/data-sources/preview-speakers` | Unique speaker and skipped-folder preview for a path+pattern (root-protected). |

@@ -64,9 +64,9 @@ def test_parse_job_config_validates_the_stored_payload():
     )
     assert benchmark.dataset_path == "__builtin_smoke__"
 
-    # The JSON API's own kinds never persist a configuration, so they are not
-    # re-runnable; a hand-edited row is rejected at the boundary, not at run
-    # time.
+    # JSON-API launches persist their configuration on the API surface
+    # (parse_api_job_config), but this UI parser rejects them at the boundary
+    # — and a hand-edited row never gets past validation either.
     with pytest.raises(ValueError):
         parse_job_config("analysis", {"sourceId": "s1"})
     with pytest.raises(ValueError):

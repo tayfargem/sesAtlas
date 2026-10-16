@@ -10,9 +10,10 @@ HTTP parsing and durable-job lifecycle.
 from __future__ import annotations
 
 import sqlite3
+from functools import partial
 from pathlib import Path
-from typing import Any
-from urllib.parse import urlencode
+from typing import TYPE_CHECKING, Any
+from urllib.parse import quote, urlencode
 
 import numpy as np
 
@@ -21,6 +22,7 @@ from sa_app.config.assembly import ApplicationConfig
 from sa_app.data_sources import DataSourceRegistry, folder_inventory
 from sa_app.orchestration.services import ApplicationServices
 from sa_app.record_filters import run_enrollment_overrides
+from sa_core.exceptions import SpeakerRecognitionError
 from sa_speaker.enrollment import (
     EnrollmentRunRecorder,
     enroll_batch,
@@ -35,9 +37,18 @@ from sa_speaker.types import EnrollmentSourceContext
 
 from .analysis import ANALYSIS_OPERATIONS
 from .helpers import ensure_allowed_data_path, selected_speaker_ids
-from .inference_executor import InferenceRequest, create_inference_executor
-from .jobs import JobHandle
+from .inference_executor import (
+    InferenceCrashError,
+    InferenceRequest,
+    InferenceTimeoutError,
+    create_inference_executor,
+)
+from .jobs import JobHandle, JobManager
+from .runtime import execute_request
 from .serializers import serialize
+
+if TYPE_CHECKING:
+    from sa_app.api.app import ServiceState
 
 
 def _checkpoint_update(handle: JobHandle, done: int, total: int, current: str) -> None:
@@ -45,6 +56,13 @@ def _checkpoint_update(handle: JobHandle, done: int, total: int, current: str) -
 
     handle.checkpoint()
     handle.update(done=done, total=total, current=current)
+
+
+def _checkpoint_advance(handle: JobHandle, done: int, total: int, current: str) -> None:
+    """Honor pause/stop at each item boundary before moving the counter on."""
+
+    handle.checkpoint()
+    handle.advance(current=current)
 
 
 def _gsm_phone_names(root: Path) -> list[str]:
@@ -328,6 +346,135 @@ def enroll_data_source(
         "failedCount": len(imported) - enrolled,
         "items": imported,
     }
+
+
+def run_gsm_enroll(
+    config: ApplicationConfig,
+    runtime: ApplicationServices,
+    payload: dict[str, Any],
+    handle: JobHandle,
+) -> Any:
+    """Enroll speakers from a GSM phone-number folder tree.
+
+    The single implementation behind ``POST /v1/enrollment/gsm-enroll`` and
+    its JSON re-run: the caller owns job lifecycle and HTTP error mapping,
+    this only runs the work and raises domain errors. ``payload`` holds the
+    raw request values (``directory``/``split``/``phoneNumbers``).
+    """
+
+    directory = ensure_allowed_data_path(
+        str(payload.get("directory", "")), config.api.allowed_data_roots
+    )
+    enrollment_config = config.enrollment
+    split = bool(payload.get("split", False))
+    selected_phones = {str(item) for item in payload.get("phoneNumbers", []) if str(item)}
+    if split:
+        reports = register_gsm_recordings_split(
+            directory,
+            runtime.enrollment,
+            selected_phones=selected_phones or None,
+            progress_cb=partial(_checkpoint_update, handle),
+        )
+        return serialize(reports)
+    entries = entries_from_gsm_directory(
+        directory,
+        preprocessor=runtime.enrollment.preprocessor,
+        vad=runtime.enrollment.vad,
+        use_channel_sides=enrollment_config.gsm_use_channel_sides,
+        extract_roles=enrollment_config.gsm_extract_roles,
+        max_correlation=enrollment_config.gsm_max_correlation,
+        min_energy=enrollment_config.gsm_min_channel_energy,
+        customer_label=enrollment_config.gsm_customer_label,
+        cc_label=enrollment_config.gsm_cc_label,
+    )
+    entries = filter_entries_by_phones(entries, selected_phones)
+    if not entries:
+        raise ValueError("No phone number selection matches enrollable speakers")
+    handle.update(done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll")
+    return serialize(
+        enroll_batch(
+            runtime.enrollment,
+            entries,
+            directory,
+            progress_cb=partial(_checkpoint_advance, handle),
+        )
+    )
+
+
+def run_analysis_batch(
+    state: ServiceState,
+    handle: JobHandle,
+    entries: list[tuple[str, Path]],
+    operation: str,
+    *,
+    speaker_id: str | None = None,
+    metric: str | None = None,
+    audio_url_prefix: str | None = None,
+) -> dict[str, Any]:
+    """Run one operation over many audio files under a shared job handle.
+
+    Entries are ``(label, path)`` pairs; the label is the file name/relative
+    path shown in the UI. A per-file failure (invalid audio, worker crash or
+    timeout, missing model) becomes an ``ERROR`` row instead of aborting the
+    batch. A user stop surfaces as ``409 JOB_CANCELLED`` at the next
+    :meth:`JobHandle.checkpoint`. The batch loop runs the executor directly
+    so it can checkpoint between files instead of claiming the analysis slot
+    once per file like :func:`run_inference`. ``audio_url_prefix``, when the
+    source can serve its own files, turns each label into the playable URL
+    the progress card offers for the file under processing.
+    """
+    handle.claim_ownership()
+    results: list[dict[str, Any]] = []
+    for label, path in entries:
+        handle.checkpoint()
+        audio_url = f"{audio_url_prefix}{quote(label)}" if audio_url_prefix else None
+        # Set before the call, so the progress card names (and can play) the
+        # file currently being processed rather than the previous one.
+        handle.update(current=label, audio_url=audio_url)
+        item: dict[str, Any] = {"file": label, "path": str(path), "sourcePath": label}
+        try:
+            payload = execute_request(
+                state,
+                InferenceRequest(
+                    operation=operation,
+                    path=str(path),
+                    metric=metric,
+                    speaker_id=speaker_id,
+                    filename=path.name,
+                ),
+            )
+            item.update({"status": "COMPLETED", **payload})
+        except (
+            SpeakerRecognitionError,
+            InferenceCrashError,
+            InferenceTimeoutError,
+            ValueError,
+            OSError,
+        ) as exc:
+            handle.advance(current=label, error=True)
+            item["status"] = "ERROR"
+            item["error"] = str(exc)
+        else:
+            handle.advance(current=label)
+        results.append(item)
+    completed = sum(1 for item in results if item["status"] == "COMPLETED")
+    return {
+        "total": len(results),
+        "completed": completed,
+        "failed": len(results) - completed,
+        "results": results,
+    }
+
+
+def begin_analysis_batch(job_manager: JobManager, entries: list[tuple[str, Path]]) -> JobHandle:
+    return job_manager.begin(
+        "analysis",
+        len(entries),
+        "Sesler analiz ediliyor…",
+        phase="analyze",
+        controllable=True,
+        job_class="shared",
+    )
 
 
 def safe_ui_result(

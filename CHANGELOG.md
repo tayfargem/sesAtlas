@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.106.0] - 2026-10-16
+
+- feat: Re-run finished JSON API jobs from their stored launch configuration. Every durable JSON API launch stores its request values (marked via: api in the job snapshot), and POST /v1/jobs/{jobId}/rerun replays a finished one: the stored payload is re-validated through typed per-endpoint models in sa_app.api.job_configs and every original boundary check (payload validation, source existence, entry resolution, path allowlist, benchmark dataset resolution) runs synchronously before a fresh background job is queued; 202 returns the new job snapshot and the replay reports through its durable result. The operator UI shares the replay machinery (sa_app.api.reruns): its job cards re-run API launches wherever they can replay and take source-enrollment and benchmark launches back into their forms via ?edit=, while upload launches are offered neither action. GSM phone-folder enrollment moved into workflows.run_gsm_enroll and the benchmark entry points share begin_benchmark_job, so a stored configuration cannot drift from the launch parameters.
+
 ## [0.105.0] - 2026-10-16
 
 - feat: Play references from their source files instead of retained copies. Every speaker_references row now records the speech ranges it covers (speech_segments, JSON [start, end] second pairs) alongside its source link, captured by all three enrolment paths; spread-sampled windows fold in their offset. The duplicate report, job match tables and speaker detail page stream the original library file through /v1/data-sources/{id}/audio, seeking to the recorded range, and say 'no linked recording' when a reference no longer resolves. The retained-audio copy mechanism is removed: store_reference_audio is a deprecated no-op withheld from the advanced form, /v1/library/recordings and the reference-audio route are gone, and paths.enrollment only holds audio copied by older versions (purge still erases it, the library source still resolves it). Resolves the TODO items on the store default and merge-time audio fate.

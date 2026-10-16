@@ -20,6 +20,7 @@ from sa_app.api.benchmark_runs import (
     resolve_benchmark_manifest,
     run_builtin_smoke_benchmark,
 )
+from sa_app.api.job_configs import ApiBenchmarkConfig
 from sa_app.api.runtime import current_services
 from sa_app.benchmark import (
     delete_benchmark_run,
@@ -292,10 +293,17 @@ def run_dashboard_benchmark(request: Request, payload: Annotated[dict[str, Any],
     job_manager = request.app.state.job_manager
     dataset_path = str(payload.get("datasetPath", ""))
     options = payload.get("configuration") or {}
+    # Stored as sent (no validation here), so the original request's error
+    # path stays untouched; the re-run endpoint re-validates before replay.
+    job_config = ApiBenchmarkConfig.model_construct(
+        dataset_path=dataset_path, configuration=options
+    ).stored()
     if dataset_path == "__builtin_smoke__":
         return {
             "status": "COMPLETED",
-            "report": run_builtin_smoke_benchmark(state.config, job_manager, options),
+            "report": run_builtin_smoke_benchmark(
+                state.config, job_manager, options, job_config=job_config
+            ),
         }
     try:
         manifest, generated_manifest, warnings = resolve_benchmark_manifest(
@@ -307,7 +315,9 @@ def run_dashboard_benchmark(request: Request, payload: Annotated[dict[str, Any],
         if not manifest.is_file() or manifest.suffix.lower() != ".csv":
             raise HTTPException(status_code=422, detail="A readable CSV datasetPath is required")
         try:
-            report = execute_benchmark(state.config, job_manager, manifest, options)
+            report = execute_benchmark(
+                state.config, job_manager, manifest, options, job_config=job_config
+            )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:

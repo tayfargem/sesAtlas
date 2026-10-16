@@ -206,6 +206,29 @@ def resolve_benchmark_manifest(
     return manifest, None, warnings
 
 
+def begin_benchmark_job(job_manager: JobManager, *, builtin_smoke: bool) -> JobHandle:
+    """Begin a benchmark job with the parameters both entry points share.
+
+    The built-in smoke check announces its fixed four runs; a dataset run
+    starts at zero because the manifest decides the length later.
+    """
+    if builtin_smoke:
+        return job_manager.begin(
+            "benchmark",
+            4,
+            "Hazır doğrulama hazırlanıyor…",
+            controllable=True,
+            job_class="writer",
+        )
+    return job_manager.begin(
+        "benchmark",
+        0,
+        "Yapılandırma hazırlanıyor…",
+        controllable=True,
+        job_class="writer",
+    )
+
+
 def execute_benchmark(
     config: ApplicationConfig,
     job_manager: JobManager | None,
@@ -213,18 +236,17 @@ def execute_benchmark(
     options: dict[str, Any],
     *,
     handle: JobHandle | None = None,
+    job_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     own_handle = handle is None
     if own_handle:
         if job_manager is None:
             raise ValueError("job_manager is required when handle is not provided")
-        handle = job_manager.begin(
-            "benchmark",
-            0,
-            "Yapılandırma hazırlanıyor…",
-            controllable=True,
-            job_class="writer",
-        )
+        handle = begin_benchmark_job(job_manager, builtin_smoke=False)
+        # The REST endpoint stores the request values it launched with right
+        # after its own begin; a caller that passes a handle owns that already.
+        if job_config is not None:
+            handle.set_config(job_config)
     assert handle is not None
     try:
         try:
@@ -262,19 +284,16 @@ def run_builtin_smoke_benchmark(
     options: dict[str, Any],
     *,
     handle: JobHandle | None = None,
+    job_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run a deterministic, isolated end-to-end baseline without user data."""
     own_handle = handle is None
     if own_handle:
         if job_manager is None:
             raise ValueError("job_manager is required when handle is not provided")
-        handle = job_manager.begin(
-            "benchmark",
-            4,
-            "Hazır doğrulama hazırlanıyor…",
-            controllable=True,
-            job_class="writer",
-        )
+        handle = begin_benchmark_job(job_manager, builtin_smoke=True)
+        if job_config is not None:
+            handle.set_config(job_config)
     assert handle is not None
     try:
         candidate = config.model_copy(deep=True)
