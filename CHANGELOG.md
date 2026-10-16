@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.108.0] - 2026-10-16
+
+- feat: render all active concurrent jobs in UI and expose concurrency settings. Update /ui/jobs, /ui/enroll, and /ui/analyze to render all active concurrent jobs via display_jobs and region_jobs, and expose max_concurrent_jobs, max_writer_jobs, and intra_job_workers in /ui/admin/settings.
+
 ## [0.107.0] - 2026-10-16
 
 - feat: add multi-writer job capacity and concurrency config. Allow configurable concurrent writer jobs (max_writer_jobs) and intra-job worker pools alongside multi-writer catalog gating and phase 2 execution plan.
