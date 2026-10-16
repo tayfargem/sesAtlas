@@ -2298,10 +2298,8 @@ def _speaker_detail_page(request: Request, speaker_id: str) -> Any:
             except SpeakerNotFoundError as exc:
                 raise HTTPException(status_code=404, detail=str(exc)) from exc
             model_key = runtime.embedder.model_key
-            references = [
-                serialize_reference(item)
-                for item in repository.list_references(model_key, speaker_id, active_only=False)
-            ]
+            raw_references = repository.list_references(model_key, speaker_id, active_only=False)
+            references = [serialize_reference(item) for item in raw_references]
             speaker_profiles = [
                 profile
                 for profile in repository.list_profiles(model_key)
@@ -2320,10 +2318,12 @@ def _speaker_detail_page(request: Request, speaker_id: str) -> Any:
             ]
             # A centroid-mode speaker keeps no reference rows, so its settings live
             # on the profile instead; both are read here so the page can show
-            # whichever the speaker actually has.
-            newest_reference = max(references, key=lambda item: int(item["id"]), default=None)
+            # whichever the speaker actually has. The settings come from the raw
+            # record — the serialized payload serves the page's tables and the
+            # v1 JSON, and does not carry the stored extraction config.
+            newest_reference = max(raw_references, key=lambda item: item.internal_id, default=None)
             newest_reference_config = (
-                newest_reference.get("extractionConfig") if newest_reference else None
+                newest_reference.extraction_config if newest_reference is not None else None
             )
             active_profile = next(
                 (profile for profile in speaker_profiles if profile.model_key == model_key),

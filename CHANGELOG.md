@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.106.6] - 2026-10-16
+
+- fix: Read the speaker page's stored settings from the raw reference record. The detail page read the newest reference's extraction settings through serialize_reference, which never emitted extractionConfig, so a speaker holding references without a matching profile always said 'no stored settings'. The raw record's extraction_config is now read directly, as the v1 API does; regression test seeds a profile-less reference and asserts its parameters render.
+
 ## [0.106.5] - 2026-10-16
 
 - docs: Correct documentation drift found in the review. Splits the identification and verification threshold defaults and translates the calibration section to English; fixes the calibration artifact scoring version (2 to 3); drops the inert app.mode from launch examples and documents it as a no-op; states min_speakers is a validated bound, not a clustering floor; removes the shipped TTS line from ui-standard out-of-scope; corrects the sidebar to twelve entries and fills endpoint-reference gaps (gsm-analyze/gsm-enroll, GET /v1/jobs, GET /v1/jobs/{jobId}); documents TTS subprocess isolation and adds /v1/process/enroll to the in-process exceptions; documents the owner-anchored folder-layout keys and the benchmark duration override; updates the enrollment job controls to the per-job routes; and refreshes the Status verified stamps.
