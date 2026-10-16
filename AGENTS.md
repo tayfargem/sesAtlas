@@ -3,8 +3,8 @@
 ## Session start
 
 Before planning or editing, run `git status --short`, `git log --oneline -10`, and
-`make version-check`. Re-read the relevant source, tests, configuration,
-and documentation from disk. Preserve unrelated user changes.
+`make version-check`. Re-read the relevant source, tests, configuration, and documentation
+from disk. Preserve unrelated user changes.
 
 ## Repository map
 
@@ -28,6 +28,9 @@ and documentation from disk. Preserve unrelated user changes.
 - Configuration behavior and profiles: `docs/architecture/configuration.md`.
 - Endpoints and screens: `docs/interface/api-and-ui.md`.
 - Package layout and dependency direction: `docs/architecture/architecture.md`.
+- Before a change that touches a runtime quirk or a third-party contract, read
+  `docs/operations/lessons-learned.md` — several Design constraints below were
+  promoted from it.
 
 ## Design constraints
 
@@ -39,8 +42,9 @@ and documentation from disk. Preserve unrelated user changes.
   dependency rule appears, add a case there instead of only writing it down here.
 - Put user-selectable behavior in typed configuration; avoid hard-coded paths and model IDs.
 - Use `pathlib.Path`, type every public signature, and avoid mutable global state.
-- Configuration is immutable once assembled: never mutate the shared service tree at
-  runtime. The existing `state.apply` mutation is tracked debt; add no new mutation paths.
+- An assembled configuration is immutable in-process: never mutate the shared service tree
+  at runtime. The existing `state.apply` mutation is tracked debt; add no new mutation paths.
+  Operator-saved settings (`.gui-local.json`) are a separate, deliberate persistence path.
 - Shared module-level caches must be thread-safe from birth (`threading.Lock` or
   `functools.lru_cache`); the API process serves requests on multiple threads.
 - Heavy local inference runs in the supervised child process (`api.inference_executor`),
@@ -74,6 +78,10 @@ Bias toward caution over speed. Use judgment on trivial tasks.
    guard, the `fail_under` gate, and `docs/operations/COVERAGE.md` must not regress, and
    new branches must be exercised. If coverage genuinely cannot move, say so in the
    commit body.
+8. **Report failures honestly.** When a check you cannot fix fails or skips, name the
+   command and its output in the commit body or the handback. A skipped gate is not a
+   passing one: `importorskip` and marker-gated integration tests silently disappear, so
+   state plainly which coverage you actually observed. Never report done on a claim.
 
 ## Versioning and commits
 
