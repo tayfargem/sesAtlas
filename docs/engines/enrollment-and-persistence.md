@@ -1,6 +1,6 @@
 # Enrollment and persistence
 
-Status verified: 0.105.0 working tree (2026-10-16)
+Status verified: 0.106.1 working tree (2026-10-16)
 
 ## Enrollment validation
 
@@ -470,9 +470,11 @@ Playback — the duplicate report's listen control, a job's match table and the 
 page — resolves a reference's original file through the source registry and streams it from
 `/v1/data-sources/{id}/audio?path=…`, seeking to the recorded range. A reference only plays
 while it still names a registered source whose file is present; the UI says "no linked
-recording" instead of offering a dead control. Seconds are positions in the preprocessed
-stream: with a tail-positioned analysis window (`analysis_window_origin: "tail"`) they are
-offset by that window. Uploads enroll from a temporary file that is deleted afterwards, so
+recording" instead of offering a dead control. Seconds are positions in the **original file**:
+whenever preprocessing crops the head — a tail-positioned analysis window
+(`analysis_window_origin: "tail"`, including the hard-filter tail window) — the crop offset
+is carried on the preprocessed stream and folded into the recorded ranges, so playback seeks
+the true file position. Uploads enroll from a temporary file that is deleted afterwards, so
 uploaded references carry no link and are not playable.
 
 The `data/enrollment` store (`paths.enrollment`) now only holds audio copied by versions

@@ -6,6 +6,7 @@ import pytest
 
 import sa_speaker.enrollment.service as service_module
 from sa_core.audio import AudioPreprocessor
+from sa_core.config.models import AudioConfig
 from sa_core.exceptions import (
     AudioSkippedError,
     EnrollmentValidationError,
@@ -162,8 +163,6 @@ def test_enrollment_cache_separates_channels_of_the_same_file(tmp_path, monkeypa
 
 
 def test_enrollment_fallback_honors_configured_mono_merge(tmp_path, monkeypatch):
-    from sa_core.config.models import AudioConfig
-
     sample_rate = 16_000
     left = np.zeros((2, sample_rate), dtype=np.float32)
     right = np.zeros((2, sample_rate), dtype=np.float32)
@@ -290,6 +289,92 @@ def test_successful_enrollment_updates_catalog_and_records_speech_segments(tmp_p
     assert len(references) == 1
     assert references[0].speech_segments == [[0.25, 0.75]]
     assert not (tmp_path / "stored").exists() or not list((tmp_path / "stored").rglob("*"))
+
+
+def test_enrollment_maps_cropped_segments_back_to_file_positions(tmp_path, monkeypatch):
+    """A tail analysis window crops the head; stored ranges stay file-relative.
+
+    A 4 s file cropped to its last 1 s starts 3 s into the file, so speech the
+    VAD places at stream time [0.25, 0.75] is file time [3.25, 3.75] —
+    playback seeks the original file, so the crop offset must be folded into
+    the recorded segments.
+    """
+    audio = AudioData(np.full((1, 64000), 0.1, dtype=np.float32), 16000)
+    repository = SpeakerRepository(tmp_path / "speakers.db")
+    vad = MagicMock()
+    vad.detect.return_value = [SpeechSegment(0.25, 0.75)]
+    embedder = MagicMock()
+    embedder.model_key = "unit_test"
+    embedder.embed.return_value = np.array([1.0, 0.0], dtype=np.float32)
+    service = EnrollmentService(
+        config=_enrollment_config(),
+        preprocessor=AudioPreprocessor(
+            AudioConfig(analysis_window_origin="tail", analysis_window_seconds=1.0)
+        ),
+        vad=vad,
+        embedder=embedder,
+        repository=repository,
+        search=MagicMock(),
+        audio_store=tmp_path / "stored",
+    )
+    source = tmp_path / "reference.wav"
+    source.write_bytes(b"reference-audio")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll("CUSTOMER_001", [source])
+
+    assert result.reference_count == 1
+    references = repository.list_references("unit_test", "CUSTOMER_001", active_only=False)
+    assert references[0].speech_segments == [[3.25, 3.75]]
+
+
+def test_spread_windows_and_crops_map_back_to_file_positions(tmp_path, monkeypatch):
+    """Each spread window's ranges carry the head-crop offset plus the window offset.
+
+    A tail-cropped 4 s file (offset 3 s) sampled in 0.5 s windows: a blip in
+    window 0 keeps the round-robin advancing, and the real speech at stream
+    [0.6, 0.9) falls in window 1 [0.5, 1.0) — file time [3.5, 4.0) — so the
+    recorded range must be [3.6, 3.9): both offsets folded in, not just the
+    crop. The blip itself is below the per-record minimum and never enrolls.
+    """
+    sample_rate = 16000
+    audio = AudioData(np.full((1, int(sample_rate * 4.0)), 0.1, dtype=np.float32), sample_rate)
+    repository = SpeakerRepository(tmp_path / "speakers.db")
+    vad = MagicMock()
+    vad.detect.return_value = [SpeechSegment(0.1, 0.14), SpeechSegment(0.6, 0.9)]
+    embedder = MagicMock()
+    embedder.model_key = "unit_test"
+    embedder.embed.return_value = np.array([1.0, 0.0], dtype=np.float32)
+    service = EnrollmentService(
+        config=EnrollmentConfig(
+            min_total_speech_seconds=0.1,
+            max_total_speech_seconds=10.0,
+            spread_sampling=True,
+            spread_window_seconds=0.5,
+            spread_per_file_seconds=10.0,
+            aggregation="multi_reference",
+            min_reference_speech_seconds=0.05,
+        ),
+        preprocessor=AudioPreprocessor(
+            AudioConfig(analysis_window_origin="tail", analysis_window_seconds=1.0)
+        ),
+        vad=vad,
+        embedder=embedder,
+        repository=repository,
+        search=MagicMock(),
+        audio_store=tmp_path / "stored",
+    )
+    files = [tmp_path / "call-a.wav", tmp_path / "call-b.wav"]
+    files[0].write_bytes(b"audio-a")
+    files[1].write_bytes(b"audio-b")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll("CUSTOMER_001", files)
+
+    references = repository.list_references("unit_test", "CUSTOMER_001", active_only=False)
+    assert result.reference_count == len(references) == 2
+    for reference in references:
+        assert reference.speech_segments == [[3.6, 3.9]]
 
 
 def test_spread_sampling_round_robins_long_files_up_to_budget(tmp_path, monkeypatch):

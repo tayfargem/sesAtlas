@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 
 import sa_speaker.enrollment.service as service_module
+from sa_core.audio import AudioPreprocessor
 from sa_core.config.models import AudioConfig
 from sa_core.exceptions import AudioSkippedError, EnrollmentValidationError
 from sa_core.types import (
@@ -308,6 +309,41 @@ def test_reregistration_reuses_existing_persona_ids(tmp_path, monkeypatch):
         references = repository.list_references("unit_test", speaker_id, active_only=False)
         assert len(references) == 2
         assert {item.recording_id for item in references} == {"544111"}
+
+
+def test_registration_maps_cropped_persona_segments_to_file_positions(tmp_path, monkeypatch):
+    """A tail analysis window crops the recording's head; persona ranges stay file-relative.
+
+    A 12 s recording cropped to its last 4 s starts 8 s into the file, so a
+    persona diarized at stream [0, 2) speaks at file [8, 10) — playback seeks
+    the original recording, so the crop offset must be folded into the
+    recorded segments.
+    """
+    repository = SpeakerRepository(tmp_path / "speakers.db")
+    audio = _audio(12.0)
+    service = EnrollmentService(
+        config=_config(),
+        preprocessor=AudioPreprocessor(
+            AudioConfig(analysis_window_origin="tail", analysis_window_seconds=4.0)
+        ),
+        vad=_FullStreamVad(),
+        embedder=_StubEmbedder(),
+        repository=repository,
+        search=MagicMock(),
+        audio_store=tmp_path / "stored",
+        diarizer=_two_persona_diarizer(4.0),
+    )
+    source = tmp_path / "544111.wav"
+    source.write_bytes(b"recording-bytes")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll_recording("544111", source, rebuild_index=False)
+
+    assert [item.speaker_id for item in result.personas] == ["544111_s1", "544111_s2"]
+    first = repository.list_references("unit_test", "544111_s1", active_only=False)
+    second = repository.list_references("unit_test", "544111_s2", active_only=False)
+    assert first[0].speech_segments[0] == [8.0, 10.0]
+    assert second[0].speech_segments[0] == [10.0, 12.0]
 
 
 def test_registration_records_each_personas_speech_segments(tmp_path, monkeypatch):

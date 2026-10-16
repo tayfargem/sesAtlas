@@ -114,6 +114,34 @@ def test_analysis_window_full_and_short_audio_are_noops(tone_factory):
     assert short.duration_seconds == pytest.approx(0.5)
 
 
+def test_crop_offsets_are_carried_onto_data_and_streams(tone_factory):
+    """A tail window crops the head, so timings must know where the stream starts.
+
+    A 0.5 s file cropped to its last 0.1 s begins 0.4 s into the file; head
+    windows, full windows and max-duration truncation keep the zero position.
+    The offset travels onto the AudioData and every AudioStream built from it,
+    so enrolment can record file-relative speech ranges and playback can seek
+    the original file to them.
+    """
+    audio = load_audio(tone_factory("tone.wav", 440, duration=0.5))
+    tail = AudioPreprocessor(
+        AudioConfig(analysis_window_origin="tail", analysis_window_seconds=0.1)
+    ).preprocess(audio)
+    assert tail.origin_seconds == pytest.approx(0.4)
+    streams = AudioPreprocessor(AudioConfig()).streams(tail)
+    assert all(stream.origin_seconds == pytest.approx(0.4) for stream in streams)
+
+    head = AudioPreprocessor(
+        AudioConfig(analysis_window_origin="head", analysis_window_seconds=0.1)
+    ).preprocess(audio)
+    assert head.origin_seconds == 0.0
+
+    truncated = AudioPreprocessor(
+        AudioConfig(max_duration_seconds=0.1, over_duration_policy="truncate")
+    ).preprocess(audio)
+    assert truncated.origin_seconds == 0.0
+
+
 def test_tail_window_overrides_max_duration_reject(tone_factory):
     audio = load_audio(tone_factory("long.wav", 440, duration=0.5))
     processed = AudioPreprocessor(
