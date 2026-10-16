@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.106.4] - 2026-10-16
+
+- docs: Retire superseded session reports and the delivered frontend cleanup plan. The three session audit reports and plan.md are historical records, not open plans; their findings live in ISSUES.md/OPTIMIZATIONS.md and the delivered UI work is recorded in ui-standard.md and api-and-ui.md. SESSION_AUDITS_CLEANUP.md keeps the surviving verification record, and the last Turkish plan (two-speaker-diarization-matching-speed.md) is translated to English.
+
 ## [0.106.3] - 2026-10-16
 
 - docs: Add the GUI and implementation refinement plan from the 0.106.1 audit. Records the audit findings that survive 0.104-0.106 (record-name redundancy, duplicated template and router logic, stale i18n keys, decision-gated dead code), what this commit series delivers immediately, and the remaining phases tracked in TODO.md.
