@@ -1,6 +1,6 @@
 # UI standard — as built
 
-Status verified: 0.103.0 working tree (2026-10-15)
+Status verified: 0.106.2 working tree (2026-10-16)
 
 **Status:** this is the governing UI document. The operator/admin UI described here is
 implemented and live; this file records the rules it must keep obeying, not a proposal.
@@ -229,7 +229,7 @@ packaged assets are present and the retired Python presentation modules are abse
 presentation items: benchmark execution controls beyond history, detail and re-running
 a stored configuration (the UI manages those three only), browser session-cookie
 authentication and role enforcement (the existing bearer API behaviour is unchanged),
-TTS implementation, and broader API/service decomposition.
+and broader API/service decomposition.
 
 ## 9. Related documents
 

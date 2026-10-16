@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.106.0 working tree (2026-10-16)
+Status verified: 0.106.2 working tree (2026-10-16)
 
 ## Persistent background jobs
 
@@ -13,7 +13,7 @@ cancelled jobs report `cancelled`, failed jobs `failed`. Audio, embedding and id
 are never written to the snapshot.
 
 Several jobs run at once. One catalog *writer* (a benchmark or an enrollment job) may be
-active at a time, alongside up to `api.max_concurrent_jobs` *shared* one-shot jobs
+active at a time, alongside up to `api.max_concurrent_jobs` (default 5) *shared* one-shot jobs
 (single-file analysis, TTS, STT). A second writer is refused with `409 JOB_BUSY`; a shared
 job beyond the cap with `429 TOO_MANY_JOBS`. The legacy `GET /v1/jobs/active` reports the
 primary job (the writer when one runs, else the newest); `GET /v1/jobs/active/all` lists
@@ -121,17 +121,19 @@ pinned CDN links; there is no build step.
 ### Left sidebar
 
 Primary navigation is a vertical left panel between header and content, generated from the
-`_NAV_ITEMS` dictionary in `ui.py` so the panel and routes cannot drift apart. Ten entries;
+`_NAV_ITEMS` dictionary in `ui.py` so the panel and routes cannot drift apart. Twelve entries;
 every row shows an inline SVG icon plus a text label. The shell is a two-column CSS grid;
 below `900px` it collapses to one column with the panel as a horizontal strip.
 
 | Panel entry | Target |
 |---|---|
-| Workspace / Sources / Enroll / Analyze / Jobs / Catalog / Management | the `/ui/...` screens |
+| Workspace / Sources / Enroll / Analyze / Jobs / Catalog | the `/ui/...` screens |
 | Source analysis | `/ui/source-analysis` |
 | Speech-to-text | `/ui/analyze?operation=transcribe` |
 | Text-to-speech | `/ui/tts` |
 | Emotion | `/ui/analyze?operation=emotion` |
+| Benchmark | `/ui/admin/benchmarks` |
+| Management | `/ui/admin/settings` |
 
 Speech-to-text and Emotion are **operations** without their own screen; they deep-link to the
 `operation` field of the analysis form, so their `active_page` values (`stt`, `emotion`)
@@ -274,6 +276,8 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `POST /v1/enrollment` | Creates/replaces a profile from multiple references. `mode=newPerson` uses the given name as the display name and generates a unique `slug-xxxx` id; the default `existing` appends. |
 | `POST /v1/enrollment/batch` | Creates/replaces multiple profiles from a folder layout or a CSV mapping. |
 | `POST /v1/enrollment/recording` | Diarizes one recording and enrolls every speaker as a separate persona (multipart `audio_file`; optional `recording_id`, `display_name`). Persona ids are `{recording-id}_s1/_s2/…` (single speaker → the plain id). Re-runs append to the same ids; id collisions fall back to a `-xxxx` suffix. CLI: `register-recording`. |
+| `POST /v1/enrollment/gsm-analyze` | Analyzes a GSM phone-folder archive (`directory`, optional `csvOutput`); without `csvOutput` the report lands under `paths.reports` as `gsm-analysis-<timestamp>-<id>.csv`. Subject to `api.allowed_data_roots`. |
+| `POST /v1/enrollment/gsm-enroll` | Enrolls a GSM phone-folder archive (`directory`, optional `phoneNumbers` selection); the customer channel is enrolled by default, and `split: true` diarizes instead of using direction channels. Subject to `api.allowed_data_roots`. |
 | `DELETE /v1/speakers/{id}` | Soft-delete and index rebuild. Gated like the other catalog mutations (`?acceptBenchmarkRisk=true`). |
 | `POST /v1/speakers/bulk` | `{action: "delete"\|"restore", speakerIds: [...]}` — one call, one index rebuild; 404 for missing ids. |
 | `POST /v1/speakers/merge` | Moves the source's references into the target (byte-identical audio dropped), recomputes the affected centroids and removes the source id. Gated: `409 BENCHMARK_ACTIVE` while a benchmark runs unless the body carries `acceptBenchmarkRisk: true` (pause → merge → resume); `409 CATALOG_BUSY` while an enrollment runs. |
@@ -296,6 +300,8 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `DELETE /v1/benchmarks/{id}` | Moves the run record into the history folder's `trash/`. |
 | `POST /v1/benchmarks/{id}/undelete` | Restores a run record from trash. |
 | `POST /v1/benchmarks/run` | Runs the test on the selected dataset with temporary metric/threshold overrides. CSV datasets run every manifest row exactly once (`testRuns`/`warmupRuns` ignored, warmup forced to 0); only `datasetPath=__builtin_smoke__` still reads them (default 0/4). |
+| `GET /v1/jobs` | Durable job records for the history screen, newest first. |
+| `GET /v1/jobs/{jobId}` | One durable job record; the result view reads this. |
 | `GET /v1/jobs/active` | Live snapshot of the primary running job (`{"active":false}` when idle): the catalog writer when one runs, else the newest job. `state` = `running\|paused\|cancelled`, `phase` = `upload`/`enroll`/`analyze` (the counted unit), `controllable` = checkpoints are taken, so pause/stop can take effect; playable records carry `currentAudioUrl`; `jobClass` = `writer`\|`shared`. |
 | `GET /v1/jobs/active/all` | Every running job in the same snapshot shape (`{"active":bool,"jobs":[…]}`, writer first). |
 | `GET /v1/audit/decisions` | Newest identity-decision records, newest first (`?limit=`, default 50). Empty when `api.decision_audit` is off. |
@@ -370,8 +376,8 @@ child is recycled when the configuration changes, after
 that cannot spawn a child process use `api.inference_executor=inline` with identical
 responses.
 **Residual risk:** enrollment and the live stream are not isolated. `/v1/enrollment`,
-`/v1/enrollment/recording`, the GSM enrollment endpoints, the WebSocket emotion branch and
-`/v1/stream` run VAD + embedding
+`/v1/enrollment/recording`, `/v1/process/enroll`, the GSM enrollment endpoints, the WebSocket
+emotion branch and `/v1/stream` run VAD + embedding
 in-process, so a native crash (segmentation fault, CUDA abort) during these operations
 takes down the API worker itself instead of a replaceable child — the original
 `ERR_EMPTY_RESPONSE` scenario is still reachable through these routes. Run the service

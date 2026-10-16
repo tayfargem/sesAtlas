@@ -8,7 +8,6 @@ When an item is done, remove it in the same commit.
       WS emotion, `/v1/stream`) through the inference executor so a native crash cannot
       take down the API worker.
 - [ ] Compact the advanced settings form and add a field filter.
-- [ ] Review DeepSeek feedback.
 - [ ] Stop mutating the shared configuration at the composition root (`state.apply`).
 - [ ] Decide the fate of the pre-existing dead code (`sa_stt/types.py`, `_top_indices`, `HUMAN_TAG`/`ROBOT_TAG`, unreachable guards, the legacy `float` union in `SpeakerVerifier`, plus the
       members listed in [refinement-gui-dedup.md](refinement-gui-dedup.md) Phase 4).

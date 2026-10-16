@@ -1,6 +1,6 @@
 # Similarity scoring and vector search
 
-Status verified: 0.103.7 working tree (2026-10-16)
+Status verified: 0.106.2 working tree (2026-10-16)
 
 ## Cosine similarity
 
@@ -245,7 +245,7 @@ These settings are included in the calibration fingerprint.
 `scripts/calibrate_threshold.py` writes `paths.calibration` (default
 `data/calibration/matching.json`) from a `left_path,right_path,is_same` trials CSV at a
 target FAR: per-metric EER and target-FAR thresholds, plus a fingerprint of the scoring
-configuration (`calibration_scope`, scoring version 2 — windowing, evidence weights, simhash
+configuration (`calibration_scope`, scoring version 3 — windowing, evidence weights, simhash
 parameters, rerank depth, calibration profiles).
 
 At engine startup `apply_calibration` (`sa_speaker/calibration.py`) loads this artifact: when
@@ -275,7 +275,10 @@ simply skips the application.
 - **Mahalanobis / metric learning:** a learned distance for the domain; overfit risk on a
   poor split.
 - **Cohort normalization (Z/T/S-norm):** normalizes the score against cohort speakers; adds
-  catalog and compute cost.
+  catalog and compute cost. It is not a separate runtime scorer here: the cohort
+  (S-norm) scope already feeds the threshold-calibration fingerprint, which is why the
+  artifact's `scoringVersion` moved to 3 when S-norm entered the calibration scope in 0.99.0
+  (see "FAISS backend"). A runtime Z/T/S-norm scorer remains an alternative.
 - **Calibrated probability:** produced with logistic regression on a separate calibration
   set. Mapping raw cosine directly to a probability is not correct.
 

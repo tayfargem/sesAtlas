@@ -1,6 +1,6 @@
 # Acoustic emotion analysis (SER)
 
-Status verified: 0.91.1 working tree (2026-10-03)
+Status verified: 0.106.2 working tree (2026-10-16)
 
 ## Implemented method
 
@@ -67,7 +67,7 @@ window when the stream has at least `emotion.min_speech_seconds` (default 1 s) o
 ```powershell
 python scripts/download_ser_samples.py
 python -m sa_app.cli.main --config config/base.yaml `
-  --set app.mode=emotion --set embedding.provider=fake --set search.enabled=false `
+  --set embedding.provider=fake --set search.enabled=false `
   ser-benchmark --manifest data/ser-smoke/manifest.csv --output reports/ser-smoke.json
 ```
 

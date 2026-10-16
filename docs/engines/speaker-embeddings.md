@@ -1,6 +1,6 @@
 # Speaker features and embedding models
 
-Status verified: 0.91.1 working tree (2026-10-03)
+Status verified: 0.106.2 working tree (2026-10-16)
 
 ## How is the "speaker character" extracted?
 
@@ -60,7 +60,8 @@ norm. The dimension is never hard-coded.
 1. VAD or diarization determines the speech segments.
 2. Segments below `embedding.min_segment_seconds` are dropped.
 3. Every usable segment is embedded separately and L2-normalized.
-4. With `duration_weighted_centroid`, longer segments carry more weight.
+4. With the default `embedding.segment_aggregation: duration_weighted_centroid`, longer
+   segments carry more weight (`centroid` is the unweighted alternative).
 5. The mean centroid is L2-normalized again.
 
 Enrollment applies two-level aggregation: segments within one reference are merged with
