@@ -42,21 +42,15 @@ targeted regression guards listed above).
 
 ## Report files
 
-The three session reports moved here from the repository root / `docs/`:
-
-- [session-1-verification.md](session-1-verification.md) — parallel execution & test coverage
-- [session-2-bug-security-scan.md](session-2-bug-security-scan.md) — repository-wide bug & security scan
-- [session-3-optimization.md](session-3-optimization.md) — optimization, bottlenecks & pipeline design
-
-They are historical session records, not open plans: the authoritative per-finding log is
-[`ISSUES.md`](../../ISSUES.md) and the optimization log is
-[`OPTIMIZATIONS.md`](../../OPTIMIZATIONS.md). Note the reports predate the repository move —
-their internal links point at the old `c:/Users/topas/Desktop/voiceProject` checkout and at
-`docs/sXr.md` paths that no longer exist; the file locations above are canonical.
+The three session reports (Session 1 — parallel execution & test coverage; Session 2 —
+repository-wide bug & security scan; Session 3 — optimization, bottlenecks & pipeline design)
+were verified here against the source and then retired. They were historical records, not open
+plans, and they predated the repository move — their internal links pointed at the old
+`c:/Users/topas/Desktop/voiceProject` checkout and at `docs/sXr.md` paths that no longer exist.
+The findings now live in the per-finding log [`ISSUES.md`](../../ISSUES.md) and the optimization
+log [`OPTIMIZATIONS.md`](../../OPTIMIZATIONS.md); this file is the surviving verification record.
 
 ## Residual observations (no action taken)
 
 - `ui.py:3091` `elif "allow_local_file_dialog" in form:` is effectively unreachable for the
   real admin form (which always posts `max_upload_bytes`); left as defensive pre-existing code.
-- The session reports' internal file links are stale (old machine paths, pre-move `docs/`
-  locations) — historical records, not corrected.
