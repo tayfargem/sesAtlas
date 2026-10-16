@@ -274,6 +274,48 @@ def test_linked_reference_audio_is_playable(
         assert played.headers["accept-ranges"] == "bytes"
 
 
+def test_linked_reference_playback_seeks_the_cropped_window(
+    monkeypatch, tmp_path, demo_config, tone_factory
+) -> None:
+    """A tail analysis window crops the head; play buttons seek the true file position.
+
+    A 2 s recording analyzed in its last 1 s has its speech at stream [0, 1),
+    which is file [1, 2): the button must seek to 1.0, not 0.0, so playback
+    lands where the speech actually is in the original library file.
+    """
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "cropped-dataset"
+    for speaker_id in ("A", "B"):
+        (dataset / speaker_id).mkdir(parents=True)
+        tone_factory(f"{speaker_id}.wav", 300, duration=2.0).replace(
+            dataset / speaker_id / "call.wav"
+        )
+    demo_config.audio.analysis_window_origin = "tail"
+    demo_config.audio.analysis_window_seconds = 1.0
+    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config.enrollment.min_total_speech_seconds = 0.1
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Cropped", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
+        for speaker_id in ("A", "B"):
+            enrolled = client.post(
+                f"/v1/data-sources/{added['id']}/enroll",
+                json={"selection": "selected", "speakerIds": [speaker_id]},
+            )
+            assert enrolled.status_code == 200, enrolled.text
+
+        card = _duplicates_card(client.get("/ui/catalog?duplicates=1").text)
+        buttons = re.findall(r'data-speaker-play[^>]*data-audio-src="([^"]+)"', card)
+        assert len(buttons) == 2, "both sides of the match need a player"
+        # The crop offset is folded into the recorded range: the reference's
+        # speech is the second half of the original file.
+        seeks = re.findall(r'data-seek="([^"]+)"', card)
+        assert seeks == ["1.0", "1.0"]
+        assert 'data-end="2.0"' in card
+
+
 def test_audio_without_a_linked_source_is_stated_rather_than_offered(
     demo_config, tone_factory
 ) -> None:

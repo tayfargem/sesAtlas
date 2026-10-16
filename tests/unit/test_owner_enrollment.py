@@ -12,6 +12,8 @@ import numpy as np
 import pytest
 
 import sa_speaker.enrollment.service as service_module
+from sa_core.audio import AudioPreprocessor
+from sa_core.config.models import AudioConfig
 from sa_core.exceptions import EnrollmentValidationError
 from sa_core.types import AudioData, AudioStream, DiarizedSegment, SpeechSegment
 from sa_speaker.config import EnrollmentConfig
@@ -216,6 +218,44 @@ def test_owner_folder_records_the_owners_speech_segments(tmp_path, monkeypatch):
         assert 0.0 <= start < end <= 8.0
     # No audio is copied anywhere.
     assert not service.audio_store.exists() or not any(service.audio_store.rglob("*.wav"))
+
+
+def test_owner_folder_maps_cropped_segments_to_file_positions(tmp_path, monkeypatch):
+    """A tail analysis window crops each recording's head; owner ranges stay file-relative.
+
+    An 8 s recording cropped to its last 2 s starts 6 s into the file, so
+    owner speech diarized across the whole cropped stream is file [6, 8) —
+    playback seeks the original library file, so the crop offset must be
+    folded into the recorded segments.
+    """
+    repository = SpeakerRepository(tmp_path / "speakers.db")
+    service = EnrollmentService(
+        config=_config(min_total=1.0, persona_minimum=1.0),
+        preprocessor=AudioPreprocessor(
+            AudioConfig(analysis_window_origin="tail", analysis_window_seconds=2.0)
+        ),
+        vad=_FullStreamVad(),
+        embedder=_PolarityEmbedder(),
+        repository=repository,
+        search=MagicMock(),
+        audio_store=tmp_path / "stored",
+        diarizer=_MixedDiarizer(),
+    )
+    audio_a = _write(tmp_path / "ownerA" / "a.wav", b"a-bytes")
+    audio_b = _write(tmp_path / "ownerA" / "b.wav", b"b-bytes")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: _positive())
+
+    report = service.enroll_owner_recordings(
+        "ownerA",
+        [("ownerA/a.wav", audio_a), ("ownerA/b.wav", audio_b)],
+        rebuild_index=False,
+    )
+
+    assert report.status == "ENROLLED"
+    references = repository.list_references("unit_test", "ownerA", active_only=False)
+    assert len(references) == 2
+    for reference in references:
+        assert reference.speech_segments == [[6.0, 8.0]]
 
 
 def test_owner_folder_below_minimum_speech_is_skipped(tmp_path, monkeypatch):

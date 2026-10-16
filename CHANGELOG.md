@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.106.1] - 2026-10-16
+
+- fix: Map cropped reference speech ranges back to original file positions. A tail-positioned analysis window (including the hard-filter tail window) crops the head of a recording, so the speech seconds stored on a reference were stream-relative and playback seeked the wrong position in the original library file. The crop offset is now carried on the preprocessed AudioData and every AudioStream built from it, preserved across the enrollment service's slices (spread-sampling windows add their own window offset, the total-speech budget truncation keeps it), and folded into the recorded speech_segments of all three enrollment paths, so play buttons seek the exact original-file seconds. Proven by regression tests at the preprocessor, all three enrollment flows, and an end-to-end duplicates-card test asserting data-seek reflects the crop.
+
 ## [0.106.0] - 2026-10-16
 
 - feat: Re-run finished JSON API jobs from their stored launch configuration. Every durable JSON API launch stores its request values (marked via: api in the job snapshot), and POST /v1/jobs/{jobId}/rerun replays a finished one: the stored payload is re-validated through typed per-endpoint models in sa_app.api.job_configs and every original boundary check (payload validation, source existence, entry resolution, path allowlist, benchmark dataset resolution) runs synchronously before a fresh background job is queued; 202 returns the new job snapshot and the replay reports through its durable result. The operator UI shares the replay machinery (sa_app.api.reruns): its job cards re-run API launches wherever they can replay and take source-enrollment and benchmark launches back into their forms via ?edit=, while upload launches are offered neither action. GSM phone-folder enrollment moved into workflows.run_gsm_enroll and the benchmark entry points share begin_benchmark_job, so a stored configuration cannot drift from the launch parameters.

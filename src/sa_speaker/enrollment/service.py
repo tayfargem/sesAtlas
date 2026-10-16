@@ -91,8 +91,9 @@ def _segment_ranges(segments: Sequence[SpeechSegment], offset: float = 0.0) -> l
     """Speech ranges as ``[start, end]`` second pairs, shifted by ``offset``.
 
     Playback seeks the original source file to these positions instead of the
-    service keeping a copy of the audio. ``offset`` is the position of the
-    embedded stream inside the file (non-zero with spread sampling).
+    service keeping a copy of the audio. ``offset`` is where the embedded
+    stream starts inside the file: the preprocessing head-crop plus, for
+    spread sampling, the window position.
     """
     return [
         [round(item.start_seconds + offset, 3), round(item.end_seconds + offset, 3)]
@@ -172,6 +173,7 @@ class EnrollmentService:
                 np.ascontiguousarray(audio.samples[channel_index], dtype=np.float32),
                 audio.sample_rate,
                 channel_index,
+                origin_seconds=audio.origin_seconds,
             )
         streams = self.preprocessor.streams(audio)
         if len(streams) == 1:
@@ -268,7 +270,6 @@ class EnrollmentService:
                     "speech_seconds": sum(item.duration_seconds for item in segments),
                     "channel_index": channel_index,
                     "recording_id": recording_id,
-                    "time_offset": 0.0,
                 }
             return
 
@@ -333,6 +334,9 @@ class EnrollmentService:
                     stream.samples[limit0:limit1],
                     stream.sample_rate,
                     stream.source_channel,
+                    # The slice starts at w0 inside the (possibly head-cropped)
+                    # stream, so the window's file position is both offsets.
+                    origin_seconds=stream.origin_seconds + w0,
                 )
                 progress = True
                 yield {
@@ -342,7 +346,6 @@ class EnrollmentService:
                     "speech_seconds": sum(item.duration_seconds for item in selected),
                     "channel_index": channel_index,
                     "recording_id": recording_id,
-                    "time_offset": w0,
                 }
             if not progress:
                 break
@@ -636,7 +639,7 @@ class EnrollmentService:
                     "snr_db": 0.0,
                     "clipping_ratio": clipping_ratio,
                     "audio_hash": audio_hash,
-                    "speech_segments": _segment_ranges(segments),
+                    "speech_segments": _segment_ranges(segments, stream.origin_seconds),
                 }
             )
             items.append(
@@ -846,7 +849,7 @@ class EnrollmentService:
                         "activity_ratio": activity_ratio,
                         "clipping_ratio": clipping_ratio,
                         "audio_hash": audio_hash,
-                        "speech_segments": _segment_ranges(segments),
+                        "speech_segments": _segment_ranges(segments, stream.origin_seconds),
                     }
                 )
                 file_indexes.append(file_index)
@@ -1065,6 +1068,8 @@ class EnrollmentService:
                     stream.samples[:limit_frames],
                     stream.sample_rate,
                     stream.source_channel,
+                    # A head slice: the stream still starts where it did.
+                    origin_seconds=stream.origin_seconds,
                 )
                 segments = self.vad.detect(stream)
                 speech_seconds = sum(item.duration_seconds for item in segments)
@@ -1140,12 +1145,10 @@ class EnrollmentService:
                     "audio_hash": audio_hash,
                     "channel_index": channel_index or 0,
                     "recording_id": recording_id,
-                    # File-relative speech ranges: spread sampling yields
-                    # window-relative segments, so the window offset is folded in
-                    # here to keep playback seek positions true.
-                    "speech_segments": _segment_ranges(
-                        segments, float(sample.get("time_offset") or 0.0)
-                    ),
+                    # File-relative speech ranges: the stream's origin carries
+                    # any preprocessing head-crop and the spread-sampling
+                    # window offset, keeping playback seek positions true.
+                    "speech_segments": _segment_ranges(segments, stream.origin_seconds),
                 }
             )
             total_speech_seconds += speech_seconds
