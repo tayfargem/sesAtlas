@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.103.3] - 2026-10-16
+
+- docs: Relocate the session audit reports under docs/plans with a verification record. Move s1r/s2r/s3r into docs/plans as historical session records, index them in the plans README, and add SESSION_AUDITS_CLEANUP.md recording the 2026-10-16 re-verification of every Session 1-3 finding against 0.103.2: all fixes are present in code (landed in 0.97.3 and later) and the unit suite passes 899 tests, so no code changes were needed.
+
 ## [0.103.2] - 2026-10-15
 
 - fix: Keep the job card polling after the SSE fallback's first swap. The polling fallback armed hx-trigger load delay:1s, but htmx fires a load trigger only for nodes it has never initialized, and every card swapped in by a poll response is initialized by that very swap. A dropped event stream (for example the 600-iteration cap on a long enrollment run) therefore polled at most once and froze the card at its last state until a manual reload, which is exactly the reported enroll card stuck at 0/49 that only showed the completed result after refreshing. The fallback now arms every 1s, which re-arms on each swapped card and stops itself when the terminal card, or a healthy stream on a fresh card, takes over. Regression guard test_job_progress_polling_fallback_keeps_updating_a_slow_job, which freezes at the old behaviour.

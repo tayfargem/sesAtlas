@@ -13,6 +13,10 @@ reasoning.
 |---|---|---|
 | [multi-job-scheduling.md](multi-job-scheduling.md) | Concurrent long + one-shot jobs, warm-worker pool, catalog-mutation gating | Delivered in 0.102.0; kept as the decision record |
 | [issues.md](issues.md) | Documentation claims that the repository does not satisfy; each needs an owner decision | Open |
+| [SESSION_AUDITS_CLEANUP.md](SESSION_AUDITS_CLEANUP.md) | 2026-10-16 re-verification of every Session 1–3 audit finding against 0.103.2 | All findings fixed/documented; verification record |
+| [session-1-verification.md](session-1-verification.md) | Session 1 report — parallel execution & test coverage | Historical record; superseded by `ISSUES.md` |
+| [session-2-bug-security-scan.md](session-2-bug-security-scan.md) | Session 2 report — repository-wide bug & security scan | Historical record; superseded by `ISSUES.md` |
+| [session-3-optimization.md](session-3-optimization.md) | Session 3 report — optimization & pipeline design | Historical record; superseded by `OPTIMIZATIONS.md` |
 
 Plans record intent and reasoning, not shipped behaviour. When a plan is executed, move what
 became true into the matching cluster document and delete the plan. `revizeUI.md` (the rejected
