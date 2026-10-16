@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.109.0] - 2026-10-16
+
+- feat: add pooled thread-safe Silero VAD and Sherpa-ONNX diarizer with CUDA support. Pool Silero VAD and Sherpa-ONNX diarization pipelines across concurrent worker threads to eliminate RNN state and clustering lock contention, and enable CUDA execution providers when available.
+
 ## [0.108.0] - 2026-10-16
 
 - feat: render all active concurrent jobs in UI and expose concurrency settings. Update /ui/jobs, /ui/enroll, and /ui/analyze to render all active concurrent jobs via display_jobs and region_jobs, and expose max_concurrent_jobs, max_writer_jobs, and intra_job_workers in /ui/admin/settings.

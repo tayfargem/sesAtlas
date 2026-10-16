@@ -533,8 +533,10 @@ def create_speaker_engine(
             profile_mode=config.enrollment.aggregation,
             rebuild_on_mismatch=rebuild_search_index_on_mismatch,
         )
-        vad = create_vad(config.vad)
-        diarizer = create_diarizer(config.diarization, config.paths.models)
+        vad = create_vad(config.vad, device=config.embedding.device)
+        diarizer = create_diarizer(
+            config.diarization, config.paths.models, device=config.embedding.device
+        )
         identifier = SpeakerIdentifier(
             search,
             config.identification,
