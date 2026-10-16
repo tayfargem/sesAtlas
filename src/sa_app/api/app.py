@@ -146,7 +146,11 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
         retention=selected.api.job_history_retention,
     )
     job_store.fail_orphans("Job was interrupted by an application restart")
-    job_manager = JobManager(job_store, max_shared_jobs=selected.api.max_concurrent_jobs)
+    job_manager = JobManager(
+        job_store,
+        max_shared_jobs=selected.api.max_concurrent_jobs,
+        max_writer_jobs=selected.api.max_writer_jobs,
+    )
     catalog_gate = CatalogGate(
         job_manager,
         maintenance_timeout_seconds=selected.api.catalog_maintenance_timeout_seconds,
@@ -160,6 +164,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
+        job_manager.shutdown()
         playback.sweep()
         playback.close()
         state.close()

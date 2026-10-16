@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.107.0] - 2026-10-16
+
+- feat: add multi-writer job capacity and concurrency config. Allow configurable concurrent writer jobs (max_writer_jobs) and intra-job worker pools alongside multi-writer catalog gating and phase 2 execution plan.
+
 ## [0.106.2] - 2026-10-16
 
 - docs: Correct the make coverage description and add a failure-reporting rule. CONTRIBUTING no longer claims make coverage runs only unit tests: it names the deterministic integration files in TEST_TARGETS and notes that test_faiss_parity is importorskip-gated. AGENTS scopes the immutable-configuration rule to in-process state so it does not contradict the .gui-local.json operator path, adds rule 8 requiring skipped and failing gates to be reported by name, points at lessons-learned, and reflows the session-start paragraph.
