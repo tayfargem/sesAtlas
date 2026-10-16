@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.104.0] - 2026-10-16
+
+- feat: Label prefilled edit forms with the job they came from. Analyze, enroll and benchmark forms opened through ?edit={jobId} render a notice naming the source job, linking to it and offering a fresh-form escape, so a prefilled form is never mistaken for a new one.
+
 ## [0.103.9] - 2026-10-16
 
 - docs: Align the scoring-version documentation with the 0.99.0 calibration bump. calibration.SCORING_VERSION was raised to 3 when S-norm cohort normalization changed the calibration scope, so both counters now read 3; similarity-and-search.md still documented the calibration artifact as scoringVersion 2. State the aligned value, note that pre-0.99.0 artifacts carry 2 and are re-calibrated, refresh the verification stamp, and remove the resolved entry from docs/plans/issues.md per its same-commit removal policy.

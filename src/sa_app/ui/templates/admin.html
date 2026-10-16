@@ -38,6 +38,7 @@
 {% elif admin_section == 'advanced' %}
   {% include "partials/admin_advanced_form.html" %}
 {% elif admin_section == 'benchmarks' %}
+  {% include "partials/edit_context.html" %}
   <section class="card">
     <div class="card-heading"><div><p class="eyebrow">{{ t('adm.new_run') }}</p><h2>{{ t('adm.bench.start_title') }}</h2></div></div>
     <form method="post" action="/ui/admin/benchmarks/run" class="stack-form workflow-form"

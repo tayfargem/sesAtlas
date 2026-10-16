@@ -1304,6 +1304,7 @@ def _admin_page(
         # The stored configuration of the job named by ``?edit=``, so the form
         # opens with the dataset and settings the previous run used.
         context["benchmark_prefill"] = prefill
+        context["edit_job_id"] = _edit_job_id(request, prefill)
     elif section == "system":
         system, system_error = _system_snapshot(request)
         context["system_status"] = system
@@ -1507,6 +1508,7 @@ def _enroll_page(
             # The stored configuration of the job named by ``?edit=``, so the
             # form opens with the scope the previous run used.
             "enroll_prefill": prefill,
+            "edit_job_id": _edit_job_id(request, prefill),
         },
         status_code=status_code,
     )
@@ -1643,6 +1645,17 @@ def _job_prefill(request: Request, kind: str) -> Any:
         return None
 
 
+def _edit_job_id(request: Request, prefill: Any) -> str:
+    """The id ``?edit=`` named, when it resolved into a prefill.
+
+    ``_job_prefill`` only returns a configuration for a finished job of the
+    matching kind, so a non-empty prefill means the raw parameter is that
+    job's id; without one the form renders no edit banner at all.
+    """
+
+    return request.query_params.get("edit", "").strip() if prefill else ""
+
+
 def _source_list_context(request: Request) -> dict[str, Any]:
     return {
         "request": request,
@@ -1760,6 +1773,7 @@ def _analyze_page(
             # The stored configuration of the job named by ``?edit=``, so the
             # form opens with the file and parameters the previous run used.
             "analysis_prefill": prefill,
+            "edit_job_id": _edit_job_id(request, prefill),
             # The job the operator last started, so the result renders on this
             # page instead of sending them to /ui/jobs: running one operation is
             # usually a step in a series on the same recording.

@@ -278,6 +278,15 @@ def test_edit_prefill_renders_the_stored_analysis_configuration(demo_config, tmp
         assert re.search(r'<option value="hybrid" selected', page.text)
         assert re.search(r'id="op-process"[^>]*checked', page.text)
 
+        # The prefilled form names the job it is editing and offers the way
+        # back to an empty form; a form without a resolved edit shows neither.
+        banner = re.search(r'<div class="notice edit-context"[^>]*>.*?</div>', page.text, re.S)
+        assert banner
+        assert f'href="/ui/jobs?job={job_id}#job-panel"' in banner.group(0)
+        assert 'href="/ui/analyze"' in banner.group(0)
+        fresh = client.get(f"/ui/analyze?source={source_id}")
+        assert "notice edit-context" not in fresh.text
+
         # An edit link that names another kind's job is ignored rather than
         # half-filling the form.
         client.app.state.job_store.save(
@@ -289,6 +298,7 @@ def test_edit_prefill_renders_the_stored_analysis_configuration(demo_config, tmp
         ignored = client.get("/ui/analyze?edit=stray-job")
         assert ignored.status_code == 200
         assert '<option value="hybrid" selected' not in ignored.text
+        assert "notice edit-context" not in ignored.text
 
 
 def test_edit_prefill_renders_the_stored_enrollment_scope(demo_config, tmp_path):
@@ -305,6 +315,10 @@ def test_edit_prefill_renders_the_stored_enrollment_scope(demo_config, tmp_path)
         assert page.status_code == 200
         assert 'value="selected" checked' in page.text
         assert re.search(r'name="speaker_ids" value="alice" checked', page.text)
+        banner = re.search(r'<div class="notice edit-context"[^>]*>.*?</div>', page.text, re.S)
+        assert banner
+        assert f'href="/ui/jobs?job={job_id}#job-panel"' in banner.group(0)
+        assert 'href="/ui/enroll"' in banner.group(0)
 
 
 def test_edit_prefill_renders_the_stored_benchmark_options(demo_config):
@@ -334,3 +348,7 @@ def test_edit_prefill_renders_the_stored_benchmark_options(demo_config):
         assert 'value="0.42"' in page.text
         assert 'id="scope-sample" name="mode" value="sample" checked' in page.text
         assert re.search(r'name="limit_value"[^>]*value="3"', page.text)
+        banner = re.search(r'<div class="notice edit-context"[^>]*>.*?</div>', page.text, re.S)
+        assert banner
+        assert 'href="/ui/jobs?job=bench-edit#job-panel"' in banner.group(0)
+        assert 'href="/ui/admin/benchmarks"' in banner.group(0)

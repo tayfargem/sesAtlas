@@ -1306,6 +1306,11 @@ CATALOG: dict[str, dict[str, str]] = {
     "job.config": {"tr": "Çalıştırma yapılandırması", "en": "Run configuration"},
     "job.rerun": {"tr": "Yeniden çalıştır", "en": "Run again"},
     "job.edit_run": {"tr": "Düzenle ve çalıştır", "en": "Edit and run"},
+    "edit.banner": {
+        "tr": "Form, şu işin kayıtlı yapılandırmasıyla önceden dolduruldu:",
+        "en": "This form is prefilled from the saved configuration of job:",
+    },
+    "edit.start_fresh": {"tr": "Boş form ile devam et", "en": "Start with a fresh form"},
     "job.results_soon": {
         "tr": "Sonuç hazırlanıyor; iş bitince bu kart güncellenir.",
         "en": "Preparing the result; this card updates when the job finishes.",
