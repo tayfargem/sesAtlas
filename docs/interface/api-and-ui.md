@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.103.0 working tree (2026-10-15)
+Status verified: 0.104.0 working tree (2026-10-16)
 
 ## Persistent background jobs
 
@@ -76,8 +76,10 @@ A finished job with a stored configuration can be re-run as-is through
 (`sa_app.api.job_configs`) and the same source/speaker checks the form applies before
 queueing a fresh job, or edited through `?edit={jobId}` on the originating screen
 (`/ui/analyze`, `/ui/enroll`, `/ui/admin/benchmarks`), which reopens that form
-pre-filled. An edit link that names a missing, mismatched or invalid job is ignored
-and the form renders fresh. Running and paused jobs show their configuration
+pre-filled and labels itself: a notice names the job being edited, links to it and
+offers a fresh form, so a prefilled form is never mistaken for a new one. An edit
+link that names a missing, mismatched or invalid job is ignored and the form
+renders fresh. Running and paused jobs show their configuration
 read-only, because their worker is still live; a re-run that would collide with the
 writer slot is refused with the existing busy error.
 
