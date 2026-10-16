@@ -6,19 +6,24 @@ record-name redundancies in the GUI lists, duplicated template and router logic,
 dead members. This plan tracks the remaining work; each phase ships as its own commit series
 with `fix`/`maint` pairings.
 
-Already delivered by this effort:
+Already delivered by this effort (2026-10-16, the 0.106.x series; exact versions in
+CHANGELOG.md):
 
-- **0.106.2** plan file (this document).
-- **0.106.3** the behavior bug: the speaker detail page read its "settings the speaker was
+- The plan file itself (this document).
+- The behavior bug: the speaker detail page read its "settings the speaker was
   enrolled with" through `serialize_reference`, which never emitted `extractionConfig`, so the
   newest reference's stored settings were silently never used and the page always fell back to
   the profile's. The page now reads the raw record's `extraction_config`, as the v1 API does.
-- **0.106.4** the record-name redundancies and dead payload fields (Phase 1 of the audit):
+- The record-name redundancies and dead payload fields (Phase 1 of the audit):
   the speaker reference row no longer repeats the filename stem as a parenthesised
   `recordingId` or repeats the source name; job progress, jobs-row links, the speaker lede,
   the duplicates card and the source-row tooltip each say a thing once; context keys no
   template reads are gone.
-- **0.106.5** twelve stale translation keys (Phase 5.1 of the audit).
+- Twelve stale translation keys (Phase 5.1 of the audit): `error.merge_same_speaker`,
+  `result.summary.processed`, `result.dash`, `job.kind`, `job.results_soon`, `spk.updated`,
+  `src_analysis.size_eyebrow`, `cat.dup.audio_retained`, `cat.apply`, `common.back`,
+  `common.name`, `adm.detail`, plus the two the removed jobs column orphaned
+  (`jobs.open`, `jobs.view`).
 
 The audit also found dead backend members — `supports_streaming` on both engine bases, the
 streaming handler's `window_path`, `TwoSpeakerMetrics`, the unused tag constants, and the

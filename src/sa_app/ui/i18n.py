@@ -61,8 +61,6 @@ CATALOG: dict[str, dict[str, str]] = {
     "common.apply": {"tr": "Uygula", "en": "Apply"},
     "common.cancel": {"tr": "Vazgeç", "en": "Cancel"},
     "common.delete": {"tr": "Sil", "en": "Delete"},
-    "common.back": {"tr": "Geri", "en": "Back"},
-    "common.name": {"tr": "Ad", "en": "Name"},
     "common.path": {"tr": "Yol", "en": "Path"},
     "common.type": {"tr": "Tür", "en": "Type"},
     "common.status": {"tr": "Durum", "en": "Status"},
@@ -237,7 +235,6 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Kayıt süresi dağılımı",
         "en": "Recording duration distribution",
     },
-    "src_analysis.size_eyebrow": {"tr": "Dağılım", "en": "Distribution"},
     "src_analysis.size_title": {"tr": "Kayıt boyutları", "en": "Recording sizes"},
     "src_analysis.size_chart_aria": {
         "tr": "Kayıt boyutu dağılımı",
@@ -680,7 +677,6 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "cat.dup.listen": {"tr": "Kaydı dinle", "en": "Listen to the recording"},
     "cat.dup.recording": {"tr": "Kayıt", "en": "Recording"},
-    "cat.dup.audio_retained": {"tr": "dinlenebilir", "en": "playable"},
     "cat.dup.audio_missing": {
         "tr": "bağlı kayıt yok",
         "en": "no linked recording",
@@ -711,7 +707,6 @@ CATALOG: dict[str, dict[str, str]] = {
             "recordings) will be deleted irreversibly. Are you sure you want to continue?"
         ),
     },
-    "cat.apply": {"tr": "Uygula", "en": "Apply"},
     "cat.table_caption": {"tr": "Konuşmacı kataloğu", "en": "Speaker catalog"},
     "cat.select": {"tr": "Seç", "en": "Select"},
     "cat.models": {"tr": "Modeller", "en": "Models"},
@@ -763,7 +758,6 @@ CATALOG: dict[str, dict[str, str]] = {
     "spk.identity": {"tr": "Kimlik", "en": "Identity"},
     "spk.created": {"tr": "Eklenme", "en": "Added"},
     "spk.added": {"tr": "Eklenme", "en": "Added"},
-    "spk.updated": {"tr": "Güncelleme", "en": "Updated"},
     "spk.profiles": {"tr": "Modeller", "en": "Models"},
     "spk.dimension": {"tr": "Boyut", "en": "Dimension"},
     "spk.active_model": {"tr": "Etkin model", "en": "Active model"},
@@ -935,7 +929,6 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Yeni bir benchmark koşumu başlatın.",
         "en": "Start a new benchmark run.",
     },
-    "adm.detail": {"tr": "Detay", "en": "Detail"},
     "adm.new_run": {"tr": "Yeni koşum", "en": "New run"},
     "adm.bench.start_title": {"tr": "Benchmark başlat", "en": "Start a benchmark"},
     "adm.bench.settings": {"tr": "Ayarlar", "en": "Settings"},
@@ -1120,10 +1113,6 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Benchmark run restored.",
     },
 
-    "error.merge_same_speaker": {
-        "tr": "Bir konuşmacı kendisiyle birleştirilemez.",
-        "en": "A speaker cannot be merged into itself.",
-    },
     "error.pick_a_duplicate_match": {
         "tr": "Birleştirmek için en az bir eşleşme işaretleyin.",
         "en": "Tick at least one match to merge.",
@@ -1271,7 +1260,6 @@ CATALOG: dict[str, dict[str, str]] = {
     "strip.running": {"tr": "Çalışıyor", "en": "Running"},
 
     # --- shared job card ---------------------------------------------------
-    "job.kind": {"tr": "İş", "en": "Job"},
     "job.progress": {"tr": "İş ilerlemesi", "en": "Job progress"},
     "job.pause": {"tr": "Duraklat", "en": "Pause"},
     "job.resume": {"tr": "Devam et", "en": "Resume"},
@@ -1305,10 +1293,6 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "This form is prefilled from the saved configuration of job:",
     },
     "edit.start_fresh": {"tr": "Boş form ile devam et", "en": "Start with a fresh form"},
-    "job.results_soon": {
-        "tr": "Sonuç hazırlanıyor; iş bitince bu kart güncellenir.",
-        "en": "Preparing the result; this card updates when the job finishes.",
-    },
 
     # --- result summary (below the progress bar) ---------------------------
     "result.summary": {"tr": "İş özeti", "en": "Job summary"},
@@ -1325,7 +1309,6 @@ CATALOG: dict[str, dict[str, str]] = {
     "result.summary.speakers": {"tr": "konuşmacı", "en": "speakers"},
     "result.summary.matched": {"tr": "eşleşti", "en": "matched"},
     "result.summary.unknown": {"tr": "bilinmiyor", "en": "unknown"},
-    "result.summary.processed": {"tr": "işlendi", "en": "processed"},
 
     # --- result card: media, speakers, match -------------------------------
     "result.waveform": {"tr": "Ses dalgası", "en": "Waveform"},
@@ -1343,7 +1326,6 @@ CATALOG: dict[str, dict[str, str]] = {
     "result.col.candidate": {"tr": "Aday", "en": "Candidate"},
     "result.col.duration": {"tr": "Süre", "en": "Duration"},
     "result.col.score": {"tr": "Skor", "en": "Score"},
-    "result.dash": {"tr": "—", "en": "—"},
     "result.play_speaker": {"tr": "Konuşmacıyı dinle", "en": "Listen to speaker"},
     "result.play_candidate": {"tr": "Adayı dinle", "en": "Listen to candidate"},
     "result.play": {"tr": "Dinle", "en": "Listen"},
