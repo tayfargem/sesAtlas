@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.103.8] - 2026-10-16
+
+- docs: Unify the interpreter wording across the contributor and plans guides. CONTRIBUTING.md now states one interpreter policy (make resolves the venv; raw commands name it), uses make targets in the pre-commit checklist, and completes the Windows equivalents with the ruff format check. docs/plans/README.md links the root ISSUES.md and OPTIMIZATIONS.md and disambiguates them from docs/plans/issues.md.
+
 ## [0.103.7] - 2026-10-16
 
 - docs: Index the remaining plan files and correct the two-speaker plan status. Add plan.md and two-speaker-diarization-matching-speed.md to the plans README with their delivered/open states, and replace the two-speaker plan's stale 'code not yet changed' note with the actual delivery status: phases 0-3 and the C2/C3/C5 speedups landed in 0.98.0-0.99.0, the forced two-cluster rerun was redesigned around embedding-validated refinement, and the remaining ablation and C4/C6 items stay tracked in TODO.md.
