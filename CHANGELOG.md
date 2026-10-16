@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.106.3] - 2026-10-16
+
+- docs: Add the GUI and implementation refinement plan from the 0.106.1 audit. Records the audit findings that survive 0.104-0.106 (record-name redundancy, duplicated template and router logic, stale i18n keys, decision-gated dead code), what this commit series delivers immediately, and the remaining phases tracked in TODO.md.
+
 ## [0.106.2] - 2026-10-16
 
 - docs: Correct the make coverage description and add a failure-reporting rule. CONTRIBUTING no longer claims make coverage runs only unit tests: it names the deterministic integration files in TEST_TARGETS and notes that test_faiss_parity is importorskip-gated. AGENTS scopes the immutable-configuration rule to in-process state so it does not contradict the .gui-local.json operator path, adds rule 8 requiring skipped and failing gates to be reported by name, points at lessons-learned, and reflows the session-start paragraph.
