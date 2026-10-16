@@ -736,8 +736,9 @@
           }
         });
 
-        audio.play().catch(() => {
+        audio.play().catch((err) => {
           resetThis();
+          console.warn("Candidate audio playback was prevented or failed:", err);
         });
       });
     });
@@ -821,10 +822,11 @@
         player.addEventListener("pause", onPauseOrEnd);
         player.addEventListener("ended", onPauseOrEnd);
 
-        player.play().catch(() => {
+        player.play().catch((err) => {
           setMatchBtnPlaying(btn, false);
           activeMatchBtn = null;
           activeMatchAudio = null;
+          console.warn("Candidate audio playback was prevented or failed:", err);
         });
       });
     });
