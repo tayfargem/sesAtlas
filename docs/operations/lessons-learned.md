@@ -96,3 +96,36 @@ pattern that replaces a native `<select>`, the focus stays on the `select`; to l
 screen reader announce the highlighted option, options need `id`s and the focused element
 must track `aria-activedescendant` (the native control does this by itself, the fallback
 never does).
+
+## HTMX `load` triggers fire only for never-initialized nodes
+
+The running-job card froze at `Envanter taranıyor… 0 / 49` and only showed the completed
+result after a manual reload. The server was innocent: the job advanced, the SQLite
+`JobStore` snapshots were fresh, and the SSE endpoint streamed a change per second —
+verified with curl and a real Chromium against a live uvicorn before touching any code.
+The bug lived in the degradation path: when the event stream dropped mid-run (most
+commonly the stream loop's 600-iteration ≈ 10-minute cap, which a long real-model
+enrollment easily exceeds), the polling fallback armed `hx-trigger="load delay:1s"` and
+called `htmx.process(card)`. htmx 2.0.4 fires a `load` trigger only while
+`!nodeData.firstInitCompleted`, and `deInitNode` deliberately preserves that flag across
+re-initialization — so a trigger armed on a node that any earlier swap already
+initialized is a **silent no-op**. The first poll swapped in a new card, htmx initialized
+it by that very swap, and no later fallback ever fired again: one poll, then a frozen
+card. Interval triggers (`every 1s`) have no such guard, re-arm on each swapped card, and
+stop themselves when the terminal card — which carries no stream hook — takes over.
+
+Three debugging lessons from the hunt. (1) A symptom that "works in every test but fails
+for the operator" usually lives in a path the tests never exercise at realistic duration:
+every happy path (fresh page, reload, jobs page, redirect flow, healthy SSE) passed, and
+the bug only appeared when the stream *dropped during a run long enough to need several
+fallback cycles*. (2) Starlette's `TestClient` stalls on streaming SSE responses — the
+streaming generator never advanced while a background job ran, perfectly mimicking the
+operator's report, yet the same flow worked flawlessly against real uvicorn. A repro that
+only reproduces in a test harness is evidence about the harness until it also reproduces
+through the real server stack. (3) A fallback test whose job finishes within the first
+poll proves nothing about the fallback *staying* up: the pre-existing
+blocked-stream Playwright test passed on the buggy code because the one `load`-trigger
+poll was enough for its millisecond job. Degradation paths need a workload that spans
+several degradation cycles — the regression test slows the enrollment so the card must be
+re-rendered by poll after poll to ever reach `completed`.
+
