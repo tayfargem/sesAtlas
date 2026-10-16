@@ -684,8 +684,8 @@ CATALOG: dict[str, dict[str, str]] = {
     "cat.dup.recording": {"tr": "Kayıt", "en": "Recording"},
     "cat.dup.audio_retained": {"tr": "dinlenebilir", "en": "playable"},
     "cat.dup.audio_missing": {
-        "tr": "ses kaydedilmemiş",
-        "en": "audio not retained",
+        "tr": "bağlı kayıt yok",
+        "en": "no linked recording",
     },
     "cat.dup.idle": {
         "tr": "Denetim henüz çalıştırılmadı.",
@@ -793,7 +793,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "(kaynak kaldırılmış)",
         "en": "(source has been removed)",
     },
-    "spk.listen": {"tr": "Saklanan kayıtları dinle", "en": "Listen to retained audio"},
+    "spk.listen": {"tr": "Referans kayıtlarını dinle", "en": "Listen to reference recordings"},
     "spk.settings_category": {"tr": "Yapılandırma geçmişi", "en": "Configuration history"},
     "spk.settings": {"tr": "Kayıt ayarları", "en": "Enrollment settings"},
     "spk.settings_hint": {
@@ -1129,10 +1129,6 @@ CATALOG: dict[str, dict[str, str]] = {
     "error.pick_a_duplicate_match": {
         "tr": "Birleştirmek için en az bir eşleşme işaretleyin.",
         "en": "Tick at least one match to merge.",
-    },
-    "error.reference_audio_missing": {
-        "tr": "Bu konuşmacıya ait kayıtlı ses bulunamadı.",
-        "en": "No retained audio was found for this speaker.",
     },
     "error.duplicates_disabled": {
         "tr": "Yinelenen denetimi devre dışı; yinelenen denetimi yapılandırmada etkinleştirin.",

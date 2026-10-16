@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.104.0 working tree (2026-10-16)
+Status verified: 0.105.0 working tree (2026-10-16)
 
 ## Persistent background jobs
 
@@ -180,8 +180,10 @@ it has no place in the source-centric analysis form.
   with a warning. A stored path is a snapshot, not a link; references outside registered
   sources say so.
 - `/ui/catalog?duplicates=1`: duplicate-speaker pairs, one tight table regardless of
-  threshold. Each row plays the stored reference audio from both sides
-  (`store_reference_audio` required). The `minScore` GET field really hides weak rows (the
+  threshold. Each row can play both sides' references from their original library
+  files, seeking to each reference's recorded speech range (only references that
+  still name a registered, present file; others say "no linked recording"). The
+  `minScore` GET field really hides weak rows (the
   Auto value is `duplicate_score_threshold`); Select-all/Deselect-all work on the filtered
   set. Connected rows are grouped; merging keeps the most-referenced speaker (ties by
   alphabetical order) and is irreversible, so it asks for confirmation — as do the
@@ -246,7 +248,7 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `PATCH /v1/speakers/{id}` | Updates `displayName`; metadata change, no index rebuild. |
 | `POST /v1/speakers/{id}/tag` | Tags the speaker kind `HUMAN`/`ROBOT`; the reserved `ROBOT` profile cannot return to `HUMAN` (see [../engines/enrollment-and-persistence.md](../engines/enrollment-and-persistence.md)). |
 | `POST /v1/speakers/{id}/restore` | Restores a soft-deleted person and refreshes the index. |
-| `POST /v1/speakers/{id}/purge` | Erasure: hard-deletes the person and every stored trace (profiles, references, sample metadata, run history, retained reference audio) and rebuilds the index. Irreversible; the response summarizes what was removed. |
+| `POST /v1/speakers/{id}/purge` | Erasure: hard-deletes the person and every stored trace (profiles, references, sample metadata, run history, any legacy retained reference audio) and rebuilds the index. Irreversible; the response summarizes what was removed. |
 | `GET /v1/speakers/{id}/references` | Lists all references (active/inactive) of the person in the active model. |
 | `DELETE /v1/speakers/{id}/references/{ref}` | Deletes a reference; the active set and centroid are recomputed and the index refreshed. The last reference cannot be deleted. |
 | `POST /v1/enrollment` | Creates/replaces a profile from multiple references. `mode=newPerson` uses the given name as the display name and generates a unique `slug-xxxx` id; the default `existing` appends. |
@@ -292,8 +294,7 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `POST /v1/data-sources/{id}/enroll` | Enrolls all/first-N/selected people; `gsmMode: "split"` diarizes instead of splitting channels. Unknown source id → 404. |
 | `POST /v1/data-sources/{id}/process` | Single-audio processing on a safe relative path. Unknown source id → 404. |
 | `POST /v1/data-sources/{id}/process-batch` | Bulk analysis (JSON: `operation`, `paths`; optional `speakerId`, `metric`, `allMetrics`); same contract as the `/v1/analysis/batch` JSON body. |
-| `GET /v1/library/recordings` | Stored reference recordings of the active catalog (when `store_reference_audio` is on); `storeReferenceAudio: false` and an empty list otherwise. |
-| `POST /v1/library/process` | Bulk analysis over stored reference recordings (paths must stay under `paths.enrollment`); alias of the `/v1/analysis/batch` JSON body with `source: {"type": "library"}`. |
+| `POST /v1/library/process` | Bulk analysis over stored reference recordings (paths must stay under `paths.enrollment`, which now only holds audio retained by older versions); alias of the `/v1/analysis/batch` JSON body with `source: {"type": "library"}`. |
 | `GET /v1/data-sources/{id}/files` | Source audio files grouped by speaker (playback picker). |
 | `GET /v1/data-sources/{id}/audio?path=…` | Validates a relative path and streams the audio; `Range` supported. |
 | `POST /v1/playback/retain` | Stores an uploaded audio under a short-lived token; returns `playbackToken`. |

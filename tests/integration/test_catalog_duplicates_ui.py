@@ -234,52 +234,50 @@ def test_merging_an_unknown_speaker_is_refused(duplicated_catalog) -> None:
     assert "NOPE" in response.text
 
 
-def test_retained_reference_audio_is_playable(demo_config, tone_factory) -> None:
-    """The retained enrolment store is what lets an operator judge a match by ear."""
-    demo_config.enrollment.store_reference_audio = True
+def test_linked_reference_audio_is_playable(
+    monkeypatch, tmp_path, demo_config, tone_factory
+) -> None:
+    """References play from their original library file, seeking to their range."""
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "linked-dataset"
+    for speaker_id in ("A", "B"):
+        (dataset / speaker_id).mkdir(parents=True)
+        tone_factory(f"{speaker_id}.wav", 300, duration=1.0).replace(
+            dataset / speaker_id / "call.wav"
+        )
     demo_config.enrollment.aggregation = "multi_reference"
     demo_config.enrollment.min_total_speech_seconds = 0.1
     with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Linked", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
         for speaker_id in ("A", "B"):
-            wav = tone_factory(f"{speaker_id}.wav", 300, duration=1.0)
-            response = client.post(
-                "/v1/enrollment",
-                data={"speaker_id": speaker_id},
-                files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+            enrolled = client.post(
+                f"/v1/data-sources/{added['id']}/enroll",
+                json={"selection": "selected", "speakerIds": [speaker_id]},
             )
-            assert response.status_code == 200, response.text
+            assert enrolled.status_code == 200, enrolled.text
 
         card = _duplicates_card(client.get("/ui/catalog?duplicates=1").text)
-        sources = re.findall(
-            r'<audio class="audio-preview duplicate-player"[^>]*src="([^"]+)"', card
-        )
-        assert len(sources) == 2, "both sides of the match need a player"
+        buttons = re.findall(r'data-speaker-play[^>]*data-audio-src="([^"]+)"', card)
+        assert len(buttons) == 2, "both sides of the match need a player"
+        assert all(src.startswith(f"/v1/data-sources/{added['id']}/audio?") for src in buttons)
+        # The button seeks to the reference's recorded speech range.
+        assert 'data-seek="0.0"' in card and 'data-end="' in card
         assert "audio_missing" not in card
 
-        played = client.get(sources[0])
+        played = client.get(buttons[0])
         assert played.status_code == 200, played.text
         assert played.headers["content-type"] == "audio/wav"
-        assert played.content[:4] == b"RIFF", "the player is not serving the retained audio"
+        assert played.content[:4] == b"RIFF", "the player is not serving the reference audio"
         assert played.headers["accept-ranges"] == "bytes"
 
 
-def test_a_missing_recording_is_refused(demo_config, tone_factory) -> None:
-    demo_config.enrollment.store_reference_audio = True
-    with TestClient(create_app(demo_config)) as client:
-        wav = tone_factory("only.wav", 300, duration=1.0)
-        client.post(
-            "/v1/enrollment",
-            data={"speaker_id": "ONLY"},
-            files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
-        )
-        assert client.get("/ui/catalog/speakers/ONLY/reference-audio/nope.wav").status_code == 404
-        # A name may not climb out of the speaker's own folder.
-        escape = client.get("/ui/catalog/speakers/ONLY/reference-audio/..%2Fdb.sqlite3")
-        assert escape.status_code == 404
-
-
-def test_audio_not_retained_is_stated_rather_than_offered(demo_config, tone_factory) -> None:
-    """Without the store there is nothing to play, so the row must say so."""
+def test_audio_without_a_linked_source_is_stated_rather_than_offered(
+    demo_config, tone_factory
+) -> None:
+    """An upload leaves no file to link, so the row must say so."""
     demo_config.enrollment.aggregation = "multi_reference"
     demo_config.enrollment.min_total_speech_seconds = 0.1
     with TestClient(create_app(demo_config)) as client:
@@ -292,31 +290,36 @@ def test_audio_not_retained_is_stated_rather_than_offered(demo_config, tone_fact
             )
 
         card = _duplicates_card(client.get("/ui/catalog?duplicates=1").text)
-        assert "<audio" not in card
-        assert "ses kaydedilmemiş" in card
+        assert "data-speaker-play" not in card
+        assert "bağlı kayıt yok" in card
 
 
-def test_absorbed_speakers_audio_is_no_longer_reachable(demo_config, tone_factory) -> None:
-    """A merge deletes the row; its orphaned audio must stop being servable."""
-    demo_config.enrollment.store_reference_audio = True
+def test_merged_speakers_references_still_play(
+    monkeypatch, tmp_path, demo_config, tone_factory
+) -> None:
+    """A merge re-points references to the survivor; they must keep playing."""
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "merge-dataset"
+    # Different tones, so the two references are distinct audio and the merge
+    # keeps both; the pair is posted directly, as a ticked row would.
+    for speaker_id, frequency in (("A", 300), ("B", 320)):
+        (dataset / speaker_id).mkdir(parents=True)
+        tone_factory(f"{speaker_id}.wav", frequency, duration=1.0).replace(
+            dataset / speaker_id / "call.wav"
+        )
     demo_config.enrollment.aggregation = "multi_reference"
     demo_config.enrollment.min_total_speech_seconds = 0.1
     with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Merge", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
         for speaker_id in ("A", "B"):
-            wav = tone_factory(f"{speaker_id}.wav", 300, duration=1.0)
-            client.post(
-                "/v1/enrollment",
-                data={"speaker_id": speaker_id},
-                files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+            enrolled = client.post(
+                f"/v1/data-sources/{added['id']}/enroll",
+                json={"selection": "selected", "speakerIds": [speaker_id]},
             )
-        card = _duplicates_card(client.get("/ui/catalog?duplicates=1").text)
-        players = dict(
-            (match.group(2), match.group(1))
-            for match in re.finditer(
-                r'src="(/ui/catalog/speakers/([^/"]+)/reference-audio/[^"]+)"', card
-            )
-        )
-        assert set(players) == {"A", "B"}, players
+            assert enrolled.status_code == 200, enrolled.text
 
         merged = client.post(
             "/ui/catalog/duplicates/merge-selected",
@@ -325,9 +328,15 @@ def test_absorbed_speakers_audio_is_no_longer_reachable(demo_config, tone_factor
         )
         assert merged.status_code == 303
 
-        absorbed = players["B"]
-        assert client.get(absorbed).status_code == 404, "the absorbed speaker still plays"
-        assert client.get(players["A"]).status_code == 200, "the surviving speaker still plays"
+        detail = client.get("/ui/speakers/A")
+        assert detail.status_code == 200
+        players = re.findall(r'data-speaker-play[^>]*data-audio-src="([^"]+)"', detail.text)
+        # The survivor holds both speakers' references, and every one resolves.
+        assert len(players) >= 2, "the merged speaker lost its playable references"
+        for src in players:
+            played = client.get(src)
+            assert played.status_code == 200, played.text
+            assert played.content[:4] == b"RIFF"
 
 
 def test_auto_merge_clears_every_cluster(duplicated_catalog) -> None:

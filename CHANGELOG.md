@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.105.0] - 2026-10-16
+
+- feat: Play references from their source files instead of retained copies. Every speaker_references row now records the speech ranges it covers (speech_segments, JSON [start, end] second pairs) alongside its source link, captured by all three enrolment paths; spread-sampled windows fold in their offset. The duplicate report, job match tables and speaker detail page stream the original library file through /v1/data-sources/{id}/audio, seeking to the recorded range, and say 'no linked recording' when a reference no longer resolves. The retained-audio copy mechanism is removed: store_reference_audio is a deprecated no-op withheld from the advanced form, /v1/library/recordings and the reference-audio route are gone, and paths.enrollment only holds audio copied by older versions (purge still erases it, the library source still resolves it). Resolves the TODO items on the store default and merge-time audio fate.
+
 ## [0.104.1] - 2026-10-16
 
 - maint: Extract per-kind UI job launchers. The analyze, enroll and benchmark forms and the re-run endpoint queue their job through one launcher per kind, keeping the kind, phase, job class, progress text and background call in a single place so a form submit and a stored-config re-run cannot drift apart.

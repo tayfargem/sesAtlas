@@ -348,6 +348,12 @@ class SpeakerReference:
     #: still reads sensibly after the source is renamed or removed.
     data_source_id: str | None = None
     data_source_name: str | None = None
+    #: Speech ranges this reference covers, as ``[start, end]`` second pairs in the
+    #: preprocessed stream's timeline. Playback seeks the original source file to
+    #: these instead of keeping a copy; with a tail-positioned analysis window the
+    #: values are offset by that window. Null for references enrolled before the
+    #: column existed — the player then starts the file from zero.
+    speech_segments: list[list[float]] | None = None
 
 
 @dataclass(slots=True)

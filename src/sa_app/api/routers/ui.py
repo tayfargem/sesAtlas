@@ -10,13 +10,11 @@ from __future__ import annotations
 
 import asyncio
 import csv
-import html
 import io
 import json
 import re
 import sqlite3
 from dataclasses import dataclass
-from hashlib import sha256
 from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Any
@@ -53,7 +51,6 @@ from sa_app.api.job_configs import (
     parse_job_config,
 )
 from sa_app.api.jobs import JobBusyError, JobLimitError
-from sa_app.api.playback import audio_media_type
 from sa_app.api.runtime import run_inference, with_playback
 from sa_app.api.serializers import serialize, serialize_reference
 from sa_app.api.source_inventory import available_data_sources, directory_entries
@@ -80,7 +77,7 @@ from sa_app.data_source_analysis import (
     normalize_subpath,
     summarize_recording_distributions,
 )
-from sa_app.data_sources import AUDIO_SUFFIXES, database_inventory
+from sa_app.data_sources import database_inventory
 from sa_app.record_filters import RecordFilters, filters_from_record
 from sa_app.ui.advanced_settings import advanced_field_groups, merge_advanced_form
 from sa_app.ui.i18n import (
@@ -931,14 +928,15 @@ def _catalog_page(
                     add_match(pair, "suggestion")
                 matches.sort(key=lambda item: (-item["score"], item["sourceId"]))
                 duplicates["matches"] = matches
-                # Retained enrolment audio is what lets an operator judge a match by
-                # ear; it only exists when store_reference_audio was on at enrolment.
+                # Judging a match by ear plays the speakers' references from
+                # their original library files, so only references that still
+                # name a registered, present file offer a control.
                 involved = {
                     speaker_id
                     for match in matches
                     for speaker_id in (match["sourceId"], match["targetId"])
                 }
-                duplicates["audio"] = _retained_reference_audio(state.config, involved)
+                duplicates["playback"] = _speaker_playback_links(request, state.config, involved)
                 # The filter's "auto" value is the threshold at which the detector
                 # itself considers a merge safe, so the default view is the matches it
                 # would have auto-merged and the weaker suggestions stay out until the
@@ -1536,7 +1534,6 @@ def _run_ui_enrollment(app: Any, source_id: str, payload: dict[str, Any], handle
             relative_path="",
             include_audio_url=False,
         )
-        _attach_reference_audio(state.config, cleaned)
         handle.set_result(cleaned)
     except Exception as exc:  # background failures are reported by JobHandle
         handle.fail(str(exc))
@@ -1572,7 +1569,6 @@ def _run_ui_analysis(
         cleaned = safe_ui_result(
             serialize(result), source_id=source_id, relative_path=relative_path
         )
-        _attach_reference_audio(state.config, cleaned)
         handle.set_result(cleaned)
     except Exception as exc:
         handle.fail(str(exc))
@@ -2345,10 +2341,10 @@ def _speaker_detail_page(request: Request, speaker_id: str) -> Any:
         "diff": diff,
         "mismatch": any(not item["matches"] for item in diff),
     }
-    audio = _retained_reference_audio(config, {speaker_id}).get(speaker_id, [])
     known_sources = _registered_source_roots(request, config, references)
     for reference in references:
         reference["pathState"] = _reference_path_state(reference, known_sources)
+    playback = _reference_playback_links(references, known_sources)
     return _render(
         request,
         "speaker.html",
@@ -2370,7 +2366,7 @@ def _speaker_detail_page(request: Request, speaker_id: str) -> Any:
             "runs": runs,
             "skipped": skipped,
             "settings": settings,
-            "retained_audio": audio,
+            "reference_playback": playback,
             "sources": known_sources,
             "notice": _msg(request, "notice.speaker_restored")
             if request.query_params.get("notice") == "restored"
@@ -2788,110 +2784,87 @@ async def bulk_catalog_speakers(request: Request):
     return RedirectResponse(f"/ui/catalog?includeInactive=1&notice={notice}", status_code=303)
 
 
-def _reference_audio_folder(config: Any, speaker_id: str) -> Path:
-    """Where a speaker's retained enrolment audio lives.
+def _reference_playback_links(
+    references: list[dict[str, Any]], roots: dict[str, str]
+) -> list[dict[str, Any]]:
+    """Playable source links for a speaker's references, for listen-and-judge.
 
-    The layout is the enrolment service's: one folder per speaker, hashed so the
-    id cannot become a path, and one subfolder per embedding model.
+    A reference plays when it still names a registered source *and* its file is
+    still there — the recorded path is a snapshot from enrolment time. Each
+    entry carries the data-source audio URL and the reference's speech range
+    (seconds), so the control can seek the original file instead of playing a
+    copy of it. References without a resolvable path are left out, so the
+    template can say so rather than offering a dead control.
     """
-    digest = sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
-    return config.paths.enrollment.expanduser().resolve() / digest
-
-
-def _retained_reference_audio(config: Any, speaker_ids: set[str]) -> dict[str, list[str]]:
-    """Retained recording file names per speaker, for the listen-and-judge control.
-
-    Only speakers whose folder actually holds audio appear, so the template can
-    say "not retained" rather than offering a player that cannot play.
-    """
-    found: dict[str, list[str]] = {}
-    for speaker_id in sorted(speaker_ids):
-        folder = _reference_audio_folder(config, speaker_id)
-        if not folder.is_dir():
+    links: list[dict[str, Any]] = []
+    for reference in references:
+        relative = reference.get("sourceRelativePath")
+        source_id = str(reference.get("dataSourceId") or "")
+        if not relative or not source_id:
             continue
-        names = sorted(
-            item.name
-            for item in folder.rglob("*")
-            if item.is_file() and item.suffix.lower() in AUDIO_SUFFIXES
+        root = roots.get(source_id)
+        if not root:
+            continue
+        try:
+            target = (Path(root) / relative).resolve()
+            resolved_root = Path(root).resolve()
+        except OSError:
+            continue
+        if not target.is_relative_to(resolved_root) or not target.is_file():
+            continue
+        segments = reference.get("speechSegments") or []
+        links.append(
+            {
+                "label": reference.get("sourceName") or relative,
+                "url": f"/v1/data-sources/{source_id}/audio?{urlencode({'path': relative})}",
+                "seek": float(segments[0][0]) if segments else 0.0,
+                "end": float(segments[-1][1]) if segments else None,
+            }
         )
-        if names:
-            found[speaker_id] = names
+    return links
+
+
+def _speaker_playback_links(
+    request: Request, config: Any, speaker_ids: set[str]
+) -> dict[str, list[dict[str, Any]]]:
+    """Playable source links per speaker, resolved live from the catalog.
+
+    Only speakers with at least one resolvable reference appear, so callers can
+    say "no linked recording" instead of rendering an empty player.
+    """
+    found: dict[str, list[dict[str, Any]]] = {}
+    wanted = {item.strip() for item in speaker_ids if item.strip() and item.strip() != "—"}
+    if not wanted:
+        return found
+    try:
+        with request.app.state.service_state.lease() as runtime:
+            model_key = runtime.embedder.model_key
+            references: list[dict[str, Any]] = []
+            for speaker_id in sorted(wanted):
+                references.extend(
+                    serialize_reference(item)
+                    for item in runtime.repository.list_references(model_key, speaker_id)
+                )
+    except Exception:  # noqa: BLE001 - a missing control must not fail the page
+        return found
+    roots = _registered_source_roots(request, config, references)
+    for speaker_id in sorted(wanted):
+        entries = _reference_playback_links(
+            [item for item in references if str(item.get("speakerId")) == speaker_id], roots
+        )
+        if entries:
+            found[speaker_id] = entries
     return found
 
 
-def _attach_reference_audio(config: Any, result: Any) -> None:
-    """Add retained recordings to stored job results (enrolled items and match candidates)."""
-    if not isinstance(result, dict):
-        return
-    speaker_ids: set[str] = set()
-
-    items = result.get("items")
-    if isinstance(items, list):
-        for item in items:
-            if (
-                isinstance(item, dict)
-                and item.get("status") == "ENROLLED"
-                and item.get("speakerId")
-            ):
-                speaker_ids.add(str(item["speakerId"]))
-
-    for key in ("speakers", "results"):
-        spks = result.get(key)
-        if isinstance(spks, list):
-            for spk in spks:
-                if isinstance(spk, dict):
-                    if spk.get("identity"):
-                        speaker_ids.add(str(spk["identity"]))
-                    cands = spk.get("candidates")
-                    if isinstance(cands, list):
-                        for c in cands:
-                            if isinstance(c, dict) and c.get("speakerId"):
-                                speaker_ids.add(str(c["speakerId"]))
-
-    candidates = result.get("candidates")
-    if isinstance(candidates, list):
-        for c in candidates:
-            if isinstance(c, dict) and c.get("speakerId"):
-                speaker_ids.add(str(c["speakerId"]))
-
-    if not speaker_ids:
-        return
-
-    audio = _retained_reference_audio(config, speaker_ids)
-
-    if isinstance(items, list):
-        for item in items:
-            if isinstance(item, dict) and item.get("status") == "ENROLLED":
-                names = audio.get(str(item.get("speakerId")))
-                if names:
-                    item["referenceAudio"] = names
-
-    for key in ("speakers", "results"):
-        spks = result.get(key)
-        if isinstance(spks, list):
-            for spk in spks:
-                if isinstance(spk, dict):
-                    if spk.get("identity") and str(spk["identity"]) in audio:
-                        spk["referenceAudio"] = audio[str(spk["identity"])]
-                    cands = spk.get("candidates")
-                    if isinstance(cands, list):
-                        for c in cands:
-                            if (
-                                isinstance(c, dict)
-                                and c.get("speakerId")
-                                and str(c["speakerId"]) in audio
-                            ):
-                                c["referenceAudio"] = audio[str(c["speakerId"])]
-
-    if isinstance(candidates, list):
-        for c in candidates:
-            if isinstance(c, dict) and c.get("speakerId") and str(c["speakerId"]) in audio:
-                c["referenceAudio"] = audio[str(c["speakerId"])]
-
-
 @pass_context
-def _speaker_reference_audio(context: Any, speaker_id: Any) -> list[str]:
-    """Retrieve retained reference audio file names for a speaker from disk."""
+def _speaker_playback(context: Any, speaker_id: Any) -> list[dict[str, Any]]:
+    """Playable source links for a speaker, resolved at render time.
+
+    Job results are stored once and rendered many times, so their playback
+    controls are resolved from the live catalog here rather than frozen into
+    the stored payload — a source registered after the job ran still plays.
+    """
     if not speaker_id:
         return []
     spk = str(speaker_id).strip()
@@ -2902,44 +2875,12 @@ def _speaker_reference_audio(context: Any, speaker_id: Any) -> list[str]:
         return []
     try:
         config = request.app.state.service_state.config
-        folder = _reference_audio_folder(config, spk)
-        if not folder.is_dir():
-            return []
-        return sorted(
-            item.name
-            for item in folder.rglob("*")
-            if item.is_file() and item.suffix.lower() in AUDIO_SUFFIXES
-        )
-    except Exception:
+        return _speaker_playback_links(request, config, {spk}).get(spk, [])
+    except Exception:  # noqa: BLE001 - a missing control must not fail the page
         return []
 
 
-templates.env.filters["speaker_reference_audio"] = _speaker_reference_audio
-
-
-def _resolve_reference_audio(config: Any, speaker_id: str, filename: str) -> Path | None:
-    """Resolve one retained recording, or ``None`` when it is not one.
-
-    The file name is a single stored component, and the resolved path must stay
-    inside that speaker's own folder: a name may not reach another speaker's
-    audio or a parent directory.
-    """
-    if not filename or "/" in filename or "\\" in filename or filename in {".", ".."}:
-        return None
-    folder = _reference_audio_folder(config, speaker_id)
-    if Path(filename).suffix.lower() not in AUDIO_SUFFIXES:
-        return None
-    if not folder.is_dir():
-        return None
-    matches = [
-        sub / filename for sub in folder.iterdir() if sub.is_dir() and (sub / filename).is_file()
-    ]
-    if len(matches) != 1:
-        return None
-    resolved = matches[0].resolve()
-    if not resolved.is_relative_to(folder):
-        return None
-    return resolved
+templates.env.filters["speaker_playback"] = _speaker_playback
 
 
 def _union_root(groups: dict[str, set[str]], speaker_id: str) -> str:
@@ -2964,41 +2905,6 @@ def _merge_selection_weights(runtime: Any) -> tuple[int, float, float]:
 def _merge_redirect() -> RedirectResponse:
     """Back to the duplicate report, which is where the merge was decided."""
     return RedirectResponse("/ui/catalog?duplicates=1&notice=merged", status_code=303)
-
-
-@router.get("/ui/catalog/speakers/{speaker_id}/reference-audio/{filename}")
-def catalog_reference_audio(request: Request, speaker_id: str, filename: str):
-    """Stream one retained enrolment recording for the catalog's listen control.
-
-    The speaker must still be in the catalog: a merge removes the row it absorbed,
-    and the orphaned audio left on disk is no longer that speaker's to play.
-    """
-    state = request.app.state.service_state
-    try:
-        with state.lease() as runtime:
-            known = {
-                str(row["external_id"])
-                for row in runtime.repository.list_speakers(include_inactive=True)
-            }
-    except Exception as exc:  # noqa: BLE001 - reported as a page-level failure
-        # A raw HTMLResponse bypasses Jinja autoescape, so operator-untrusted
-        # text (exception details, user-supplied ids) must be escaped by hand.
-        return HTMLResponse(html.escape(str(exc)), status_code=404)
-    if speaker_id not in known:
-        return HTMLResponse(
-            # Same rule as above: the id is a user-controlled path segment
-            # interpolated into the notice, never into an autoescaped template.
-            html.escape(_msg(request, "error.unknown_speaker", names=speaker_id)),
-            status_code=404,
-        )
-    resolved = _resolve_reference_audio(state.config, speaker_id, filename)
-    if resolved is None:
-        return HTMLResponse(_msg(request, "error.reference_audio_missing"), status_code=404)
-    return FileResponse(
-        resolved,
-        media_type=audio_media_type(resolved.suffix),
-        headers={"Accept-Ranges": "bytes"},
-    )
 
 
 @router.post("/ui/catalog/duplicates/merge-selected", include_in_schema=False)

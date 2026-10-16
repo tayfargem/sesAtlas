@@ -189,26 +189,6 @@ def test_job_detail_renders_list_results_and_exports_them(demo_config):
     assert "alice" in export.text
 
 
-def test_reference_audio_route_escapes_unknown_speaker_ids(demo_config):
-    """An unknown speaker id is reflected into a raw HTMLResponse, not a template.
-
-    `speaker_id` is a user-controlled path segment and the 404 notice is built
-    by string interpolation outside Jinja, so without explicit escaping the
-    "Unknown speaker" page would execute markup under the app's origin. The
-    payload avoids `/` (encoded or not) because a slash splits the path
-    segment and the route never matches.
-    """
-    with TestClient(create_app(demo_config)) as client:
-        response = client.get(
-            "/ui/catalog/speakers/%3Cimg%20src%3Dx%20onerror%3Dalert%281%29%3E"
-            "/reference-audio/x.wav"
-        )
-
-    assert response.status_code == 404
-    assert "<img src=x onerror=alert(1)>" not in response.text
-    assert "&lt;img src=x onerror=alert(1)&gt;" in response.text
-
-
 def test_catalog_live_search_trigger_covers_the_inactive_checkbox(demo_config):
     """Toggling `includeInactive` must re-query without a manual submit.
 
@@ -419,46 +399,34 @@ def test_running_job_card_offers_the_current_file_for_playback(demo_config):
         assert "job-current-player" in page.text
 
 
-def test_enrollment_result_rows_carry_retained_reference_audio(demo_config):
-    """A stored enrollment result plays its speakers' retained recordings.
+def test_enrollment_result_rows_play_linked_references(
+    monkeypatch, tmp_path, demo_config, tone_factory
+):
+    """A stored enrollment result plays its speakers' references from their files.
 
-    `_attach_reference_audio` is what the background enrollment task runs
-    before persisting the result; the rows that enrolled with retained audio
-    get a `referenceAudio` list, and the rendered outcome table turns it into
-    the same listen control the duplicate report offers.
+    Playback is resolved from the live catalog at render time (not frozen into
+    the stored payload), so rows for speakers whose references still link to a
+    registered source get the same listen control the duplicate report offers,
+    and rows without a resolvable reference say so.
     """
-    from hashlib import sha256
-
-    from sa_app.api.routers.ui import _attach_reference_audio
-
-    speaker_id = "alice"
-    digest = sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
-    folder = demo_config.paths.enrollment / digest / "fake_deterministic"
-    folder.mkdir(parents=True)
-    (folder / "001_abc123.wav").write_bytes(b"tone")
-    (folder / "002_def456.wav").write_bytes(b"tone")
-
-    result = {
-        "status": "PARTIAL",
-        "items": [
-            {"speakerId": speaker_id, "status": "ENROLLED"},
-            {"speakerId": "bob", "status": "ENROLLED"},
-            {"speakerId": "carol", "status": "FAILED", "error": "boom"},
-        ],
-    }
-    _attach_reference_audio(demo_config, result)
-    assert result["items"][0]["referenceAudio"] == ["001_abc123.wav", "002_def456.wav"]
-    # No retained audio: no field, so the row says "not retained".
-    assert "referenceAudio" not in result["items"][1]
-    # Only enrolled rows are candidates for listening.
-    assert "referenceAudio" not in result["items"][2]
-
-    # Non-envelopes pass through untouched.
-    bare = [{"speakerId": speaker_id, "status": "ENROLLED"}]
-    _attach_reference_audio(demo_config, bare)
-    assert bare == [{"speakerId": speaker_id, "status": "ENROLLED"}]
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "enroll-dataset"
+    (dataset / "alice").mkdir(parents=True)
+    tone_factory("alice.wav", 300, duration=1.0).replace(dataset / "alice" / "call.wav")
+    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config.enrollment.min_total_speech_seconds = 0.1
 
     with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Enroll", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
+        enrolled = client.post(
+            f"/v1/data-sources/{added['id']}/enroll",
+            json={"selection": "selected", "speakerIds": ["alice"]},
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
         client.app.state.job_store.save(
             "enrolled-with-audio",
             "-",
@@ -471,13 +439,19 @@ def test_enrollment_result_rows_carry_retained_reference_audio(demo_config):
                     "status": "COMPLETED",
                     "items": [
                         {
-                            "speakerId": speaker_id,
+                            "speakerId": "alice",
                             "displayName": "Alice",
                             "status": "ENROLLED",
-                            "fileCount": 2,
+                            "fileCount": 1,
                             "speechDurationSeconds": 3.2,
-                            "referenceAudio": ["001_abc123.wav", "002_def456.wav"],
-                        }
+                        },
+                        {
+                            "speakerId": "bob",
+                            "displayName": "Bob",
+                            "status": "ENROLLED",
+                            "fileCount": 1,
+                            "speechDurationSeconds": 2.0,
+                        },
                     ],
                 },
             },
@@ -485,8 +459,10 @@ def test_enrollment_result_rows_carry_retained_reference_audio(demo_config):
         page = client.get("/ui/jobs?job=enrolled-with-audio")
         assert page.status_code == 200
         body = page.text
-        assert "/ui/catalog/speakers/alice/reference-audio/001_abc123.wav" in body
-        assert "data-reference-player" in body
+        assert f"/v1/data-sources/{added['id']}/audio?path=alice%2Fcall.wav" in body
+        assert "data-speaker-play" in body
+        # bob has no reference that links to a registered file: stated, not offered.
+        assert "bağlı kayıt yok" in body
 
 
 def test_source_page_adds_and_renders_inventory_partial(demo_config, tmp_path):
@@ -1791,21 +1767,32 @@ def test_speaker_label_display():
     assert _speaker_label_display(context_tr, None) == "—"
 
 
-def test_match_result_table_renders_play_buttons_for_both_sides(demo_config, tmp_path):
-    from hashlib import sha256
-
+def test_match_result_table_renders_play_buttons_for_both_sides(
+    monkeypatch, tmp_path, demo_config, tone_factory
+):
     from starlette.testclient import TestClient
 
     from sa_app.api.app import create_app
 
-    speaker_id = "alice"
-    digest = sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
-    folder = tmp_path / "enrollment" / digest / "test_model"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "sample_ref.wav").write_bytes(b"dummy-audio")
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "match-dataset"
+    (dataset / "alice").mkdir(parents=True)
+    tone_factory("alice.wav", 300, duration=1.0).replace(dataset / "alice" / "call.wav")
+    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config.enrollment.min_total_speech_seconds = 0.1
 
     app = create_app(demo_config)
     with TestClient(app) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Match", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
+        enrolled = client.post(
+            f"/v1/data-sources/{added['id']}/enroll",
+            json={"selection": "selected", "speakerIds": ["alice"]},
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
         client.app.state.job_store.save(
             "test-match-job",
             "-",
@@ -1820,7 +1807,7 @@ def test_match_result_table_renders_play_buttons_for_both_sides(demo_config, tmp
                     "speakers": [
                         {
                             "speakerLabel": "SPEAKER_00",
-                            "identity": speaker_id,
+                            "identity": "alice",
                             "decision": "MATCH",
                             "similarity": 0.85,
                             "speechDurationSeconds": 4.5,
@@ -1834,10 +1821,9 @@ def test_match_result_table_renders_play_buttons_for_both_sides(demo_config, tmp
                             ],
                             "candidates": [
                                 {
-                                    "speakerId": speaker_id,
+                                    "speakerId": "alice",
                                     "displayName": "Alice",
                                     "similarity": 0.85,
-                                    "referenceAudio": ["sample_ref.wav"],
                                 }
                             ],
                         }
@@ -1852,7 +1838,7 @@ def test_match_result_table_renders_play_buttons_for_both_sides(demo_config, tmp
         assert 'data-seek="1.2"' in body
         assert 'data-end="4.5"' in body
         assert "data-candidate-play" in body
-        assert "/ui/catalog/speakers/alice/reference-audio/sample_ref.wav" in body
+        assert f"/v1/data-sources/{added['id']}/audio?path=alice%2Fcall.wav" in body
 
 
 def test_ui_strings_single_occurrence_on_full_page_and_present_on_htmx(demo_config):

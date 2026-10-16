@@ -48,6 +48,10 @@ def serialize_reference(reference: Any) -> dict[str, Any]:
         "sourceRelativePath": reference.source_relative_path,
         "dataSourceId": reference.data_source_id,
         "dataSourceName": reference.data_source_name,
+        # Speech ranges ([start, end] second pairs) the reference covers, in the
+        # preprocessed stream's timeline; playback seeks the original file to
+        # these. Null for references enrolled before the column existed.
+        "speechSegments": reference.speech_segments,
         "createdAt": reference.created_at,
         "updatedAt": reference.updated_at,
     }

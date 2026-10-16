@@ -59,15 +59,19 @@ def available_data_sources(
                 **active,
             },
         )
+    stats = library_store_stats(config.paths.enrollment)
     sources.append(
         {
             "id": "library-store",
-            "name": "Kütüphane (saklanan referans kayıtları)",
-            "enabled": config.enrollment.store_reference_audio,
+            "name": "Kütüphane (eski saklanan kayıtlar)",
+            # No enrolment path writes to the store anymore: references play
+            # from their original source files. It stays selectable only while
+            # it still holds audio retained by an older version.
+            "enabled": stats["fileCount"] > 0,
             "managed": False,
             "sourceType": "library",
             "path": str(config.paths.enrollment.resolve()),
-            "stats": library_store_stats(config.paths.enrollment),
+            "stats": stats,
         }
     )
     return sources

@@ -301,13 +301,25 @@ def test_source_analysis_page_rejects_database_sources(demo_config):
 
 
 def test_source_analysis_page_library_store_without_folder_is_empty(demo_config):
-    """An enabled but never-written library store is an empty corpus, not an error."""
-    demo_config.enrollment.store_reference_audio = True
+    """An empty legacy store is not offered as a corpus; one with files is.
+
+    Nothing writes to the enrollment store anymore, so it only matters while
+    audio retained by an older version is still there: then it is selectable
+    and analyzable like any other source, and an empty one stays off the page
+    rather than rendering an empty corpus.
+    """
     with TestClient(create_app(demo_config)) as client:
         page = client.get("/ui/source-analysis?source=library-store")
+        assert page.status_code == 200
+        assert "Bu kaynakta okunabilir ses dosyası bulunamadı" not in page.text
 
-    assert page.status_code == 200
-    assert "Bu kaynakta okunabilir ses dosyası bulunamadı" in page.text
+        legacy = demo_config.paths.enrollment / "abc123" / "fake_deterministic"
+        legacy.mkdir(parents=True)
+        write_tone(legacy / "001_legacy.wav", 1.0)
+        page = client.get("/ui/source-analysis?source=library-store")
+        assert page.status_code == 200
+        assert "Bu kaynakta okunabilir ses dosyası bulunamadı" not in page.text
+        assert "abc123" in page.text
 
 
 def test_normalize_subpath_collapses_and_rejects_escape():

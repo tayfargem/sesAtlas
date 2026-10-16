@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -1272,13 +1270,18 @@ def test_data_source_process_batch(monkeypatch, tmp_path, demo_config, tone_fact
         assert traversal.status_code == 422
 
 
-def test_library_recordings_list_retained_references_and_process_them(
+def test_library_process_resolves_store_paths_and_rejects_outside(
     tmp_path, demo_config, tone_factory
 ):
+    """Legacy retained audio still processes through the library source.
+
+    Enrolment no longer copies audio into the store, but files written by
+    older versions (and purge cleanup) still live there, so the library
+    source keeps resolving paths inside the store root and only there.
+    """
     from hashlib import sha256
 
     config = demo_config.model_copy(deep=True)
-    config.enrollment.store_reference_audio = True
     audio = tone_factory("lib-ref.wav", 510)
     app = create_app(config)
 
@@ -1290,20 +1293,15 @@ def test_library_recordings_list_retained_references_and_process_them(
         )
         assert enrolled.status_code == 200, enrolled.text
 
-        listing = client.get("/v1/library/recordings")
-        assert listing.status_code == 200, listing.text
-        body = listing.json()
-        assert body["storeReferenceAudio"] is True
-        assert [item["speakerId"] for item in body["speakers"]] == ["LIBA"]
-        assert body["speakers"][0]["recordings"]
-        recording = body["speakers"][0]["recordings"][0]
-        expected_folder = config.paths.enrollment / sha256(b"LIBA").hexdigest()[:24]
-        assert Path(recording["path"]).is_file()
-        assert Path(recording["path"]).is_relative_to(config.paths.enrollment)
+        # A retained file from before the copy mechanism was removed.
+        store_folder = config.paths.enrollment / sha256(b"LIBA").hexdigest()[:24]
+        store_folder.mkdir(parents=True, exist_ok=True)
+        recording = store_folder / "001_legacy.wav"
+        recording.write_bytes(audio.read_bytes())
 
         processed = client.post(
             "/v1/library/process",
-            json={"operation": "identify", "paths": [recording["path"]]},
+            json={"operation": "identify", "paths": [str(recording)]},
         )
         assert processed.status_code == 200, processed.text
         assert processed.json()["completed"] == 1
@@ -1314,7 +1312,6 @@ def test_library_recordings_list_retained_references_and_process_them(
             json={"operation": "identify", "paths": [str(tmp_path / "other.wav")]},
         )
         assert outside.status_code == 422
-        assert expected_folder.is_dir()
 
 
 def test_analysis_batch_json_data_source_kind(monkeypatch, tmp_path, demo_config, tone_factory):
@@ -1405,8 +1402,9 @@ def test_analysis_batch_json_data_source_kind(monkeypatch, tmp_path, demo_config
 
 def test_analysis_batch_json_library_kind(tmp_path, demo_config, tone_factory):
     """JSON batch bodies on /v1/analysis/batch resolve enrollment store paths."""
+    from hashlib import sha256
+
     config = demo_config.model_copy(deep=True)
-    config.enrollment.store_reference_audio = True
     audio = tone_factory("lib-json.wav", 510)
     app = create_app(config)
 
@@ -1417,15 +1415,18 @@ def test_analysis_batch_json_library_kind(tmp_path, demo_config, tone_factory):
             files=[("audio_files", ("lib-json.wav", audio.read_bytes(), "audio/wav"))],
         )
         assert enrolled.status_code == 200, enrolled.text
-        listing = client.get("/v1/library/recordings").json()
-        recording = listing["speakers"][0]["recordings"][0]["path"]
+        # A retained file from before the copy mechanism was removed.
+        store_folder = config.paths.enrollment / sha256(b"LIBB").hexdigest()[:24]
+        store_folder.mkdir(parents=True, exist_ok=True)
+        recording = store_folder / "001_legacy.wav"
+        recording.write_bytes(audio.read_bytes())
 
         processed = client.post(
             "/v1/analysis/batch",
             json={
                 "operation": "identify",
                 "source": {"type": "library"},
-                "paths": [recording],
+                "paths": [str(recording)],
             },
         )
         assert processed.status_code == 200, processed.text
@@ -1452,7 +1453,9 @@ def test_data_sources_list_reports_library_store(demo_config):
         store = next(item for item in sources if item["id"] == "library-store")
         assert store["sourceType"] == "library"
         assert store["managed"] is False
-        assert store["enabled"] is demo_config.enrollment.store_reference_audio
+        # No enrolment path writes to the store anymore; the folder only holds
+        # audio retained by older versions.
+        assert store["enabled"] is False
         assert store["path"] == str(demo_config.paths.enrollment.resolve())
         # The listing contract (and the Kaynaklar panel) expects every item to
         # carry the stats shape; the store is informational and unprobed.
@@ -1463,14 +1466,6 @@ def test_data_sources_list_reports_library_store(demo_config):
             "totalDurationSeconds",
         }
         assert all(isinstance(store["stats"][key], int | float) for key in store["stats"])
-
-
-def test_library_recordings_empty_when_store_disabled(demo_config):
-    app = create_app(demo_config)
-    with TestClient(app) as client:
-        body = client.get("/v1/library/recordings").json()
-        assert body["storeReferenceAudio"] is False
-        assert body["speakers"] == []
 
 
 def test_upload_playback_retain_serve_and_expiry(tmp_path, demo_config, tone_factory):
@@ -2189,8 +2184,9 @@ def test_folder_batch_process_retains_tree_for_detected_speaker_enroll(demo_conf
 
 
 def test_process_enroll_accepts_library_store_path_reference(tmp_path, demo_config, tone_factory):
+    from hashlib import sha256
+
     config = demo_config.model_copy(deep=True)
-    config.enrollment.store_reference_audio = True
     audio = tone_factory("lib-detected.wav", 300)
     app = create_app(config)
 
@@ -2210,11 +2206,16 @@ def test_process_enroll_accepts_library_store_path_reference(tmp_path, demo_conf
         assert processed.json()["playbackToken"]
         label = processed.json()["speakers"][0]["speakerLabel"]
 
-        stored = client.get("/v1/library/recordings").json()["speakers"][0]["recordings"][0]["path"]
+        # A retained file from before the copy mechanism was removed.
+        store_folder = config.paths.enrollment / sha256(b"LIBSAVE").hexdigest()[:24]
+        store_folder.mkdir(parents=True, exist_ok=True)
+        stored = store_folder / "001_legacy.wav"
+        stored.write_bytes(audio.read_bytes())
+
         saved = client.post(
             "/v1/process/enroll",
             json={
-                "source": {"path": stored},
+                "source": {"path": str(stored)},
                 "speakerLabel": label,
                 "mode": "newPerson",
                 "displayName": "Lib Path Save",

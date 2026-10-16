@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS speaker_references (
     recording_id TEXT,
     channel_index INTEGER NOT NULL DEFAULT 0,
     speech_duration_seconds REAL NOT NULL,
+    speech_segments TEXT,
     vad_activity_ratio REAL NOT NULL,
     snr_db REAL NOT NULL DEFAULT 0,
     clipping_ratio REAL NOT NULL,
@@ -193,6 +194,12 @@ class Database:
                 cursor.execute(
                     f"ALTER TABLE speaker_references ADD COLUMN {column} TEXT"  # noqa: S608
                 )
+        # The speech ranges (seconds) the reference covers, as a JSON list of
+        # [start, end] pairs, so playback can seek the original file instead of
+        # keeping a copy of it. Null for references enrolled before the column
+        # existed; the player then starts the file from zero.
+        if "speech_segments" not in columns:
+            cursor.execute("ALTER TABLE speaker_references ADD COLUMN speech_segments TEXT")
         cursor.execute("PRAGMA table_info(speakers)")
         columns = {row[1] for row in cursor.fetchall()}
         if "speaker_type" not in columns:

@@ -26,6 +26,29 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def _encode_segments(segments: list[list[float]] | None) -> str | None:
+    """Speech ranges as compact JSON; kept in one place so writes and reads agree."""
+    if not segments:
+        return None
+    return json.dumps([[round(float(start), 3), round(float(end), 3)] for start, end in segments])
+
+
+def _decode_segments(payload: str | None) -> list[list[float]] | None:
+    if not payload:
+        return None
+    try:
+        parsed = json.loads(payload)
+    except ValueError:
+        return None
+    if not isinstance(parsed, list):
+        return None
+    return [
+        [float(pair[0]), float(pair[1])]
+        for pair in parsed
+        if isinstance(pair, (list, tuple)) and len(pair) == 2
+    ]
+
+
 def _encode(vector: np.ndarray) -> bytes:
     return np.asarray(vector, dtype="<f4").reshape(-1).tobytes()
 
@@ -146,6 +169,7 @@ class SpeakerRepository:
         source_relative_path: str | None = None,
         data_source_id: str | None = None,
         data_source_name: str | None = None,
+        speech_segments: list[list[float]] | None = None,
     ) -> tuple[SpeakerReference, bool]:
         value = normalize_l2(embedding)
         blob = _encode(value)
@@ -167,8 +191,10 @@ class SpeakerRepository:
                       speech_duration_seconds, vad_activity_ratio, snr_db, clipping_ratio,
                       quality_score, active, normalized, created_at, updated_at,
                       extraction_config, config_fingerprint,
-                      source_relative_path, data_source_id, data_source_name
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?)
+                      source_relative_path, data_source_id, data_source_name,
+                      speech_segments
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1,
+                              ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         speaker_id,
@@ -192,6 +218,7 @@ class SpeakerRepository:
                         source_relative_path,
                         data_source_id,
                         data_source_name,
+                        _encode_segments(speech_segments),
                     ),
                 )
             row = connection.execute(
@@ -886,6 +913,11 @@ class SpeakerRepository:
             source_relative_path=row["source_relative_path"],
             data_source_id=row["data_source_id"],
             data_source_name=row["data_source_name"],
+            speech_segments=(
+                _decode_segments(row["speech_segments"])
+                if row["speech_segments"] is not None
+                else None
+            ),
         )
 
     def speaker_record(self, external_id: str) -> dict[str, Any]:

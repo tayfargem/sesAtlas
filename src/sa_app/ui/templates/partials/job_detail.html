@@ -131,7 +131,7 @@
                 {% if speaker.get('candidates') %}
                   {% for candidate in speaker.get('candidates') %}
                     {% set candidate_id = candidate.get('speakerId') %}
-                    {% set candidate_refs = candidate.get('referenceAudio') or (candidate_id | speaker_reference_audio) if candidate_id else [] %}
+                    {% set candidate_refs = (candidate_id | speaker_playback) if candidate_id else [] %}
                     <tr>
                       <td>
                         <div class="match-speaker-cell">
@@ -157,9 +157,10 @@
                         {% if candidate_id and candidate_id != '—' %}
                           <div class="match-candidate-cell">
                             {% if candidate_refs %}
-                              {% set speaker_url = '/ui/catalog/speakers/' ~ candidate_id | urlencode ~ '/reference-audio/' %}
                               <button type="button" class="match-play-btn" data-candidate-play
-                                      data-audio-src="{{ speaker_url }}{{ candidate_refs[0] | urlencode }}"
+                                      data-audio-src="{{ candidate_refs[0].url }}"
+                                      data-seek="{{ candidate_refs[0].seek }}"
+                                      {% if candidate_refs[0].end is not none %}data-end="{{ candidate_refs[0].end }}"{% endif %}
                                       title="{{ t('result.play_candidate') }}: {{ candidate_id }}"
                                       aria-label="{{ t('result.play_candidate') }} {{ candidate_id }}">
                                 <span class="play-icon" aria-hidden="true">▶</span>
@@ -170,16 +171,15 @@
                                 <label class="sr-only" for="match-rec-{{ loop.index }}-{{ candidate_id | urlencode }}">{{ t('cat.dup.recording') }}</label>
                                 <select id="match-rec-{{ loop.index }}-{{ candidate_id | urlencode }}" class="match-recording-select duplicate-recording-select"
                                         data-candidate-select
-                                        data-url-template="{{ speaker_url }}{{ '%s' }}"
                                         aria-label="{{ t('cat.dup.recording') }} {{ candidate_id }}">
-                                  {% for name in candidate_refs %}
-                                    <option value="{{ name | urlencode }}"{% if loop.first %} selected{% endif %}>{{ name }}</option>
+                                  {% for entry in candidate_refs %}
+                                    <option value="{{ loop.index0 }}" data-url="{{ entry.url }}" data-seek="{{ entry.seek }}"{% if entry.end is not none %} data-end="{{ entry.end }}"{% endif %}{% if loop.first %} selected{% endif %}>{{ entry.label }}</option>
                                   {% endfor %}
                                 </select>
                               {% endif %}
                               <noscript>
                                 <audio class="audio-preview duplicate-player" controls preload="none"
-                                       src="{{ speaker_url }}{{ candidate_refs[0] | urlencode }}">{{ t('result.audio_unsupported') }}</audio>
+                                       src="{{ candidate_refs[0].url }}">{{ t('result.audio_unsupported') }}</audio>
                               </noscript>
                             {% else %}
                               <a href="/ui/speakers/{{ candidate_id | urlencode }}">{{ candidate.get('displayName') or candidate_id }}</a>
@@ -195,7 +195,7 @@
                   {% endfor %}
                 {% else %}
                   {% set candidate_id = speaker.get('identity') %}
-                  {% set candidate_refs = speaker.get('referenceAudio') or (candidate_id | speaker_reference_audio) if candidate_id else [] %}
+                  {% set candidate_refs = (candidate_id | speaker_playback) if candidate_id else [] %}
                   <tr>
                     <td>
                       <div class="match-speaker-cell">
@@ -221,9 +221,10 @@
                       {% if candidate_id and candidate_id != '—' %}
                         <div class="match-candidate-cell">
                           {% if candidate_refs %}
-                            {% set speaker_url = '/ui/catalog/speakers/' ~ candidate_id | urlencode ~ '/reference-audio/' %}
                             <button type="button" class="match-play-btn" data-candidate-play
-                                    data-audio-src="{{ speaker_url }}{{ candidate_refs[0] | urlencode }}"
+                                    data-audio-src="{{ candidate_refs[0].url }}"
+                                    data-seek="{{ candidate_refs[0].seek }}"
+                                    {% if candidate_refs[0].end is not none %}data-end="{{ candidate_refs[0].end }}"{% endif %}
                                     title="{{ t('result.play_candidate') }}: {{ candidate_id }}"
                                     aria-label="{{ t('result.play_candidate') }} {{ candidate_id }}">
                               <span class="play-icon" aria-hidden="true">▶</span>
@@ -234,16 +235,15 @@
                               <label class="sr-only" for="match-rec-single-{{ candidate_id | urlencode }}">{{ t('cat.dup.recording') }}</label>
                               <select id="match-rec-single-{{ candidate_id | urlencode }}" class="match-recording-select duplicate-recording-select"
                                       data-candidate-select
-                                      data-url-template="{{ speaker_url }}{{ '%s' }}"
                                       aria-label="{{ t('cat.dup.recording') }} {{ candidate_id }}">
-                                {% for name in candidate_refs %}
-                                  <option value="{{ name | urlencode }}"{% if loop.first %} selected{% endif %}>{{ name }}</option>
+                                {% for entry in candidate_refs %}
+                                  <option value="{{ loop.index0 }}" data-url="{{ entry.url }}" data-seek="{{ entry.seek }}"{% if entry.end is not none %} data-end="{{ entry.end }}"{% endif %}{% if loop.first %} selected{% endif %}>{{ entry.label }}</option>
                                 {% endfor %}
                               </select>
                             {% endif %}
                             <noscript>
                               <audio class="audio-preview duplicate-player" controls preload="none"
-                                     src="{{ speaker_url }}{{ candidate_refs[0] | urlencode }}">{{ t('result.audio_unsupported') }}</audio>
+                                     src="{{ candidate_refs[0].url }}">{{ t('result.audio_unsupported') }}</audio>
                             </noscript>
                           {% else %}
                             <a href="/ui/speakers/{{ candidate_id | urlencode }}">{{ candidate_id }}</a>
@@ -356,24 +356,35 @@
             <td>{{ item.speechDurationSeconds | record_duration }}</td>
             <td>{% if item.error %}<span class="issue issue-crit">{{ item.error }}</span>{% elif item.warnings %}<small class="muted">{{ item.warnings | length }} {{ t('job.skipped_count') }}</small>{% else %}—{% endif %}</td>
             {# The same listen-and-judge control the duplicate report has: play
-               a retained enrolment recording straight from the result list. #}
+               the enrolled speaker's references from their original library
+               files, seeking to each reference's speech range. #}
             <td>
-              {% if item.referenceAudio %}
-                {% set speaker_url = '/ui/catalog/speakers/' ~ item.speakerId | urlencode ~ '/reference-audio/' %}
-                <audio class="audio-preview duplicate-player" controls preload="none"
-                       aria-label="{{ t('cat.dup.listen') }} {{ item.displayName or item.speakerId }}"
-                       src="{{ speaker_url }}{{ item.referenceAudio[0] | urlencode }}">{{ t('result.audio_unsupported') }}</audio>
-                {% if item.referenceAudio | length > 1 %}
+              {% set item_refs = (item.speakerId | speaker_playback) if item.status == 'ENROLLED' and item.speakerId else [] %}
+              {% if item_refs %}
+                <button type="button" class="match-play-btn" data-speaker-play
+                        data-audio-src="{{ item_refs[0].url }}"
+                        data-seek="{{ item_refs[0].seek }}"
+                        {% if item_refs[0].end is not none %}data-end="{{ item_refs[0].end }}"{% endif %}
+                        title="{{ t('cat.dup.listen') }}: {{ item.displayName or item.speakerId }}"
+                        aria-label="{{ t('cat.dup.listen') }} {{ item.displayName or item.speakerId }}">
+                  <span class="play-icon" aria-hidden="true">▶</span>
+                  <span class="play-label sr-only">{{ t('result.play') }}</span>
+                </button>
+                {% if item_refs | length > 1 %}
                   <label class="sr-only" for="job-recording-{{ item.speakerId | urlencode }}">{{ t('cat.dup.recording') }}</label>
                   <select id="job-recording-{{ item.speakerId | urlencode }}" class="duplicate-recording-select"
-                          data-reference-player
-                          data-url-template="{{ speaker_url }}{{ '%s' }}"
+                          data-candidate-select
                           aria-label="{{ t('cat.dup.recording') }} {{ item.displayName or item.speakerId }}">
-                    {% for name in item.referenceAudio %}
-                      <option value="{{ name | urlencode }}"{% if loop.first %} selected{% endif %}>{{ name }}</option>
+                    {% for entry in item_refs %}
+                      <option value="{{ loop.index0 }}" data-url="{{ entry.url }}" data-seek="{{ entry.seek }}"{% if entry.end is not none %} data-end="{{ entry.end }}"{% endif %}{% if loop.first %} selected{% endif %}>{{ entry.label }}</option>
                     {% endfor %}
                   </select>
                 {% endif %}
+                <noscript>
+                  <audio class="audio-preview duplicate-player" controls preload="none"
+                         aria-label="{{ t('cat.dup.listen') }} {{ item.displayName or item.speakerId }}"
+                         src="{{ item_refs[0].url }}">{{ t('result.audio_unsupported') }}</audio>
+                </noscript>
               {% else %}
                 <small class="muted">{{ t('cat.dup.audio_missing') }}</small>
               {% endif %}
