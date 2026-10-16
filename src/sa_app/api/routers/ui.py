@@ -1610,6 +1610,79 @@ def _queue_ui_job(
     return handle
 
 
+# The per-kind launchers keep the queue-and-arm pair — kind, phase, job class,
+# progress text and the background call — in one place per kind, so the form
+# that starts a run and the re-run of a stored configuration cannot drift apart.
+# Busy and limit errors propagate: each caller maps them to its own surface
+# (the forms to an inline error, the re-run endpoint to a status response).
+
+
+def _launch_analysis(
+    request: Request, background_tasks: BackgroundTasks, config: AnalyzeJobConfig
+) -> Any:
+    handle = _queue_ui_job(
+        request,
+        kind="analyze",
+        total=1,
+        current="Ses dosyası hazırlanıyor…",
+        phase="analyze",
+        controllable=True,
+        job_class="shared",
+        config=config.stored(),
+    )
+    background_tasks.add_task(
+        _run_ui_analysis,
+        request.app,
+        config.source_id,
+        config.relative_path,
+        config.payload(),
+        handle,
+    )
+    return handle
+
+
+def _launch_enroll(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    config: EnrollJobConfig,
+    *,
+    total: int,
+) -> Any:
+    handle = _queue_ui_job(
+        request,
+        kind="enroll",
+        total=total,
+        current="Envanter taranıyor…",
+        phase="enroll",
+        controllable=True,
+        job_class="writer",
+        config=config.stored(),
+    )
+    background_tasks.add_task(
+        _run_ui_enrollment, request.app, config.source_id, config.payload(), handle
+    )
+    return handle
+
+
+def _launch_benchmark(
+    request: Request, background_tasks: BackgroundTasks, config: BenchmarkJobConfig
+) -> Any:
+    handle = _queue_ui_job(
+        request,
+        kind="benchmark",
+        total=0,
+        current="Yapılandırma hazırlanıyor…",
+        phase="benchmark",
+        controllable=True,
+        job_class="writer",
+        config=config.stored(),
+    )
+    background_tasks.add_task(
+        _run_ui_benchmark, request.app, config.dataset_path, config.options, handle
+    )
+    return handle
+
+
 def _stored_job(request: Request, job_id: str) -> dict[str, Any] | None:
     """The stored job with this id, falling back to the running one.
 
@@ -3275,19 +3348,9 @@ async def start_benchmark_ui(request: Request, background_tasks: BackgroundTasks
         options["scope"] = scope
     config = BenchmarkJobConfig(dataset_path=dataset_path, options=options)
     try:
-        handle = _queue_ui_job(
-            request,
-            kind="benchmark",
-            total=0,
-            current="Yapılandırma hazırlanıyor…",
-            phase="benchmark",
-            controllable=True,
-            job_class="writer",
-            config=config.stored(),
-        )
+        handle = _launch_benchmark(request, background_tasks, config)
     except JobBusyError:
         return fail(_busy_message(request), 409)
-    background_tasks.add_task(_run_ui_benchmark, request.app, dataset_path, options, handle)
     if hx_request:
         return _partial(
             request,
@@ -3406,19 +3469,9 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
         gsm_mode=gsm_mode,
     )
     try:
-        handle = _queue_ui_job(
-            request,
-            kind="enroll",
-            total=total,
-            current="Envanter taranıyor…",
-            phase="enroll",
-            controllable=True,
-            job_class="writer",
-            config=config.stored(),
-        )
+        handle = _launch_enroll(request, background_tasks, config, total=total)
     except JobBusyError:
         return fail(_busy_message(request), 409)
-    background_tasks.add_task(_run_ui_enrollment, request.app, source_id, payload, handle)
     if hx_request:
         # The card lands in the result region under the form and streams itself
         # to a terminal result there, so the screen stays put.
@@ -3614,29 +3667,11 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
         speaker_id=speaker_id,
     )
     try:
-        handle = _queue_ui_job(
-            request,
-            kind="analyze",
-            total=1,
-            current="Ses dosyası hazırlanıyor…",
-            phase="analyze",
-            controllable=True,
-            job_class="shared",
-            config=config.stored(),
-        )
+        handle = _launch_analysis(request, background_tasks, config)
     except JobBusyError:
         return fail(_busy_message(request), 409)
     except JobLimitError:
         return fail(_limit_message(request), 429)
-    payload = config.payload()
-    background_tasks.add_task(
-        _run_ui_analysis,
-        request.app,
-        source_id,
-        relative_path,
-        payload,
-        handle,
-    )
     if hx_request:
         # The card lands in the result region under the form and streams itself
         # to a terminal result there, so the screen stays put.
@@ -3820,24 +3855,7 @@ def rerun_job(request: Request, job_id: str, background_tasks: BackgroundTasks):
                 request.app.state.data_sources.resolve_audio(config.source_id, config.relative_path)
             except (KeyError, OSError, ValueError) as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
-            handle = _queue_ui_job(
-                request,
-                kind="analyze",
-                total=1,
-                current="Ses dosyası hazırlanıyor…",
-                phase="analyze",
-                controllable=True,
-                job_class="shared",
-                config=config.stored(),
-            )
-            background_tasks.add_task(
-                _run_ui_analysis,
-                request.app,
-                config.source_id,
-                config.relative_path,
-                config.payload(),
-                handle,
-            )
+            handle = _launch_analysis(request, background_tasks, config)
             return RedirectResponse(
                 f"/ui/analyze?source={quote_plus(config.source_id)}"
                 f"&operation={config.operation}&job={handle.job_id}&notice=queued",
@@ -3851,38 +3869,14 @@ def rerun_job(request: Request, job_id: str, background_tasks: BackgroundTasks):
             # The total starts at zero like a benchmark's does: the original
             # form computed it from a live inventory scan, and the enrollment
             # workflow sets the real total itself once it has walked the source.
-            handle = _queue_ui_job(
-                request,
-                kind="enroll",
-                total=0,
-                current="Envanter taranıyor…",
-                phase="enroll",
-                controllable=True,
-                job_class="writer",
-                config=config.stored(),
-            )
-            background_tasks.add_task(
-                _run_ui_enrollment, request.app, config.source_id, config.payload(), handle
-            )
+            handle = _launch_enroll(request, background_tasks, config, total=0)
             return RedirectResponse(
                 f"/ui/enroll?source={quote_plus(config.source_id)}"
                 f"&job={handle.job_id}&notice=queued",
                 status_code=303,
             )
         assert isinstance(config, BenchmarkJobConfig)
-        handle = _queue_ui_job(
-            request,
-            kind="benchmark",
-            total=0,
-            current="Yapılandırma hazırlanıyor…",
-            phase="benchmark",
-            controllable=True,
-            job_class="writer",
-            config=config.stored(),
-        )
-        background_tasks.add_task(
-            _run_ui_benchmark, request.app, config.dataset_path, config.options, handle
-        )
+        handle = _launch_benchmark(request, background_tasks, config)
         return RedirectResponse(
             f"/ui/admin/benchmarks?job={handle.job_id}&notice=benchmark_queued",
             status_code=303,

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.104.1] - 2026-10-16
+
+- maint: Extract per-kind UI job launchers. The analyze, enroll and benchmark forms and the re-run endpoint queue their job through one launcher per kind, keeping the kind, phase, job class, progress text and background call in a single place so a form submit and a stored-config re-run cannot drift apart.
+
 ## [0.104.0] - 2026-10-16
 
 - feat: Label prefilled edit forms with the job they came from. Analyze, enroll and benchmark forms opened through ?edit={jobId} render a notice naming the source job, linking to it and offering a fresh-form escape, so a prefilled form is never mistaken for a new one.
