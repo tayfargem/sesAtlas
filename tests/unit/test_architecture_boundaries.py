@@ -102,15 +102,30 @@ def test_core_does_not_import_engines_or_host() -> None:
 
 
 def test_compatibility_package_is_gone() -> None:
-    """The migration shim is deleted, so no source path may mention it."""
-    assert not (SRC / RETIRED_SHIM).exists(), (
-        f"{RETIRED_SHIM} is an import-only migration shim and must stay deleted"
+    """The migration shim is deleted, so no source path may mention it.
+
+    A directory holding only gitignored ``__pycache__`` leftovers is not the
+    shim: git cannot remove state it never tracked, so source files — not the
+    directory — decide.
+    """
+    leftover = _python_files(RETIRED_SHIM)
+    assert not leftover, (
+        f"{RETIRED_SHIM} is an import-only migration shim and must stay deleted; "
+        f"found {sorted(path.relative_to(SRC) for path in leftover)}"
     )
 
 
 def test_only_the_six_declared_packages_exist() -> None:
-    """A new top-level package must be declared here and gain a boundary check."""
-    found = {path.name for path in SRC.iterdir() if path.is_dir() and not path.name.startswith(".")}
+    """A new top-level package must be declared here and gain a boundary check.
+
+    A top-level directory with no Python source (e.g. stale ``__pycache__``
+    of a package deleted years ago) is not a package and must not count.
+    """
+    found = {
+        path.name
+        for path in SRC.iterdir()
+        if path.is_dir() and not path.name.startswith(".") and _python_files(path.name)
+    }
     assert found == {CORE, HOST, *ENGINES}, (
         f"unexpected top-level package(s): {sorted(found - {CORE, HOST, *ENGINES})}"
     )

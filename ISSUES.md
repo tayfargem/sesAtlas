@@ -281,15 +281,24 @@ through that metric's profile. Inheriting the generic value into the
 per-metric profiles was rejected: it would silently move the hybrid default
 from 0.82 to 0.7 and flip live decisions.
 
-### 🟢 S1-6 Windows-only pre-existing unit test failures — DEFERRED (environmental)
+### 🟢 S1-6 Windows-only pre-existing unit test failures — FIXED
 
 - `test_new_ui.py::test_serialize_and_ui_sanitizer_handle_path_values`
-  expects POSIX path rendering; `str(Path("/srv/…"))` yields backslashes on
-  Windows (`serialize` in `src/sa_app/api/serializers.py`). A platform-neutral
-  rewrite needs a Windows run to verify; left as is.
-- The two architecture-boundary tests fail locally because stale gitignored
+  expected POSIX path rendering; `str(Path("/srv/…"))` yields backslashes on
+  Windows (`serialize` in `src/sa_app/api/serializers.py`). Already fixed by
+  the 0.97.3 batch: `serialize` renders `Path` via `as_posix()` and the UI
+  sanitizer normalizes `\\` → `/`. Verified by code reading against the
+  Windows code path; the assertion cannot distinguish on Linux, and no
+  Windows host was available to execute it.
+- The two architecture-boundary tests failed locally because stale gitignored
   `src/speaker_recognition/__pycache__` files remain on disk (state git
-  cannot represent; a fresh clone passes).
+  cannot represent; a fresh clone passes). Fixed: both tests now require
+  Python source — `test_compatibility_package_is_gone` checks for `.py` files
+  under the shim and `test_only_the_six_declared_packages_exist` ignores
+  top-level directories without source. Regression guard: the tests
+  themselves, proven by planting a stale `__pycache__`-only
+  `src/speaker_recognition/` (pre-fix: 2 failed; post-fix: 13 passed, and the
+  full unit suite was green with the stale directory still in place).
 
 ### 🟢 S1-7 Analysis payloads report the server-side temp upload name — FIXED
 
@@ -317,13 +326,16 @@ machine (66s including faster-whisper's first inference). The warm pool
 mitigates steady-state, but every recycle (config apply, timeout, S1-2's
 false crash) pays it again. Optimization material for Session 3.
 
-### 🟢 S1-10 Venv launcher doubles the visible worker process count — INFORMATIONAL
+### 🟢 S1-10 Venv launcher doubles the visible worker process count — DOCUMENTED
 
 `.venv\Scripts\python.exe` is a launcher shim that spawns the base
 interpreter (`Python312\python.exe`) with an identical command line, so each
 logical inference worker appears as two OS processes. Verified that killing
 the shim also terminates the interpreter (launcher job object), so the
 executor's `kill()` semantics hold. Informational for monitoring/tools.
+Recorded in `docs/operations/known-limitations.md` (Architecture and
+concurrency) so process-count monitoring knows to count
+`api.inference_workers`, not the doubled OS process number.
 
 ## Session 1 — coverage analysis and test additions
 

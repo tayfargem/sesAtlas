@@ -5,7 +5,7 @@ one place, with context. The list of unfinished work is in `docs/plans/TODO.md`;
 of resolved findings lives in git history; the code and module documents are the authority
 for implementation details.
 
-Status verified: 0.102.0 working tree (2026-10-15); re-verified after the rate-limiter,
+Status verified: 0.106.2 working tree (2026-10-16); re-verified after the rate-limiter,
 error-shape, watchdog and warm-worker changes of 0.89.4–0.91.0, and the multi-job
 scheduling changes. The per-release history of
 earlier checks lives in git.
@@ -56,6 +56,12 @@ earlier checks lives in git.
   residual risk and mitigations are documented in
   [../interface/api-and-ui.md](../interface/api-and-ui.md); routing these routes through
   the executor is tracked in `docs/plans/TODO.md`.
+- On Windows each logical inference worker shows up as **two** OS processes:
+  `.venv\Scripts\python.exe` is a launcher shim that re-executes the base interpreter
+  (`Python312\python.exe`) with an identical command line. Killing the shim also terminates
+  the interpreter it spawned (launcher job object), so the executor's `kill()` semantics
+  hold; process-count monitoring must count `api.inference_workers`, not the doubled OS
+  process number.
 
 ## Search and matching
 
