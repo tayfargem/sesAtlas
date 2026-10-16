@@ -1,7 +1,10 @@
 import csv
+import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from time import perf_counter
+from typing import Any
 
 import numpy as np
 
@@ -81,6 +84,8 @@ def _run_rows(
     runtime: ApplicationServices,
     rows: list[dict],
     progress_cb: ProgressCallback | None = None,
+    *,
+    max_workers: int | None = None,
 ) -> dict:
     latencies: list[float] = []
     correct = known = unknown = rejected_unknown = false_identifications = processing_errors = 0
@@ -95,30 +100,69 @@ def _run_rows(
     total_rows = len(rows)
     if progress_cb is not None:
         progress_cb(0, total_rows, "")
-    for index, row in enumerate(rows, start=1):
+
+    workers = (
+        max(1, int(max_workers))
+        if max_workers is not None
+        else max(
+            1,
+            int(
+                getattr(
+                    getattr(getattr(runtime, "config", None), "api", None),
+                    "intra_job_workers",
+                    1,
+                )
+                or 1
+            ),
+        )
+    )
+    progress_lock = threading.Lock()
+    completed_rows = 0
+
+    def _eval_row(row: dict) -> tuple[Any, str | None, float]:
+        nonlocal completed_rows
+        start = perf_counter()
+        try:
+            res = runtime.pipeline.process(row["path"])
+            err: str | None = None
+        except (InvalidAudioError, NoSpeechDetectedError, AudioSkippedError) as exc:
+            res = None
+            err = str(exc)
+        latency_ms = (perf_counter() - start) * 1000
+        is_known = row.get("is_known", "true").lower() == "true"
+        if err is None and is_known:
+            expected_id = str(row.get("speaker_id") or row.get("expected_speaker") or "")
+            if not expected_id:
+                raise ValueError("Benchmark rows require speaker_id or expected_speaker")
+        with progress_lock:
+            completed_rows += 1
+            if progress_cb is not None:
+                progress_cb(completed_rows, total_rows, row["path"])
+        return res, err, latency_ms
+
+    if workers <= 1 or total_rows <= 1:
+        outcomes = [_eval_row(row) for row in rows]
+    else:
+        with ThreadPoolExecutor(max_workers=min(total_rows, workers)) as executor:
+            futures = [executor.submit(_eval_row, row) for row in rows]
+            outcomes = [fut.result() for fut in futures]
+
+    for row, (result, error_msg, latency_ms) in zip(rows, outcomes, strict=True):
         is_known = row.get("is_known", "true").lower() == "true"
         if is_known:
             known += 1
         else:
             unknown += 1
-        start = perf_counter()
-        try:
-            result = runtime.pipeline.process(row["path"])
-        except (InvalidAudioError, NoSpeechDetectedError, AudioSkippedError) as exc:
+        latencies.append(latency_ms)
+        if error_msg is not None:
             processing_errors += 1
-            latencies.append((perf_counter() - start) * 1000)
             if len(failed_files) < FAILED_FILES_LIMIT:
-                failed_files.append({"path": row["path"], "error": str(exc)})
-            if progress_cb is not None:
-                progress_cb(index, total_rows, row["path"])
+                failed_files.append({"path": row["path"], "error": error_msg})
             continue
-        latencies.append((perf_counter() - start) * 1000)
         speaker = result.speakers[0] if result.speakers else None
         expected = None
         if is_known:
             expected = str(row.get("speaker_id") or row.get("expected_speaker") or "")
-            if not expected:
-                raise ValueError("Benchmark rows require speaker_id or expected_speaker")
             stats = per_speaker.setdefault(
                 expected,
                 {"attempts": 0, "correct": 0, "unknownReturned": 0, "similaritySum": 0.0},
@@ -126,10 +170,6 @@ def _run_rows(
             stats["attempts"] += 1
             if speaker is None:
                 reason_counts["NO_SPEAKER"] = reason_counts.get("NO_SPEAKER", 0) + 1
-                if progress_cb is not None:
-                    # Keep checkpointing and progress moving: this row still
-                    # counts, and pause/stop must take effect after it.
-                    progress_cb(index, total_rows, row["path"])
                 continue
             if speaker.similarity is not None:
                 similarities.append(float(speaker.similarity))
@@ -155,8 +195,6 @@ def _run_rows(
             else:
                 false_identifications += 1
         audio_seconds += sum(item.speech_duration_seconds for item in result.speakers)
-        if progress_cb is not None:
-            progress_cb(index, total_rows, row["path"])
     wall = perf_counter() - wall_start
     per_speaker_rows = [
         {
@@ -234,6 +272,7 @@ def run_benchmark(
     record: bool = True,
     progress_cb: ProgressCallback | None = None,
     warmup_runs: int | None = None,
+    max_workers: int | None = None,
 ) -> dict:
     """Run every manifest row exactly once (``file_count`` subsets for scaling runs)."""
     with manifest.open("r", encoding="utf-8", newline="") as handle:
@@ -256,7 +295,7 @@ def run_benchmark(
         if file_count <= 0:
             raise ValueError("Benchmark file_count must be positive")
         rows = source_rows[:file_count]
-    report = _run_rows(runtime, rows, progress_cb)
+    report = _run_rows(runtime, rows, progress_cb, max_workers=max_workers)
     if record:
         save_benchmark_run(report, runtime.config, manifest)
     return report
