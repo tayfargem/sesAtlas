@@ -118,14 +118,26 @@
       </table>
     </div>
   {% else %}<p class="muted catalog-note">{{ t('cat.no_refs') }}</p>{% endif %}
-  {% if retained_audio %}
-    {# Retained enrolment audio only exists when store_reference_audio was on at
-       enrolment time, so the block is absent rather than empty when there is
-       nothing to play. #}
+  {% if reference_playback %}
+    {# The speaker's references play from their original library files, seeking
+       to each reference's recorded speech range; the block is absent rather
+       than empty when no reference resolves to a registered file. #}
     <details>
       <summary>{{ t('spk.listen') }}</summary>
-      {% for name in retained_audio %}
-        <p><audio controls preload="metadata" src="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/reference-audio/{{ name | urlencode }}"></audio> <small class="muted">{{ name }}</small></p>
+      {% for entry in reference_playback %}
+        <p>
+          <button type="button" class="match-play-btn" data-speaker-play
+                  data-audio-src="{{ entry.url }}"
+                  data-seek="{{ entry.seek }}"
+                  {% if entry.end is not none %}data-end="{{ entry.end }}"{% endif %}
+                  title="{{ t('cat.dup.listen') }}: {{ entry.label }}"
+                  aria-label="{{ t('cat.dup.listen') }} {{ entry.label }}">
+            <span class="play-icon" aria-hidden="true">▶</span>
+            <span class="play-label sr-only">{{ t('result.play') }}</span>
+          </button>
+          <small class="muted">{{ entry.label }}</small>
+          <noscript><audio controls preload="none" src="{{ entry.url }}"></audio></noscript>
+        </p>
       {% endfor %}
     </details>
   {% endif %}

@@ -8,7 +8,6 @@ over the composition root, matching the other routers under
 from __future__ import annotations
 
 import sqlite3
-from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -26,7 +25,6 @@ from sa_app.data_source_analysis import (
     summarize_recording_distributions,
 )
 from sa_app.data_sources import (
-    AUDIO_SUFFIXES,
     collect_speakers,
     compile_speaker_pattern,
     database_inventory,
@@ -406,44 +404,3 @@ def delete_data_source(request: Request, source_id: str):
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Data source was not found") from exc
     return {"status": "DELETED"}
-
-
-@router.get("/v1/library/recordings")
-def library_recordings(request: Request):
-    """Retained reference recordings of the enrolled speaker library.
-
-    The enrollment audio store keeps one folder per speaker
-    (``sha256(speaker_id)[:24]``) with a subfolder per embedding model; only
-    speakers that still have at least one retained audio file are listed.
-    """
-    state = request.app.state.service_state
-    store_root = state.config.paths.enrollment.resolve()
-    speakers: list[dict[str, Any]] = []
-    for row in current_services(state).repository.list_speakers(include_inactive=False):
-        external_id = str(row["external_id"])
-        folder = store_root / sha256(external_id.encode("utf-8")).hexdigest()[:24]
-        if not folder.is_dir():
-            continue
-        recordings = [
-            {"path": str(path), "model": model_dir.name}
-            for model_dir in sorted(item for item in folder.iterdir() if item.is_dir())
-            for path in sorted(
-                item
-                for item in model_dir.rglob("*")
-                if item.is_file() and item.suffix.lower() in AUDIO_SUFFIXES
-            )
-        ]
-        if recordings:
-            speakers.append(
-                {
-                    "speakerId": external_id,
-                    "displayName": row.get("display_name"),
-                    "recordings": recordings,
-                }
-            )
-    speakers.sort(key=lambda item: item["speakerId"])
-    return {
-        "storeReferenceAudio": state.config.enrollment.store_reference_audio,
-        "root": str(store_root),
-        "speakers": speakers,
-    }

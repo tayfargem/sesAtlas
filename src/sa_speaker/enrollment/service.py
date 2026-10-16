@@ -87,6 +87,19 @@ def _file_sha256(path: Path) -> str:
     return hasher.hexdigest()
 
 
+def _segment_ranges(segments: Sequence[SpeechSegment], offset: float = 0.0) -> list[list[float]]:
+    """Speech ranges as ``[start, end]`` second pairs, shifted by ``offset``.
+
+    Playback seeks the original source file to these positions instead of the
+    service keeping a copy of the audio. ``offset`` is the position of the
+    embedded stream inside the file (non-zero with spread sampling).
+    """
+    return [
+        [round(item.start_seconds + offset, 3), round(item.end_seconds + offset, 3)]
+        for item in segments
+    ]
+
+
 class EnrollmentService:
     def __init__(
         self,
@@ -147,29 +160,6 @@ class EnrollmentService:
                 else None
             ),
         )
-
-    def _retain_reference_audio(self, speaker_id: str, items: Sequence[dict[str, Any]]) -> None:
-        """Copy the enrolled source files into the retained-audio store.
-
-        Every enrollment path writes this one layout — a SHA-256-derived folder
-        per speaker with one subfolder per embedding model — because the
-        catalog's listen-and-judge control and ``purge_speaker`` read it back
-        by listing it, not by knowing which flow wrote it. Each item carries
-        the source ``path`` and the ``audio_hash`` its reference row already
-        stores, so a retained file can be matched to the reference it belongs
-        to. No-op unless ``store_reference_audio`` is enabled.
-        """
-        if not self.config.store_reference_audio:
-            return
-        speaker_folder = sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
-        destination = self.audio_store / speaker_folder / self.embedder.model_key
-        destination.mkdir(parents=True, exist_ok=True)
-        for index, item in enumerate(items, start=1):
-            source = item["path"]
-            shutil.copy2(
-                source,
-                destination / f"{index:03d}_{item['audio_hash']}{source.suffix.lower()}",
-            )
 
     def _stream(self, audio, channel_index: int | None) -> AudioStream:
         if channel_index is not None:
@@ -278,6 +268,7 @@ class EnrollmentService:
                     "speech_seconds": sum(item.duration_seconds for item in segments),
                     "channel_index": channel_index,
                     "recording_id": recording_id,
+                    "time_offset": 0.0,
                 }
             return
 
@@ -351,6 +342,7 @@ class EnrollmentService:
                     "speech_seconds": sum(item.duration_seconds for item in selected),
                     "channel_index": channel_index,
                     "recording_id": recording_id,
+                    "time_offset": w0,
                 }
             if not progress:
                 break
@@ -637,7 +629,6 @@ class EnrollmentService:
                 {
                     "speaker_id": speaker_id,
                     "display_name": persona_display,
-                    "path": source,
                     "embedding": query.centroid,
                     "speech_seconds": speech_seconds,
                     "quality": quality,
@@ -645,6 +636,7 @@ class EnrollmentService:
                     "snr_db": 0.0,
                     "clipping_ratio": clipping_ratio,
                     "audio_hash": audio_hash,
+                    "speech_segments": _segment_ranges(segments),
                 }
             )
             items.append(
@@ -683,6 +675,7 @@ class EnrollmentService:
                     quality_score=payload["quality"],
                     extraction_config=self.extraction_config,
                     config_fingerprint=self.config_fingerprint,
+                    speech_segments=payload["speech_segments"],
                 )
                 inserted_any = inserted_any or inserted
                 if inserted:
@@ -709,15 +702,6 @@ class EnrollmentService:
             added_refs = bool(embedded)
         if rebuild_index and added_refs:
             self.rebuild_search_index()
-        # Retained audio is what the catalog's duplicate report plays when an
-        # operator judges a match by ear; each persona keeps a copy of the
-        # recording it was derived from in its own speaker folder, the same
-        # store layout enroll() writes.
-        retained: dict[str, list[dict[str, Any]]] = {}
-        for payload in embedded:
-            retained.setdefault(payload["speaker_id"], []).append(payload)
-        for persona_speaker_id, retained_items in retained.items():
-            self._retain_reference_audio(persona_speaker_id, retained_items)
         return RecordingEnrollmentResult(
             recording_id=recording_id,
             source_path=str(source),
@@ -862,6 +846,7 @@ class EnrollmentService:
                         "activity_ratio": activity_ratio,
                         "clipping_ratio": clipping_ratio,
                         "audio_hash": audio_hash,
+                        "speech_segments": _segment_ranges(segments),
                     }
                 )
                 file_indexes.append(file_index)
@@ -952,6 +937,7 @@ class EnrollmentService:
                     ),
                     data_source_id=source_context.data_source_id if source_context else None,
                     data_source_name=source_context.data_source_name if source_context else None,
+                    speech_segments=persona["speech_segments"],
                 )
                 added += int(inserted)
             if added:
@@ -1003,11 +989,6 @@ class EnrollmentService:
                     self.search.revision = self.repository.catalog_revision
                     self.search.save()
 
-        # The owner's own recordings are retained in the shared store layout,
-        # so the catalog can play them back when judging this speaker's
-        # matches; personas skipped as other parties are left out with their
-        # references.
-        self._retain_reference_audio(owner_id, owner_personas)
         return OwnerFolderReport(
             owner_id=owner_id,
             status="ENROLLED",
@@ -1159,6 +1140,12 @@ class EnrollmentService:
                     "audio_hash": audio_hash,
                     "channel_index": channel_index or 0,
                     "recording_id": recording_id,
+                    # File-relative speech ranges: spread sampling yields
+                    # window-relative segments, so the window offset is folded in
+                    # here to keep playback seek positions true.
+                    "speech_segments": _segment_ranges(
+                        segments, float(sample.get("time_offset") or 0.0)
+                    ),
                 }
             )
             total_speech_seconds += speech_seconds
@@ -1210,6 +1197,7 @@ class EnrollmentService:
                     ),
                     data_source_id=source_context.data_source_id if source_context else None,
                     data_source_name=source_context.data_source_name if source_context else None,
+                    speech_segments=item["speech_segments"],
                 )
                 added += int(inserted)
                 duplicates += int(not inserted)
@@ -1264,8 +1252,6 @@ class EnrollmentService:
                     self.search.revision = self.repository.catalog_revision
                     self.search.save()
             added = len(processed)
-
-        self._retain_reference_audio(speaker_id, processed)
 
         return EnrollmentResult(
             speaker_id=speaker_id,

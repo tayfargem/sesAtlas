@@ -66,6 +66,11 @@ NOT_EDITABLE: frozenset[str] = frozenset(
         "app.mode",
         "logging.save_intermediate_results",
         "logging.save_embeddings",
+        # Deprecated no-op: enrolment plays references from their original
+        # source file instead of copying audio, so the switch would offer a
+        # control that changes nothing. It stays in the schema so saved
+        # configurations keep loading.
+        "enrollment.store_reference_audio",
     }
 )
 

@@ -106,13 +106,27 @@ def test_identification_feature_flag(demo_config, tone_factory):
         runtime.close()
 
 
-def test_reference_audio_storage_is_opt_in(demo_config, tone_factory):
+def test_enrollment_records_speech_segments_instead_of_copies(demo_config, tone_factory):
+    """Enrolment keeps each reference's speech range, not a copy of its audio.
+
+    The range is what playback seeks to in the original file, so the store the
+    copy mechanism used stays empty even with the (deprecated) switch on.
+    """
     demo_config.enrollment.store_reference_audio = True
+    demo_config.enrollment.aggregation = "multi_reference"
     runtime = create_services(demo_config)
     try:
-        files = [tone_factory("a1.wav", 300), tone_factory("a2.wav", 300)]
+        files = [tone_factory("a1.wav", 300), tone_factory("a2.wav", 320)]
         runtime.enrollment.enroll("A", files)
-        assert len(list(demo_config.paths.enrollment.rglob("*.wav"))) == 2
+        assert not list(demo_config.paths.enrollment.rglob("*.wav"))
+        references = runtime.repository.list_references(
+            runtime.embedder.model_key, "A", active_only=False
+        )
+        assert len(references) == 2
+        for reference in references:
+            assert reference.speech_segments, "expected the speech range on the reference"
+            start, end = reference.speech_segments[0]
+            assert 0.0 <= start < end
     finally:
         runtime.close()
 

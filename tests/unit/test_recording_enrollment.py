@@ -310,36 +310,34 @@ def test_reregistration_reuses_existing_persona_ids(tmp_path, monkeypatch):
         assert {item.recording_id for item in references} == {"544111"}
 
 
-def test_registration_retains_each_personas_recording(tmp_path, monkeypatch):
-    """With store_reference_audio on, every persona keeps a playable copy of
-    the recording it was derived from, in the store layout the catalog's
-    listen-and-judge control reads (one hashed folder per speaker)."""
-    from hashlib import sha256
-
+def test_registration_records_each_personas_speech_segments(tmp_path, monkeypatch):
+    """Each persona's reference row carries the speech ranges (seconds) its
+    voiceprint was built from, so playback can seek the original recording
+    instead of the service keeping a copy of it."""
+    repository = SpeakerRepository(tmp_path / "speakers.db")
     service, audio, source = _build(
         tmp_path,
         diarizer=_two_persona_diarizer(),
-        config=_config(store_reference_audio=True),
+        config=_config(),
+        repository=repository,
     )
     monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
 
     result = service.enroll_recording("544111", source, rebuild_index=False)
 
     for persona in result.personas:
-        digest = sha256(persona.speaker_id.encode("utf-8")).hexdigest()[:24]
-        files = list((service.audio_store / digest / "unit_test").glob("*.wav"))
-        assert len(files) == 1, f"{persona.speaker_id}: expected one retained recording"
-        assert files[0].read_bytes() == b"recording-bytes"
-
-
-def test_registration_without_retention_writes_no_audio(tmp_path, monkeypatch):
-    """The store stays empty when the setting is off, so the catalog says
-    'audio not retained' rather than offering a dead play control."""
-    service, audio, source = _build(tmp_path, diarizer=_two_persona_diarizer())
-    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
-
-    service.enroll_recording("544111", source, rebuild_index=False)
-
+        references = repository.list_references("unit_test", persona.speaker_id, active_only=False)
+        assert len(references) == 1
+        segments = references[0].speech_segments
+        assert segments, f"{persona.speaker_id}: expected speech segments"
+        start, end = segments[0]
+        assert 0.0 <= start < end <= 12.0
+    # The two personas cover the recording's two diarized halves without
+    # overlapping each other.
+    first = repository.list_references("unit_test", "544111_s1", active_only=False)
+    second = repository.list_references("unit_test", "544111_s2", active_only=False)
+    assert first[0].speech_segments[0][1] <= second[0].speech_segments[0][0]
+    # No audio is copied anywhere.
     assert not service.audio_store.exists() or not any(service.audio_store.rglob("*.wav"))
 
 

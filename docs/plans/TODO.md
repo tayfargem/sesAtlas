@@ -9,8 +9,6 @@ When an item is done, remove it in the same commit.
       take down the API worker.
 - [ ] Compact the advanced settings form and add a field filter.
 - [ ] Review DeepSeek feedback.
-- [ ] Decide what happens to retained audio when a speaker is merged away.
-- [ ] Decide the default for `enrollment.store_reference_audio`.
 - [ ] Stop mutating the shared configuration at the composition root (`state.apply`).
 - [ ] Decide the fate of the pre-existing dead code (`sa_stt/types.py`, `_top_indices`, `HUMAN_TAG`/`ROBOT_TAG`, unreachable guards, the legacy `float` union in `SpeakerVerifier`).
 

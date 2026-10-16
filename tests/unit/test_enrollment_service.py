@@ -253,18 +253,29 @@ def test_enrollment_truncates_speech_beyond_configured_upper_limit(tmp_path, mon
     search.add_or_update.assert_called_once()
 
 
-@pytest.mark.parametrize("store_reference_audio", [False, True])
-def test_successful_enrollment_updates_catalog_and_honors_audio_storage(
-    tmp_path, monkeypatch, store_reference_audio
-):
-    audio = AudioData(np.ones((1, 8000), dtype=np.float32), 16000)
+def test_successful_enrollment_updates_catalog_and_records_speech_segments(tmp_path, monkeypatch):
+    """Enrolment no longer copies audio; the reference row carries the speech
+    ranges (seconds) playback seeks to, so a real SpeakerRepository round-trips
+    them and nothing is ever written into the audio store."""
+    audio = AudioData(np.full((1, 8000), 0.1, dtype=np.float32), 16000)
     stream = AudioStream("mono", audio.samples[0], 16000)
-    config = _enrollment_config(store_reference_audio=store_reference_audio)
-    service, repository, search = _build_service(
-        tmp_path,
-        config,
-        [stream],
-        [SpeechSegment(0.0, 0.5)],
+    repository = SpeakerRepository(tmp_path / "speakers.db")
+    preprocessor = MagicMock()
+    preprocessor.preprocess.side_effect = lambda value, **kwargs: value
+    preprocessor.streams.return_value = [stream]
+    vad = MagicMock()
+    vad.detect.return_value = [SpeechSegment(0.25, 0.75)]
+    embedder = MagicMock()
+    embedder.model_key = "unit_test"
+    embedder.embed.return_value = np.array([1.0, 0.0], dtype=np.float32)
+    service = EnrollmentService(
+        config=_enrollment_config(store_reference_audio=True),
+        preprocessor=preprocessor,
+        vad=vad,
+        embedder=embedder,
+        repository=repository,
+        search=MagicMock(),
+        audio_store=tmp_path / "stored",
     )
     source = tmp_path / "reference.wav"
     source.write_bytes(b"reference-audio")
@@ -275,11 +286,10 @@ def test_successful_enrollment_updates_catalog_and_honors_audio_storage(
     assert result.reference_count == 1
     if hasattr(result, "speech_duration_seconds"):
         assert result.speech_duration_seconds == 0.5
-    repository.upsert_profile.assert_called_once()
-    search.add_or_update.assert_called_once_with(repository.upsert_profile.return_value)
-    search.save.assert_called_once()
-    stored_files = list((tmp_path / "stored").rglob("*.wav"))
-    assert len(stored_files) == int(store_reference_audio)
+    references = repository.list_references("unit_test", "CUSTOMER_001", active_only=False)
+    assert len(references) == 1
+    assert references[0].speech_segments == [[0.25, 0.75]]
+    assert not (tmp_path / "stored").exists() or not list((tmp_path / "stored").rglob("*"))
 
 
 def test_spread_sampling_round_robins_long_files_up_to_budget(tmp_path, monkeypatch):

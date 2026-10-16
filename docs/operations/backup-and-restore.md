@@ -1,10 +1,10 @@
 # Backup, restore and recovery
 
-Status verified: 0.95.0 working tree (2026-10-07)
+Status verified: 0.105.0 working tree (2026-10-16)
 
-The system holds a biometric catalog: speaker identities, embedding profiles, reference
-metadata and — when `enrollment.store_reference_audio` is on — the reference audio itself,
-all under `data/`. This runbook covers what to back up, how to take a consistent backup,
+The system holds a biometric catalog: speaker identities, embedding profiles and reference
+metadata (each reference records the source file and speech ranges it was built from) under
+`data/`. This runbook covers what to back up, how to take a consistent backup,
 how to restore it, and the symptom→cause→action table for storage failures.
 
 The SQLite catalog (`paths.database`) is the **source of truth**. The FAISS search index
@@ -16,7 +16,7 @@ recreatable. Back up around the database, not the index.
 | Path | Content | Lost without a backup? |
 |---|---|---|
 | `data/database/speakers.db` | The catalog: speakers, profiles, references, sample metadata, sub-centers, run history | Yes — the authoritative copy |
-| `data/enrollment/` | Retained reference audio (only when `enrollment.store_reference_audio: true`) | Yes — the catalog still matches, but provenance and re-enrollment material are gone |
+| `data/enrollment/` | Legacy retained reference audio (copied by versions before 0.105.0; nothing writes here anymore) | No — the catalog still matches and references play from their original source files |
 | `data/data-sources.db` | Registered data sources | Yes — must be re-registered manually |
 | `data/calibration/matching.json` | Calibrated thresholds | No — recalibratable, but the calibration run must be repeated |
 | `data/audit/decisions.jsonl` | Identity-decision audit trail (`api.decision_audit`) | Yes — a compliance record |

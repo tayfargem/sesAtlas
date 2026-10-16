@@ -319,6 +319,10 @@ class EnrollmentConfig(StrictModel):
     max_active_references: int = Field(32, ge=1)
     quality_selection_weight: float = Field(0.75, ge=0, le=1)
     diversity_selection_weight: float = Field(0.25, ge=0, le=1)
+    # Deprecated no-op: enrolment no longer copies audio into the store.
+    # References carry their source path and speech segments instead, and
+    # playback reads the original file. The key stays in the schema so saved
+    # configurations (profiles, .gui-local.json, --set overrides) keep loading.
     store_reference_audio: bool = False
     gsm_use_channel_sides: bool = False
     gsm_extract_roles: list[str] = Field(default_factory=lambda: ["customer"])

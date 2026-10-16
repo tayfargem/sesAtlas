@@ -642,23 +642,6 @@
     });
   };
 
-  const bindReferencePlayer = () => {
-    // Each retained-recording select sits in the same row as its own player, so a
-    // change swaps that player's source. Without JavaScript the first recording is
-    // already in the player's src, so the row still plays.
-    document.querySelectorAll("select[data-reference-player]").forEach((select) => {
-      if (select.dataset.bound === "true") return;
-      const audio = select.parentElement?.querySelector("audio");
-      if (!audio) return;
-      select.dataset.bound = "true";
-      select.addEventListener("change", () => {
-        if (!select.value) return;
-        audio.src = select.dataset.urlTemplate.replace("%s", select.value);
-        audio.load();
-      });
-    });
-  };
-
   let activeMatchAudio = null;
   let activeMatchBtn = null;
   let matchTimeUpdateHandler = null;
@@ -721,6 +704,20 @@
         activeMatchBtn = btn;
         setMatchBtnPlaying(btn, true);
 
+        // A linked reference records the speech range it covers, so the button
+        // seeks the original file to it instead of playing from zero.
+        const start = Number(btn.dataset.seek) || 0;
+        const end = btn.dataset.end ? Number(btn.dataset.end) : null;
+        if (end !== null && Number.isFinite(end) && end > start) {
+          matchTimeUpdateHandler = () => {
+            if (audio.currentTime >= end) {
+              stopMatchAudio();
+            }
+          };
+          audio.addEventListener("timeupdate", matchTimeUpdateHandler);
+        }
+        audio.currentTime = Math.max(0, start);
+
         const resetThis = () => {
           if (activeMatchBtn === btn) {
             setMatchBtnPlaying(btn, false);
@@ -748,20 +745,28 @@
       if (select.dataset.bound === "true") return;
       select.dataset.bound = "true";
       select.addEventListener("change", () => {
-        const cell = select.closest(".match-candidate-cell");
-        const btn = cell?.querySelector("[data-candidate-play]");
-        if (!btn || !select.value) return;
-        const newSrc = select.dataset.urlTemplate.replace("%s", select.value);
-        btn.dataset.audioSrc = newSrc;
-        if (btn === activeMatchBtn && activeMatchAudio) {
-          activeMatchAudio.src = newSrc;
-          activeMatchAudio.currentTime = 0;
-          activeMatchAudio.play().catch((err) => {
-            setMatchBtnPlaying(btn, false);
-            activeMatchBtn = null;
-            activeMatchAudio = null;
-            console.warn("Candidate audio playback was prevented or failed:", err);
-          });
+        // Each option is one linked reference: it carries its own audio URL
+        // and speech range, so switching recordings retargets the row's play
+        // button instead of rewriting a URL template. Stopping any playback
+        // of the previous recording keeps the range honest.
+        const option = select.selectedOptions[0];
+        const btn = select.parentElement?.querySelector(
+          "[data-candidate-play], [data-speaker-play]"
+        );
+        if (!option || !btn || !option.dataset.url) return;
+        btn.dataset.audioSrc = option.dataset.url;
+        if (option.dataset.seek) {
+          btn.dataset.seek = option.dataset.seek;
+        } else {
+          delete btn.dataset.seek;
+        }
+        if (option.dataset.end) {
+          btn.dataset.end = option.dataset.end;
+        } else {
+          delete btn.dataset.end;
+        }
+        if (btn === activeMatchBtn) {
+          stopMatchAudio();
         }
       });
     });
@@ -1106,7 +1111,6 @@
   document.addEventListener("DOMContentLoaded", () => {
     initMedia();
     bindAudioPicker();
-    bindReferencePlayer();
     bindMatchPlayers();
     bindDuplicateSelection();
     bindSelectToggles();
@@ -1116,7 +1120,6 @@
   document.addEventListener("htmx:afterSwap", () => {
     initMedia();
     bindAudioPicker();
-    bindReferencePlayer();
     bindMatchPlayers();
     bindDuplicateSelection();
     bindSelectToggles();

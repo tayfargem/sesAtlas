@@ -70,6 +70,10 @@ WITHHELD = {
     "application reads it; the section survives only so saved configurations load",
     "logging.save_embeddings": "deprecated and inert: nothing in the application "
     "reads it; the section survives only so saved configurations load",
+    "enrollment.store_reference_audio": "deprecated and inert: enrolment plays "
+    "references from their original source file instead of copying audio, so the "
+    "switch would offer a control that changes nothing; it survives only so saved "
+    "configurations load",
 }
 
 

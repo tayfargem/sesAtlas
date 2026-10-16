@@ -1,6 +1,6 @@
 # Enrollment and persistence
 
-Status verified: 0.103.1 working tree (2026-10-15)
+Status verified: 0.105.0 working tree (2026-10-16)
 
 ## Enrollment validation
 
@@ -443,10 +443,11 @@ Deletion is a soft delete setting `speakers.active=0`, after which the search in
 from the active profiles. Physical destruction of the data — a data-destruction request such as a
 "right to be forgotten" — is a separate, explicit purge: `POST /v1/speakers/{id}/purge` (or the
 "purge permanently" button on a soft-deleted speaker's detail page) removes the speaker row, its
-profiles, references, sample metadata, sub-centers, run-history rows naming the speaker and the
-retained reference-audio tree, then rebuilds the index. The purge is irreversible and works on
-active and soft-deleted speakers alike; its response summarizes what was removed so the erasure
-can be recorded. The intended operator sequence is soft delete → review → purge.
+profiles, references, sample metadata, sub-centers, run-history rows naming the speaker and any
+legacy retained-audio folder under `paths.enrollment`, then rebuilds the index. The purge is
+irreversible and works on active and soft-deleted speakers alike; its response summarizes what
+was removed so the erasure can be recorded. The intended operator sequence is soft delete →
+review → purge.
 
 ## Search consistency
 
@@ -454,17 +455,30 @@ Every profile change increments `catalog_revision`. The FAISS sidecar carries th
 At startup the model, dimension, metric, normalization, vector count and revision are checked
 together. Rebuilding only the FAISS file does not create a missing model profile.
 
-## Raw audio storage
+## Reference playback
 
-`store_reference_audio=false` is the default. When enabled, the speaker ID is not used
-directly as the folder name; files are copied into a SHA-256-derived folder, per model.
-Every enrollment path honors the setting and writes that one layout: single-speaker
-enrolment (`enroll`), owner-folder registration (`enroll_owner_recordings`) and
-multi-speaker recording registration (`enroll_recording`) each copy the enrolled source
-files into the speaker's folder — for persona registration the whole source recording is
-retained, since a persona's speech is diarization-derived rather than a file of its own.
-Even with this feature on, access control, encryption and deletion time are not provided by the
-PoC.
+Enrolment does not copy audio. Each `speaker_references` row records where its audio came
+from — `source_relative_path` plus the `data_source_id`/`data_source_name` of the registered
+source, when the enrolment ran through one — and the speech ranges the reference covers in
+`speech_segments` (a JSON list of `[start, end]` second pairs). Every enrolment path records
+them: single-speaker enrolment (`enroll`, per file and channel; spread-sampled windows carry
+their offset so the positions stay file-relative), owner-folder registration
+(`enroll_owner_recordings`) and multi-speaker recording registration (`enroll_recording`, the
+persona's diarization∩VAD ranges).
+
+Playback — the duplicate report's listen control, a job's match table and the speaker detail
+page — resolves a reference's original file through the source registry and streams it from
+`/v1/data-sources/{id}/audio?path=…`, seeking to the recorded range. A reference only plays
+while it still names a registered source whose file is present; the UI says "no linked
+recording" instead of offering a dead control. Seconds are positions in the preprocessed
+stream: with a tail-positioned analysis window (`analysis_window_origin: "tail"`) they are
+offset by that window. Uploads enroll from a temporary file that is deleted afterwards, so
+uploaded references carry no link and are not playable.
+
+The `data/enrollment` store (`paths.enrollment`) now only holds audio copied by versions
+before 0.105.0; `enrollment.store_reference_audio` is a deprecated no-op that stays in the
+schema so saved configurations keep loading. Purge still erases the folder, and the
+`library-store` source still resolves paths inside it.
 
 ## Alternative persistence designs
 

@@ -183,19 +183,16 @@ def test_owner_folder_without_diarizer_enrolls_whole_recording(tmp_path, monkeyp
     assert report.skipped_personas == []
 
 
-def test_owner_folder_retains_the_owners_recordings(tmp_path, monkeypatch):
-    """With store_reference_audio on, the owner's enrolled recordings are
-    copied into the shared retained-audio store, so the catalog's duplicate
-    report can play them when judging a match. Skipped other-party personas
-    contribute no reference, so they retain nothing of their own."""
-    from hashlib import sha256
-
+def test_owner_folder_records_the_owners_speech_segments(tmp_path, monkeypatch):
+    """The owner's reference rows carry the speech ranges (seconds) each
+    recording contributed, so the catalog's duplicate report can seek and play
+    the original library file instead of the service copying it. Skipped
+    other-party personas contribute no reference, so they record nothing."""
     repository = SpeakerRepository(tmp_path / "speakers.db")
     service = _build(
         tmp_path,
         repository=repository,
         diarizer=_MixedDiarizer(),
-        config=_config(store_reference_audio=True),
     )
     audio_a = _write(tmp_path / "ownerA" / "a.wav", b"a-bytes")
     audio_b = _write(tmp_path / "ownerA" / "b.wav", b"b-bytes")
@@ -211,20 +208,13 @@ def test_owner_folder_retains_the_owners_recordings(tmp_path, monkeypatch):
 
     assert report.status == "ENROLLED"
     assert report.reference_count == 2
-    digest = sha256(b"ownerA").hexdigest()[:24]
-    files = list((service.audio_store / digest / "unit_test").glob("*.wav"))
-    assert len(files) == 2, "one retained file per enrolled owner recording"
-    assert {item.read_bytes() for item in files} == {b"a-bytes", b"b-bytes"}
-
-
-def test_owner_folder_without_retention_writes_no_audio(tmp_path, monkeypatch):
-    """The store stays empty when the setting is off."""
-    service = _build(tmp_path)
-    source = _write(tmp_path / "ownerA" / "a.wav")
-    monkeypatch.setattr(service_module, "load_audio", lambda path: _positive())
-
-    service.enroll_owner_recordings("ownerA", [("ownerA/a.wav", source)], rebuild_index=False)
-
+    references = repository.list_references("unit_test", "ownerA", active_only=False)
+    assert len(references) == 2
+    for reference in references:
+        assert reference.speech_segments, "expected speech segments on the reference"
+        start, end = reference.speech_segments[0]
+        assert 0.0 <= start < end <= 8.0
+    # No audio is copied anywhere.
     assert not service.audio_store.exists() or not any(service.audio_store.rglob("*.wav"))
 
 
