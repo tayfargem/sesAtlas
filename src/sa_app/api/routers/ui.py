@@ -867,8 +867,6 @@ def _catalog_page(
                 models = [
                     {
                         "modelKey": str(item["model_key"]),
-                        "dimension": int(item["dimension"]),
-                        "profileCount": int(item["profile_count"]),
                         "referenceCount": int(item["reference_count"]),
                     }
                     for item in stats.get(external_id, [])
@@ -879,7 +877,6 @@ def _catalog_page(
                         "displayName": row["display_name"] or external_id,
                         "speakerType": row["speaker_type"] or "UNSPECIFIED",
                         "active": bool(row["active"]),
-                        "profileCount": int(row["profile_count"] or 0),
                         "speechDurationSeconds": speech_seconds.get(external_id, 0.0),
                         "configMismatch": False,
                         "models": models,
@@ -1002,7 +999,6 @@ def _catalog_page(
                 "include_inactive": include_inactive,
                 "speaker_count": len(all_speakers),
                 "speakers_only": True,
-                "error": page_error,
             },
             status_code=status_code,
         )
@@ -1253,7 +1249,6 @@ def _benchmark_detail_page(request: Request, run_id: str) -> Any:
                 "id": record.get("id"),
                 "kind": record.get("kind"),
                 "startedAt": record.get("startedAt"),
-                "completedAt": record.get("completedAt"),
                 "durationSeconds": record.get("durationSeconds"),
             },
             "report": report,
@@ -2258,7 +2253,6 @@ def jobs_ui(request: Request):
         context={
             "active_page": "jobs",
             "jobs": jobs,
-            "selected_job": selected_job,
             "job": selected_job,
             "notice": _msg(request, "notice.job_started")
             if request.query_params.get("notice") == "queued"
@@ -2311,7 +2305,6 @@ def _speaker_detail_page(request: Request, speaker_id: str) -> Any:
                     "dimension": profile.dimension,
                     "referenceCount": profile.reference_count,
                     "createdAt": profile.created_at,
-                    "updatedAt": profile.updated_at,
                     "isActiveModel": profile.model_key == model_key,
                 }
                 for profile in speaker_profiles
@@ -2337,7 +2330,6 @@ def _speaker_detail_page(request: Request, speaker_id: str) -> Any:
                 outcome = repository.list_run_outcome(run.id, speaker_id)
                 runs.append(
                     {
-                        "runId": run.id,
                         "createdAt": run.created_at,
                         "sourceKind": run.source_kind,
                         "dataSourceName": run.data_source_name,
@@ -2353,7 +2345,6 @@ def _speaker_detail_page(request: Request, speaker_id: str) -> Any:
                 )
             skipped = [
                 {
-                    "runId": warning.run_id,
                     "sourceName": warning.source_name,
                     "reason": warning.reason,
                     "createdAt": warning.created_at,
@@ -2379,7 +2370,6 @@ def _speaker_detail_page(request: Request, speaker_id: str) -> Any:
     diff = extraction_config_diff(stored_config, current_config)
     settings = {
         "stored": stored_config,
-        "current": current_config,
         "currentFingerprint": current_fingerprint,
         "diff": diff,
         "mismatch": any(not item["matches"] for item in diff),
@@ -2401,7 +2391,6 @@ def _speaker_detail_page(request: Request, speaker_id: str) -> Any:
                 "speakerType": record["speaker_type"],
                 "active": bool(record["active"]),
                 "createdAt": record["created_at"],
-                "updatedAt": record["updated_at"],
             },
             "active_model_key": model_key,
             "profiles": profiles,
@@ -2410,7 +2399,6 @@ def _speaker_detail_page(request: Request, speaker_id: str) -> Any:
             "skipped": skipped,
             "settings": settings,
             "reference_playback": playback,
-            "sources": known_sources,
             "notice": _msg(request, "notice.speaker_restored")
             if request.query_params.get("notice") == "restored"
             else "",

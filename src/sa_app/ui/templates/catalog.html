@@ -133,7 +133,9 @@
     <p class="muted catalog-note">{{ t('cat.dup.disabled') }}</p>
   {% else %}
     {% set playback = duplicates.get('playback', {}) %}
-    <p class="muted catalog-note">{{ t('cat.check.duplicates') }} · {{ duplicates.get('catalogSize', 0) }}</p>
+    {# The integrity card above already reports the catalog size for this model;
+       this note carries only what the cross-check itself added. #}
+    <p class="muted catalog-note">{{ t('cat.check.duplicates') }}</p>
     {#
       The score filter really removes rows rather than merely unticking them, which is
       what lets select-all and deselect-all mean "within what I am looking at". It is a

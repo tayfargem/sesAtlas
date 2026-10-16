@@ -9,7 +9,9 @@
   <div>
     <p class="eyebrow">{{ t('spk.eyebrow') }}</p>
     <h1>{{ speaker.displayName }}</h1>
-    <p class="lede"><code>{{ speaker.speakerId }}</code> · {{ speaker.speakerType }}</p>
+    {# The speaker type lives in the identity card below; the lede carries
+       only the id so the two do not repeat each other. #}
+    <p class="lede"><code>{{ speaker.speakerId }}</code></p>
   </div>
   <div class="button-row">
     <a class="button secondary" href="/ui/catalog">{{ t('spk.back_catalog') }}</a>
@@ -86,8 +88,13 @@
           {% for reference in references %}
             <tr>
               <th scope="row">
-                {{ reference.sourceName }}{% if reference.recordingId %} <small class="muted">({{ reference.recordingId }})</small>{% endif %}
-                {% if reference.dataSourceName %}<small class="muted">{{ reference.dataSourceName }}</small>{% endif %}
+                {# The file name is the record's label; the recording id and the
+                   source name add information only when they are not already
+                   the file name's stem or its own name, so a row says each
+                   thing once. #}
+                {% set stem = reference.sourceName.rsplit('.', 1)[0] if '.' in reference.sourceName else reference.sourceName %}
+                {{ reference.sourceName }}{% if reference.recordingId and reference.recordingId != stem %} <small class="muted">({{ reference.recordingId }})</small>{% endif %}
+                {% if reference.dataSourceName and reference.dataSourceName != reference.sourceName %}<small class="muted">{{ reference.dataSourceName }}</small>{% endif %}
               </th>
               {# A recorded path is a snapshot from enrolment time, so whether it
                  still resolves is decided by the router: it is a link only while

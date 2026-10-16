@@ -16,7 +16,9 @@
   </div>
   <div class="job-detail-body">
     {% if job.get('total') %}
-      <progress value="{{ job.get('done', 0) }}" max="{{ job.get('total') }}">{{ job.get('done', 0) }} / {{ job.get('total') }}</progress>
+      {# The count is stated once, beside the percent; the progress element is
+         purely graphical and carries no fallback text of its own. #}
+      <progress value="{{ job.get('done', 0) }}" max="{{ job.get('total') }}"></progress>
       <p class="muted">{{ job.get('done', 0) }} / {{ job.get('total') }} · {{ job.get('percent', 0) }}%</p>
     {% endif %}
     {# The recording under processing, when the running operation can serve
@@ -80,6 +82,8 @@
         {# One normalised row list for every operation envelope, so identify
            (results[]), process (speakers[]) and bare candidates all render. #}
         {% set rows = result | speaker_results %}
+        {# The standalone `emotion` operation returns the emotion payload itself,
+           while `process` embeds it under an `emotion` key. Accept both. #}
         {% set emotion = result.get('emotion') or (result if result.get('tracks') else none) %}
         {% set transcript = result.get('transcript') %}
         {% if rows or emotion or transcript %}
@@ -264,7 +268,6 @@
         {% endif %}
         {# The standalone `emotion` operation returns the emotion payload itself,
            while `process` embeds it under an `emotion` key. Accept both. #}
-        {% set emotion = result.get('emotion') or (result if result.get('tracks') else none) %}
         {% if emotion %}
         {% set overall = emotion | emotion_overall %}
         {% set windows = emotion | emotion_windows %}

@@ -363,8 +363,6 @@ CATALOG: dict[str, dict[str, str]] = {
     "jobs.col.progress": {"tr": "İlerleme", "en": "Progress"},
     "jobs.col.elapsed": {"tr": "Geçen süre", "en": "Elapsed"},
     "jobs.col.updated": {"tr": "Güncelleme", "en": "Updated"},
-    "jobs.open": {"tr": "Aç", "en": "Open"},
-    "jobs.view": {"tr": "Görüntüle", "en": "View"},
     "jobs.empty.title": {"tr": "Henüz iş yok", "en": "No jobs yet"},
     "jobs.empty.help": {
         "tr": "Kayıt ve analiz işlemleri başladığında burada listelenecek.",
