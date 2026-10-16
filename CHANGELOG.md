@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.106.7] - 2026-10-16
+
+- fix: Bind the merge-list play buttons so clicking one actually plays. Every app.js binder shares one dataset.bound marker, so the first binder to see an element owns it: initMedia() runs the transcript-jump binder before bindMatchPlayers(), and the match and candidate play buttons carry a data-seek, so they were claimed by the transcript handler. That handler needs a [data-result] audio ancestor the merge list does not have, so clicking a play button in the duplicate report did nothing, and on the pages that do have one it lost the bounded stop and the playing state. The selector is now scoped to the transcript controls. Adds a unit regression test on the selector and a Playwright test that clicks the button, waits for the playing state and toggles it off.
+
 ## [0.106.6] - 2026-10-16
 
 - fix: Read the speaker page's stored settings from the raw reference record. The detail page read the newest reference's extraction settings through serialize_reference, which never emitted extractionConfig, so a speaker holding references without a matching profile always said 'no stored settings'. The raw record's extraction_config is now read directly, as the v1 API does; regression test seeds a profile-less reference and asserts its parameters render.

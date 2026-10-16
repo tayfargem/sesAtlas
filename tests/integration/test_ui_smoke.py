@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 import uvicorn
+from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
 from sa_app.ui.i18n import translate
@@ -104,6 +105,37 @@ def live_server_emotion(demo_config) -> Iterator[str]:
     yield from _serve(demo_config)
 
 
+@pytest.fixture
+def live_server_duplicates(monkeypatch, tmp_path, demo_config, tone_factory) -> Iterator[str]:
+    """A server whose catalog holds two near-identical speakers, so the merge
+    list offers a playable reference on both sides of a match."""
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "duplicates-dataset"
+    for speaker_id in ("A", "B"):
+        (dataset / speaker_id).mkdir(parents=True)
+        tone_factory(f"{speaker_id}.wav", 300, duration=1.0).replace(
+            dataset / speaker_id / "call.wav"
+        )
+    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config.enrollment.min_total_speech_seconds = 0.1
+
+    # Enroll against the same configuration the server will serve, so the
+    # catalog it renders is the one seeded here.
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Duplicates", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
+        for speaker_id in ("A", "B"):
+            enrolled = client.post(
+                f"/v1/data-sources/{added['id']}/enroll",
+                json={"selection": "selected", "speakerIds": [speaker_id]},
+            )
+            assert enrolled.status_code == 200, enrolled.text
+
+    yield from _serve(demo_config)
+
+
 def test_new_workspace_is_responsive_and_navigation_works(live_server: str) -> None:
     """The Jinja shell is usable at phone width and uses path-based navigation."""
     with sync_playwright() as playwright:
@@ -148,6 +180,48 @@ def test_new_workspace_is_responsive_and_navigation_works(live_server: str) -> N
             assert page.locator("h1").inner_text() == "Konuşmacı kaydı"
         finally:
             context.close()
+            browser.close()
+
+
+def test_the_merge_list_play_button_plays_the_referenced_recording(
+    live_server_duplicates: str,
+) -> None:
+    """Clicking a duplicate-row play button must actually start playback.
+
+    Every binder in `app.js` shares one `dataset.bound` marker, so the first
+    binder to see an element owns it. The match play buttons carry a `data-seek`
+    like the transcript controls do, and the transcript binder ran first, so the
+    button was left with a handler that needs a `[data-result]` audio ancestor
+    the merge list does not have: the control rendered, its URL served audio,
+    and clicking it did nothing. Only a browser can catch that, which is why
+    this sits next to the server-side tests rather than replacing them.
+    """
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(
+                args=["--autoplay-policy=no-user-gesture-required"]
+            )
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            page.goto(live_server_duplicates + "/ui/catalog?duplicates=1", wait_until="load")
+            page.wait_for_selector("[data-speaker-play]")
+            assert page.locator("[data-speaker-play]").count() >= 2, (
+                "both sides of a match must offer a player"
+            )
+            button = page.locator("[data-speaker-play]").first
+            button.click()
+            # The playing state is set before playback resolves, so it is the
+            # signal that the button's own handler ran at all.
+            page.wait_for_selector("[data-speaker-play].is-playing", timeout=5000)
+            # Clicking again is the stop toggle.
+            button.click()
+            page.wait_for_function(
+                "() => !document.querySelector('[data-speaker-play].is-playing')", timeout=5000
+            )
+        finally:
+            page.close()
             browser.close()
 
 
