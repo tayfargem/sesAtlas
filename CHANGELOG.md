@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.103.4] - 2026-10-16
+
+- docs: Add HTMX load-trigger and SSE fallback lessons to lessons-learned. Document the root cause of the frozen enrollment job card: htmx 2.0.4 fires 'load' triggers only for never-initialized nodes (firstInitCompleted guard), so the polling fallback armed via htmx.process after a swap was a silent no-op; interval triggers re-arm on each swapped card. Capture the debugging lessons: degradation paths need workloads spanning several degradation cycles, Starlette TestClient stalls SSE streams (harness artifact, not a repro), and verify streaming against the real server stack.
+
 ## [0.103.3] - 2026-10-16
 
 - docs: Relocate the session audit reports under docs/plans with a verification record. Move s1r/s2r/s3r into docs/plans as historical session records, index them in the plans README, and add SESSION_AUDITS_CLEANUP.md recording the 2026-10-16 re-verification of every Session 1-3 finding against 0.103.2: all fixes are present in code (landed in 0.97.3 and later) and the unit suite passes 899 tests, so no code changes were needed.
