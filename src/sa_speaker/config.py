@@ -359,6 +359,12 @@ class EnrollmentConfig(StrictModel):
     # constant party by definition of the folder. This is the cosine similarity
     # at which two persona voiceprints join the same cluster.
     owner_cluster_similarity: float = Field(0.5, ge=-1, le=1)
+    workers: int = Field(
+        4,
+        ge=1,
+        le=32,
+        description="Parallel worker threads for per-file/per-speaker enrollment preprocessing",
+    )
 
     @model_validator(mode="after")
     def validate_speech_duration_range(self) -> "EnrollmentConfig":

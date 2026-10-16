@@ -537,6 +537,7 @@ def test_job_pause_resume_stop_controls(demo_config):
     app = create_app(demo_config)
     with TestClient(app) as client:
         manager = app.state.job_manager
+        manager.set_limits(max_writer_jobs=1)
         handle = manager.begin("enroll", 20, "hazırlanıyor", phase="enroll", controllable=True)
         assert client.get("/v1/jobs/active").json()["state"] == "running"
 
@@ -667,6 +668,7 @@ def test_batch_enrollment_rejects_second_job_while_active(demo_config, tone_fact
     audio = tone_factory("audio.wav", 300)
     app = create_app(demo_config)
     with TestClient(app) as client:
+        app.state.job_manager.set_limits(max_writer_jobs=1)
         app.state.job_manager.begin("enroll", 2, "meşgul")
         response = client.post(
             "/v1/enrollment/batch",
