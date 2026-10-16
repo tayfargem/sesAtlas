@@ -384,7 +384,17 @@
   // Clicking a transcript utterance seeks the shared audio element. The optional
   // waveform follows automatically because it already mirrors `timeupdate`.
   const bindTranscriptJumps = () => {
-    document.querySelectorAll("[data-seek]").forEach((button) => {
+    // Scoped to the transcript controls alone. Match and candidate play buttons
+    // carry a `data-seek` too, and this binder used to claim them: every binder
+    // shares the one `dataset.bound` marker, so whichever ran first owned the
+    // element. initMedia() runs before bindMatchPlayers(), so the play buttons
+    // ended up with this handler, which needs a `[data-result]` audio ancestor the
+    // merge list does not have — the button did nothing at all, and on the pages
+    // that do have one it lost the bounded stop and the playing state. `<option>`
+    // elements carry a seek value as well, so the button type is part of the scope.
+    document.querySelectorAll(
+      "button[data-seek]:not([data-speaker-play]):not([data-candidate-play])"
+    ).forEach((button) => {
       if (button.dataset.bound === "true") return;
       button.dataset.bound = "true";
       button.addEventListener("click", () => {

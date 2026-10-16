@@ -1325,6 +1325,33 @@ def test_score_chart_stays_hidden_until_it_is_painted():
     assert '"Benzerlik"' not in script
 
 
+def test_transcript_jump_binder_does_not_claim_the_match_play_buttons():
+    """`bindTranscriptJumps` must not take the merge-list play buttons.
+
+    Every binder in `app.js` shares one `dataset.bound` marker, so the first
+    binder to see an element owns it and the rest skip it. `initMedia()` (which
+    calls the transcript binder) runs before `bindMatchPlayers()`, and the match
+    and candidate play buttons carry a `data-seek` because they seek to a
+    recorded speech range. With the old bare `[data-seek]` selector the
+    transcript binder won, and its handler needs a `[data-result]` audio
+    ancestor — a control the merge list does not have — so clicking a play
+    button in the duplicate report did nothing at all.
+    """
+    from importlib.resources import files
+
+    script = files("sa_app").joinpath("ui/static/app.js").read_text(encoding="utf-8")
+    body = script.split("const bindTranscriptJumps = () => {", 1)[1].split("\n  };", 1)[0]
+
+    assert "button[data-seek]:not([data-speaker-play]):not([data-candidate-play])" in body, (
+        "the transcript-jump selector must exclude the match play buttons; otherwise it "
+        "claims them through the shared dataset.bound marker and the merge-list player "
+        "never gets bound"
+    )
+    # The dropdown options carry a seek value as well, so the element type is part
+    # of the scope: an <option> is never a transcript control.
+    assert "button[data-seek]" in body
+
+
 def test_emotion_windows_normalize_both_payload_shapes():
     """Windows flatten out of tracks; empty-speech windows carry no sentiment."""
     from sa_app.api.routers.ui import _emotion_overall, _emotion_windows
