@@ -1,6 +1,6 @@
 # Configuration Profiles (shipped yaml layout)
 
-Status verified: 0.101.24 working tree (2026-10-15)
+Status verified: 0.106.2 working tree (2026-10-16)
 
 > **Shipped files:** `config/base.yaml` (full schema), `config/application-docker.yaml`
 > (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`),
@@ -12,10 +12,15 @@ Status verified: 0.101.24 working tree (2026-10-15)
 Both forms are supported (recommend `--set` for scripts, sugar for ad-hoc shells):
 
 ```bash
---set key.subkey=value          # preferred, e.g. --set app.mode=benchmark
---key.subkey value               # sugar, e.g. --app.mode benchmark
+--set key.subkey=value          # preferred, e.g. --set search.metric=cosine
+--key.subkey value               # sugar, e.g. --search.metric cosine
 --set benchmark.models=a,b,c     # lists as comma-separated; also accepts YAML [a, b]
 ```
+
+`app.mode` is an inert legacy key: it stays in the schema only so old saved configs keep
+loading, and **no code path reads it**. It does not select a profile or a pipeline stage;
+do not use it in launch commands (the real switches are the per-section keys such as
+`search.metric`, `diarization.enabled`, `embedding.provider`).
 
 Nested mappings are deep-merged; lists/scalars are replaced before Pydantic `ApplicationConfig`
 validation (`src/sa_app/config/loader.py: _apply_overrides`). Types are inferred via
@@ -44,8 +49,10 @@ unless `SPEAKER_CONFIG` is set (`loader.py: _resolve_default_config`).
 
 The `analysis_window_*`, `max_duration_seconds`/`over_duration_policy` and
 `min_file_duration_seconds`/`min_file_size_bytes`/`skip_policy` values in this profile apply
-only during **speaker enrollment**; the benchmark, single-file inference and emotion analysis
-process the whole file without these rules.
+only during **speaker enrollment**; single-file inference and emotion analysis process the
+whole file without these rules, and a benchmark applies them only to its own enrollment
+phase — its inference/test phase reads the whole file. The benchmark examples below set
+`audio.max_duration_seconds=25` for exactly that reason: to shorten the enrollment phase.
 
 Equivalent one-liner:
 
@@ -67,7 +74,7 @@ uvicorn sa_app.api.app:app  # SPEAKER_CONFIG defaults to base.yaml / .gui-local.
 
 ```bash
 sesatlas --config config/base.yaml \
-  --set app.mode=benchmark --set app.device=cpu \
+  --set app.device=cpu \
   --set paths.database=data/database/benchmark.db --set paths.index=data/indexes/benchmark.faiss \
   --set audio.prefer_channel_separation=false --set audio.max_duration_seconds=25 \
   --set embedding.provider=redimnet2 --set embedding.model=b2 --set embedding.device=cpu \
@@ -78,7 +85,7 @@ sesatlas --config config/base.yaml \
   benchmark --manifest data/manifests/test.example.csv
 
 # dotted sugar equivalent
-sesatlas --config config/base.yaml --app.mode benchmark --app.device cpu \
+sesatlas --config config/base.yaml --app.device cpu \
   --paths.database data/database/benchmark.db --embedding.provider redimnet2 --search.backend numpy \
   benchmark --manifest data/manifests/test.example.csv
 
@@ -86,14 +93,14 @@ sesatlas --config config/base.yaml --app.mode benchmark --app.device cpu \
 make benchmark CONFIG=config/base.yaml
 # prepare-dataset now needs explicit benchmark overrides:
 python scripts/prepare_dataset.py data/source --config config/base.yaml \
-  --set app.mode=benchmark --set embedding.provider=redimnet2 --set search.backend=numpy
+  --set embedding.provider=redimnet2 --set search.backend=numpy
 ```
 
 ### Benchmark Turkish (benchmark + 2 deltas)
 
 ```bash
 sesatlas --config config/base.yaml \
-  --set app.mode=benchmark --set app.device=cpu \
+  --set app.device=cpu \
   --set paths.database=data/database/benchmark-turkish.db --set paths.index=data/indexes/benchmark-turkish.faiss \
   --set audio.prefer_channel_separation=false --set audio.max_duration_seconds=25 \
   --set embedding.provider=redimnet2 --set embedding.model=b2 --set embedding.device=cpu \
@@ -132,7 +139,7 @@ SPEAKER_CONFIG=config/demo.yaml \
 
 ```bash
 sesatlas --config config/base.yaml \
-  --set app.mode=full --set app.device=cuda \
+  --set app.device=cuda \
   --set audio.channel_mode=auto \
   --set diarization.enabled=true \
   --set embedding.device=cuda \
@@ -140,7 +147,7 @@ sesatlas --config config/base.yaml \
   diarize call.wav
 
 sesatlas --config config/base.yaml \
-  --set app.mode=full --set app.device=cuda --set audio.channel_mode=auto \
+  --set app.device=cuda --set audio.channel_mode=auto \
   --set diarization.enabled=true process call.wav
 ```
 
@@ -158,7 +165,7 @@ sesatlas --config config/base.yaml \
 
 ```bash
 sesatlas --config config/base.yaml \
-  --set app.mode=emotion --set app.device=cpu \
+  --set app.device=cpu \
   --set paths.database=data/database/ser-benchmark.db --set paths.index=data/indexes/ser-benchmark.faiss \
   --set audio.prefer_channel_separation=false --set vad.enabled=false \
   --set embedding.provider=fake --set embedding.model=deterministic --set embedding.device=cpu --set embedding.min_segment_seconds=0.1 \
@@ -199,7 +206,7 @@ run: SPEAKER_CONFIG=$(CONFIG) python -m uvicorn sa_app.api.app:app --host 0.0.0.
 benchmark: python -m sa_app.cli.main --config $(CONFIG) benchmark --manifest data/manifests/test.example.csv
 rebuild-index: python scripts/rebuild_index.py --config $(CONFIG)
 # with overrides:
-# make benchmark CONFIG="config/base.yaml --set app.mode=benchmark --set search.backend=numpy"  # or split via EXTRA_ARGS
+# make benchmark CONFIG="config/base.yaml --set search.backend=numpy"  # or split via EXTRA_ARGS
 ```
 
 For complex overrides prefer a shell alias / `scripts/` wrapper:
@@ -207,7 +214,7 @@ For complex overrides prefer a shell alias / `scripts/` wrapper:
 ```bash
 # scripts/benchmark.sh
 exec python -m sa_app.cli.main --config config/base.yaml \
-  --set app.mode=benchmark --set search.backend=numpy --set search.metric=cosine \
+  --set search.backend=numpy --set search.metric=cosine \
   benchmark --manifest data/manifests/test.example.csv "$@"
 ```
 
@@ -254,6 +261,17 @@ return to other modes, and the FAISS index is automatically rebuilt on a `profil
 mismatch. Invalid combinations (`centroid` + out-of-range sub-center parameters) are
 rejected by Pydantic validation; API responses return the active `aggregation` and its
 parameters.
+
+## Owner-anchored folder layout
+
+A folder data source carries a `folderLayout` field (`flat` | `owner` | `gsm` | `auto`); the
+`owner` value treats every first-level folder as one owner whose recordings may also hold
+other parties. Each recording is diarized, the persona voiceprints are clustered across the
+whole folder, and the cluster present in the most recordings is taken as the owner; the other
+clusters are reported as skipped in the run warnings. Clusters are joined at
+`enrollment.owner_cluster_similarity` (default `0.5`); persona minimums and the persona cap
+reuse `registration_min_persona_speech_seconds` and `registration_max_personas`. See
+[../engines/enrollment-and-persistence.md](../engines/enrollment-and-persistence.md#data-source-integration-folderlayout).
 
 ## Similarity threshold precedence
 

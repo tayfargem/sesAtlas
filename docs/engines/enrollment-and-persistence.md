@@ -93,11 +93,13 @@ is first passed through the VAD·diarization intersection via
   existing persona ids (references are appended to the same persona). When an id belongs to
   another recording it falls to a unique `-xxxx` suffix. Centroid aggregation stores no
   reference rows, so there the deterministic identity pattern itself documents ownership.
-  **Caveat:** because the persona numbers follow the speech-duration ranking, a rerun
-  whose clustering changes can rank a *different* person first; that person would then be
-  merged into the previous `_s1`. Review the personas list after re-running a split
-  enrollment — anchoring clusters to previously stored sub-centres before assigning ids
-  is a tracked design option, see `docs/plans/issues.md`.
+  Before an id is reused, each new diarized cluster is anchored to the stored voices of
+  this recording's personas: the cluster centroid is matched against the persona's stored
+  reference embeddings (or profile centroid in centroid mode) by cosine similarity, and a
+  match at or above `registration_rerun_match_threshold` (default 0.6) reuses that persona's
+  id. A cluster below the threshold never takes an existing persona's id — it registers
+  under the next free `_{suffix}n` slot instead, so a rerun whose clustering re-orders the
+  speakers can no longer merge two people into one persona.
 - `registration_split_analysis` (default `tail`) selects the window the split analysis uses:
   `tail` reuses the hard-filter window (skips short recordings, reads only the tail); `full`
   analyzes the whole recording. This switch is independent of `hard_filtering`.

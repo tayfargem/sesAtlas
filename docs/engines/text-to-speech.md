@@ -1,6 +1,6 @@
 # Turkish text-to-speech (TTS)
 
-Status verified: 0.100.0 working tree (2026-10-14)
+Status verified: 0.106.2 working tree (2026-10-16)
 
 TTS is optional and disabled by default. After `tts.enabled: true`, the API and the
 "Metinden konuşma" page turn Turkish text into a single synthetic voice with
@@ -28,7 +28,13 @@ processing time and the seed/settings used, plus `artifacts` and a `playbackToke
 
 Synthesis is single-slot: only one generation runs at a time. A second concurrent
 request is refused with `SynthesisBusyError` (HTTP 409) rather than queued, so a long
-generation cannot pile up requests. The call is non-blocking for the API worker.
+generation cannot pile up requests.
+
+Like the other analysis endpoints, `/v1/synthesize` runs the model in the shared supervised
+inference child process (`api.inference_executor=subprocess`); the API process only validates
+the request and retains the resulting WAV for playback, so the call is non-blocking for the
+API worker and a native synthesis crash takes down a replaceable child, not the worker. See
+[architecture.md](../architecture/architecture.md#inference-isolation-subprocess).
 
 Every successful run writes its audio under
 `tts.output_directory/YYYY-MM-DD/<time>-<run-id>/`:

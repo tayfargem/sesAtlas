@@ -1,6 +1,6 @@
 # Speaker identification and verification
 
-Status verified: 0.91.1 working tree (2026-10-03)
+Status verified: 0.106.2 working tree (2026-10-16)
 
 ## Three different problems
 
@@ -41,7 +41,10 @@ flowchart TD
 
 The threshold and margin are not bound to a single value: `identification.metric_profiles`
 and `verification.metric_profiles` keep a separate `similarity_threshold` (and for
-identification also a `min_top1_top2_margin`) per metric. Defaults:
+identification also a `min_top1_top2_margin`) per metric. The two operations ship
+**different** default values, because they face different operating points.
+
+Identification defaults (open-set, catalog-scale operating point):
 
 | Metric | `similarity_threshold` | `min_top1_top2_margin` |
 |---|---:|---:|
@@ -49,6 +52,16 @@ identification also a `min_top1_top2_margin`) per metric. Defaults:
 | `l2` | 0.613 | 0.03 |
 | `hamming` | 0.70 | 0.05 |
 | `hybrid` | 0.82 | 0.03 |
+
+Verification defaults (pairwise 1% FAR operating point, calibrated on VoxForge Turkish
+trials — see "Threshold calibration provenance" below):
+
+| Metric | `similarity_threshold` |
+|---|---:|
+| `cosine` | 0.54 |
+| `l2` | 0.52 |
+| `hamming` | 0.685 |
+| `hybrid` | 0.73 |
 
 The top-level `identification.similarity_threshold` / `min_top1_top2_margin` keys are the
 cosine contract and are kept for backward compatibility: with `cosine` selected these keys
@@ -109,28 +122,28 @@ determined on domain-specific validation data. The contract, the per-metric prof
 startup calibration artifact are documented in
 [similarity-and-search.md](similarity-and-search.md).
 
-## Varsayılan eşiklerin kalibrasyonu
+## Threshold calibration provenance
 
-**Verification** eşikleri (cosine 0.54, l2 0.52, hamming 0.685, hybrid 0.73) VoxForge
-Türkçe denemeleri üzerinde `scripts/calibrate_threshold.py --target-far 0.01` ile ölçüldü:
-40 konuşmacıdan 312 aynı / 320 farklı konuşmacı çifti, `campplus_3dspeaker_16k`, EER %0.32
-(hamming %1.74). Hedef operasyon noktası %1 FAR; ölçülen FAR %0.63, FRR %0 (hamming %2.2).
-Eski varsayılan 0.70 EER noktasının (0.595) bile üzerindeydi, yani doğrulama kararları
-gereksiz yere reddediyordu.
+The **verification** thresholds (cosine 0.54, l2 0.52, hamming 0.685, hybrid 0.73) were
+measured on VoxForge Turkish trials with `scripts/calibrate_threshold.py --target-far 0.01`:
+312 same / 320 different speaker pairs from 40 speakers, `campplus_3dspeaker_16k`, EER 0.32%
+(hamming 1.74%). The target operating point was 1% FAR; the measured FAR was 0.63% and FRR 0
+(hamming 2.2%). The old default 0.70 sat above even the EER point (0.595), so verification
+decisions were rejecting needlessly.
 
-**Identification** eşikleri (cosine 0.70, l2 0.613, hamming 0.70, hybrid 0.82) bilinçli
-olarak eski değerlerinde kaldı: açık-küme kimliklendirme sorguyu bütün katalogla
-karşılaştırır, dolayısıyla çift bazlı %1 FAR operasyon noktası aday sayısıyla çarpılır.
-Katalog ölçekli benchmark (40 konuşmacı, 1141 sorgu) kalibre hybrid eşiğinin (0.73) yanlış
-kimliklendirme oranını üçe katladığını (%8.5 → %15.1), 0.80–0.82 aralığında eğrinin düz
-kaldığını gösterdi; kimliklendirme hedef-domain denemeleriyle yeniden kalibre edilene kadar
-katalog ölçekli operasyon noktası korunur. Margin kuralları çift karşılaştırmayla
-ölçülemediği için değişmedi.
+The **identification** thresholds (cosine 0.70, l2 0.613, hamming 0.70, hybrid 0.82) were
+deliberately kept at their old values: open-set identification compares the query against the
+whole catalog, so the pairwise 1% FAR operating point multiplies across candidates. A
+catalog-scale benchmark (40 speakers, 1141 queries) showed the calibrated hybrid threshold
+(0.73) tripled the false-identification rate (8.5% → 15.1%) for +1.8 pp known recall, and the
+curve stayed flat between 0.80 and 0.82; the catalog-scale operating point is kept until
+identification is recalibrated on target-domain trials. The margin rules did not change
+because pairwise trials cannot measure them.
 
-**Uyarı — domain kayması:** kalibrasyon kaynağı temiz okuma konuşmasıdır; telefon bandı
-(8 kHz, codec, kanal gürültüsü) benzerlik skorlarını düşürür. Çağrı merkezi dağıtımı için
-kendi telefon denemelerinizle `scripts/calibrate_threshold.py` çalıştırıp eşikleri
-`--set verification...` / `--set identification...` ile güncelleyin.
+**Warning — domain shift:** the calibration source is clean read speech; the telephone band
+(8 kHz, codec, channel noise) lowers similarity scores. For a call-center deployment, run
+`scripts/calibrate_threshold.py` on your own telephone trials and update the thresholds with
+`--set verification...` / `--set identification...`.
 
 ## Package boundary
 

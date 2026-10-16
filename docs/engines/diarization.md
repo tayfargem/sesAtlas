@@ -1,6 +1,6 @@
 # Diarization and multiple speakers
 
-Status verified: 0.91.1 working tree (2026-10-03)
+Status verified: 0.106.2 working tree (2026-10-16)
 
 ## Purpose
 
@@ -36,6 +36,12 @@ into the dominant valid cluster to eliminate noise-induced speaker splits.
 - If it has more than `max_speakers` (default `4`), it bounds clustering to the maximum
   cluster count.
 - Single-pass natural threshold clustering avoids forced over-splitting of solitary speakers.
+
+`min_speakers` (default `1`) is a validated bound, not a clustering floor: the configuration
+model enforces `min_speakers <= max_speakers` and, when `expected_speakers` is set, that it
+lies between them, but `min_speakers` is never passed to the diarizer. Only `max_speakers`
+caps the cluster count. A profile that sets `min_speakers: 2` (for example the call-center
+profile) therefore documents intent without changing the clustering run.
 
 These bounds are guardrails that feed domain knowledge into clustering, not quality
 guarantees.

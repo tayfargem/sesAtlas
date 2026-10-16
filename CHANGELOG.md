@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.106.5] - 2026-10-16
+
+- docs: Correct documentation drift found in the review. Splits the identification and verification threshold defaults and translates the calibration section to English; fixes the calibration artifact scoring version (2 to 3); drops the inert app.mode from launch examples and documents it as a no-op; states min_speakers is a validated bound, not a clustering floor; removes the shipped TTS line from ui-standard out-of-scope; corrects the sidebar to twelve entries and fills endpoint-reference gaps (gsm-analyze/gsm-enroll, GET /v1/jobs, GET /v1/jobs/{jobId}); documents TTS subprocess isolation and adds /v1/process/enroll to the in-process exceptions; documents the owner-anchored folder-layout keys and the benchmark duration override; updates the enrollment job controls to the per-job routes; and refreshes the Status verified stamps.
+
 ## [0.106.4] - 2026-10-16
 
 - docs: Retire superseded session reports and the delivered frontend cleanup plan. The three session audit reports and plan.md are historical records, not open plans; their findings live in ISSUES.md/OPTIMIZATIONS.md and the delivered UI work is recorded in ui-standard.md and api-and-ui.md. SESSION_AUDITS_CLEANUP.md keeps the surviving verification record, and the last Turkish plan (two-speaker-diarization-matching-speed.md) is translated to English.

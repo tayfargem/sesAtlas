@@ -1,6 +1,6 @@
 # Architecture and the processing pipeline
 
-Status verified: 0.91.1 working tree (2026-10-03)
+Status verified: 0.106.2 working tree (2026-10-16)
 
 ## Design goal
 
@@ -137,9 +137,9 @@ is preserved.
 ## Inference isolation (subprocess)
 
 The analysis endpoints (`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/diarize`,
-`/v1/emotion`, `/v1/transcribe`, `/v1/embed` and the data-source `/process`) by default do
-**not** run heavy local model code (native onnxruntime / sherpa-onnx / ctranslate2) in the
-API process. When `api.inference_executor=subprocess`, every analysis request flows like
+`/v1/emotion`, `/v1/transcribe`, `/v1/embed`, `/v1/synthesize` and the data-source `/process`)
+by default do **not** run heavy local model code (native onnxruntime / sherpa-onnx /
+ctranslate2) in the API process. When `api.inference_executor=subprocess`, every analysis request flows like
 this:
 
 1. The API process only does the `data_sources` safety validation, the temporary upload and
@@ -168,8 +168,8 @@ uses the existing `ServiceState` service tree instead of `create_services`; the 
 share the same `run_operation` dispatch, so responses are identical.
 
 Enrollment is a deliberate, tracked exception: `/v1/enrollment`, `/v1/enrollment/recording`,
-the GSM enrollment endpoints, the WebSocket emotion branch and the live stream still run
-VAD + embedding in the API process. Their request shapes (multipart file sets, streaming
+`/v1/process/enroll`, the GSM enrollment endpoints, the WebSocket emotion branch and the live
+stream still run VAD + embedding in the API process. Their request shapes (multipart file sets, streaming
 diarization, per-recording persona logic) do not fit the single-file `run_operation`
 dispatch yet, so a native crash on these routes takes the API worker down rather than a
 replaceable child. The residual risk and its mitigations are stated in
