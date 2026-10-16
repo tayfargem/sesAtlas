@@ -65,7 +65,10 @@ make quality
 make coverage
 ```
 
-`make coverage` yalnız deterministik birim testlerini çalıştırır; terminalde eksik satırları
+`make coverage` yalnız deterministik testleri çalıştırır (birim testleri ve `TEST_TARGETS`
+içindeki API/işlem hattı/benchmark/faiss-parity entegrasyon dosyaları; modelleri gerçek
+dosyalardan yüklemeyen stub ve `demo_config` fikstürleri kullanır, `test_faiss_parity.py`
+faiss kurulu değilse `importorskip` ile atlanır); terminalde eksik satırları
 gösterir, makine tüketimi için `coverage.xml` ve `coverage.json`, tarayıcıda inceleme için
 `htmlcov/index.html` oluşturur ve sonunda paket paket özet tablosu basar. Özet tablosu terminalde renklidir: satır yüzdesi %90+ yeşil, %60–90 turuncu, %60 altı
 kırmızı basılır (`NO_COLOR=1` ile kapatılır). HTML raporundaki renkler aynı eşiklerle `scripts/theme_htmlcov.py` tarafından uygulanır:

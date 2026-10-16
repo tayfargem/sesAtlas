@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.106.2] - 2026-10-16
+
+- docs: Correct the make coverage description and add a failure-reporting rule. CONTRIBUTING no longer claims make coverage runs only unit tests: it names the deterministic integration files in TEST_TARGETS and notes that test_faiss_parity is importorskip-gated. AGENTS scopes the immutable-configuration rule to in-process state so it does not contradict the .gui-local.json operator path, adds rule 8 requiring skipped and failing gates to be reported by name, points at lessons-learned, and reflows the session-start paragraph.
+
 ## [0.106.1] - 2026-10-16
 
 - fix: Map cropped reference speech ranges back to original file positions. A tail-positioned analysis window (including the hard-filter tail window) crops the head of a recording, so the speech seconds stored on a reference were stream-relative and playback seeked the wrong position in the original library file. The crop offset is now carried on the preprocessed AudioData and every AudioStream built from it, preserved across the enrollment service's slices (spread-sampling windows add their own window offset, the total-speech budget truncation keeps it), and folded into the recorded speech_segments of all three enrollment paths, so play buttons seek the exact original-file seconds. Proven by regression tests at the preprocessor, all three enrollment flows, and an end-to-end duplicates-card test asserting data-seek reflects the crop.
