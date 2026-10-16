@@ -36,6 +36,16 @@ class _StubEmbedder:
         return np.array([1.0, 0.0], dtype=np.float32)
 
 
+class _PolarizedEmbedder:
+    """Maps a window's DC sign to a distinct unit vector, one per voice."""
+
+    model_key = "unit_test"
+
+    def embed(self, samples, sample_rate):
+        positive = float(np.mean(samples)) > 0
+        return np.array([1.0, 0.0] if positive else [0.0, 1.0], dtype=np.float32)
+
+
 class _FullStreamVad:
     def detect(self, stream: AudioStream) -> list[SpeechSegment]:
         return [SpeechSegment(0.0, stream.samples.size / stream.sample_rate)]
@@ -309,6 +319,93 @@ def test_reregistration_reuses_existing_persona_ids(tmp_path, monkeypatch):
         references = repository.list_references("unit_test", speaker_id, active_only=False)
         assert len(references) == 2
         assert {item.recording_id for item in references} == {"544111"}
+
+
+def test_rerun_with_swapped_ranking_keeps_persona_ids_with_voices(tmp_path, monkeypatch):
+    """A rerun's clusters anchor to stored voices, not to duration rank.
+
+    Regression guard for the issues.md persona-drift conflict: re-registering
+    a recording used to reuse ``_s1``/``_s2`` purely by speech-duration rank,
+    so a rerun whose clustering re-ordered the speakers appended one person's
+    voice to another person's persona. The rerun must match each cluster to
+    the stored voice of this recording's personas before reusing an id.
+    """
+    repository = SpeakerRepository(tmp_path / "speakers.db")
+    config = _config(persona_minimum=1.0)
+
+    def _service(diarizer):
+        preprocessor = MagicMock()
+        preprocessor.preprocess.side_effect = lambda value, **kwargs: value
+        preprocessor.streams.side_effect = lambda audio: [
+            AudioStream("mono", audio.samples[0], audio.sample_rate)
+        ]
+        return EnrollmentService(
+            config=config,
+            preprocessor=preprocessor,
+            vad=_FullStreamVad(),
+            embedder=_PolarizedEmbedder(),
+            repository=repository,
+            search=MagicMock(),
+            audio_store=tmp_path / "stored",
+            diarizer=diarizer,
+        )
+
+    def _polarized_audio(positive_seconds: float) -> AudioData:
+        # Positive-then-negative DC halves: the embedder maps each window to
+        # [1, 0] or [0, 1] by sign, so each voice has a distinct fingerprint.
+        sample_rate = 16000
+        total = int(sample_rate * 12.0)
+        samples = np.full((1, total), -0.1, dtype=np.float32)
+        samples[0, : int(sample_rate * positive_seconds)] = 0.1
+        return AudioData(samples, sample_rate)
+
+    # Run 1: the positive voice speaks 8 s and ranks first -> _s1; the
+    # negative voice speaks 4 s -> _s2.
+    source_one = tmp_path / "544111-one.wav"
+    source_one.write_bytes(b"run-one-bytes")
+    monkeypatch.setattr(
+        service_module,
+        "load_audio",
+        lambda path: _polarized_audio(positive_seconds=8.0),
+    )
+    first = _service(
+        _FakeDiarizer(
+            [
+                DiarizedSegment(0.0, 8.0, "SPEAKER_00"),
+                DiarizedSegment(8.0, 12.0, "SPEAKER_01"),
+            ]
+        )
+    ).enroll_recording("544111", source_one, rebuild_index=False)
+    assert [item.speaker_id for item in first.personas] == ["544111_s1", "544111_s2"]
+
+    # Rerun: same recording id, but the negative voice now speaks 8 s and
+    # ranks first. Duration rank alone would hand it _s1 and merge the two
+    # people; the stored voices must keep the ids where they are.
+    source_two = tmp_path / "544111-two.wav"
+    source_two.write_bytes(b"run-two-bytes")
+    monkeypatch.setattr(
+        service_module,
+        "load_audio",
+        lambda path: _polarized_audio(positive_seconds=4.0),
+    )
+    second = _service(
+        _FakeDiarizer(
+            [
+                DiarizedSegment(0.0, 4.0, "SPEAKER_00"),
+                DiarizedSegment(4.0, 12.0, "SPEAKER_01"),
+            ]
+        )
+    ).enroll_recording("544111", source_two, rebuild_index=False)
+
+    assert [item.speaker_id for item in second.personas] == ["544111_s2", "544111_s1"]
+    # Both runs appended to the right persona: each id's references stay
+    # voice-homogeneous (two references, one per run).
+    expected = {"544111_s1": [1.0, 0.0], "544111_s2": [0.0, 1.0]}
+    for speaker_id, vector in expected.items():
+        references = repository.list_references("unit_test", speaker_id, active_only=False)
+        assert len(references) == 2, speaker_id
+        for reference in references:
+            assert np.allclose(reference.embedding, vector), speaker_id
 
 
 def test_registration_maps_cropped_persona_segments_to_file_positions(tmp_path, monkeypatch):

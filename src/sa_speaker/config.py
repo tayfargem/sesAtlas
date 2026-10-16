@@ -352,6 +352,13 @@ class EnrollmentConfig(StrictModel):
     registration_max_personas: int = Field(4, ge=1)
     registration_min_persona_speech_seconds: float = Field(2.0, gt=0)
     registration_id_suffix: str = "_s"
+    # Re-registering a recording anchors each new diarized cluster to the
+    # stored voice of an existing persona before its id is reused; duration
+    # rank alone would merge two people when a rerun's clustering re-orders
+    # them. This is the minimum cosine similarity between the new cluster
+    # centroid and the stored persona voice for the id to be reused; below it
+    # the cluster registers under the next free persona id instead.
+    registration_rerun_match_threshold: float = Field(0.6, ge=-1, le=1)
     # Owner-anchored layout (`folderLayout: owner`): a first-level folder names
     # one owner, but its recordings may hold other parties too (a phone call).
     # Each recording is diarized, persona voiceprints are clustered *across* the

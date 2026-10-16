@@ -5,16 +5,3 @@ makes that the repository does not satisfy. These are conflicts between document
 claims and actual state; each needs an owner decision before it is closed. Items here
 are resolved by either changing the code/docs to match the claim or restating the
 claim to match reality — then removing the entry in the same commit.
-
-## Recording-split persona ids can drift across reruns
-
-`enrollment-and-persistence.md` now documents the caveat: split-registration persona
-ids (`544111_s1`, `544111_s2`, …) follow the **speech-duration ranking** of the diarized
-speakers, and a rerun appends references to ids owned by the same recording. If a rerun's
-clustering changes the ranking, the new first-ranked person is merged into the previous
-`_s1` — a data-integrity risk rather than a documentation gap.
-
-**Resolution needed:** freeze the persona→id assignment after the first run (a new cluster
-maps to a new unique id, never to an existing one), or anchor the clusters to the
-previously stored reference/sub-centre embeddings before assigning deterministic ids.
-Implementing either is a code change and needs an owner decision.
