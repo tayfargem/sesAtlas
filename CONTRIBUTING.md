@@ -54,10 +54,13 @@ sürümü meşru olarak yeniden kullanan commit'ler için `git commit --no-verif
 
 ## Yerel kalite kontrolü
 
-Geliştirme bağımlılıklarını ve varsayılan modelleri kurup push öncesinde kalite kapısını çalıştırın:
+Geliştirme bağımlılıklarını ve varsayılan modelleri kurup push öncesinde kalite kapısını çalıştırın.
+Komutlar proje yorumlayıcısını kullanır: `make` hedefleri `.venv` sanal ortamını (yoksa `PATH`
+üzerindeki `python3`/`python`) otomatik seçer; `make` olmadan yazılan ham komutlarda bu
+yorumlayıcıyı çağırın (POSIX: `.venv/bin/python`, Windows: `.venv\Scripts\python`).
 
 ```bash
-python scripts/install_project.py
+make install
 make quality
 make coverage
 ```
@@ -72,14 +75,16 @@ arka plana boyanır. Branch kapsamı lardan eklenir ve
 branch-aware toplamın `72%` altına düşmesi kapıyı kırar (bkz. `[tool.coverage]`
 pyproject.toml içinde). Bu çalışma çıktıları Git tarafından izlenmez.
 
-Windows üzerinde `make` yoksa eşdeğer komutlar şunlardır:
+Windows üzerinde `make` yoksa eşdeğer komutlar projenin sanal ortam yorumlayıcısıyla
+şunlardır:
 
 ```powershell
-python -m pytest tests/unit
-python -m ruff check .
-python -m mypy
-python -m pytest tests/unit --cov=sa_app --cov=sa_core --cov=sa_emotion --cov=sa_speaker --cov=sa_stt --cov=sa_tts --cov-report=term-missing --cov-report=xml --cov-report=html --cov-report=json
-python scripts/coverage_summary.py coverage.json
+.venv\Scripts\python -m pytest tests/unit
+.venv\Scripts\python -m ruff check .
+.venv\Scripts\python -m ruff format --check .
+.venv\Scripts\python -m mypy
+.venv\Scripts\python -m pytest tests/unit --cov=sa_app --cov=sa_core --cov=sa_emotion --cov=sa_speaker --cov=sa_stt --cov=sa_tts --cov-report=term-missing --cov-report=xml --cov-report=html --cov-report=json
+.venv\Scripts\python scripts/coverage_summary.py coverage.json
 ```
 
 Unit testler ağ erişimi, gerçek model ağırlığı veya kalıcı kullanıcı verisi gerektirmemelidir.
@@ -90,17 +95,17 @@ Gerçek model ve bileşenler arası senaryolar `tests/integration` altında tutu
 Her commit'ten önce aşağıdaki kontrolleri uygulayın:
 
 - [ ] Re-read `git status --short`; only intended files are staged.
-- [ ] `.venv\\Scripts\\python -m pytest tests/unit` passes.
-- [ ] `.venv\\Scripts\\python -m ruff check .` passes.
-- [ ] `.venv\\Scripts\\python -m ruff format --check .` passes (run `ruff format .` to fix).
-- [ ] `.venv\\Scripts\\python -m mypy` passes.
+- [ ] `make test-unit` passes.
+- [ ] `make lint` passes.
+- [ ] `make format` passes (run `ruff format .` to fix).
+- [ ] `make type-check` passes.
 - [ ] Relevant integration tests pass when optional runtimes/models are available.
 - [ ] New behavior and bug fixes have deterministic tests.
 - [ ] Optional dependencies remain lazy and produce actionable selection-time errors.
 - [ ] No secrets, recordings, transcripts, databases, indexes, model weights, debug prints,
   generated coverage output, or other runtime artifacts are staged.
 - [ ] Configuration/API/CLI/artifact behavior changes are documented.
-- [ ] `python scripts/bump_version.py check` confirms project/package versions match and Semantic
+- [ ] `make version-check` confirms project/package versions match and Semantic
   Versioning is appropriate.
 - [ ] The completed item is removed from `docs/plans/TODO.md`.
 - [ ] Commit type is one of `fix`, `feat`, `release`, `docs`, `test`, `maint`; subject contains
