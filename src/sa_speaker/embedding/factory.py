@@ -14,13 +14,15 @@ def create_embedder(config: EmbeddingConfig, models_dir=None) -> SpeakerEmbedder
     if config.provider == "redimnet2":
         from .redimnet2 import RedimNet2Embedder
 
-        return RedimNet2Embedder(models_dir, config.model, device)
+        return RedimNet2Embedder(models_dir, config.model, device, batch_size=config.batch_size)
     if config.provider == "campplus":
         from .campplus import CampPlusEmbedder
 
-        return CampPlusEmbedder(models_dir, device, model=config.model)
+        return CampPlusEmbedder(
+            models_dir, device, model=config.model, batch_size=config.batch_size
+        )
     if config.provider == "ecapa":
         from .ecapa import EcapaEmbedder
 
-        return EcapaEmbedder(models_dir, device, model=config.model)
+        return EcapaEmbedder(models_dir, device, model=config.model, batch_size=config.batch_size)
     raise ValueError(f"Unsupported embedding provider: {config.provider}")

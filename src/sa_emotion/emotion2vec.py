@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from pathlib import Path
 from threading import Lock
 from typing import Any
@@ -55,10 +56,11 @@ def normalize_scores(labels: list[Any], scores: list[Any]) -> dict[str, float]:
 
 
 class Emotion2VecEmotionAnalyzer(EmotionAnalyzer):
-    def __init__(self, model_path: Path, device_preference: str):
+    def __init__(self, model_path: Path, device_preference: str, *, batch_size: int = 16):
         self.model_path = model_path
         self.device = resolve_device(device_preference)  # type: ignore[arg-type]
-        self._model = None
+        self.batch_size = max(1, int(batch_size))
+        self._model: Any = None
         self._load_lock = Lock()
         self._inference_lock = Lock()
 
@@ -66,7 +68,7 @@ class Emotion2VecEmotionAnalyzer(EmotionAnalyzer):
     def model_key(self) -> str:
         return f"emotion2vec:{self.model_path.name}"
 
-    def _load(self):
+    def _load(self) -> Any:
         if self._model is not None:
             return self._model
         with self._load_lock:
@@ -117,3 +119,47 @@ class Emotion2VecEmotionAnalyzer(EmotionAnalyzer):
         if not isinstance(result, list) or not result or not isinstance(result[0], dict):
             raise EmotionAnalysisError("Emotion2Vec returned an unexpected payload")
         return normalize_scores(result[0].get("labels", []), result[0].get("scores", []))
+
+    def predict_batch(
+        self, audio_list: Sequence[np.ndarray], sample_rate: int
+    ) -> list[dict[str, float]]:
+        if not audio_list:
+            return []
+        if sample_rate != 16_000:
+            raise EmotionAnalysisError("Emotion2Vec requires 16 kHz audio")
+        samples_list: list[np.ndarray] = []
+        for item in audio_list:
+            samples = np.asarray(item, dtype=np.float32).reshape(-1)
+            if not samples.size or not np.all(np.isfinite(samples)):
+                raise EmotionAnalysisError("Emotion2Vec received empty or invalid audio")
+            samples_list.append(samples)
+        model = self._load()
+        outputs: list[dict[str, float]] = []
+        for start in range(0, len(samples_list), self.batch_size):
+            chunk = samples_list[start : start + self.batch_size]
+            try:
+                with self._inference_lock:
+                    try:
+                        result = model.generate(
+                            input=chunk,
+                            granularity="utterance",
+                            extract_embedding=False,
+                            batch_size=len(chunk),
+                        )
+                    except TypeError:
+                        result = model.generate(
+                            input=chunk,
+                            granularity="utterance",
+                            extract_embedding=False,
+                        )
+            except (EmotionAnalysisError, ModelUnavailableError):
+                raise
+            except Exception as exc:
+                raise EmotionAnalysisError(f"Emotion2Vec inference failed: {exc}") from exc
+            if not isinstance(result, list) or len(result) != len(chunk):
+                raise EmotionAnalysisError("Emotion2Vec returned an unexpected payload")
+            for entry in result:
+                if not isinstance(entry, dict):
+                    raise EmotionAnalysisError("Emotion2Vec returned an unexpected payload")
+                outputs.append(normalize_scores(entry.get("labels", []), entry.get("scores", [])))
+        return outputs
