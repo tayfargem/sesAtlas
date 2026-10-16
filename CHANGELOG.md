@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.103.6] - 2026-10-16
+
+- maint: Finish the frontend plan's residual dead CSS and playback logging cleanup. Remove the dead .benchmark-detail-card pre rule (no template uses the class) and log the two silently swallowed candidate-audio play() rejections, matching the handlers fixed in 0.99.3. The inert hx-confirm attributes on plain POST forms stay: test_ui_shell uses them as the destructive-action confirmation marker. Only static assets changed, so the coverage baseline is untouched.
+
 ## [0.103.5] - 2026-10-16
 
 - maint: Resolve the make interpreter venv-first instead of bare python. Mirror the .githooks find_python policy in the Makefile (PYTHON override, then .venv, then python3/python) so make targets work in a non-activated shell, add a version-check target, and point the agent guide's session start at it.

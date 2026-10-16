@@ -2052,10 +2052,6 @@ a.pagination-link:hover {
   font-size: .8rem;
 }
 
-.benchmark-detail-card pre {
-  margin: 0 1.25rem 1.25rem;
-}
-
 @media (max-width: 800px) {
   .integrity-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
