@@ -18,7 +18,9 @@ speech becomes the references; every other cluster is reported and left out.
 from __future__ import annotations
 
 import re
+import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -139,6 +141,7 @@ def enroll_owner_batch(
     source_context: EnrollmentSourceContext | None = None,
     run_settings: dict[str, Any] | None = None,
     source_kind: str = "data_source",
+    max_workers: int | None = None,
 ) -> BatchEnrollmentResult:
     """Enroll every selected owner folder under the owner-anchored layout.
 
@@ -166,7 +169,6 @@ def enroll_owner_batch(
 
     items: list[BatchEnrollmentItemResult] = []
     total = len(folders)
-    total_files = 0
     run_id = (
         recorder.begin(
             service,
@@ -178,12 +180,21 @@ def enroll_owner_batch(
         if recorder is not None
         else None
     )
-    for index, (owner_id, directory) in enumerate(folders, start=1):
-        if progress_cb is not None:
-            progress_cb(index - 1, total, owner_id)
-        files = _audio_files(directory)
-        total_files += len(files)
-        is_new = not service.has_profile(owner_id)
+    workers = (
+        max(1, int(max_workers))
+        if max_workers is not None
+        else max(1, int(getattr(getattr(service, "config", None), "workers", 1) or 1))
+    )
+    progress_lock = threading.Lock()
+    completed = 0
+
+    def _run_owner(
+        owner_id: str, directory: Path, files: list[Path], is_new: bool
+    ) -> BatchEnrollmentItemResult:
+        nonlocal completed
+        with progress_lock:
+            if progress_cb is not None:
+                progress_cb(completed, total, owner_id)
         recordings = [
             (f"{owner_id}/{path.relative_to(directory).as_posix()}", path) for path in files
         ]
@@ -196,14 +207,12 @@ def enroll_owner_batch(
                 source_context=source_context,
             )
         except EnrollmentValidationError as exc:
-            items.append(
-                BatchEnrollmentItemResult(
-                    speaker_id=owner_id,
-                    display_name=owner_id,
-                    status="FAILED",
-                    file_count=len(files),
-                    error=str(exc),
-                )
+            item = BatchEnrollmentItemResult(
+                speaker_id=owner_id,
+                display_name=owner_id,
+                status="FAILED",
+                file_count=len(files),
+                error=str(exc),
             )
             if recorder is not None and run_id is not None:
                 recorder.record_speaker(
@@ -215,21 +224,20 @@ def enroll_owner_batch(
                     speech_duration_seconds=None,
                     display_name=owner_id,
                 )
+            return item
         else:
             warnings = list(report.warnings)
             warnings.extend(
                 f"{skip.recording_id}: {skip.reason}" for skip in report.skipped_personas
             )
-            items.append(
-                BatchEnrollmentItemResult(
-                    speaker_id=owner_id,
-                    display_name=owner_id,
-                    status=report.status,
-                    file_count=report.reference_count,
-                    speech_duration_seconds=report.speech_duration_seconds,
-                    warnings=warnings,
-                    is_new=is_new and report.status == "ENROLLED",
-                )
+            item = BatchEnrollmentItemResult(
+                speaker_id=owner_id,
+                display_name=owner_id,
+                status=report.status,
+                file_count=report.reference_count,
+                speech_duration_seconds=report.speech_duration_seconds,
+                warnings=warnings,
+                is_new=is_new and report.status == "ENROLLED",
             )
             if recorder is not None and run_id is not None:
                 recorder.record_speaker(
@@ -242,9 +250,29 @@ def enroll_owner_batch(
                     display_name=owner_id,
                 )
                 recorder.record_warnings(run_id, owner_id, warnings)
+            return item
         finally:
-            if progress_cb is not None:
-                progress_cb(index, total, owner_id)
+            with progress_lock:
+                completed += 1
+                if progress_cb is not None:
+                    progress_cb(completed, total, owner_id)
+
+    folder_specs = [
+        (owner_id, directory, _audio_files(directory), not service.has_profile(owner_id))
+        for owner_id, directory in folders
+    ]
+    total_files = sum(len(files) for _, _, files, _ in folder_specs)
+
+    if workers <= 1 or total <= 1:
+        for owner_id, directory, files, is_new in folder_specs:
+            items.append(_run_owner(owner_id, directory, files, is_new))
+    else:
+        with ThreadPoolExecutor(max_workers=min(total, workers)) as executor:
+            futures = [
+                executor.submit(_run_owner, owner_id, directory, files, is_new)
+                for owner_id, directory, files, is_new in folder_specs
+            ]
+            items = [fut.result() for fut in futures]
 
     enrolled_count = sum(item.status == "ENROLLED" for item in items)
     failed_count = len(items) - enrolled_count

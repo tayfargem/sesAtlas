@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.111.0] - 2026-10-17
+
+- feat: parallelize intra-job execution across enrollment, analysis, and benchmark. Add ThreadPoolExecutor-backed intra-job parallelism across EnrollmentService sample loading, enroll_batch, enroll_owner_batch, analyze_gsm_folder, register_gsm_recordings_split, run_analysis_batch, and benchmark _run_rows with deferred search index rebuilds and deterministic output ordering.
+
 ## [0.110.0] - 2026-10-17
 
 - feat: enable variable-length CUDA batching across embedders, emotion2vec, and FAISS. Pass batch_size into CampPlus, ECAPA, and ReDimNet2 embedders, add length-bucketed GPU batching across speaker embedders and Emotion2Vec predict_batch, and support GPU-backed FAISS index search when configured.
