@@ -4,7 +4,6 @@ When an item is done, remove it in the same commit.
 
 ## Maintenance
 
-- [ ] Add deterministic concurrency and CUDA batching regression tests and refresh reference documentation.
 - [ ] Route the enrollment endpoints (`/v1/enrollment`, `/v1/enrollment/recording`, GSM,
       WS emotion, `/v1/stream`) through the inference executor so a native crash cannot
       take down the API worker.

@@ -24,7 +24,6 @@ PACKAGES = ("sa_app", "sa_core", "sa_emotion", "sa_speaker", "sa_stt", "sa_tts")
 #: Modules with no covered line today. Remove an entry when its tests land.
 PRE_EXISTING_GAPS = frozenset(
     {
-        "src/sa_speaker/embedding/redimnet2.py",
         "src/sa_stt/types.py",
     }
 )
@@ -33,7 +32,8 @@ PRE_EXISTING_GAPS = frozenset(
 def _report_files() -> dict[str, Any]:
     if not REPORT_PATH.is_file():
         pytest.skip(f"{REPORT_PATH.name} not found; run `make coverage` to exercise this guard")
-    return json.loads(REPORT_PATH.read_text(encoding="utf-8")).get("files", {})
+    raw = json.loads(REPORT_PATH.read_text(encoding="utf-8")).get("files", {})
+    return {name.replace("\\", "/"): info for name, info in raw.items()}
 
 
 def _source_files() -> set[str]:

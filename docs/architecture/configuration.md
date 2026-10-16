@@ -1,6 +1,6 @@
 # Configuration Profiles (shipped yaml layout)
 
-Status verified: 0.101.24 working tree (2026-10-15)
+Status verified: 0.112.0 working tree (2026-10-17)
 
 > **Shipped files:** `config/base.yaml` (full schema), `config/application-docker.yaml`
 > (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`),
@@ -302,6 +302,24 @@ not probabilities while calibration is off.
   stable; their contents apply the recommended base-plus-overrides model. The next major
   release may move them under `profiles/` with a deprecation window; the directory layout
   alone does not currently justify breaking the documented paths.
+
+## Multi-job scheduling and intra-job CUDA parallelism
+
+Concurrency and GPU batching are controlled through `api`, `enrollment`, `embedding`, and `emotion`:
+
+```yaml
+api:
+  inference_workers: 4       # warm subprocess / thread pool workers (1–8)
+  max_concurrent_jobs: 8     # maximum active shared one-shot jobs (1–32)
+  max_writer_jobs: 4         # maximum concurrent catalog writer jobs (1–16)
+  intra_job_workers: 4       # per-job parallel file/speaker workers (1–16)
+enrollment:
+  workers: 4                 # parallel speaker/file enrollment workers (1–32)
+embedding:
+  batch_size: 32             # length-bucketed GPU batch size across CAM++, ECAPA, ReDimNet2
+emotion:
+  batch_size: 16             # Emotion2Vec window batch size
+```
 
 ## Migration notes (1.0 breaking)
 
