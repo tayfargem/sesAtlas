@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.110.0] - 2026-10-17
+
+- feat: enable variable-length CUDA batching across embedders, emotion2vec, and FAISS. Pass batch_size into CampPlus, ECAPA, and ReDimNet2 embedders, add length-bucketed GPU batching across speaker embedders and Emotion2Vec predict_batch, and support GPU-backed FAISS index search when configured.
+
 ## [0.109.0] - 2026-10-16
 
 - feat: add pooled thread-safe Silero VAD and Sherpa-ONNX diarizer with CUDA support. Pool Silero VAD and Sherpa-ONNX diarization pipelines across concurrent worker threads to eliminate RNN state and clustering lock contention, and enable CUDA execution providers when available.

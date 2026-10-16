@@ -69,6 +69,30 @@ class FaissSearchBackend(CandidateSearchBackend):
         self._centroid_binary_index = self._new_binary_index()
         self.profile_mode = profile_mode
         self._sub_center_by_id: dict[int, str] = {}
+        self._gpu_resources: Any = None
+
+    def _maybe_to_gpu(self, index: Any) -> Any:
+        if not self.config.faiss.use_gpu:
+            return index
+        res_cls = getattr(self.faiss, "StandardGpuResources", None)
+        to_gpu = getattr(self.faiss, "index_cpu_to_gpu", None)
+        if res_cls is None or to_gpu is None:
+            return index
+        try:
+            if self._gpu_resources is None:
+                self._gpu_resources = res_cls()
+            return to_gpu(self._gpu_resources, 0, index)
+        except Exception:
+            return index
+
+    def _maybe_to_cpu(self, index: Any) -> Any:
+        to_cpu = getattr(self.faiss, "index_gpu_to_cpu", None)
+        if to_cpu is None or self._gpu_resources is None:
+            return index
+        try:
+            return to_cpu(index)
+        except Exception:
+            return index
 
     def _new_float_index(self, training: np.ndarray | None = None):
         index_type = self.config.faiss.index_type
@@ -397,6 +421,8 @@ class FaissSearchBackend(CandidateSearchBackend):
                 self._centroid_binary_index = self._new_binary_index()
             self.revision = revision
             self.save()
+            self._index = self._maybe_to_gpu(self._index)
+            self._centroid_index = self._maybe_to_gpu(self._centroid_index)
 
     def index_counts(self) -> dict[str, int]:
         """Return the currently loaded index counts for consistency checks.
@@ -462,8 +488,8 @@ class FaissSearchBackend(CandidateSearchBackend):
         targets = [self.path, self.centroid_path, self.binary_path, self.centroid_binary_path]
         temporaries = [path.with_suffix(path.suffix + ".tmp") for path in targets]
         metadata_tmp = self.metadata_path.with_suffix(self.metadata_path.suffix + ".tmp")
-        self.faiss.write_index(self._index, str(temporaries[0]))
-        self.faiss.write_index(self._centroid_index, str(temporaries[1]))
+        self.faiss.write_index(self._maybe_to_cpu(self._index), str(temporaries[0]))
+        self.faiss.write_index(self._maybe_to_cpu(self._centroid_index), str(temporaries[1]))
         self.faiss.write_index_binary(self._binary_index, str(temporaries[2]))
         self.faiss.write_index_binary(self._centroid_binary_index, str(temporaries[3]))
         metadata_tmp.write_text(json.dumps(self._metadata(), indent=2), encoding="utf-8")
@@ -581,4 +607,6 @@ class FaissSearchBackend(CandidateSearchBackend):
                     )
                 )
             self.set_catalog(profiles, references)
+            self._index = self._maybe_to_gpu(self._index)
+            self._centroid_index = self._maybe_to_gpu(self._centroid_index)
             self.revision = int(metadata.get("catalog_revision", 0))

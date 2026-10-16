@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -28,3 +29,8 @@ class EmotionAnalyzer(ABC):
     @abstractmethod
     def predict(self, audio: np.ndarray, sample_rate: int) -> dict[str, float]:
         pass
+
+    def predict_batch(
+        self, audio_list: Sequence[np.ndarray], sample_rate: int
+    ) -> list[dict[str, float]]:
+        return [self.predict(audio, sample_rate) for audio in audio_list]
