@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.103.7] - 2026-10-16
+
+- docs: Index the remaining plan files and correct the two-speaker plan status. Add plan.md and two-speaker-diarization-matching-speed.md to the plans README with their delivered/open states, and replace the two-speaker plan's stale 'code not yet changed' note with the actual delivery status: phases 0-3 and the C2/C3/C5 speedups landed in 0.98.0-0.99.0, the forced two-cluster rerun was redesigned around embedding-validated refinement, and the remaining ablation and C4/C6 items stay tracked in TODO.md.
+
 ## [0.103.6] - 2026-10-16
 
 - maint: Finish the frontend plan's residual dead CSS and playback logging cleanup. Remove the dead .benchmark-detail-card pre rule (no template uses the class) and log the two silently swallowed candidate-audio play() rejections, matching the handlers fixed in 0.99.3. The inert hx-confirm attributes on plain POST forms stay: test_ui_shell uses them as the destructive-action confirmation marker. Only static assets changed, so the coverage baseline is untouched.

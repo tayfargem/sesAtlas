@@ -9,7 +9,16 @@ Call-center profilinde (`config/application-callcenter.yaml`: mono downmix + dia
 3. Aynı doğrulukta uçtan uca süreyi belirgin biçimde düşürmek.
 
 > [!IMPORTANT]
-> Kod henüz değiştirilmedi. Aşağıdaki her değişiklik **Faz 0'da kurulacak ölçüm düzeneğinde** kazanç göstermezse geri alınır ("ölçmeden tuning yok" – `docs/plans/TODO.md` Matching quality bölümü de aynı borcu listeliyor).
+> **Durum (2026-10-16, 0.103.x):** Faz 0–3 ve Faz 4'ün C2/C3/C5 maddeleri uygulandı —
+> ölçüm düzeneği (`0.98.0`), çoklu-konuşmacı rafinasyonu + S-norm kohort normalizasyonu +
+> toplu sorgu gömmesi (`0.99.0`), aday rerank matrisi ve diarization kesişimi optimizasyonları
+> (`0.98.1`). A3'ün zorlamalı 2-küme yeniden koşusu yeniden tasarlandı: yeniden kümeleme
+> yalnızca tespit edilen sayı `max_speakers`'ı aşarsa yapılır ve küme birleştirme/ayrma
+> kararı gömme doğrulamasıyla (`sa_core/diarization/refine.py`) verilir. Kalan açık
+> maddeler: C4 aşama önbelleği, C6 Simhash anahtar iyileştirmesi (kısmen: önbellek artık
+> örnek-kapsamlı ve sınırlı) ve Faz 3 ablasyon kararları (hybrid ağırlıkları, varsayılan
+> gömme modeli) — bunlar `docs/plans/TODO.md` "Matching quality" bölümünde izlenir.
+> "Ölçmeden tuning yok" kuralı geçerliliğini korur.
 
 ## Mevcut hat (özet)
 
