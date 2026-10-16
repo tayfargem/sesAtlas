@@ -51,8 +51,8 @@ def create_emotion_service(config: EmotionSettings) -> EmotionAnalysisService:
         config.emotion,
         AudioPreprocessor(config.audio),
         _create_analyzer(config.emotion, models),
-        vad=create_vad(config.vad),
-        diarizer=create_diarizer(config.diarization, models),
+        vad=create_vad(config.vad, device=config.emotion.device),
+        diarizer=create_diarizer(config.diarization, models, device=config.emotion.device),
         diarization_enabled=config.diarization.enabled,
     )
 

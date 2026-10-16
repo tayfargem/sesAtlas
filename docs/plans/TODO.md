@@ -4,7 +4,6 @@ When an item is done, remove it in the same commit.
 
 ## Maintenance
 
-- [ ] Add thread-local Silero VAD pool, pooled Sherpa-ONNX diarizer, and CUDA execution provider support.
 - [ ] Implement true variable-length CUDA batching across CAM++, ECAPA, ReDimNet2, Emotion2Vec, and FAISS GPU search.
 - [ ] Parallelize intra-job file/speaker processing across enrollment, batch analysis, and benchmark runs with deferred index rebuilds.
 - [ ] Add deterministic concurrency and CUDA batching regression tests and refresh reference documentation.
