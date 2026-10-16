@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.106.13] - 2026-10-16
+
+- docs: Regenerate the coverage report after the refinement series. Branch-aware total 85.0% against the 72% floor, per-file guard passing; the numbers move with the 0.106.x series' dead-code removals and the new speaker-settings regression test.
+
 ## [0.106.12] - 2026-10-16
 
 - maint: Delete the fourteen stale translation keys. Twelve keys the 2026-10-16 audit found unreferenced (error.merge_same_speaker, result.summary.processed, result.dash, job.kind, job.results_soon, spk.updated, src_analysis.size_eyebrow, cat.dup.audio_retained, cat.apply, common.back, common.name, adm.detail) plus the two orphaned by the removed jobs-table view column. The plan file's delivered-version references are reworded to the 0.106.x series because parallel commits shifted the numbers.

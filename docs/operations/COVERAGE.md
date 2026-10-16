@@ -1,6 +1,6 @@
 # Test Coverage Report
 
-Generated: 2026-10-16 18:12 (local) — line coverage, worst first within each group.
+Generated: 2026-10-16 18:43 (local) — line coverage, worst first within each group.
 Branch-aware total: 85.0%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
@@ -9,26 +9,12 @@ Overall line coverage per package:
 
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| sa_stt | 221 | 257 | 86.0% |
 | sa_app | 6342 | 7366 | 86.1% |
+| sa_stt | 171 | 195 | 87.7% |
 | sa_emotion | 249 | 283 | 88.0% |
 | sa_speaker | 3309 | 3745 | 88.4% |
 | sa_core | 665 | 709 | 93.8% |
 | sa_tts | 164 | 170 | 96.5% |
-
-## sa_stt — 86.0%
-
-### sa_stt — 86.0%
-
-| File | Covered | Statements | Coverage |
-|---|---:|---:|---:|
-| types.py | 0 | 2 | 0.0% |
-| engines.py | 128 | 158 | 81.0% |
-| base.py | 21 | 23 | 91.3% |
-| service.py | 37 | 39 | 94.9% |
-| __init__.py | 5 | 5 | 100.0% |
-| config.py | 16 | 16 | 100.0% |
-| factory.py | 14 | 14 | 100.0% |
 
 ## sa_app — 86.1%
 
@@ -148,6 +134,20 @@ Overall line coverage per package:
 | __init__.py | 1 | 1 | 100.0% |
 | record_filters.py | 40 | 40 | 100.0% |
 | versions.py | 5 | 5 | 100.0% |
+
+## sa_stt — 87.7%
+
+### sa_stt — 87.7%
+
+| File | Covered | Statements | Coverage |
+|---|---:|---:|---:|
+| types.py | 0 | 2 | 0.0% |
+| engines.py | 78 | 96 | 81.2% |
+| base.py | 21 | 23 | 91.3% |
+| service.py | 37 | 39 | 94.9% |
+| __init__.py | 5 | 5 | 100.0% |
+| config.py | 16 | 16 | 100.0% |
+| factory.py | 14 | 14 | 100.0% |
 
 ## sa_emotion — 88.0%
 
