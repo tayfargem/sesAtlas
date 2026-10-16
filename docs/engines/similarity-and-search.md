@@ -1,6 +1,6 @@
 # Similarity scoring and vector search
 
-Status verified: 0.91.1 working tree (2026-10-03)
+Status verified: 0.103.7 working tree (2026-10-16)
 
 ## Cosine similarity
 
@@ -125,10 +125,13 @@ The default layout uses `IndexFlatIP + IndexIDMap2`:
 
 The `scoring_version=3` above versions the **retrieval index format** (what the on-disk
 index contains and how it is queried). It is a different counter from the calibration
-artifact's `scoringVersion` (2), which versions the **threshold-calibration fingerprint**
+artifact's `scoringVersion` (3, aligned with the retrieval counter when S-norm cohort
+normalization entered the calibration scope in 0.99.0; artifacts written before that
+carry 2 and are re-calibrated), which versions the **threshold-calibration fingerprint**
 (windowing, evidence weights, simhash parameters, rerank depth, calibration profiles). The
 two are checked at different moments — index compatibility at every search, calibration
-compatibility at engine startup — and are bumped independently.
+compatibility at engine startup — and are bumped independently, so they can drift apart
+again.
 
 `search.faiss.index_type` takes three values; the binary side follows the float selection:
 

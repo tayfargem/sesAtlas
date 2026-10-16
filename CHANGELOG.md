@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.103.9] - 2026-10-16
+
+- docs: Align the scoring-version documentation with the 0.99.0 calibration bump. calibration.SCORING_VERSION was raised to 3 when S-norm cohort normalization changed the calibration scope, so both counters now read 3; similarity-and-search.md still documented the calibration artifact as scoringVersion 2. State the aligned value, note that pre-0.99.0 artifacts carry 2 and are re-calibrated, refresh the verification stamp, and remove the resolved entry from docs/plans/issues.md per its same-commit removal policy.
+
 ## [0.103.8] - 2026-10-16
 
 - docs: Unify the interpreter wording across the contributor and plans guides. CONTRIBUTING.md now states one interpreter policy (make resolves the venv; raw commands name it), uses make targets in the pre-commit checklist, and completes the Windows equivalents with the ruff format check. docs/plans/README.md links the root ISSUES.md and OPTIMIZATIONS.md and disambiguates them from docs/plans/issues.md.
