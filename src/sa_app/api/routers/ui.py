@@ -526,6 +526,13 @@ def _selected_source(request: Request, sources: list[dict[str, Any]]) -> dict[st
     return next((source for source in sources if source.get("id") == source_id), None)
 
 
+def _request_locale(request: Request) -> str:
+    """The request's negotiated UI locale, from the cookie or Accept-Language."""
+    return resolve_locale(
+        request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
+    )
+
+
 def _context(request: Request, active_page: str) -> dict[str, Any]:
     state = request.app.state.service_state
     config = state.config
@@ -536,9 +543,7 @@ def _context(request: Request, active_page: str) -> dict[str, Any]:
     except RuntimeError:
         active_jobs = []
         active_job = None
-    locale = resolve_locale(
-        request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
-    )
+    locale = _request_locale(request)
     return {
         "request": request,
         "active_page": active_page,
@@ -603,9 +608,7 @@ def _msg(request: Request, key: str, **params: Any) -> str:
     """
     return translate(
         key,
-        resolve_locale(
-            request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
-        ),
+        _request_locale(request),
         **params,
     )
 
@@ -747,9 +750,7 @@ def _locale_context(request: Request) -> dict[str, Any]:
     `_context()`. It still needs the translator, or a translated partial would
     raise `t is undefined` on every job poll.
     """
-    locale = resolve_locale(
-        request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
-    )
+    locale = _request_locale(request)
     return {"locale": locale, "t": translator(locale), "ui_strings": js_strings(locale)}
 
 
@@ -823,8 +824,13 @@ def _source_inventory(
     return request.app.state.data_sources.inventory(str(source["id"]), probe=probe)
 
 
+def _truthy(raw: str) -> bool:
+    """Checkbox-style values arrive as absent-or-present form or query fields."""
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _query_flag(request: Request, name: str) -> bool:
-    return request.query_params.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+    return _truthy(request.query_params.get(name, ""))
 
 
 def _catalog_page(
@@ -900,13 +906,7 @@ def _catalog_page(
                     model_key=runtime.embedder.model_key,
                     checks={"duplicates"},
                 )["checks"]["duplicates"]
-                # The table and the merge decision must count references the same
-                # way, so both read the current model's profiles rather than the
-                # per-model totals the speaker rows carry.
-                ref_counts = {
-                    profile.speaker_id: int(profile.reference_count)
-                    for profile in runtime.repository.list_profiles(runtime.embedder.model_key)
-                }
+                ref_counts = _reference_counts(runtime)
                 names = {item["speakerId"]: item["displayName"] for item in all_speakers}
 
                 def add_match(pair: dict[str, Any], kind: str) -> None:
@@ -1093,8 +1093,7 @@ def _admin_settings_form_values(form: Any) -> dict[str, Any]:
         "search_backend": str(form.get("search_backend", "numpy")),
         "search_metric": str(form.get("search_metric", "cosine")),
         "max_upload_bytes": str(form.get("max_upload_bytes", "")),
-        "allow_local_file_dialog": str(form.get("allow_local_file_dialog", "")).lower()
-        in {"1", "true", "yes", "on"},
+        "allow_local_file_dialog": _truthy(str(form.get("allow_local_file_dialog", ""))),
         "inference_executor": str(form.get("inference_executor", "subprocess")),
         "max_concurrent_jobs": str(form.get("max_concurrent_jobs", "")),
         "max_writer_jobs": str(form.get("max_writer_jobs", "")),
@@ -2128,9 +2127,7 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
             )
         except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
             analysis_error = str(exc)
-    locale = resolve_locale(
-        request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
-    )
+    locale = _request_locale(request)
     t = translator(locale)
     duration_chart = size_chart = combined_chart = None
     if summary is not None:
@@ -2858,10 +2855,7 @@ async def bulk_catalog_speakers(request: Request):
         )
     try:
         with request.app.state.service_state.lease() as runtime:
-            known = {
-                str(row["external_id"])
-                for row in runtime.repository.list_speakers(include_inactive=True)
-            }
+            known = _known_speaker_ids(runtime)
             missing = [item for item in speaker_ids if item not in known]
             if missing:
                 return _catalog_page(
@@ -2985,6 +2979,30 @@ def _union_root(groups: dict[str, set[str]], speaker_id: str) -> str:
     return speaker_id
 
 
+def _known_speaker_ids(runtime: Any) -> set[str]:
+    """Every speaker id in the catalog, including inactive ones.
+
+    Catalog mutations validate their target ids against this set so an
+    unknown or retired id fails fast instead of corrupting the profile store.
+    """
+    return {
+        str(row["external_id"]) for row in runtime.repository.list_speakers(include_inactive=True)
+    }
+
+
+def _reference_counts(runtime: Any) -> dict[str, int]:
+    """Reference counts keyed by speaker id for the current embedding model.
+
+    The tables and the merge decisions must count references the same way, so
+    both read the current model's profiles rather than the per-model totals
+    the speaker rows carry.
+    """
+    return {
+        profile.speaker_id: int(profile.reference_count)
+        for profile in runtime.repository.list_profiles(runtime.embedder.model_key)
+    }
+
+
 def _merge_selection_weights(runtime: Any) -> tuple[int, float, float]:
     """The selection arguments both merge paths share, read from one place."""
     enrollment = runtime.enrollment.config
@@ -3025,10 +3043,7 @@ async def merge_selected_duplicates(request: Request):
         )
     try:
         with state.lease() as runtime:
-            known = {
-                str(row["external_id"])
-                for row in runtime.repository.list_speakers(include_inactive=True)
-            }
+            known = _known_speaker_ids(runtime)
             missing = sorted(
                 {speaker for edge in edges for speaker in edge if speaker not in known}
             )
@@ -3038,10 +3053,7 @@ async def merge_selected_duplicates(request: Request):
                     error=_msg(request, "error.unknown_speaker", names=", ".join(missing)),
                     status_code=404,
                 )
-            reference_counts = {
-                profile.speaker_id: int(profile.reference_count)
-                for profile in runtime.repository.list_profiles(runtime.embedder.model_key)
-            }
+            reference_counts = _reference_counts(runtime)
             groups: dict[str, set[str]] = {}
             for first, second in edges:
                 root = _union_root(groups, first)
@@ -3171,13 +3183,13 @@ async def apply_admin_settings(request: Request):
         if "max_upload_bytes" in form:
             candidate.api.max_upload_bytes = int(str(form.get("max_upload_bytes")))
             # Checkboxes are absent from POST body when unchecked; derive from form submission
-            candidate.api.allow_local_file_dialog = str(
-                form.get("allow_local_file_dialog", "")
-            ).lower() in {"1", "true", "yes", "on"}
+            candidate.api.allow_local_file_dialog = _truthy(
+                str(form.get("allow_local_file_dialog", ""))
+            )
         elif "allow_local_file_dialog" in form:
-            candidate.api.allow_local_file_dialog = str(
-                form.get("allow_local_file_dialog", "")
-            ).lower() in {"1", "true", "yes", "on"}
+            candidate.api.allow_local_file_dialog = _truthy(
+                str(form.get("allow_local_file_dialog", ""))
+            )
         if "inference_executor" in form:
             candidate.api.inference_executor = str(form.get("inference_executor", "subprocess"))
         if "max_concurrent_jobs" in form and str(form.get("max_concurrent_jobs", "")).strip():

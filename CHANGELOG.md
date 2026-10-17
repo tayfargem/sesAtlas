@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.111.4] - 2026-10-17
+
+- maint: Extract the repeated UI router micro-helpers. Four small helpers now say each fact once in ui.py: _request_locale folds the four identical cookie/Accept-Language resolution calls, _truthy shares the checkbox predicate between _query_flag and the three form-flag sites, and _known_speaker_ids and _reference_counts carry the catalog guards and the model-keyed reference counts used by the duplicates table and the merge routes. Behavior-preserving; the full unit suite, lint, mypy and the coverage guard pass. Item 3.3 of the refinement plan; the remaining Phase 3 helpers are tracked there.
+
 ## [0.111.3] - 2026-10-17
 
 - maint: Collapse the duplicated job match rows and shared form partials. The job detail match table's two 64-line candidate-row branches (multi-candidate vs identity-only) render through one loop over a normalised candidate list — verified content-identical across multi-candidate, identity-only and unknown-identity shapes — and the identity-only branch's latent duplicate select id is gone. The source-chooser form (enroll, analyze, source-analysis) and the byte-identical admin config summary move into partials so the copies cannot drift. Phase 2 of the refinement plan; the remaining extractions and their caveats are tracked there.
