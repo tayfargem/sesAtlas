@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.111.3] - 2026-10-17
+
+- maint: Collapse the duplicated job match rows and shared form partials. The job detail match table's two 64-line candidate-row branches (multi-candidate vs identity-only) render through one loop over a normalised candidate list — verified content-identical across multi-candidate, identity-only and unknown-identity shapes — and the identity-only branch's latent duplicate select id is gone. The source-chooser form (enroll, analyze, source-analysis) and the byte-identical admin config summary move into partials so the copies cannot drift. Phase 2 of the refinement plan; the remaining extractions and their caveats are tracked there.
+
 ## [0.111.2] - 2026-10-17
 
 - maint: Merge the origin/dev multi-job concurrency and CUDA batching series (0.107.0-0.111.1) into the local 0.106.x refinement series. Resolution: version files rebased to 0.111.2 on top of the remote series; the changelog keeps both series in release order; coverage reports take the remote regeneration and are re-generated for the merged tree; the jobs-page context conflict between the local region-jobs refactor and the remote display-jobs feature is combined so /ui/jobs renders all active concurrent jobs through the region-jobs pattern.

@@ -16,19 +16,9 @@
   <div class="notice warning" role="status">{{ unusable_notice }}</div>
 {% endif %}
 
-<section class="card narrow-card">
-  <h2>{{ t('enr.pick') }}</h2>
-  <form method="get" action="/ui/source-analysis" class="stack-form">
-    <label for="analysis-source">{{ t('enr.source_label') }}</label>
-    <select id="analysis-source" name="source">
-      <option value="">{{ t('enr.pick_placeholder') }}</option>
-      {% for source in sources if source.enabled %}
-        <option value="{{ source.id }}" {% if selected_source and selected_source.id == source.id %}selected{% endif %}>{{ source.name }}</option>
-      {% endfor %}
-    </select>
-    <button class="button primary" type="submit">{{ t('enr.use_source') }}</button>
-  </form>
-</section>
+{% set picker_action = '/ui/source-analysis' %}
+{% set picker_id = 'analysis-source' %}
+{% include "partials/source_picker.html" %}
 
 {% include "partials/source_analysis_content.html" %}
 {% endblock %}
