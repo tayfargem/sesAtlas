@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.111.5] - 2026-10-17
+
+- docs: Regenerate the coverage report after the router helper extraction. Branch-aware total 85.2% against the 72% floor; the per-file completeness guard passes 3/3. The movement over the previous report reflects the 0.107-0.111 feature series plus the helper extraction, which is line-count neutral.
+
 ## [0.111.4] - 2026-10-17
 
 - maint: Extract the repeated UI router micro-helpers. Four small helpers now say each fact once in ui.py: _request_locale folds the four identical cookie/Accept-Language resolution calls, _truthy shares the checkbox predicate between _query_flag and the three form-flag sites, and _known_speaker_ids and _reference_counts carry the catalog guards and the model-keyed reference counts used by the duplicates table and the merge routes. Behavior-preserving; the full unit suite, lint, mypy and the coverage guard pass. Item 3.3 of the refinement plan; the remaining Phase 3 helpers are tracked there.
