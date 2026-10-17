@@ -31,7 +31,9 @@ import json
 import os
 import sys
 import tempfile
+import uuid
 from dataclasses import asdict, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -47,6 +49,12 @@ from sa_core.exceptions import (
 )
 from sa_core.utils.request_context import request_id_context
 from sa_core.utils.speaker_ids import generate_unique_speaker_id
+from sa_speaker.enrollment import (
+    analyze_gsm_folder,
+    analyze_named_gsm_folder,
+    serialize_gsm_report,
+    write_gsm_csv_report,
+)
 
 from .serializers import (
     processing_payload,
@@ -70,6 +78,8 @@ def run_operation(
     display_name: str | None = None,
     mode: str | None = None,
     speaker_label: str | None = None,
+    directory: str | None = None,
+    csv_output: str | None = None,
 ) -> dict[str, Any]:
     """Run one analysis operation and return a JSON-safe response payload.
 
@@ -104,6 +114,29 @@ def run_operation(
             else serialize(enroll_result)
         )
         return result_payload
+    if operation == "gsm_analyze":
+        if directory is None:
+            raise ValueError("directory is required")
+        enrollment_config = runtime.config.enrollment
+        if enrollment_config.gsm_use_channel_sides:
+            report = analyze_gsm_folder(
+                directory,
+                preprocessor=runtime.enrollment.preprocessor,
+                vad=runtime.enrollment.vad,
+                max_correlation=enrollment_config.gsm_max_correlation,
+                min_energy=enrollment_config.gsm_min_channel_energy,
+            )
+        else:
+            report = analyze_named_gsm_folder(directory)
+        if csv_output:
+            csv_path = write_gsm_csv_report(report, csv_output)
+        else:
+            default_csv = Path(runtime.config.paths.reports) / (
+                f"gsm-analysis-{datetime.now(UTC):%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}.csv"
+            )
+            default_csv.parent.mkdir(parents=True, exist_ok=True)
+            csv_path = write_gsm_csv_report(report, default_csv)
+        return serialize({"csv_output": str(csv_path), **serialize_gsm_report(report)})
     if operation == "enroll_detected":
         if path is None:
             raise ValueError("An audio path is required")
@@ -272,6 +305,8 @@ def _serve_one(runtime: ApplicationServices, line: str) -> dict[str, Any]:
             display_name=envelope.get("displayName"),
             mode=envelope.get("mode"),
             speaker_label=envelope.get("speakerLabel"),
+            directory=envelope.get("directory"),
+            csv_output=envelope.get("csvOutput"),
         )
         return {"ok": True, "payload": payload}
     except Exception as exc:  # noqa: BLE001 - the parent maps every failure mode
