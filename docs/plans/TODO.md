@@ -10,10 +10,11 @@ security sections are recorded in `docs/operations/known-limitations.md` and
 ## Maintenance
 
 - [ ] Route the remaining enrollment surfaces through the inference executor (Option B,
-      whole operation in the child): `/v1/enrollment/recording`, `/v1/process/enroll`, the
-      GSM endpoints (`gsm-analyze`, `gsm-enroll`), `/v1/stream` and the WS emotion branch.
-      `/v1/enrollment` (single-file) is done (0.116.16). The GSM and streaming surfaces
-      need a channel-mode protocol extension beyond the one-shot executor pattern.
+      whole operation in the child): `/v1/enrollment/recording`, the GSM endpoints
+      (`gsm-analyze`, `gsm-enroll`), `/v1/stream` and the WS emotion branch.
+      `/v1/enrollment` (single-file, 0.116.16) and `/v1/process/enroll` (0.117.4) are
+      done. The GSM and streaming surfaces need a channel-mode protocol extension beyond
+      the one-shot executor pattern.
 - [ ] Execute the GUI/implementation refinement plan — delivered through 0.117.1;
       the plan file is retired (its declined decisions and extraction rules now live in
       `docs/operations/lessons-learned.md`).
