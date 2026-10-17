@@ -1,6 +1,6 @@
 # Test Coverage Report
 
-Generated: 2026-10-17 08:48 (local) — line coverage, worst first within each group.
+Generated: 2026-10-17 09:23 (local) — line coverage, worst first within each group.
 Branch-aware total: 85.2%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
@@ -9,7 +9,7 @@ Overall line coverage per package:
 
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| sa_app | 6442 | 7503 | 85.9% |
+| sa_app | 6443 | 7502 | 85.9% |
 | sa_emotion | 284 | 330 | 86.1% |
 | sa_stt | 171 | 195 | 87.7% |
 | sa_speaker | 3511 | 3901 | 90.0% |
@@ -41,7 +41,7 @@ Overall line coverage per package:
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| api/routers/ui.py | 1404 | 1793 | 78.3% |
+| api/routers/ui.py | 1400 | 1787 | 78.3% |
 | api/routers/analysis.py | 290 | 358 | 81.0% |
 | api/routers/enrollment.py | 219 | 253 | 86.6% |
 | api/routers/sources.py | 165 | 186 | 88.7% |
@@ -87,7 +87,7 @@ Overall line coverage per package:
 | api/jobs.py | 257 | 268 | 95.9% |
 | api/app.py | 185 | 192 | 96.4% |
 | api/job_configs.py | 168 | 174 | 96.6% |
-| api/serializers.py | 29 | 30 | 96.7% |
+| api/serializers.py | 34 | 35 | 97.1% |
 | api/playback.py | 73 | 75 | 97.3% |
 | api/analysis.py | 63 | 64 | 98.4% |
 | api/persistent_jobs.py | 67 | 68 | 98.5% |
