@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.10] - 2026-10-17
+
+- docs: Expand the remaining phases with concrete feasibility and task lists. Phase 2.5 (import staging) gets a feasibility/value assessment, decline criterion, and a five-step task list. Phase 2's template items are split into 2a (reference_player, feasible), 2b (source-context card, feasible only with restructuring), 2c (reference-delete button, feasible), 2d (cutoff-effect rows, declined), 2e (select-all pair, declined) — each with reasoning and, where applicable, parameter inventories and render-equivalence checks. Phase 4 and 5 are recorded as fold-in / delivered. No code changes.
+
 ## [0.116.9] - 2026-10-17
 
 - docs: Strip completed tasks from the refinement plan. Every item still carrying a checked box in the Remaining-phases section had already been delivered and recorded in the Already-delivered narrative (dead-code resolution, utility consolidation, source-field and pagination partials, app.js polish); the checked boxes are removed so the plan now lists only open work. The plan file's status stamp is unchanged.
