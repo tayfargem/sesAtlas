@@ -2427,3 +2427,72 @@ a.pagination-link:hover {
     animation-duration: .01ms !important;
   }
 }
+
+/* The settings-page filter: a GET form, so the narrowed page is server-rendered
+   (ui-standard rule 6) and works with scripting unavailable. */
+.settings-filter {
+  margin: 0 0 .75rem;
+  padding: .75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-filter label {
+  display: block;
+  margin: 0 0 .35rem;
+  font-weight: 700;
+}
+
+.settings-filter small {
+  font-weight: 400;
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.filter-row input[type="search"] {
+  margin: 0;
+  max-width: 22rem;
+}
+
+/* The promoted tier: the routinely-changed keys render open above the sections. */
+.pinned-tier {
+  margin: .75rem 0 1rem;
+  padding: .5rem .85rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--surface-muted);
+}
+
+.pinned-tier .form-grid {
+  padding: 0;
+}
+
+/* Sticky so the actions stay reachable from the last field of the largest
+   section without scripting; it is a plain button row. */
+.settings-actions {
+  position: sticky;
+  bottom: 0;
+  padding: .75rem 0;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+.advanced-group .group-count {
+  font-weight: 400;
+  font-size: .82rem;
+  color: var(--pico-muted-color, #52616d);
+}
+
+.withheld-group {
+  margin-top: 1rem;
+}
+
+.withheld-list {
+  margin: .35rem 0 .85rem;
+  padding-left: 1.25rem;
+  font-size: .82rem;
+}

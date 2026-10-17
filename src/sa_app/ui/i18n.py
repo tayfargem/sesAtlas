@@ -847,7 +847,6 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "adm.sections_label": {"tr": "Yönetim bölümleri", "en": "Administration sections"},
     "adm.runtime": {"tr": "Çalışma zamanı", "en": "Runtime"},
-    "adm.service_settings": {"tr": "Servis ayarları", "en": "Service settings"},
     "adm.app_device": {"tr": "Uygulama cihazı", "en": "Application device"},
     "adm.embedding_provider": {"tr": "Embedding sağlayıcısı", "en": "Embedding provider"},
     "adm.embedding_model": {"tr": "Embedding modeli", "en": "Embedding model"},
@@ -887,22 +886,77 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "This rebuilds the active services; model changes can affect record compatibility.",
     },
     "adm.active_config": {"tr": "Etkin yapılandırma", "en": "Active configuration"},
-    "adm.advanced": {"tr": "Gelişmiş ayarlar", "en": "Advanced settings"},
-    "adm.settings_sections_label": {"tr": "Ayar bölümleri", "en": "Settings sections"},
-    "adm.advanced_title": {"tr": "Tüm yapılandırma", "en": "Complete configuration"},
-    "adm.advanced_hint": {
-        "tr": (
-            "Alan etiketleri yapılandırma anahtarlarının kendisidir; her alan "
-            "config/*.yaml, .gui-local.json ve --set anahtar=değer içindeki adıyla aynıdır."
-        ),
-        "en": (
-            "Field labels are the configuration keys themselves; each field is the "
-            "dotted path used in config/*.yaml, .gui-local.json and --set key=value."
-        ),
-    },
     "adm.advanced_list_hint": {"tr": "virgülle ayırın", "en": "comma-separated"},
     "adm.advanced_validate": {"tr": "Yalnızca doğrula", "en": "Validate only"},
     "adm.advanced_save": {"tr": "Kaydet ve uygula", "en": "Save and apply"},
+    "adm.settings_title": {"tr": "Tüm yapılandırma", "en": "Complete configuration"},
+    "adm.pinned_title": {"tr": "Sık kullanılan ayarlar", "en": "Frequently used settings"},
+    "adm.pinned_help": {
+        "tr": (
+            "Her gün değişebilen ayarlar en üstte açık durumda. Diğer her ayar kendi "
+            "bölümünde, aşağıdadır; burada listelenmek bir ayarı erişilebilir kılmaz, "
+            "sadece yerini değiştirir."
+        ),
+        "en": (
+            "The settings that change routinely are open at the top. Every other setting "
+            "is below in its own section; appearing here moves a setting, it never makes "
+            "one reachable only from here."
+        ),
+    },
+    "adm.sections_title": {"tr": "Bölümler", "en": "Sections"},
+    "adm.sections_help": {
+        "tr": (
+            "Her bölüm yapılandırmanın bir kısmıdır ve sayı, içindeki ayar sayısıdır. "
+            "Etiketler her zaman yapılandırma anahtarlarının kendisidir."
+        ),
+        "en": (
+            "Each section is one part of the configuration and the number is how many "
+            "settings it holds. Labels are always the configuration keys themselves."
+        ),
+    },
+    "adm.filter_label": {"tr": "Ayar ara", "en": "Find a setting"},
+    "adm.filter_help": {
+        "tr": "Anahtar adının bir parçası; sunucu sayfayı yeniden çizer.",
+        "en": "Part of a key name; the server re-renders the page.",
+    },
+    "adm.filter_placeholder": {"tr": "ör. faiss", "en": "e.g. faiss"},
+    "adm.filter_apply": {"tr": "Ara", "en": "Search"},
+    "adm.filter_clear": {"tr": "Filtreyi temizle", "en": "Clear filter"},
+    "adm.filter_result": {
+        "tr": "{shown}/{total} ayar gösteriliyor.",
+        "en": "Showing {shown} of {total} settings.",
+    },
+    "adm.filter_no_match": {
+        "tr": "Bu filtreye uyan ayar yok.",
+        "en": "No setting matches this filter.",
+    },
+    "adm.filter_partial_warning": {
+        "tr": (
+            "Filtre etkin: sayfada yalnızca eşleşen ayarlar var, bu yüzden tek başına "
+            "göndermek yalnızca onları değiştirir. Tümünü değiştirmek için filtreyi "
+            "temizleyin."
+        ),
+        "en": (
+            "A filter is active, so the page holds only the matching settings and "
+            "submitting on its own changes only those. Clear the filter to change "
+            "everything at once."
+        ),
+    },
+    "adm.withheld_title": {
+        "tr": "Burada sunulmayan ayarlar",
+        "en": "Settings not offered here",
+    },
+    "adm.withheld_help": {
+        "tr": (
+            "Bu anahtarlar yapılandırmada durur, böylece kaydedilmiş dosyalar yüklenmeye "
+            "devam eder; ancak hiçbir kod yolu onları okumadığı için denetim olarak "
+            "gösterilmezler."
+        ),
+        "en": (
+            "These keys stay in the configuration so saved files keep loading, but no "
+            "code path reads them, so they are not offered as controls."
+        ),
+    },
     "adm.advanced_note": {
         "tr": (
             "Uygulama etkin servisleri yeniden oluşturur; model değişiklikleri kayıt "
@@ -1106,21 +1160,29 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "İş başlatıldı; ilerleme aşağıda otomatik güncellenir.",
         "en": "The job has started; the progress below updates itself.",
     },
-    "notice.runtime_applied": {
-        "tr": "Çalışma zamanı ayarları uygulandı.",
-        "en": "Runtime settings applied.",
-    },
     "notice.advanced_validated": {
-        "tr": "Gelişmiş ayarlar geçerli; çalışma zamanı değiştirilmedi.",
-        "en": "The advanced settings are valid; the running service is unchanged.",
+        "tr": (
+            "Ayarlar geçerli; uygulansa {changed} anahtar değişirdi. "
+            "Çalışma zamanı değiştirilmedi."
+        ),
+        "en": (
+            "The settings are valid; applying them would change {changed} keys. "
+            "The running service is unchanged."
+        ),
     },
     "notice.advanced_applied": {
-        "tr": "Gelişmiş ayarlar çalışma zamanına uygulandı.",
-        "en": "The advanced settings were applied at runtime.",
+        "tr": "Ayarlar çalışma zamanına uygulandı; {changed} anahtar değişti.",
+        "en": "The settings were applied at runtime; {changed} keys changed.",
     },
     "notice.advanced_saved": {
-        "tr": "Ayarlar uygulandı ve .gui-local.json dosyasına kaydedildi.",
-        "en": "The settings were applied and saved to .gui-local.json.",
+        "tr": (
+            "Ayarlar uygulandı ve .gui-local.json dosyasına kaydedildi; "
+            "{changed} anahtar değişti."
+        ),
+        "en": (
+            "The settings were applied and saved to .gui-local.json; "
+            "{changed} keys changed."
+        ),
     },
     "notice.benchmark_deleted": {"tr": "Benchmark kaydı silindi.", "en": "Benchmark run deleted."},
     "notice.benchmark_queued": {

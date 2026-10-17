@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.113.0] - 2026-10-17
+
+- feat: Fold the whole configuration into one filterable settings page. The separate advanced tab is gone: the settings page renders the whole ApplicationConfig schema in two tiers (routinely-changed keys promoted and open at the top, every other key in its section group, no key twice) behind a server-side GET filter that reports shown-of-total. /ui/admin/settings/advanced now 307-redirects to it, carrying an active filter. POST /ui/admin/settings replaces both old form endpoints with one validate/apply/save contract whose notices report the changed-key count, including through the no-JavaScript redirect. Finishes the parked working-tree state: settings_field.html partial and its CSS, the {changed} interpolation in the notices the router already passed, pruned keys orphaned by the merge (notice.runtime_applied, adm.service_settings, adm.settings_sections_label), and tests rewritten from the two-tab contract to the single page (filter, promoted tier, redirect, changed count). Unit suite 1024 passed; branch-aware coverage 85.3% (from 85.2%). TODO.md item removed.
+
 ## [0.112.1] - 2026-10-17
 
 - docs: Name the per-job pause, resume and stop endpoints in the enrollment doc. The job-strip paragraph still pointed at the legacy primary-job endpoints; it now names POST /v1/jobs/{jobId}/pause|resume|stop shipped in 0.111.x and keeps the legacy behaviour as a note.

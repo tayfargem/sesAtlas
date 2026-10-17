@@ -1,7 +1,7 @@
 # Test Coverage Report
 
-Generated: 2026-10-17 10:41 (local) — line coverage, worst first within each group.
-Branch-aware total: 85.2%.
+Generated: 2026-10-17 13:55 (local) — line coverage, worst first within each group.
+Branch-aware total: 85.3%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
 
@@ -9,7 +9,7 @@ Overall line coverage per package:
 
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| sa_app | 6443 | 7502 | 85.9% |
+| sa_app | 6438 | 7498 | 85.9% |
 | sa_emotion | 284 | 330 | 86.1% |
 | sa_speaker | 3515 | 3905 | 90.0% |
 | sa_stt | 207 | 228 | 90.8% |
@@ -41,7 +41,7 @@ Overall line coverage per package:
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| api/routers/ui.py | 1400 | 1787 | 78.3% |
+| api/routers/ui.py | 1375 | 1756 | 78.3% |
 | api/routers/analysis.py | 290 | 358 | 81.0% |
 | api/routers/enrollment.py | 219 | 253 | 86.6% |
 | api/routers/sources.py | 165 | 186 | 88.7% |
@@ -106,6 +106,14 @@ Overall line coverage per package:
 | orchestration/services.py | 32 | 33 | 97.0% |
 | orchestration/__init__.py | 3 | 3 | 100.0% |
 
+### ui — 91.1%
+
+| File | Covered | Statements | Coverage |
+|---|---:|---:|---:|
+| ui/advanced_settings.py | 186 | 205 | 90.7% |
+| ui/i18n.py | 40 | 43 | 93.0% |
+| ui/__init__.py | 0 | 0 | 100.0% |
+
 ### config — 91.4%
 
 | File | Covered | Statements | Coverage |
@@ -114,14 +122,6 @@ Overall line coverage per package:
 | config/__init__.py | 3 | 3 | 100.0% |
 | config/assembly.py | 61 | 61 | 100.0% |
 | config/models.py | 3 | 3 | 100.0% |
-
-### ui — 93.2%
-
-| File | Covered | Statements | Coverage |
-|---|---:|---:|---:|
-| ui/i18n.py | 40 | 43 | 93.0% |
-| ui/advanced_settings.py | 166 | 178 | 93.3% |
-| ui/__init__.py | 0 | 0 | 100.0% |
 
 ### sa_app — 94.1%
 

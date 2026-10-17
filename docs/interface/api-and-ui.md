@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.111.8 working tree (2026-10-17)
+Status verified: 0.113.0 working tree (2026-10-17)
 
 ## Persistent background jobs
 
@@ -215,9 +215,15 @@ it has no place in the source-centric analysis form.
   set. Connected rows are grouped; merging keeps the most-referenced speaker (ties by
   alphabetical order) and is irreversible, so it asks for confirmation — as do the
   speaker/reference deletes. "Merge all candidates" merges every group at once.
-- `/ui/admin/settings`, `/ui/admin/settings/advanced`, `/ui/admin/benchmarks`,
-  `/ui/admin/system`: separated admin area. Service settings edit the nine common keys;
-  advanced settings walk the whole `ApplicationConfig` schema. Benchmarks list history per
+- `/ui/admin/settings`, `/ui/admin/benchmarks`, `/ui/admin/system`: separated admin
+  area. The settings page edits the whole `ApplicationConfig` schema in two tiers: the
+  routinely-changed keys render open in a promoted tier at the top, every other key
+  lives in a collapsible section group, and no key renders twice. A server-side filter
+  (`GET ?filter=needle`) narrows the page to matching keys and reports "shown of total",
+  so a narrow result is distinguishable from an empty one; the filter is a GET form of
+  its own so it cannot discard an unsubmitted edit. `/ui/admin/settings/advanced` is
+  retired and 307-redirects to the settings page, carrying an active filter along.
+  Benchmarks list history per
   run and each run opens `/ui/admin/benchmarks/{id}` (scores, settings, scope, per-speaker,
   confusions, raw report). System shows the service state.
 
@@ -421,11 +427,12 @@ code `4429`.
 - `POST /v1/config/apply`: builds the new services and swaps them atomically.
 - `POST /v1/config/save`: applies and persists to `.gui-local.json` (gitignored).
 
-The same three actions exist on the advanced settings screen as `validate` / `apply` / `save`
-buttons (`POST /ui/admin/settings/advanced`), sharing the same atomic write as the JSON API.
+The same three actions exist on the settings page as `validate` / `apply` / `save`
+buttons (`POST /ui/admin/settings`), sharing the same atomic write as the JSON API.
 Validation always runs first; a rejected form keeps the operator's values and names the
 guilty key (422). The fields derive from the `ApplicationConfig` schema
-(`ui/advanced_settings.py`).
+(`ui/advanced_settings.py`), and each notice reports how many keys the action changed
+(`{changed}`), including through the no-JavaScript redirect (`?notice=…&changed=…`).
 
 `app.mode` is **not offered** in the form but stays in the schema: no code path reads it and
 strict validation rejects unknown keys, so withheld-and-saved is safer than deleting it.
