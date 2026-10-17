@@ -768,3 +768,45 @@ def test_intra_job_parallel_enroll_batch_and_analysis_and_benchmark(
     bench_report = _run_rows(runtime, bench_rows)  # type: ignore[arg-type]
     assert bench_report["files"] == 6
     assert bench_report["top1Accuracy"] == 1.0
+
+
+def test_enrollment_runs_honor_the_intra_job_workers_knob(monkeypatch, tmp_path: Path) -> None:
+    """The settings-screen worker knob reaches enrollment runs, not just analysis.
+
+    Enrollment used to fall back to ``enrollment.workers`` alone because no
+    app-layer caller passed ``max_workers``, so tuning ``api.intra_job_workers``
+    changed nothing for the enroll jobs started from the UI or the JSON API.
+    """
+    import sa_app.api.workflows as workflows_mod
+
+    captured: dict[str, Any] = {}
+
+    def fake_enroll_batch(_service, entries, _source, **kwargs):
+        captured.update(kwargs)
+        return {"items": [entry.speaker_id for entry in entries]}
+
+    monkeypatch.setattr(workflows_mod, "enroll_batch", fake_enroll_batch)
+    monkeypatch.setattr(
+        workflows_mod,
+        "entries_from_gsm_directory",
+        lambda *args, **kwargs: [SimpleNamespace(speaker_id="SPK_90")],
+    )
+    monkeypatch.setattr(workflows_mod, "filter_entries_by_phones", lambda entries, _sel: entries)
+    config = SimpleNamespace(
+        api=SimpleNamespace(allowed_data_roots=[tmp_path], intra_job_workers=3),
+        enrollment=SimpleNamespace(
+            gsm_use_channel_sides=False,
+            gsm_extract_roles=False,
+            gsm_max_correlation=0,
+            gsm_min_channel_energy=0.0,
+            gsm_customer_label="c",
+            gsm_cc_label="cc",
+        ),
+    )
+    handle = JobHandle("enroll", 1, controllable=True)
+    runtime = SimpleNamespace(enrollment=SimpleNamespace(preprocessor=object(), vad=object()))
+
+    result = workflows_mod.run_gsm_enroll(config, runtime, {"directory": str(tmp_path)}, handle)
+
+    assert captured["max_workers"] == 3
+    assert result == {"items": ["SPK_90"]}
