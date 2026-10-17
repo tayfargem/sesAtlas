@@ -33,7 +33,12 @@ from sa_app.api.job_configs import (
 from sa_app.api.jobs import JobHandle, JobManager
 from sa_app.api.runtime import current_services
 from sa_app.api.serializers import serialize
-from sa_app.api.workflows import enroll_data_source, run_gsm_enroll
+from sa_app.api.workflows import (
+    _checkpoint_advance,
+    _checkpoint_update,
+    enroll_data_source,
+    run_gsm_enroll,
+)
 from sa_app.application.source_resolution import (
     SourceExpiredError,
     SourceNotFoundError,
@@ -66,16 +71,6 @@ router = APIRouter()
 
 if TYPE_CHECKING:
     from sa_app.api.app import ServiceState
-
-
-def _checkpoint_advance(handle: JobHandle, done: int, total: int, current: str) -> None:
-    handle.checkpoint()
-    handle.advance(current=current)
-
-
-def _checkpoint_update(handle: JobHandle, done: int, total: int, current: str) -> None:
-    handle.checkpoint()
-    handle.update(done=done, total=total, current=current)
 
 
 def _run_enroll_batch(

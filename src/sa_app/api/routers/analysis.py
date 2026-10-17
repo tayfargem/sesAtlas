@@ -13,7 +13,7 @@ import time
 from contextlib import suppress
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import (
     APIRouter,
@@ -34,6 +34,7 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from sa_app.api.analysis import (
     ANALYSIS_METRICS,
+    AnalysisMetric,
     batch_worker_operation,
     resolve_batch_entries,
     validate_json_batch,
@@ -285,47 +286,43 @@ def active_job(request: Request):
     return snapshot if snapshot is not None else {"active": False}
 
 
-@router.post("/v1/jobs/pause")
-def pause_job(request: Request):
+def _control_primary_job(request: Request, action: str) -> dict[str, Any]:
+    """Pause, resume, or stop whatever job is currently primary.
+
+    The legacy no-id endpoints address the primary job rather than one the
+    caller named, so their failure text says "No active job to <action>" and
+    their response is the post-action primary snapshot -- kept byte-for-byte
+    by this helper rather than folded into :func:`_control_job_by_id`, whose
+    by-id surface phrases failures and results differently.
+    """
     job_manager = request.app.state.job_manager
     snapshot = job_manager.snapshot()
     if snapshot is None:
-        raise HTTPException(status_code=409, detail="No active job to pause")
+        raise HTTPException(status_code=409, detail=f"No active job to {action}")
     if not snapshot["controllable"]:
         raise HTTPException(status_code=409, detail="This job does not support controls")
-    if snapshot["state"] != "running":
+    if action == "pause" and snapshot["state"] != "running":
         raise HTTPException(status_code=409, detail=f"Cannot pause a {snapshot['state']} job")
-    if not job_manager.pause(snapshot["jobId"]):
-        raise HTTPException(status_code=409, detail="No active job to pause")
+    if action == "resume" and snapshot["state"] != "paused":
+        raise HTTPException(status_code=409, detail=f"Cannot resume a {snapshot['state']} job")
+    if not getattr(job_manager, action)(snapshot["jobId"]):
+        raise HTTPException(status_code=409, detail=f"No active job to {action}")
     return job_manager.snapshot()
+
+
+@router.post("/v1/jobs/pause")
+def pause_job(request: Request):
+    return _control_primary_job(request, "pause")
 
 
 @router.post("/v1/jobs/resume")
 def resume_job(request: Request):
-    job_manager = request.app.state.job_manager
-    snapshot = job_manager.snapshot()
-    if snapshot is None:
-        raise HTTPException(status_code=409, detail="No active job to resume")
-    if not snapshot["controllable"]:
-        raise HTTPException(status_code=409, detail="This job does not support controls")
-    if snapshot["state"] != "paused":
-        raise HTTPException(status_code=409, detail=f"Cannot resume a {snapshot['state']} job")
-    if not job_manager.resume(snapshot["jobId"]):
-        raise HTTPException(status_code=409, detail="No active job to resume")
-    return job_manager.snapshot()
+    return _control_primary_job(request, "resume")
 
 
 @router.post("/v1/jobs/stop")
 def stop_job(request: Request):
-    job_manager = request.app.state.job_manager
-    snapshot = job_manager.snapshot()
-    if snapshot is None:
-        raise HTTPException(status_code=409, detail="No active job to stop")
-    if not snapshot["controllable"]:
-        raise HTTPException(status_code=409, detail="This job does not support controls")
-    if not job_manager.stop(snapshot["jobId"]):
-        raise HTTPException(status_code=409, detail="No active job to stop")
-    return job_manager.snapshot()
+    return _control_primary_job(request, "stop")
 
 
 @router.get("/v1/jobs/active/all")
@@ -436,7 +433,7 @@ async def verify(
     request: Request,
     speaker_id: Annotated[str, Form()],
     audio_file: Annotated[UploadFile, File()],
-    metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
+    metric: Annotated[AnalysisMetric | None, Form()] = None,
 ):
     state = request.app.state.service_state
     async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
@@ -469,7 +466,7 @@ async def verify(
 async def identify(
     request: Request,
     audio_file: Annotated[UploadFile, File()],
-    metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
+    metric: Annotated[AnalysisMetric | None, Form()] = None,
     all_metrics: Annotated[bool, Form()] = False,
 ):
     state = request.app.state.service_state
@@ -514,7 +511,7 @@ async def diarize(request: Request, audio_file: Annotated[UploadFile, File()]):
 async def process(
     request: Request,
     audio_file: Annotated[UploadFile, File()],
-    metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
+    metric: Annotated[AnalysisMetric | None, Form()] = None,
 ):
     state = request.app.state.service_state
     async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
@@ -706,7 +703,7 @@ async def live_stream(websocket: WebSocket, emotion: bool = False):
                 command = parse_stream_command(message["text"])
                 control = json.loads(message["text"])
                 metric = control.get("metric") if isinstance(control, dict) else None
-                if metric not in {None, "cosine", "l2", "hamming", "hybrid"}:
+                if metric not in ANALYSIS_METRICS:
                     raise InvalidAudioError("Unsupported stream matching metric")
                 if command == "process":
                     await emotion_queue.join()

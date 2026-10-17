@@ -211,9 +211,7 @@ def enroll_data_source(
                 Path(source["path"]),
                 speaker_pattern=registry.speaker_pattern(source_id),
                 selected_owners=selected or None,
-                progress_cb=lambda done, total, current: _checkpoint_update(
-                    handle, done, total, current
-                ),
+                progress_cb=partial(_checkpoint_update, handle),
                 recorder=recorder,
                 source_context=source_context,
                 run_settings=run_settings,
@@ -230,9 +228,7 @@ def enroll_data_source(
                 Path(source["path"]),
                 enrollment,
                 selected_phones=selected_phones or None,
-                progress_cb=lambda done, total, current: _checkpoint_update(
-                    handle, done, total, current
-                ),
+                progress_cb=partial(_checkpoint_update, handle),
                 max_workers=_intra_job_workers(config.api),
             )
             return serialize(reports)
@@ -270,9 +266,7 @@ def enroll_data_source(
                 enrollment,
                 entries,
                 source["path"],
-                progress_cb=lambda done, total, current: _checkpoint_update(
-                    handle, done, total, current
-                ),
+                progress_cb=partial(_checkpoint_update, handle),
                 recorder=recorder,
                 source_context=source_context,
                 run_settings=run_settings,
@@ -302,9 +296,7 @@ def enroll_data_source(
                 enrollment,
                 entries,
                 source["path"],
-                progress_cb=lambda done, total, current: _checkpoint_update(
-                    handle, done, total, current
-                ),
+                progress_cb=partial(_checkpoint_update, handle),
                 recorder=recorder,
                 source_context=source_context,
                 run_settings=run_settings,
