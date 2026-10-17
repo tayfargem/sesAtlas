@@ -607,8 +607,14 @@ a.button.secondary:hover {
   color: var(--brand-strong);
 }
 
+/* The destructive action must outrank `button[type="submit"].button`, which
+   carries an extra attribute selector and would otherwise repaint "Sil" in the
+   primary brand colour. Listing the submit form of the rule keeps the red
+   regardless of order. */
 .button.danger,
 button.danger,
+button.button.danger,
+button[type="submit"].button.danger,
 a.button.danger {
   border-color: #c44d4d;
   background: #c44d4d;
@@ -617,16 +623,64 @@ a.button.danger {
 
 .button.danger:hover,
 button.danger:hover,
+button.button.danger:hover,
+button[type="submit"].button.danger:hover,
 a.button.danger:hover {
   border-color: #a83838;
   background: #a83838;
   color: #fff;
 }
 
+/* Pico styles <button> itself, so `button.button` would keep Pico's primary
+   block look even inside a row. The anchor rules cannot reach it (they are
+   `a.button`), which is why every real <button> in the templates rendered as a
+   full-width primary bar. A submit button is the common case, so it gets the
+   anchor's box; the auto-width rules above keep it out of a row's way. */
+button.button,
+button[type="submit"].button {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  justify-content: center;
+  padding: .6rem 1rem;
+  border: 1px solid var(--brand);
+  border-radius: .6rem;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+button.button:hover,
+button[type="submit"].button:hover {
+  border-color: var(--brand-strong);
+  background: var(--brand-strong);
+  color: #fff;
+}
+
+/* The secondary variant is on every submit button in the templates and was
+   previously unstyled, so a low-emphasis action rendered in the primary brand
+   colour and competed with the real primary action beside it. */
+button.button.secondary {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--brand-strong);
+}
+
+button.button.secondary:hover {
+  border-color: var(--brand);
+  background: #e5f2fb;
+  color: var(--brand-strong);
+}
+
 /* A button row lays actions out in a row; Pico's full-width block button
-   would push every following action onto its own line. */
+   would push every following action onto its own line. The toolbars are flex
+   containers for the same reason. */
 .button-row .button,
-.hero-actions .button {
+.hero-actions .button,
+.catalog-toolbar .button,
+.bulk-toolbar .button,
+.duplicate-filter-form .button {
   width: auto;
   flex: 0 0 auto;
 }
@@ -1674,6 +1728,44 @@ a.pagination-link:hover {
   color: var(--pico-muted-color, #52616d);
 }
 
+/* Catalog A-Z index: the same box language as the pager, laid out as one dense
+   strip so the whole catalog's shape is visible without scrolling. */
+.letter-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  margin: 0 1.25rem 1.25rem;
+  padding-bottom: .85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.letter-index-link {
+  display: inline-flex;
+  min-width: 2.1rem;
+  min-height: 2.1rem;
+  align-items: center;
+  justify-content: center;
+  padding: .25rem .5rem;
+  border: 1px solid var(--line);
+  border-radius: .45rem;
+  background: var(--surface);
+  color: var(--brand-strong);
+  font-size: .8rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.letter-index-link:hover {
+  border-color: var(--brand);
+  background: #e5f2fb;
+}
+
+.letter-index-link.is-current {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+
 .result-table {
   padding: 0;
   margin-top: .6rem;
@@ -2025,6 +2117,35 @@ a.pagination-link:hover {
 
 .advanced-group .form-grid {
   padding: .35rem 0 .85rem;
+}
+
+/* Import panel on the Analysis screen: the same disclosure as an advanced-settings
+   group, holding the two staging forms. Only the spacing and the file control are
+   new -- the disclosure, form grid and button row are the shared patterns. */
+.import-panel {
+  margin-top: 1rem;
+}
+
+.import-panel > summary {
+  padding: .75rem .85rem;
+}
+
+.import-panel .stack-form {
+  padding: .85rem 0 0;
+}
+
+/* Two staging forms in one panel; the first one's own padding is enough. */
+.import-panel .stack-form + .stack-form {
+  border-top: 1px solid var(--line);
+  margin-top: .85rem;
+}
+
+/* Pico stretches every input to the full column, which turns the native file
+   button into a wide slab wider than the label above it. The natural width reads
+   as a control rather than a banner. */
+.import-file {
+  width: auto;
+  max-width: 100%;
 }
 
 .advanced-field {

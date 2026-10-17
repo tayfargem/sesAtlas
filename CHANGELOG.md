@@ -2,6 +2,31 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.114.1] - 2026-10-17
+
+- fix: Page and index the catalog speaker list, and make `<button>` look like
+  `<a class="button">`. The catalog rendered every speaker, and each row carries a
+  checkbox, two links and an inline edit form, so a large catalog made the page slow and
+  unusable. Rows are now sorted by `speakerId`, shown `CATALOG_SPEAKERS_PER_PAGE` (50) at a
+  time with the source-analysis pager below the table, and indexed by an A–Z bar: ids
+  beginning with a digit share a `0-9` bucket and only letters that have speakers are
+  rendered, so the bar is not 26 dead links. `q`, `letter` and `includeInactive` compose and
+  the pager links carry all three, so paging never widens a filter; an unknown `letter` is
+  ignored rather than filtering to an empty catalog and an out-of-range `page` clamps to a
+  real one. The heading reports the filtered count against the whole catalog (`5 / 59`) with a
+  `page X of Y` caption, and — because the table is now bounded — the bulk toolbar is labelled
+  `· on this page` whenever there is more than one page, so Select-all is not read as
+  "select the whole catalog". The button fix is the reason the toolbar looked wrong in the
+  first place: Pico styles `<button>` itself and does not style an anchor as a button, so
+  `a.button` existed while `button.button` and `button.button.secondary` did not, and every
+  real submit button fell back to Pico's full-width primary block — four stacked bars in the
+  bulk toolbar, and a `secondary` class on nearly every submit button that did nothing.
+  Both element names are now styled, with the destructive variant at
+  `button[type="submit"].button.danger` so it outranks the submit rule on specificity rather
+  than source order. Also gives the import panel the shared `advanced-group` disclosure and
+  `button-row` patterns it had invented class names for, and bounds the native file input to
+  its natural width.
+
 ## [0.114.0] - 2026-10-17
 
 - feat: Import audio from a local file or a URL, then analyse it like any source file.

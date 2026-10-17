@@ -36,7 +36,7 @@
       {{ t('cat.show_inactive') }}
     </label>
     <button class="button secondary" type="submit">{{ t('cat.filter') }}</button>
-    {% if catalog_query or include_inactive %}<a class="button secondary" href="/ui/catalog">{{ t('cat.clear') }}</a>{% endif %}
+    {% if catalog_query or catalog_letter or include_inactive %}<a class="button secondary" href="/ui/catalog">{{ t('cat.clear') }}</a>{% endif %}
     <span id="catalog-search-progress" class="htmx-indicator muted">{{ t('cat.searching') }}</span>
   </form>
 </section>

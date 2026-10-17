@@ -891,6 +891,82 @@ def _query_flag(request: Request, name: str) -> bool:
     return _truthy(request.query_params.get(name, ""))
 
 
+#: Rows in the catalog table. Every row carries a checkbox, two links and an inline
+#: edit form, so the page cost grows with the catalog; 50 keeps a page of them
+#: scannable and the DOM small enough that the integrity card stays responsive.
+CATALOG_SPEAKERS_PER_PAGE = 50
+
+#: Ids beginning with a digit have no letter to file under, so they share one bucket
+#: rather than being unreachable from the index.
+_CATALOG_DIGIT_BUCKET = "0-9"
+
+
+def _letter_index(speaker_id: str) -> str:
+    """The A-Z bucket a speaker id files under, or ``""`` when it has no letter.
+
+    Turkish names romanise to ASCII ids ("AhmetBSD-…"), so the first character is
+    what an operator scans for; anything that does not start with a letter or a digit
+    files under no bucket and stays reachable through the search box.
+    """
+    first = str(speaker_id)[:1].casefold()
+    if first.isdigit():
+        return _CATALOG_DIGIT_BUCKET
+    if first.isalpha() and first.isascii():
+        return first.upper()
+    return ""
+
+
+def _catalog_letter_buckets(speakers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The index bar: one entry per letter that actually has speakers.
+
+    A letter with no speakers is rendered as an inert span rather than a link that
+    would produce an empty page, so the bar shows the shape of the catalog instead
+    of 26 dead links.
+    """
+    counts: dict[str, int] = {}
+    for item in speakers:
+        bucket = _letter_index(item["speakerId"])
+        if bucket:
+            counts[bucket] = counts.get(bucket, 0) + 1
+    ordered = [_CATALOG_DIGIT_BUCKET] if _CATALOG_DIGIT_BUCKET in counts else []
+    ordered += [letter for letter in sorted(counts) if letter != _CATALOG_DIGIT_BUCKET]
+    return [{"key": letter, "count": counts[letter]} for letter in ordered]
+
+
+def _catalog_pagination(
+    request: Request, *, total_count: int, speakers_only: bool
+) -> dict[str, Any]:
+    """Pager state for the catalog table, scoped to the active filter.
+
+    The scope carries ``q``/``letter``/``includeInactive`` so paging never silently
+    widens the list the operator narrowed, and the links are plain URLs so paging
+    works without JavaScript; the live search supplies ``speakersOnly`` on top so the
+    table-only swap keeps its behaviour on every page.
+    """
+    scope: dict[str, Any] = {}
+    query = request.query_params.get("q", "").strip()
+    if query:
+        scope["q"] = query
+    letter = request.query_params.get("letter", "").strip()
+    if letter:
+        scope["letter"] = letter
+    if _query_flag(request, "includeInactive"):
+        scope["includeInactive"] = "1"
+    if speakers_only:
+        scope["speakersOnly"] = "1"
+    try:
+        page = int(request.query_params.get("page", "1"))
+    except ValueError:
+        page = 1
+    return _pagination(
+        path="/ui/catalog",
+        page=page,
+        total_count=total_count,
+        per_page=CATALOG_SPEAKERS_PER_PAGE,
+        scope=scope,
+    )
+
+
 def _catalog_page(
     request: Request,
     *,
@@ -906,6 +982,14 @@ def _catalog_page(
     """
     state = request.app.state.service_state
     query = request.query_params.get("q", "").strip()
+    # One A-Z bucket, or none: an unknown key would silently filter to an empty
+    # catalog, so it is dropped rather than honoured.
+    letter = request.query_params.get("letter", "").strip().upper()
+    if letter != _CATALOG_DIGIT_BUCKET and not (
+        len(letter) == 1 and letter.isascii() and letter.isalpha()
+    ):
+        # Anything else would filter the catalog down to nothing.
+        letter = ""
     include_inactive = _query_flag(request, "includeInactive")
     selected_id = request.query_params.get("speaker", "").strip()
     # The duplicate cross-check queries every speaker against the whole catalog, so
@@ -1042,8 +1126,25 @@ def _catalog_page(
                 ]
             else:
                 speakers = list(all_speakers)
+            if letter:
+                # Only filter when a bucket is actually chosen: an unset letter
+                # means "the whole index", not "the bucket named ''".
+                speakers = [item for item in speakers if _letter_index(item["speakerId"]) == letter]
+            # Sorted by id so the list is predictable and the A-Z bar means
+            # something: an index over an arbitrary order is not an index.
+            speakers.sort(key=lambda item: str(item["speakerId"]).casefold())
     except Exception as exc:
         page_error = page_error or str(exc)
+    # The catalog can hold thousands of speakers, and every row carries a checkbox,
+    # three links and an inline edit form. Rendering all of them made the page slow
+    # and unusable, so the table shows one page and the pager below it walks the rest.
+    speaker_total = len(speakers)
+    catalog_pager = _catalog_pagination(
+        request, total_count=speaker_total, speakers_only=speakers_only
+    )
+    offset = (catalog_pager["page"] - 1) * catalog_pager["perPage"]
+    speakers = speakers[offset : offset + catalog_pager["perPage"]]
+    letter_buckets = _catalog_letter_buckets(all_speakers)
     if speakers_only:
         # The live search re-renders the table alone; the integrity card, the
         # duplicate cross-check and the selected speaker's references are not part
@@ -1054,8 +1155,12 @@ def _catalog_page(
             {
                 "speakers": speakers,
                 "catalog_query": query,
+                "catalog_letter": letter,
+                "catalog_letter_buckets": letter_buckets,
                 "include_inactive": include_inactive,
                 "speaker_count": len(all_speakers),
+                "catalog_total": speaker_total,
+                "catalog_pager": catalog_pager,
                 "speakers_only": True,
             },
             status_code=status_code,
@@ -1073,9 +1178,13 @@ def _catalog_page(
         context={
             "active_page": "catalog",
             "catalog_query": query,
+            "catalog_letter": letter,
+            "catalog_letter_buckets": letter_buckets,
             "include_inactive": include_inactive,
             "speakers": speakers,
             "speaker_count": len(all_speakers),
+            "catalog_total": speaker_total,
+            "catalog_pager": catalog_pager,
             "selected_speaker": selected_speaker,
             "references": references,
             "coherence": coherence,
@@ -2008,22 +2117,30 @@ def _histogram_chart_payload(
 ANALYSIS_FOLDERS_PER_PAGE = 36
 
 
-def _folder_pagination(source_id: str, subpath: str, page: int, total_count: int) -> dict[str, Any]:
-    """Pager state for the subfolder list: a clamped page plus page links.
+def _pagination(
+    *,
+    path: str,
+    page: int,
+    total_count: int,
+    per_page: int,
+    scope: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Pager state: a clamped page plus page links, for any filtered list.
 
-    Links carry the current ``source`` and ``path`` so paging never loses the
-    drill-down scope. The numbered window always keeps the first and last page
-    reachable and collapses a gap to an ellipsis, and an out-of-range request
+    Links carry the caller's ``scope`` (``source``/``path`` for the subfolder
+    drill-down, ``q``/``letter`` for the catalog) so paging never loses the filter
+    that produced the list. The numbered window always keeps the first and last
+    page reachable and collapses a gap to an ellipsis, and an out-of-range request
     clamps to the nearest real page instead of showing an empty list.
     """
-    total_pages = max(1, -(-total_count // ANALYSIS_FOLDERS_PER_PAGE))
+    total_pages = max(1, -(-total_count // per_page))
     page = min(max(1, page), total_pages)
 
     def href(target: int) -> str:
-        query: dict[str, Any] = {"source": source_id, "path": subpath}
+        query: dict[str, Any] = dict(scope or {})
         if target > 1:
             query["page"] = target
-        return f"/ui/source-analysis?{urlencode(query)}"
+        return f"{path}?{urlencode(query)}"
 
     window: list[int | None]
     if total_pages <= 7:
@@ -2052,12 +2169,24 @@ def _folder_pagination(source_id: str, subpath: str, page: int, total_count: int
         "page": page,
         "totalPages": total_pages,
         "totalCount": total_count,
+        "perPage": per_page,
         "prevHref": href(page - 1) if page > 1 else "",
         "nextHref": href(page + 1) if page < total_pages else "",
         # Named "entries", not "items": Jinja would resolve dict ``items`` to
         # the built-in method instead of the key.
         "entries": entries,
     }
+
+
+def _folder_pagination(source_id: str, subpath: str, page: int, total_count: int) -> dict[str, Any]:
+    """Pager state for the subfolder list, scoped to the current drill-down."""
+    return _pagination(
+        path="/ui/source-analysis",
+        page=page,
+        total_count=total_count,
+        per_page=ANALYSIS_FOLDERS_PER_PAGE,
+        scope={"source": source_id, "path": subpath},
+    )
 
 
 def _analysis_breadcrumbs(root_label: str, source_id: str, subpath: str) -> list[dict[str, str]]:

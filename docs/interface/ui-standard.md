@@ -1,6 +1,6 @@
 # UI standard — as built
 
-Status verified: 0.106.2 working tree (2026-10-16)
+Status verified: 0.114.0 working tree (2026-10-17)
 
 **Status:** this is the governing UI document. The operator/admin UI described here is
 implemented and live; this file records the rules it must keep obeying, not a proposal.
@@ -84,6 +84,25 @@ All five browser libraries load from a CDN. Vendoring is an open resilience deci
     is a separate form from the settings form so filtering cannot discard an unsubmitted edit.
     Validate reports how many keys *would* change, which sizes the edit before the rebuild that
     the apply notice warns about.
+
+12. **`<button>` and `<a class="button">` render identically.** Pico styles `<button>` itself and
+    does *not* style an anchor as a button, so the project styles the anchor in `a.button`. A
+    rule written only for the anchor therefore leaves every real `<button>` on Pico's default:
+    full-width and primary-coloured. That is how a toolbar of four actions rendered as four
+    stacked bars, with "Sil" as a full-width red block beside a full-width blue "Geri al", and a
+    `secondary` class that existed on nearly every submit button and did nothing. Both element
+    names are styled in `ui/static/app.css`, and the destructive variant is declared at
+    `button[type="submit"].button.danger` so it outranks the submit rule on specificity rather
+    than on source order. `test_every_button_variant_is_styled_for_real_buttons_not_only_anchors`
+    fails if a variant is added to one element name only.
+13. **A long list is paged, indexed, or both — and the count says which.** Every catalog row
+    carries a checkbox, links and an inline edit form, so rendering the whole list makes the page
+    slow and unusable as the catalog grows. `/ui/catalog` sorts by `speakerId`, pages at
+    `CATALOG_SPEAKERS_PER_PAGE`, and offers an A–Z index over that order; the heading reports the
+    *filtered* count against the whole catalog (`5 / 59`) rather than the rows on screen, and a
+    `page X of Y` caption accounts for the pager. Anything that makes a bulk action reach only
+    the rendered rows must **say so in the label** (`· on this page`), because a bounded table
+    otherwise reads as the whole catalog.
 
 ## 3. Layering — engines vs. control layer
 
