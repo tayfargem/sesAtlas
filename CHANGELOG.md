@@ -2,6 +2,22 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.114.2] - 2026-10-17
+
+- maint: Deliver the refinement plan's Phase 5 and its not-gated Phase 4. In `app.js`, the
+  `DOMContentLoaded` and `htmx:afterSwap` listeners were byte-identical copies, so a binder
+  added to one and forgotten in the other bound only on first load; one `bindAll()` is now
+  registered on both events. `initChart` re-parsed the analysis payload script tag by hand
+  instead of calling the `readPayload` every other reader uses, so the selector could drift.
+  The speaker player repeated `stopMatchAudio`'s bookkeeping inline, and the shared
+  playback-failure warning said "Candidate audio" even when the speaker player failed — it now
+  routes through `stopMatchAudio()` and names the control that actually failed. On the backend,
+  `sa_core/utils/artifacts.py` replaces the verbatim duplicates: two `_now()` clocks, two
+  chunked file sha256 implementations (64 KiB vs 1 MiB reads — same digest, two definitions),
+  and the STT/TTS `_sweep_expired` retention sweep that existed as a word-for-word copy. The
+  call sites keep their private names as thin aliases, so a timestamp, digest or sweep behaves
+  identically to before; the difference is that a fix to one now reaches every caller.
+
 ## [0.114.1] - 2026-10-17
 
 - fix: Page and index the catalog speaker list, and make `<button>` look like

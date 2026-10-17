@@ -257,14 +257,11 @@
 
   const initChart = (element) => {
     if (element.dataset.enhanced === "true") return;
-    const payloadElement = element.closest("[data-result]")?.querySelector("script.analysis-result");
-    if (!payloadElement) return;
-    let payload;
-    try {
-      payload = JSON.parse(payloadElement.textContent || "null");
-    } catch (_) {
-      return;
-    }
+    // readPayload locates the same script tag and swallows a malformed body by
+    // returning null; this used to repeat both, which meant the selector could
+    // drift from the one every other reader uses.
+    const payload = readPayload(element);
+    if (!payload) return;
     const scores = chartScores(payload);
     if (!scores.length || scores.some((item) => !Number.isFinite(item.value))) return;
     element.dataset.enhanced = "true";
@@ -693,6 +690,13 @@
     }
   };
 
+  // Names the control that actually failed. The speaker and candidate players share
+  // this message, so a hardcoded "Candidate audio" was wrong for half the buttons.
+  const warnPlayback = (btn, err) => {
+    const which = btn?.dataset?.speakerPlay ? t("result.play_speaker") : t("result.play_candidate");
+    console.warn(`${which} playback was prevented or failed:`, err);
+  };
+
   const bindMatchPlayers = () => {
     // 1. Candidate play buttons
     document.querySelectorAll("[data-candidate-play]").forEach((btn) => {
@@ -745,7 +749,7 @@
 
         audio.play().catch((err) => {
           resetThis();
-          console.warn("Candidate audio playback was prevented or failed:", err);
+          warnPlayback(btn, err);
         });
       });
     });
@@ -822,15 +826,10 @@
         }
 
         const onPauseOrEnd = () => {
-          if (activeMatchBtn === btn) {
-            setMatchBtnPlaying(btn, false);
-            if (matchTimeUpdateHandler) {
-              player.removeEventListener("timeupdate", matchTimeUpdateHandler);
-              matchTimeUpdateHandler = null;
-            }
-            activeMatchBtn = null;
-            activeMatchAudio = null;
-          }
+          // stopMatchAudio already repaints the button, detaches the seek
+          // handler and clears the active pair. This used to repeat that
+          // bookkeeping inline, so the two players could drift apart.
+          if (activeMatchBtn === btn) stopMatchAudio();
           player.removeEventListener("pause", onPauseOrEnd);
           player.removeEventListener("ended", onPauseOrEnd);
         };
@@ -838,10 +837,8 @@
         player.addEventListener("ended", onPauseOrEnd);
 
         player.play().catch((err) => {
-          setMatchBtnPlaying(btn, false);
-          activeMatchBtn = null;
-          activeMatchAudio = null;
-          console.warn("Candidate audio playback was prevented or failed:", err);
+          if (activeMatchBtn === btn) stopMatchAudio();
+          warnPlayback(btn, err);
         });
       });
     });
@@ -1118,7 +1115,11 @@
     openStreams.forEach((source) => source.close());
     openStreams.clear();
   });
-  document.addEventListener("DOMContentLoaded", () => {
+  // One bind list, run on load and after every swap. These two listeners used to be
+  // byte-identical copies, so a binder added to one and forgotten in the other bound
+  // only on first load -- which is exactly the enhancement HTMX exists to apply to
+  // swapped-in markup.
+  const bindAll = () => {
     initMedia();
     bindAudioPicker();
     bindMatchPlayers();
@@ -1126,16 +1127,9 @@
     bindSelectToggles();
     bindSourcePicker();
     bindCustomSelects();
-  });
-  document.addEventListener("htmx:afterSwap", () => {
-    initMedia();
-    bindAudioPicker();
-    bindMatchPlayers();
-    bindDuplicateSelection();
-    bindSelectToggles();
-    bindSourcePicker();
-    bindCustomSelects();
-  });
+  };
+  document.addEventListener("DOMContentLoaded", bindAll);
+  document.addEventListener("htmx:afterSwap", bindAll);
 
   // Keep the global strip useful when a job is already running. The full job
   // page remains the authoritative view; deployments may also consume the SSE

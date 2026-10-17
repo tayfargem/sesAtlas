@@ -1004,12 +1004,17 @@ def test_select_all_deselect_all_reach_every_selectable_list(demo_config, tmp_pa
         assert 'data-select-toggle="all"' in narrowed.text
 
     # The shared binder exists and runs on load and after every HTMX swap,
-    # matching the duplicate-report tooling it generalizes.
+    # matching the duplicate-report tooling it generalizes. The two listeners
+    # used to be byte-identical copies, and the count pinned that duplication;
+    # one bindAll bound to both events is the same guarantee stated once.
     from importlib.resources import files
 
     script = files("sa_app").joinpath("ui/static/app.js").read_text(encoding="utf-8")
     assert "const bindSelectToggles" in script
-    assert script.count("bindSelectToggles();") == 2
+    assert "const bindAll" in script
+    assert "bindSelectToggles();" in script
+    assert script.count('addEventListener("DOMContentLoaded", bindAll)') == 1
+    assert script.count('addEventListener("htmx:afterSwap", bindAll)') == 1
 
 
 def test_failed_ui_analysis_is_recorded_as_a_terminal_job(demo_config, tmp_path):

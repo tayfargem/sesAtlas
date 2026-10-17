@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from sa_app.audio_duration import DurationProbe
 from sa_app.record_filters import RecordFilters
+from sa_core.utils import utc_now_iso
 
 AUDIO_SUFFIXES = {".aif", ".aiff", ".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"}
 REGISTRY_SCHEMA_VERSION = 1
@@ -50,7 +51,8 @@ class DataSourceCatalog(BaseModel):
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat()
+    """Alias for the shared clock so a registry row matches a catalog row."""
+    return utc_now_iso()
 
 
 def compile_speaker_pattern(pattern: str | None) -> re.Pattern[str] | None:

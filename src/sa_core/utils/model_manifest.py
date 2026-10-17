@@ -1,16 +1,9 @@
-import hashlib
 import json
 from pathlib import Path
 
 from sa_core.exceptions import ModelUnavailableError
 
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
+from .artifacts import file_sha256
 
 
 def verify_model_cache(models_dir: Path, provider: str) -> None:
@@ -29,7 +22,7 @@ def verify_model_cache(models_dir: Path, provider: str) -> None:
         path = root / relative
         if not path.is_file():
             raise ModelUnavailableError(f"Model cache file is missing: {path}")
-        actual = _sha256(path)
+        actual = file_sha256(path)
         if actual != expected:
             raise ModelUnavailableError(
                 f"Model cache checksum mismatch for {path}: {actual} != {expected}"

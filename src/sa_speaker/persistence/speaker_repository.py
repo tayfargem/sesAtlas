@@ -1,6 +1,5 @@
 import json
 from collections.abc import Sequence
-from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from threading import RLock
@@ -9,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from sa_core.exceptions import EmbeddingDimensionMismatchError, SpeakerNotFoundError
+from sa_core.utils import utc_now_iso
 from sa_core.utils.normalization import normalize_l2, normalize_l2_batch
 from sa_core.utils.speaker_tags import ROBOT_SPEAKER_ID
 from sa_speaker.types import (
@@ -23,7 +23,8 @@ from .database import Database
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat()
+    """Alias for the shared clock so a row written here matches one written elsewhere."""
+    return utc_now_iso()
 
 
 def _encode_segments(segments: list[list[float]] | None) -> str | None:
