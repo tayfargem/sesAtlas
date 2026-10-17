@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.3] - 2026-10-17
+
+- maint: Extract the pager nav and the source field group into shared partials. The catalog's speaker table and the source-analysis folder list rendered the same 21-line pagination nav twice since 0.114.1 copied it; partials/pagination.html now owns it, parameterised by the pager payload and its translated aria label. The add-source form and the per-row edit form shared their whole five-field body; partials/source_fields.html renders it once, prefilled when the caller sets form_source. Both were verified content-identical against the previous templates (whitespace-normalised render diff over the add and edit shapes), and the shared fields drop the stray trailing spaces the old edit options emitted.
+
 ## [0.116.2] - 2026-10-17
 
 - maint: Delete the functions and translation keys the recent series orphaned. writer_handle (superseded by writer_handles in the 0.107 multi-writer rework) and advanced_field_groups (its grouping loop lives inline in settings_form since the 0.113 one-page screen) had no callers left. Fifteen i18n keys orphaned by the settings merge or unreachable as group titles are gone, along with dead partial payload keys: the source-inventory fragment no longer receives request/source it never read, the source browser drops its redundant request entries, and the source-analysis swap no longer carries the full-page error/unusable_notice pair that duplicated its region_* keys. _top_indices was already gone. Scoped suites, ruff and mypy pass; the parallel backend consolidation work in the working tree is untouched.

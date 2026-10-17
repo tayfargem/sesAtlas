@@ -132,27 +132,9 @@
          load and the live-search swap. Select-all and deselect-all above reach
          whatever is rendered, which is this page -- the toolbar says so, rather
          than implying a bulk action reaches past the pager. #}
-      <nav class="pagination" aria-label="{{ t('cat.pagination_aria') }}">
-        {% if catalog_pager.prevHref %}
-          <a class="pagination-link pagination-arrow" href="{{ catalog_pager.prevHref }}" hx-get="{{ catalog_pager.prevHref }}" rel="prev">{{ t('src_analysis.page_prev') }}</a>
-        {% else %}
-          <span class="pagination-link pagination-arrow is-disabled">{{ t('src_analysis.page_prev') }}</span>
-        {% endif %}
-        {% for item in catalog_pager.entries %}
-          {% if item.kind == 'ellipsis' %}
-            <span class="pagination-ellipsis" aria-hidden="true">…</span>
-          {% elif item.current %}
-            <span class="pagination-link is-current" aria-current="page">{{ item.label }}</span>
-          {% else %}
-            <a class="pagination-link" href="{{ item.href }}" hx-get="{{ item.href }}">{{ item.label }}</a>
-          {% endif %}
-        {% endfor %}
-        {% if catalog_pager.nextHref %}
-          <a class="pagination-link pagination-arrow" href="{{ catalog_pager.nextHref }}" hx-get="{{ catalog_pager.nextHref }}" rel="next">{{ t('src_analysis.page_next') }}</a>
-        {% else %}
-          <span class="pagination-link pagination-arrow is-disabled">{{ t('src_analysis.page_next') }}</span>
-        {% endif %}
-      </nav>
+      {% set pager = catalog_pager %}
+      {% set pager_aria = t('cat.pagination_aria') %}
+      {% include "partials/pagination.html" %}
     {% endif %}
   {% elif catalog_query or catalog_letter %}
     {# A search that matched nothing is not an empty catalog, so it says so. The

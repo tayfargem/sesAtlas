@@ -136,27 +136,9 @@
                 {% endfor %}
               </ul>
               {% if folder_pager and folder_pager.totalPages > 1 %}
-                <nav class="pagination" aria-label="{{ t('src_analysis.pagination_aria') }}">
-                  {% if folder_pager.prevHref %}
-                    <a class="pagination-link pagination-arrow" href="{{ folder_pager.prevHref }}" hx-get="{{ folder_pager.prevHref }}" rel="prev">{{ t('src_analysis.page_prev') }}</a>
-                  {% else %}
-                    <span class="pagination-link pagination-arrow is-disabled">{{ t('src_analysis.page_prev') }}</span>
-                  {% endif %}
-                  {% for item in folder_pager.entries %}
-                    {% if item.kind == 'ellipsis' %}
-                      <span class="pagination-ellipsis" aria-hidden="true">…</span>
-                    {% elif item.current %}
-                      <span class="pagination-link is-current" aria-current="page">{{ item.label }}</span>
-                    {% else %}
-                      <a class="pagination-link" href="{{ item.href }}" hx-get="{{ item.href }}">{{ item.label }}</a>
-                    {% endif %}
-                  {% endfor %}
-                  {% if folder_pager.nextHref %}
-                    <a class="pagination-link pagination-arrow" href="{{ folder_pager.nextHref }}" hx-get="{{ folder_pager.nextHref }}" rel="next">{{ t('src_analysis.page_next') }}</a>
-                  {% else %}
-                    <span class="pagination-link pagination-arrow is-disabled">{{ t('src_analysis.page_next') }}</span>
-                  {% endif %}
-                </nav>
+                {% set pager = folder_pager %}
+                {% set pager_aria = t('src_analysis.pagination_aria') %}
+                {% include "partials/pagination.html" %}
               {% endif %}
             {% else %}
               <p class="muted folder-empty">{{ t('src_analysis.no_subfolders') }}</p>
