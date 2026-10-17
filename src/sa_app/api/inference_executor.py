@@ -83,6 +83,8 @@ class InferenceRequest:
     display_name: str | None = None
     mode: str | None = None
     speaker_label: str | None = None
+    directory: str | None = None
+    csv_output: str | None = None
 
 
 class InferenceExecutor(ABC):
@@ -263,6 +265,8 @@ class _WarmWorker:
                 "displayName": request.display_name,
                 "mode": request.mode,
                 "speakerLabel": request.speaker_label,
+                "directory": request.directory,
+                "csvOutput": request.csv_output,
             }
             try:
                 assert self._proc.stdin is not None
@@ -528,6 +532,8 @@ class InlineExecutor(InferenceExecutor):
             display_name=request.display_name,
             mode=request.mode,
             speaker_label=request.speaker_label,
+            directory=request.directory,
+            csv_output=request.csv_output,
         )
 
 

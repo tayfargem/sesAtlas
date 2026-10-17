@@ -7,8 +7,6 @@ composition root, matching the other routers under ``sa_app/api/routers/``.
 from __future__ import annotations
 
 import tempfile
-import uuid
-from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal
@@ -53,14 +51,10 @@ from sa_core.exceptions import (
 from sa_speaker.enrollment import (
     BatchEnrollmentEntry,
     EnrollmentService,
-    analyze_gsm_folder,
-    analyze_named_gsm_folder,
     enroll_batch,
     entries_from_directory,
     entries_from_external_mapping,
     entries_from_manifest,
-    serialize_gsm_report,
-    write_gsm_csv_report,
 )
 from sa_speaker.types import BatchEnrollmentResult, RecordingEnrollmentResult
 
@@ -372,46 +366,31 @@ async def enroll_recording_endpoint(
 
 
 @router.post("/v1/enrollment/gsm-analyze")
-def gsm_analyze_endpoint(request: Request, payload: Annotated[dict[str, Any], Body()]):
+async def gsm_analyze_endpoint(request: Request, payload: Annotated[dict[str, Any], Body()]):
     """Categorize GSM recordings (channel sides or filename direction terms)."""
     state = request.app.state.service_state
     try:
         directory = ensure_allowed_data_path(
             str(payload.get("directory", "")), state.config.api.allowed_data_roots
         )
-        enrollment_config = state.config.enrollment
-        if enrollment_config.gsm_use_channel_sides:
-            runtime = current_services(state)
-            report = analyze_gsm_folder(
-                directory,
-                preprocessor=runtime.enrollment.preprocessor,
-                vad=runtime.enrollment.vad,
-                max_correlation=enrollment_config.gsm_max_correlation,
-                min_energy=enrollment_config.gsm_min_channel_energy,
-            )
-        else:
-            report = analyze_named_gsm_folder(directory)
-        csv_output: Path | None = None
         raw_output = str(payload.get("csvOutput", "") or "").strip()
+        csv_output: str | None = None
         if raw_output:
-            csv_output = write_gsm_csv_report(
-                report,
-                ensure_allowed_data_path(raw_output, state.config.api.allowed_data_roots),
+            csv_output = str(
+                ensure_allowed_data_path(raw_output, state.config.api.allowed_data_roots)
             )
-        else:
-            # Server-chosen default under paths.reports: not CWD-relative, and
-            # unique per run so concurrent analyses never overwrite each other.
-            default_csv = state.config.paths.reports / (
-                f"gsm-analysis-{datetime.now(UTC):%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}.csv"
-            )
-            default_csv.parent.mkdir(parents=True, exist_ok=True)
-            csv_output = write_gsm_csv_report(report, default_csv)
-        return serialize(
-            {
-                "csv_output": str(csv_output),
-                **serialize_gsm_report(report),
-            }
+        payload_result = await run_in_threadpool(
+            execute_request,
+            state,
+            InferenceRequest(
+                operation="gsm_analyze",
+                directory=str(directory),
+                csv_output=csv_output,
+            ),
         )
+        if state.config.api.inference_executor != "inline":
+            await run_in_threadpool(state.apply, state.config)
+        return payload_result
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
