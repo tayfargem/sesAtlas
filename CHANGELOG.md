@@ -2,6 +2,12 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.115.0] - 2026-10-17
+
+- feat: Offer the import panel on the Sources screen as well. An operator registering sources is already in the 'bring audio in' frame of mind, but the file/URL import panel only existed on the Analyse screen. The panel is now one partial included by both screens instead of a second copy, and each form carries a hidden return_to that the endpoints validate against an allowlist: from Analyse the file still opens in the analysis form, and from Sources the operator returns to the source list with a notice, where the imports source shows the added file. A rejection re-renders the screen the form was submitted from so the operator is never displaced by an error. The API surface is unchanged.
+
+Verified: make test 1128 passed; make lint and make type-check clean; make coverage 85.3% branch-aware against the 72% floor.
+
 ## [0.114.2] - 2026-10-17
 
 - maint: Deliver the refinement plan's Phase 5 and its not-gated Phase 4. In `app.js`, the

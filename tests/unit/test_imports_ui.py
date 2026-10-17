@@ -65,6 +65,81 @@ def test_the_url_form_appears_once_enabled(demo_config, tmp_path: Path) -> None:
     assert 'action="/ui/imports/url"' in page
 
 
+def test_the_panel_is_rendered_on_the_sources_screen(demo_config, tmp_path: Path) -> None:
+    """The sources screen is the other place audio is brought in, so it shares the panel."""
+    _prepare(demo_config, tmp_path)
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get("/ui/sources").text
+
+    assert 'action="/ui/imports/upload"' in page
+    # The hidden field is what tells the shared panel where to return, and the
+    # sources screen must claim itself rather than fall back to analyse.
+    assert 'name="return_to" value="sources"' in page
+
+
+def test_the_sources_url_form_appears_once_enabled(demo_config, tmp_path: Path) -> None:
+    _prepare(demo_config, tmp_path)
+    demo_config.api.import_url_enabled = True
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get("/ui/sources").text
+
+    assert 'action="/ui/imports/url"' in page
+
+
+def test_a_sources_import_redirects_back_to_sources_with_a_notice(
+    demo_config, tmp_path: Path
+) -> None:
+    """From the sources screen the outcome is the source list, not the analyse form."""
+    _prepare(demo_config, tmp_path)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        response = client.post(
+            "/ui/imports/upload",
+            files={"audio": ("kayit.wav", _wav_bytes(), "audio/wav")},
+            data={"return_to": "sources"},
+            follow_redirects=False,
+        )
+
+    assert response.status_code == 303, response.text
+    assert response.headers["location"] == "/ui/sources?notice=imported"
+    assert (tmp_path / "imports" / "kayit.wav").is_file()
+
+    with TestClient(app) as client:
+        client.cookies.set("sesatlas-lang", "en")
+        page = client.get(response.headers["location"]).text
+    assert "The file was imported into the imports source." in page
+
+
+def test_a_sources_import_rejection_keeps_the_sources_screen(demo_config, tmp_path: Path) -> None:
+    _prepare(demo_config, tmp_path)
+    with TestClient(create_app(demo_config)) as client:
+        response = client.post(
+            "/ui/imports/upload", data={"return_to": "sources"}, follow_redirects=False
+        )
+
+    assert response.status_code == 422
+    # The register form proves it re-rendered sources, not analyse, and the import
+    # panel is still there so the operator can retry.
+    assert 'id="source-form"' in response.text
+    assert 'id="analysis-file"' not in response.text
+    assert 'action="/ui/imports/upload"' in response.text
+
+
+def test_an_unknown_return_to_falls_back_to_the_analyse_screen(demo_config, tmp_path: Path) -> None:
+    """The hidden field is advisory, so a forged value cannot pick an arbitrary page."""
+    _prepare(demo_config, tmp_path)
+    with TestClient(create_app(demo_config)) as client:
+        response = client.post(
+            "/ui/imports/upload",
+            files={"audio": ("kayit.wav", _wav_bytes(), "audio/wav")},
+            data={"return_to": "/ui/admin/settings"},
+            follow_redirects=False,
+        )
+
+    assert response.status_code == 303, response.text
+    assert response.headers["location"].startswith("/ui/analyze?")
+
+
 def test_an_m4a_upload_lands_as_a_readable_file(demo_config, tmp_path: Path) -> None:
     """The full loop an operator sees: pick an m4a, get back a file they can analyse."""
     import shutil

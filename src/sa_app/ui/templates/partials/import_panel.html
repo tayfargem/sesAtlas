@@ -1,0 +1,46 @@
+{# A file the operator already has, or one behind a link, has no business being
+   copied into a data source by hand. The import lands in the imports folder source
+   and this form sends the operator back to where they started, so neither entry
+   point is lost: the analyse screen re-opens pointed at the file just staged, and
+   the sources screen reports it as an added item.
+
+   Collapsed by default: importing is a deliberate act, and an open panel above the
+   source picker would push the ordinary path down the page. It is a native
+   disclosure, so it opens without JavaScript.
+
+   ``import_return_to`` is the page the submit came from ("analyze" or "sources");
+   the router falls back to the analyse screen when it is absent or unrecognised, so
+   the field is advisory and cannot be used to render an arbitrary page. #}
+{% if import_enabled %}
+  <details class="advanced-group import-panel">
+    <summary>{{ t('imp.title') }}</summary>
+    <p class="import-lede">{{ t('imp.lede') }}</p>
+
+    <form method="post" action="/ui/imports/upload" enctype="multipart/form-data" class="stack-form">
+      <input type="hidden" name="return_to" value="{{ import_return_to | default('analyze') }}">
+      <label for="import-file">{{ t('imp.file') }}</label>
+      {# width:auto keeps the native control at its natural size instead of the
+         full-bleed box Pico gives every other input; the button beside it is the
+         affordance, so the control itself stays quiet. #}
+      <input id="import-file" name="audio" type="file" class="import-file"
+             accept="audio/*,.m4a,.mp3,.wav,.flac,.ogg,.opus" required>
+      <div class="button-row">
+        <button class="button" type="submit">{{ t('imp.upload') }}</button>
+      </div>
+      <small class="muted">{{ t('imp.upload_hint', limit=import_max_mb) }}</small>
+    </form>
+
+    {% if import_url_enabled %}
+      <form method="post" action="/ui/imports/url" class="stack-form">
+        <input type="hidden" name="return_to" value="{{ import_return_to | default('analyze') }}">
+        <label for="import-url">{{ t('imp.url') }}</label>
+        <input id="import-url" name="url" type="url" inputmode="url"
+               placeholder="https://www.youtube.com/watch?v=..." required>
+        <div class="button-row">
+          <button class="button" type="submit">{{ t('imp.fetch') }}</button>
+        </div>
+        <small class="muted">{{ t('imp.url_hint') }}</small>
+      </form>
+    {% endif %}
+  </details>
+{% endif %}
