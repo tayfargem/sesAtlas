@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.17] - 2026-10-18
+
+- docs: Track the remaining enrollment executor slices. /v1/enrollment is now routed through the executor (0.116.16); the TODO item lists the remaining surfaces and notes the channel-mode extension needed for the streaming ones.
+
 ## [0.116.16] - 2026-10-18
 
 - fix: Route /v1/enrollment through the inference executor (Option B). The single-file enrollment endpoint now runs the whole enrollment in a supervised child: the child persists to the catalog and index, the parent reloads its service tree afterward. A native crash in VAD or the embedder can no longer take down the API worker. Inline mode keeps the historical in-process path. The upload-cleanup regression test was retargeted to the runtime module and forced to inline mode.

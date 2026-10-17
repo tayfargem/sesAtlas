@@ -9,15 +9,11 @@ security sections are recorded in `docs/operations/known-limitations.md` and
 
 ## Maintenance
 
-- [ ] Route the enrollment endpoints (`/v1/enrollment`, `/v1/enrollment/recording`, GSM,
-      WS emotion, `/v1/stream`) through the inference executor so a native crash cannot
-      take down the API worker. Gate: the owner picks the routing design first — *embed in
-      the child, persist in the parent* (enrollment writes stay in the API process, only the
-      VAD/embedding step moves; needs the parent's repository and in-memory index to accept
-      externally computed vectors) versus *whole operation in the child* (the child owns the
-      write, the parent reloads the catalog/index afterward; needs a write path and result
-      hand-back across the six endpoints, plus a channel-mode protocol extension for
-      `/v1/stream` and the WS emotion branch).
+- [ ] Route the remaining enrollment surfaces through the inference executor (Option B,
+      whole operation in the child): `/v1/enrollment/recording`, `/v1/process/enroll`, the
+      GSM endpoints (`gsm-analyze`, `gsm-enroll`), `/v1/stream` and the WS emotion branch.
+      `/v1/enrollment` (single-file) is done (0.116.16). The GSM and streaming surfaces
+      need a channel-mode protocol extension beyond the one-shot executor pattern.
 - [ ] Execute the GUI/implementation refinement plan's remaining phases —
       [refinement-gui-dedup.md](refinement-gui-dedup.md): the import staging core (Phase 2.5)
       and the remaining template deduplication (Phase 2).
