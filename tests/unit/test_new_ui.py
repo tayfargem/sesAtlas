@@ -12,6 +12,8 @@ from sa_app.api.app import create_app
 from sa_app.api.serializers import serialize
 from sa_app.api.workflows import safe_ui_result
 from sa_app.benchmark import save_benchmark_run
+from sa_app.ui.advanced_settings import iter_advanced_fields
+from sa_app.ui.i18n import translate
 
 
 def _readiness_counts(page: str) -> tuple[int, int]:
@@ -1124,24 +1126,22 @@ def test_catalog_and_admin_views_render_and_manage_speaker(demo_config, tmp_path
         system = client.get("/ui/admin/system")
         benchmarks = client.get("/ui/admin/benchmarks")
         assert settings.status_code == 200
-        assert "Servis ayarları" in settings.text
+        assert "Tüm yapılandırma" in settings.text
         assert system.status_code == 200
         assert "Sistem durumu" in system.text
         assert benchmarks.status_code == 200
         assert "Benchmark kayıtları" in benchmarks.text
 
+        # The settings page edits the whole schema; submitting it unchanged is a
+        # no-op apply of every key it rendered.
+        whole_form = {
+            field.path: ("1" if field.kind == "checkbox" and field.checked else field.value)
+            for field in iter_advanced_fields(demo_config.model_dump(mode="json"))
+            if field.kind != "checkbox" or field.checked
+        }
         applied = client.post(
             "/ui/admin/settings",
-            data={
-                "app_device": "cpu",
-                "embedding_provider": "fake",
-                "embedding_model": "deterministic",
-                "search_backend": "numpy",
-                "search_metric": "cosine",
-                "inference_executor": "inline",
-                "max_upload_bytes": str(demo_config.api.max_upload_bytes),
-                "allowed_data_roots": str(tmp_path),
-            },
+            data={**whole_form, "action": "apply"},
             follow_redirects=False,
         )
         assert applied.status_code == 303
@@ -1248,45 +1248,48 @@ def test_benchmark_detail_lists_each_scale_of_a_scaling_run(demo_config, tmp_pat
 
 
 def test_admin_runtime_settings_swaps_region_without_full_reload(demo_config, tmp_path):
-    """An HTMX apply swaps the settings region with the notice and the live values."""
+    """An HTMX apply swaps the settings region with the notice and the live values.
+
+    The settings form is the whole schema, so the swap asserts the promoted-tier
+    key an administrator changed and the changed-key count in the notice."""
+    whole_form = {
+        field.path: field.value
+        for field in iter_advanced_fields(demo_config.model_dump(mode="json"))
+        if field.kind != "checkbox"
+    }
+    ticked = {
+        field.path: "1"
+        for field in iter_advanced_fields(demo_config.model_dump(mode="json"))
+        if field.kind == "checkbox" and field.checked
+    }
     with TestClient(create_app(demo_config)) as client:
         applied = client.post(
             "/ui/admin/settings",
             data={
-                "app_device": "cpu",
-                "embedding_provider": "fake",
-                "embedding_model": "deterministic",
-                "search_backend": "numpy",
-                "search_metric": "cosine",
-                "inference_executor": "inline",
-                "max_upload_bytes": str(demo_config.api.max_upload_bytes),
-                "allowed_data_roots": str(tmp_path),
+                **whole_form,
+                **ticked,
+                "action": "apply",
+                "api.thread_budget": "3",
             },
             headers={"HX-Request": "true"},
         )
         assert applied.status_code == 200
         assert 'id="admin-settings-region"' in applied.text
-        assert "Çalışma zamanı ayarları uygulandı" in applied.text
-        assert 'value="cpu"' in applied.text
+        assert translate("notice.advanced_applied", "tr", changed=1) in applied.text
+        assert 'name="api.thread_budget" type="number" step="1"' in applied.text
+        assert 'value="3"' in applied.text
 
         # A rejected apply echoes the typed values back instead of reverting them.
         rejected = client.post(
             "/ui/admin/settings",
-            data={
-                "app_device": "cuda:7",
-                "embedding_provider": "fake",
-                "embedding_model": "deterministic",
-                "search_backend": "numpy",
-                "search_metric": "cosine",
-                "inference_executor": "inline",
-                "max_upload_bytes": "not-a-number",
-                "allowed_data_roots": str(tmp_path),
-            },
+            data={**whole_form, **ticked, "action": "apply", "search.top_k": "0"},
             headers={"HX-Request": "true"},
         )
         assert rejected.status_code == 422
         assert 'id="admin-settings-region"' in rejected.text
-        assert 'value="cuda:7"' in rejected.text
+        assert 'id="search-top_k" name="search.top_k" type="number" step="1" min="1" value="0"' in (
+            rejected.text
+        )
 
 
 def test_transcript_utterances_group_adjacent_segments():

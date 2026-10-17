@@ -4,31 +4,21 @@
 <section class="page-heading">
   <div>
     <p class="eyebrow">{{ t('shell.nav.admin') }}</p>
-    <h1>{% if admin_section == 'advanced' %}{{ t('adm.advanced') }}{% elif admin_section == 'settings' %}{{ t('adm.settings') }}{% elif admin_section == 'benchmarks' %}{{ t('adm.benchmarks') }}{% else %}{{ t('adm.system_status') }}{% endif %}</h1>
+    <h1>{% if admin_section == 'settings' %}{{ t('adm.settings') }}{% elif admin_section == 'benchmarks' %}{{ t('adm.benchmarks') }}{% else %}{{ t('adm.system_status') }}{% endif %}</h1>
     <p class="lede">{{ t('adm.lede') }}</p>
   </div>
 </section>
 <nav class="admin-tabs" aria-label="{{ t('adm.sections_label') }}">
-  <a href="/ui/admin/settings" {% if admin_section in ('settings', 'advanced') %}aria-current="page"{% endif %}>{{ t('adm.settings') }}</a>
+  <a href="/ui/admin/settings" {% if admin_section == 'settings' %}aria-current="page"{% endif %}>{{ t('adm.settings') }}</a>
   <a href="/ui/admin/benchmarks" {% if admin_section == 'benchmarks' %}aria-current="page"{% endif %}>{{ t('adm.benchmarks') }}</a>
   <a href="/ui/admin/system" {% if admin_section == 'system' %}aria-current="page"{% endif %}>{{ t('adm.system_status') }}</a>
 </nav>
 
-{% if admin_section in ('settings', 'advanced') %}
-  {# Two screens of the same area: the nine keys an operator touches often, and the
-     full schema an administrator configures. Plain links, so both work without
-     JavaScript. #}
-  <nav class="admin-tabs" aria-label="{{ t('adm.settings_sections_label') }}">
-    <a href="/ui/admin/settings" {% if admin_section == 'settings' %}aria-current="page"{% endif %}>{{ t('adm.service_settings') }}</a>
-    <a href="/ui/admin/settings/advanced" {% if admin_section == 'advanced' %}aria-current="page"{% endif %}>{{ t('adm.advanced') }}</a>
-  </nav>
-{% endif %}
-
 {% if admin_section == 'settings' %}
+  {# One page, two tiers: the promoted keys at the top and every remaining key under
+     its section. It used to be two tabs, which meant only one tier's form was ever on
+     the page and an operator could not change both in one submission. #}
   {% include "partials/admin_settings_form.html" %}
-  {% include "partials/config_summary.html" %}
-{% elif admin_section == 'advanced' %}
-  {% include "partials/admin_advanced_form.html" %}
 {% elif admin_section == 'benchmarks' %}
   {% include "partials/edit_context.html" %}
   <section class="card">

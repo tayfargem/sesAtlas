@@ -15,6 +15,7 @@ import io
 import json
 import re
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
@@ -88,7 +89,7 @@ from sa_app.data_source_analysis import (
 )
 from sa_app.data_sources import database_inventory
 from sa_app.record_filters import RecordFilters, filters_from_record
-from sa_app.ui.advanced_settings import advanced_field_groups, merge_advanced_form
+from sa_app.ui.advanced_settings import merge_advanced_form, settings_form
 from sa_app.ui.i18n import (
     LOCALE_COOKIE,
     LOCALE_LABELS,
@@ -617,7 +618,6 @@ _JOB_KIND_LABEL_KEYS = {
     "benchmark": "jobkind.benchmark",
 }
 _ADMIN_NOTICES = {
-    "applied": "notice.runtime_applied",
     "advanced_validated": "notice.advanced_validated",
     "advanced_applied": "notice.advanced_applied",
     "advanced_saved": "notice.advanced_saved",
@@ -658,9 +658,18 @@ def _msg(request: Request, key: str, **params: Any) -> str:
 
 
 def _admin_notice(request: Request) -> str:
-    """Localized notice of an admin screen, read from the redirect's query."""
+    """Localized notice of an admin screen, read from the redirect's query.
+
+    The settings notices carry the number of keys an apply changed; it travels
+    as the redirect's ``changed`` query parameter because a redirect cannot
+    carry a rendered message.
+    """
     notice = request.query_params.get("notice", "")
-    return _msg(request, _ADMIN_NOTICES[notice]) if notice in _ADMIN_NOTICES else ""
+    if notice not in _ADMIN_NOTICES:
+        return ""
+    raw = request.query_params.get("changed", "0")
+    changed = int(raw) if raw.isdigit() else 0
+    return _msg(request, _ADMIN_NOTICES[notice], changed=changed)
 
 
 def _enroll_notice(request: Request) -> str:
@@ -1106,73 +1115,23 @@ def _system_snapshot(request: Request) -> tuple[dict[str, Any], str | None]:
         return {}, str(exc)
 
 
-def _runtime_settings_values(config: ApplicationConfig) -> dict[str, Any]:
-    """The runtime-settings form values for the currently active configuration."""
-    return {
-        "app_device": config.app.device,
-        "embedding_provider": config.embedding.provider,
-        "embedding_model": config.embedding.model,
-        "search_backend": config.search.backend,
-        "search_metric": config.search.metric,
-        "max_upload_bytes": config.api.max_upload_bytes,
-        "allow_local_file_dialog": config.api.allow_local_file_dialog,
-        "inference_executor": config.api.inference_executor,
-        "max_concurrent_jobs": config.api.max_concurrent_jobs,
-        "max_writer_jobs": config.api.max_writer_jobs,
-        "intra_job_workers": config.api.intra_job_workers,
-        "allowed_data_roots": "\n".join(str(item) for item in config.api.allowed_data_roots),
-    }
+def _config_diff_count(candidate: ApplicationConfig, active: ApplicationConfig) -> int:
+    """How many configuration values `candidate` would change relative to `active`.
 
-
-def _admin_settings_form_values(form: Any) -> dict[str, Any]:
-    """The runtime-settings form as submitted, to echo back after a rejection.
-
-    A rejected apply re-renders the form with what the administrator typed, so a
-    typo in one field does not silently revert the other eight.
+    The validate action reports this so an administrator learns the size of an edit
+    before committing to the rebuild that applying it triggers. Comparing the two dumps
+    counts a key set to its own default as unchanged, which is what "nothing changes
+    here" means to an administrator who opened a value, read it and closed it again.
     """
-    return {
-        "app_device": str(form.get("app_device", "")),
-        "embedding_provider": str(form.get("embedding_provider", "")),
-        "embedding_model": str(form.get("embedding_model", "")),
-        "search_backend": str(form.get("search_backend", "numpy")),
-        "search_metric": str(form.get("search_metric", "cosine")),
-        "max_upload_bytes": str(form.get("max_upload_bytes", "")),
-        "allow_local_file_dialog": _truthy(str(form.get("allow_local_file_dialog", ""))),
-        "inference_executor": str(form.get("inference_executor", "subprocess")),
-        "max_concurrent_jobs": str(form.get("max_concurrent_jobs", "")),
-        "max_writer_jobs": str(form.get("max_writer_jobs", "")),
-        "intra_job_workers": str(form.get("intra_job_workers", "")),
-        "allowed_data_roots": str(form.get("allowed_data_roots", "")),
-    }
+    before = active.model_dump(mode="json")
+    after = candidate.model_dump(mode="json")
 
+    def differences(left: Any, right: Any) -> int:
+        if isinstance(left, Mapping) and isinstance(right, Mapping):
+            return sum(differences(left.get(key), right.get(key)) for key in set(left) | set(right))
+        return 0 if left == right else 1
 
-def _admin_settings_region(
-    request: Request,
-    *,
-    notice: str = "",
-    error: str | None = None,
-    values: dict[str, Any] | None = None,
-    status_code: int = 200,
-):
-    """Render the runtime-settings region for an HTMX swap.
-
-    Without ``values`` the form reflects the active configuration, so a swap
-    right after an apply shows what is actually live rather than what the form
-    sent (an empty roots field, for example, falls back to ``data``).
-    """
-    state = request.app.state.service_state
-    return _partial(
-        request,
-        "partials/admin_settings_form.html",
-        {
-            "settings_values": values
-            if values is not None
-            else _runtime_settings_values(state.config),
-            "form_notice": notice,
-            "form_error": error,
-        },
-        status_code=status_code,
-    )
+    return differences(before, after)
 
 
 def _benchmark_run_row(run: dict[str, Any]) -> dict[str, Any]:
@@ -1359,79 +1318,7 @@ def _admin_page(
         system, system_error = _system_snapshot(request)
         context["system_status"] = system
         context["error"] = error or system_error
-    elif section == "settings":
-        context["settings_values"] = _runtime_settings_values(state.config)
     return _render(request, "admin.html", context=context, status_code=status_code)
-
-
-def _advanced_form_groups(request: Request, dumped: dict[str, Any]) -> list[dict[str, Any]]:
-    """Translate the whole-schema field groups for the advanced settings form."""
-    return [
-        {
-            "key": group.key,
-            "title": _msg(request, f"adm.group.{group.key}"),
-            "fields": group.fields,
-        }
-        for group in advanced_field_groups(dumped)
-    ]
-
-
-def _advanced_settings_page(
-    request: Request,
-    *,
-    error: str | None = None,
-    status_code: int = 200,
-    values: dict[str, Any] | None = None,
-) -> Any:
-    """Render the whole configuration schema as one form.
-
-    `values` overrides the active configuration, so a rejected submission can be
-    re-rendered with what the administrator typed instead of silently reverting
-    every field they had corrected.
-    """
-    state = request.app.state.service_state
-    dumped = state.config.model_dump(mode="json") if values is None else values
-    return _render(
-        request,
-        "admin.html",
-        context={
-            "active_page": "admin",
-            "admin_section": "advanced",
-            "admin_notice": _admin_notice(request),
-            "error": error,
-            "advanced_groups": _advanced_form_groups(request, dumped),
-        },
-        status_code=status_code,
-    )
-
-
-def _admin_advanced_region(
-    request: Request,
-    *,
-    notice: str = "",
-    error: str | None = None,
-    values: dict[str, Any] | None = None,
-    status_code: int = 200,
-):
-    """Render the advanced-settings region for an HTMX swap.
-
-    Same value contract as `_advanced_settings_page`: a rejection echoes the
-    typed values back, a success reflects the applied configuration. The paths
-    summary travels with the region because the advanced schema can change it.
-    """
-    state = request.app.state.service_state
-    dumped = state.config.model_dump(mode="json") if values is None else values
-    return _partial(
-        request,
-        "partials/admin_advanced_form.html",
-        {
-            "config": state.config,
-            "advanced_groups": _advanced_form_groups(request, dumped),
-            "form_notice": notice,
-            "form_error": error,
-        },
-        status_code=status_code,
-    )
 
 
 def _record_filter_values(
@@ -1506,6 +1393,82 @@ def _enroll_filters_region(
             "filter_values": _record_filter_values(source, state.config),
             "filter_notice": notice,
             "filter_error": error,
+        },
+        status_code=status_code,
+    )
+
+
+def _settings_form_context(request: Request, dumped: dict[str, Any]) -> dict[str, Any]:
+    """Translate the schema projection into template-ready settings-page data."""
+    form = settings_form(dumped, needle=request.query_params.get("filter", ""))
+    return {
+        "settings_form": form,
+        "settings_pinned": form.pinned,
+        "settings_groups": [
+            {
+                "key": group.key,
+                "title": _msg(request, f"adm.group.{group.key}"),
+                "count": len(group.fields),
+                "fields": group.fields,
+            }
+            for group in form.groups
+        ],
+    }
+
+
+def _settings_page(
+    request: Request,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+    values: dict[str, Any] | None = None,
+) -> Any:
+    """Render the whole configuration schema as one page, in two tiers.
+
+    `values` overrides the active configuration, so a rejected submission can be
+    re-rendered with what the administrator typed instead of silently reverting
+    every field they had corrected.
+    """
+    state = request.app.state.service_state
+    dumped = state.config.model_dump(mode="json") if values is None else values
+    return _render(
+        request,
+        "admin.html",
+        context={
+            "active_page": "admin",
+            "admin_section": "settings",
+            "admin_notice": _admin_notice(request),
+            "error": error,
+            **_settings_form_context(request, dumped),
+        },
+        status_code=status_code,
+    )
+
+
+def _settings_region(
+    request: Request,
+    *,
+    notice: str = "",
+    error: str | None = None,
+    values: dict[str, Any] | None = None,
+    status_code: int = 200,
+):
+    """Render the settings region for an HTMX swap.
+
+    Same value contract as `_settings_page`: a rejection echoes the typed values back,
+    a success reflects the applied configuration. The paths summary travels with the
+    region because the form includes the artifact paths an apply can change.
+    """
+    state = request.app.state.service_state
+    dumped = state.config.model_dump(mode="json") if values is None else values
+    return _partial(
+        request,
+        "partials/admin_settings_form.html",
+        {
+            "config": state.config,
+            **_settings_form_context(request, dumped),
+            "form_notice": notice,
+            "form_error": error,
         },
         status_code=status_code,
     )
@@ -2544,12 +2507,19 @@ def speaker_detail_ui(request: Request, speaker_id: str):
 
 @router.get("/ui/admin/settings", response_class=HTMLResponse, include_in_schema=False)
 def admin_settings_ui(request: Request):
-    return _admin_page(request, "settings")
+    return _settings_page(request)
 
 
 @router.get("/ui/admin/settings/advanced", response_class=HTMLResponse, include_in_schema=False)
 def admin_advanced_settings_ui(request: Request):
-    return _advanced_settings_page(request)
+    """The advanced tab is gone: the whole schema now lives on the settings page.
+
+    Kept as a redirect so bookmarks, the CHANGELOG and any saved `.gui-local.json`
+    era link keep working, the same treatment the retired `?tab=` links get.
+    """
+    needle = request.query_params.get("filter", "").strip()
+    target = f"/ui/admin/settings?filter={quote(needle)}" if needle else "/ui/admin/settings"
+    return RedirectResponse(target, status_code=307)
 
 
 @router.get("/ui/admin/benchmarks", response_class=HTMLResponse, include_in_schema=False)
@@ -3168,89 +3138,19 @@ def delete_catalog_reference(request: Request, speaker_id: str, reference_id: in
 
 @router.post("/ui/admin/settings", include_in_schema=False)
 async def apply_admin_settings(request: Request):
-    """Apply the runtime settings in place, without a full page reload when HTMX.
-
-    The settings region swaps back with the outcome notice and the values as they
-    are now; without JavaScript the redirect follows the PRG pattern.
-    """
-    form = await request.form()
-    hx_request = bool(request.headers.get("HX-Request"))
-    state = request.app.state.service_state
-
-    def fail(message: str, status_code: int = 422) -> Any:
-        if hx_request:
-            return _admin_settings_region(
-                request,
-                error=message,
-                values=_admin_settings_form_values(form),
-                status_code=status_code,
-            )
-        return _admin_page(request, "settings", error=message, status_code=status_code)
-
-    candidate = state.config.model_copy(deep=True)
-    try:
-        if "app_device" in form:
-            candidate.app.device = str(form.get("app_device", "auto"))
-        if "embedding_provider" in form:
-            candidate.embedding.provider = str(form.get("embedding_provider", "fake"))
-        if "embedding_model" in form:
-            candidate.embedding.model = str(form.get("embedding_model", "")).strip()
-        if "search_backend" in form:
-            candidate.search.backend = str(form.get("search_backend", "numpy"))
-        if "search_metric" in form:
-            candidate.search.metric = str(form.get("search_metric", "cosine"))
-        if "max_upload_bytes" in form:
-            candidate.api.max_upload_bytes = int(str(form.get("max_upload_bytes")))
-            # Checkboxes are absent from POST body when unchecked; derive from form submission
-            candidate.api.allow_local_file_dialog = _truthy(
-                str(form.get("allow_local_file_dialog", ""))
-            )
-        elif "allow_local_file_dialog" in form:
-            candidate.api.allow_local_file_dialog = _truthy(
-                str(form.get("allow_local_file_dialog", ""))
-            )
-        if "inference_executor" in form:
-            candidate.api.inference_executor = str(form.get("inference_executor", "subprocess"))
-        if "max_concurrent_jobs" in form and str(form.get("max_concurrent_jobs", "")).strip():
-            candidate.api.max_concurrent_jobs = int(str(form.get("max_concurrent_jobs")))
-        if "max_writer_jobs" in form and str(form.get("max_writer_jobs", "")).strip():
-            candidate.api.max_writer_jobs = int(str(form.get("max_writer_jobs")))
-        if "intra_job_workers" in form and str(form.get("intra_job_workers", "")).strip():
-            candidate.api.intra_job_workers = int(str(form.get("intra_job_workers")))
-        if "allowed_data_roots" in form:
-            roots = [
-                Path(line.strip()).expanduser()
-                for line in str(form.get("allowed_data_roots", "")).splitlines()
-                if line.strip()
-            ]
-            candidate.api.allowed_data_roots = roots or [Path("data")]
-        validated = ApplicationConfig.model_validate(candidate.model_dump(mode="json"))
-        # state.apply builds a whole new service tree (model reload); it must not
-        # run on the event loop or every request, health check and SSE stream
-        # stalls for the duration.
-        await run_in_threadpool(state.apply, validated)
-        request.app.state.job_manager.set_limits(
-            max_shared_jobs=validated.api.max_concurrent_jobs,
-            max_writer_jobs=validated.api.max_writer_jobs,
-        )
-    except (TypeError, ValueError, ValidationError, OSError) as exc:
-        return fail(str(exc))
-    except Exception as exc:
-        return fail(str(exc), status_code=503)
-    if hx_request:
-        return _admin_settings_region(request, notice=_msg(request, "notice.runtime_applied"))
-    return RedirectResponse("/ui/admin/settings?notice=applied", status_code=303)
-
-
-@router.post("/ui/admin/settings/advanced", include_in_schema=False)
-async def apply_admin_advanced_settings(request: Request):
     """Validate, apply or save the whole configuration, as the button asked.
 
-    Validation always runs first and the typed values survive a rejection, so a
-    single wrong number in one section does not cost the rest of the form. Applying
-    rebuilds the service tree (models reload), which is why "validate" exists as a
-    separate action. With HTMX the region swaps back in place with the outcome
-    notice; without JavaScript the redirect follows the PRG pattern.
+    One endpoint serves both tiers, so an administrator can change a promoted key and a
+    grouped key in a single submission; the retired two-tab screen could not express
+    that, because only one tab's form was ever on the page.
+
+    Validation always runs first and the typed values survive a rejection, so a single
+    wrong number in one section does not cost the rest of the form. Applying rebuilds
+    the service tree (models reload), which is why "validate" exists as a separate
+    action; validate reports how many keys would change, so the administrator can size
+    the edit before choosing to trigger the rebuild the notice warns about. With HTMX
+    the region swaps back in place with the outcome notice; without JavaScript the
+    redirect follows the PRG pattern.
     """
     form = await request.form()
     state = request.app.state.service_state
@@ -3259,12 +3159,8 @@ async def apply_admin_advanced_settings(request: Request):
 
     def fail(message: str, *, status_code: int = 422, values: dict[str, Any] | None = None) -> Any:
         if hx_request:
-            return _admin_advanced_region(
-                request, error=message, values=values, status_code=status_code
-            )
-        return _advanced_settings_page(
-            request, error=message, values=values, status_code=status_code
-        )
+            return _settings_region(request, error=message, values=values, status_code=status_code)
+        return _settings_page(request, error=message, values=values, status_code=status_code)
 
     if action not in _ADVANCED_ACTIONS:
         return fail(_msg(request, "error.unknown_settings_action"))
@@ -3276,10 +3172,12 @@ async def apply_admin_advanced_settings(request: Request):
         candidate = ApplicationConfig.model_validate(merged)
     except ValidationError as exc:
         return fail(_config_error(exc), values=merged)
+    changed = _config_diff_count(candidate, state.config)
     if action != "validate":
         try:
-            # Same as the basic settings form: apply rebuilds the service tree
-            # and must run off the event loop.
+            # state.apply builds a whole new service tree (model reload); it must not
+            # run on the event loop or every request, health check and SSE stream
+            # stalls for the duration.
             await run_in_threadpool(state.apply, candidate)
             request.app.state.job_manager.set_limits(
                 max_shared_jobs=candidate.api.max_concurrent_jobs,
@@ -3289,13 +3187,20 @@ async def apply_admin_advanced_settings(request: Request):
                 save_local_config(candidate)
         except Exception as exc:
             return fail(_config_error(exc), status_code=503, values=merged)
+    notice = _msg(request, f"notice.{_ADVANCED_ACTIONS[action]}", changed=changed)
     if hx_request:
-        return _admin_advanced_region(
-            request, notice=_msg(request, f"notice.{_ADVANCED_ACTIONS[action]}")
-        )
-    return RedirectResponse(
-        f"/ui/admin/settings/advanced?notice={_ADVANCED_ACTIONS[action]}", status_code=303
-    )
+        return _settings_region(request, notice=notice)
+    redirect = f"/ui/admin/settings?notice={_ADVANCED_ACTIONS[action]}&changed={changed}"
+    needle = request.query_params.get("filter", "").strip()
+    if needle:
+        redirect = f"{redirect}&filter={quote(needle)}"
+    return RedirectResponse(redirect, status_code=303)
+
+
+@router.post("/ui/admin/settings/advanced", include_in_schema=False)
+async def apply_admin_advanced_settings(request: Request):
+    """The retired advanced tab: the same handler as the page it merged into."""
+    return await apply_admin_settings(request)
 
 
 _BENCHMARK_JOB_REGION = "benchmark-job-region"
