@@ -82,6 +82,7 @@ class InferenceRequest:
     paths: tuple[str, ...] = ()
     display_name: str | None = None
     mode: str | None = None
+    speaker_label: str | None = None
 
 
 class InferenceExecutor(ABC):
@@ -261,6 +262,7 @@ class _WarmWorker:
                 "paths": list(request.paths),
                 "displayName": request.display_name,
                 "mode": request.mode,
+                "speakerLabel": request.speaker_label,
             }
             try:
                 assert self._proc.stdin is not None
@@ -525,6 +527,7 @@ class InlineExecutor(InferenceExecutor):
             paths=request.paths,
             display_name=request.display_name,
             mode=request.mode,
+            speaker_label=request.speaker_label,
         )
 
 
