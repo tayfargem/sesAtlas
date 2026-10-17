@@ -27,7 +27,6 @@ class EmbeddingConfig(StrictModel):
     provider: Literal["redimnet2", "campplus", "ecapa", "fake"] = "campplus"
     model: str = "campplus_cn_common"
     device: DevicePreference = "auto"
-    l2_normalize: bool = True
     batch_size: int = Field(8, ge=1)
     min_segment_seconds: float = Field(1.0, gt=0)
     segment_aggregation: Literal["centroid", "duration_weighted_centroid"] = (

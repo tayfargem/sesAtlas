@@ -76,15 +76,22 @@ superseded by source-file playback), the frontend dead-CSS residual (was Phase 2
 
 Decision-gated (owner answers needed before code):
 
-- [ ] Pre-existing dead code (extends the TODO item "Decide the fate of the pre-existing
-      dead code" with this audit's findings): `supports_streaming` on `TurkishSTTEngine` and
-      `TurkishTTSEngine`, `TelephonyLiveStreamHandler.window_path`, `TwoSpeakerMetrics`,
-      `get_active_references` and `get_enrollment_run` (test-only repository lookups).
-- [ ] `embedding.l2_normalize`, `embedding.batch_size`, `faiss.use_gpu`: set in `base.yaml`,
-  editable in the advanced form, read by nothing. Wire them in or remove field + YAML key
-  (removal is a breaking config change; StrictModel rejects unknown keys).
-- [ ] `sa_speaker/cohort.py` (S-norm) is entirely test-only: integrate into matching or delete
-  module + test.
+- [x] Pre-existing dead code — resolved in 0.114.3 with the owner's sanction
+  ("resolve all"). Removed: `sa_stt/types.py` (a pure re-export module with no
+  importers), `_top_indices`, `HUMAN_TAG`/`ROBOT_TAG`, `supports_streaming` on both
+  engine ABCs, `TelephonyLiveStreamHandler.window_path`, the `TwoSpeakerMetrics`
+  dataclass (the module's functions are alive; the dataclass had no users), the
+  test-only `get_active_references`/`get_enrollment_run` repository lookups,
+  `sa_speaker/cohort.py` (S-norm was never wired into matching; deleted with its
+  test), the legacy `float` union and `threshold` kwarg on `SpeakerVerifier`, and
+  the `embedding.l2_normalize` config field (set in `base.yaml`, read by nothing —
+  removed from both; a custom profile that still sets it now gets a StrictModel
+  error naming the key). Two audit claims did not survive re-verification and were
+  **not** acted on: `embedding.batch_size` is wired through the embedder factory,
+  and `faiss.use_gpu` is read by `_maybe_to_gpu`/`_maybe_to_cpu`. "Unreachable
+  guards": none identified on re-verification beyond deliberate defensive branches
+  that carry `pragma: no cover` and a reason; likely already removed in the 0.111.x
+  series.
 
 Not gated:
 

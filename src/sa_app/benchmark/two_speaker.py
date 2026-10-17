@@ -2,27 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-
 import numpy as np
 
 from sa_core.types import DiarizedSegment
-
-
-@dataclass
-class TwoSpeakerMetrics:
-    total_recordings: int = 0
-    correct_speaker_count: int = 0
-    speaker_count_accuracy: float = 0.0
-    second_speaker_detected: int = 0
-    second_speaker_expected: int = 0
-    second_speaker_recall: float = 0.0
-    top1_correct: int = 0
-    top1_accuracy: float = 0.0
-    decisions: dict[str, int] = field(default_factory=dict)
-    average_latency_ms: float = 0.0
-    latency_p50_ms: float = 0.0
-    latency_p95_ms: float = 0.0
 
 
 def evaluate_speaker_counts(

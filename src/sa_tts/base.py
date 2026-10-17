@@ -27,7 +27,3 @@ class TurkishTTSEngine(ABC):
     @abstractmethod
     def synthesize(self, text: str, destination: Path) -> SynthesisResult:
         """Write one WAV to ``destination`` and describe what was produced."""
-
-    @property
-    def supports_streaming(self) -> bool:
-        return False

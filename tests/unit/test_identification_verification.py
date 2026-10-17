@@ -1,7 +1,7 @@
 import numpy as np
 
 from sa_core.types import SpeechSegment
-from sa_speaker.config import IdentificationConfig
+from sa_speaker.config import IdentificationConfig, VerificationConfig
 from sa_speaker.identification import SpeakerIdentifier, SpeakerVerifier
 from sa_speaker.types import (
     SpeakerCandidate,
@@ -123,7 +123,7 @@ def _profile() -> SpeakerProfile:
 
 
 def test_verification_accepts_at_threshold():
-    verifier = SpeakerVerifier(threshold=1.0)
+    verifier = SpeakerVerifier(VerificationConfig(similarity_threshold=1.0))
 
     result = verifier.verify("A", np.array([1.0, 0.0], dtype=np.float32), _profile())
 
@@ -132,7 +132,7 @@ def test_verification_accepts_at_threshold():
 
 
 def test_verification_rejects_below_threshold():
-    verifier = SpeakerVerifier(threshold=0.5)
+    verifier = SpeakerVerifier(VerificationConfig(similarity_threshold=0.5))
 
     result = verifier.verify("A", np.array([0.0, 1.0], dtype=np.float32), _profile())
 

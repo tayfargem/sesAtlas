@@ -100,11 +100,6 @@ class TelephonyLiveStreamHandler:
         )
         return AudioData(samples, self.sample_rate)
 
-    def window_path(self, pcm: bytes) -> Path:
-        if not pcm:
-            raise InvalidAudioError("Emotion window is empty")
-        return self._write_wav(pcm)
-
     def process(self, pipeline: "SpeakerEngine", metric: str | None = None):
         if not self._pcm:
             raise InvalidAudioError("No PCM audio has been received")
