@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from config_factory import updated
 
 from sa_app.benchmark import comparison
 from sa_app.config.assembly import ApplicationConfig
@@ -26,7 +27,7 @@ def test_compare_models_cleans_temporary_files_when_runtime_creation_fails(tmp_p
         lambda config: (_ for _ in ()).throw(RuntimeError("runtime unavailable")),
     )
     config = ApplicationConfig()
-    config.benchmark.models = ["fake_deterministic"]
+    config = updated(config, benchmark={"models": ["fake_deterministic"]})
 
     with pytest.raises(RuntimeError, match="runtime unavailable"):
         comparison.compare_models(config, enrollment, test)

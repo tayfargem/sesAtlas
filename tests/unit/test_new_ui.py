@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlparse
 
 import numpy as np
 import soundfile as sf
+from config_factory import updated
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
@@ -415,8 +416,9 @@ def test_enrollment_result_rows_play_linked_references(
     dataset = tmp_path / "enroll-dataset"
     (dataset / "alice").mkdir(parents=True)
     tone_factory("alice.wav", 300, duration=1.0).replace(dataset / "alice" / "call.wav")
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = updated(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
 
     with TestClient(create_app(demo_config)) as client:
         added = client.post(
@@ -586,7 +588,7 @@ def test_source_browser_lists_files_and_shows_navigation(demo_config, tmp_path):
     root = tmp_path / "kayitlar"
     (root / "sub").mkdir(parents=True)
     (root / "notes.txt").write_text("x", encoding="utf-8")
-    demo_config.api.allowed_data_roots = [root]
+    demo_config = updated(demo_config, api={"allowed_data_roots": [root]})
 
     with TestClient(create_app(demo_config)) as client:
         partial = client.get(
@@ -1899,8 +1901,9 @@ def test_match_result_table_renders_play_buttons_for_both_sides(
     dataset = tmp_path / "match-dataset"
     (dataset / "alice").mkdir(parents=True)
     tone_factory("alice.wav", 300, duration=1.0).replace(dataset / "alice" / "call.wav")
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = updated(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
 
     app = create_app(demo_config)
     with TestClient(app) as client:

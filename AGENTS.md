@@ -42,9 +42,12 @@ from disk. Preserve unrelated user changes.
   dependency rule appears, add a case there instead of only writing it down here.
 - Put user-selectable behavior in typed configuration; avoid hard-coded paths and model IDs.
 - Use `pathlib.Path`, type every public signature, and avoid mutable global state.
-- An assembled configuration is immutable in-process: never mutate the shared service tree
-  at runtime. The existing `state.apply` mutation is tracked debt; add no new mutation paths.
-  Operator-saved settings (`.gui-local.json`) are a separate, deliberate persistence path.
+- An assembled configuration is immutable in-process: `StrictModel` is frozen, so a
+  settings tree can never be written to after validation. `state.apply` swaps whole
+  trees atomically and adopts the runtime's effective tree (calibrated thresholds,
+  propagated saturation); build variants with `overlay_config`/`model_copy`, never by
+  assignment. Operator-saved settings (`.gui-local.json`) are a separate, deliberate
+  persistence path.
 - Shared module-level caches must be thread-safe from birth (`threading.Lock` or
   `functools.lru_cache`); the API process serves requests on multiple threads.
 - Heavy local inference runs in the supervised child process (`api.inference_executor`),

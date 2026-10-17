@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock
 
 import pytest
+from config_factory import updated
 from pydantic import ValidationError
 
 from sa_app.config.assembly import ApplicationConfig
@@ -82,7 +83,7 @@ def test_invalid_enrollment_duration_range_is_rejected():
 def test_search_duration_saturation_follows_enrollment_setting(demo_config):
     from sa_app.orchestration.services import create_services
 
-    demo_config.enrollment.duration_saturation_seconds = 6.5
+    demo_config = updated(demo_config, enrollment={"duration_saturation_seconds": 6.5})
     services = create_services(demo_config)
     try:
         assert services.config.search.duration_saturation_seconds == pytest.approx(6.5)

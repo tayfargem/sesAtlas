@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
+from config_factory import updated
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
@@ -243,8 +244,7 @@ def _enrolled_client(config, tmp_path: Path) -> TestClient:
     reference rows: in the demo fixture's ``centroid`` mode a speaker keeps a
     profile and no references at all, so there would be nothing to show.
     """
-    settings = config.model_copy(deep=True)
-    settings.enrollment.aggregation = "multi_reference"
+    settings = updated(config, enrollment={"aggregation": "multi_reference"})
     source_root = tmp_path / "recordings"
     _write_tone(source_root / "alice" / "sample.wav")
     client = TestClient(create_app(settings))

@@ -14,12 +14,18 @@ def test_model_change_rebuilds_incompatible_search_index(monkeypatch):
     original = ApplicationConfig.model_validate(
         {"embedding": {"provider": "redimnet2", "model": "b2", "device": "cpu"}}
     )
-    updated = original.model_copy(deep=True)
-    updated.embedding.provider = "campplus"
-    updated.embedding.model = "campplus_cn_common"
+    updated = original.model_copy(
+        update={
+            "embedding": original.embedding.model_copy(
+                update={"provider": "campplus", "model": "campplus_cn_common"}
+            )
+        }
+    )
 
     previous = SimpleNamespace(close=Mock(), embedder=SimpleNamespace(model_key="redimnet2_b2"))
-    replacement = SimpleNamespace(close=Mock(), embedder=SimpleNamespace(model_key="campplus"))
+    replacement = SimpleNamespace(
+        close=Mock(), embedder=SimpleNamespace(model_key="campplus"), config=updated
+    )
     calls: list[bool] = []
 
     def fake_create_services(config, *, rebuild_search_index_on_mismatch=False):
@@ -35,6 +41,8 @@ def test_model_change_rebuilds_incompatible_search_index(monkeypatch):
     assert calls == [True]
     previous.close.assert_called_once_with()
     assert state.services is replacement
+    # The state adopts the replacement's effective tree (the one the runtime
+    # actually runs with), not the submitted object.
     assert state.config is updated
 
 
@@ -42,9 +50,16 @@ def test_non_model_config_change_keeps_strict_index_policy(monkeypatch):
     original = ApplicationConfig.model_validate(
         {"embedding": {"provider": "campplus", "model": "campplus_cn_common"}}
     )
-    updated = original.model_copy(deep=True)
-    updated.identification.similarity_threshold = 0.8
-    replacement = SimpleNamespace(close=Mock(), embedder=SimpleNamespace(model_key="campplus"))
+    updated = original.model_copy(
+        update={
+            "identification": original.identification.model_copy(
+                update={"similarity_threshold": 0.8}
+            )
+        }
+    )
+    replacement = SimpleNamespace(
+        close=Mock(), embedder=SimpleNamespace(model_key="campplus"), config=updated
+    )
     calls: list[bool] = []
 
     def fake_create_services(config, *, rebuild_search_index_on_mismatch=False):
@@ -62,7 +77,9 @@ def test_apply_defers_close_until_active_lease_finishes(monkeypatch):
     original = ApplicationConfig()
     updated = original.model_copy(deep=True)
     previous = SimpleNamespace(close=Mock(), embedder=SimpleNamespace(model_key="campplus"))
-    replacement = SimpleNamespace(close=Mock(), embedder=SimpleNamespace(model_key="campplus"))
+    replacement = SimpleNamespace(
+        close=Mock(), embedder=SimpleNamespace(model_key="campplus"), config=updated
+    )
     monkeypatch.setattr(api_module, "create_services", lambda *args, **kwargs: replacement)
     state = ServiceState(original)
     state.services = previous
@@ -78,7 +95,7 @@ def test_apply_defers_close_until_active_lease_finishes(monkeypatch):
 def test_get_records_failure_and_raises_then_recovers(monkeypatch):
     state = ServiceState(ApplicationConfig())
     attempts: list[int] = []
-    sentinel = SimpleNamespace(close=Mock())
+    sentinel = SimpleNamespace(close=Mock(), config=ApplicationConfig())
 
     def flaky(config, **kwargs):  # type: ignore[no-untyped-def]
         attempts.append(1)
@@ -121,7 +138,9 @@ def test_lease_registers_before_apply_can_close_the_runtime(monkeypatch):
     original = ApplicationConfig()
     updated = original.model_copy(deep=True)
     previous = SimpleNamespace(close=Mock(), embedder=SimpleNamespace(model_key="k"))
-    replacement = SimpleNamespace(close=Mock(), embedder=SimpleNamespace(model_key="k"))
+    replacement = SimpleNamespace(
+        close=Mock(), embedder=SimpleNamespace(model_key="k"), config=updated
+    )
     monkeypatch.setattr(api_module, "create_services", lambda *args, **kwargs: replacement)
     state = ServiceState(original)
     state.services = previous

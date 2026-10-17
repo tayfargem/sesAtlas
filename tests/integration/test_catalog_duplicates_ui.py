@@ -13,13 +13,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
+from sa_app.config.assembly import overlay_config
 
 
 @pytest.fixture
 def duplicated_catalog(demo_config, tone_factory):
     """Two speakers enrolled from the same audio plus an unrelated third."""
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     app = create_app(demo_config)
 
     with TestClient(app) as client:
@@ -98,9 +100,11 @@ def test_the_default_filter_hides_weaker_matches_until_the_bar_is_lowered(
     The filter removes rows rather than merely unticking them, which is what makes
     select-all mean "everything I am looking at".
     """
-    demo_config.speaker_management.suggestion_score_threshold = 0.1
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config,
+        speaker_management={"suggestion_score_threshold": 0.1},
+        enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1},
+    )
     with TestClient(create_app(demo_config)) as client:
         for speaker_id, frequency in (("A", 300), ("C", 990)):
             wav = tone_factory(f"{speaker_id}.wav", frequency, duration=1.0)
@@ -138,9 +142,11 @@ def test_the_default_filter_hides_weaker_matches_until_the_bar_is_lowered(
 
 def test_matching_rows_appear_while_weaker_ones_stay_filtered(demo_config, tone_factory) -> None:
     """A mixed catalog shows the strong pair and counts the one it is holding back."""
-    demo_config.speaker_management.suggestion_score_threshold = 0.1
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config,
+        speaker_management={"suggestion_score_threshold": 0.1},
+        enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1},
+    )
     with TestClient(create_app(demo_config)) as client:
         for speaker_id, frequency in (("A", 300), ("B", 300), ("C", 990)):
             wav = tone_factory(f"{speaker_id}.wav", frequency, duration=1.0)
@@ -191,8 +197,9 @@ def test_merging_the_selected_match_absorbs_the_other_speaker(duplicated_catalog
 
 def test_overlapping_selected_matches_merge_as_one_group(demo_config, tone_factory) -> None:
     """A~B and B~C are one component; merging them separately would delete B twice."""
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     with TestClient(create_app(demo_config)) as client:
         for speaker_id in ("A", "B", "C"):
             wav = tone_factory(f"{speaker_id}.wav", 300, duration=1.0)
@@ -245,8 +252,9 @@ def test_linked_reference_audio_is_playable(
         tone_factory(f"{speaker_id}.wav", 300, duration=1.0).replace(
             dataset / speaker_id / "call.wav"
         )
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     with TestClient(create_app(demo_config)) as client:
         added = client.post(
             "/v1/data-sources",
@@ -290,10 +298,11 @@ def test_linked_reference_playback_seeks_the_cropped_window(
         tone_factory(f"{speaker_id}.wav", 300, duration=2.0).replace(
             dataset / speaker_id / "call.wav"
         )
-    demo_config.audio.analysis_window_origin = "tail"
-    demo_config.audio.analysis_window_seconds = 1.0
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config,
+        audio={"analysis_window_origin": "tail", "analysis_window_seconds": 1.0},
+        enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1},
+    )
     with TestClient(create_app(demo_config)) as client:
         added = client.post(
             "/v1/data-sources",
@@ -320,8 +329,9 @@ def test_audio_without_a_linked_source_is_stated_rather_than_offered(
     demo_config, tone_factory
 ) -> None:
     """An upload leaves no file to link, so the row must say so."""
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     with TestClient(create_app(demo_config)) as client:
         for speaker_id in ("A", "B"):
             wav = tone_factory(f"{speaker_id}.wav", 300, duration=1.0)
@@ -349,8 +359,9 @@ def test_merged_speakers_references_still_play(
         tone_factory(f"{speaker_id}.wav", frequency, duration=1.0).replace(
             dataset / speaker_id / "call.wav"
         )
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     with TestClient(create_app(demo_config)) as client:
         added = client.post(
             "/v1/data-sources",
@@ -393,9 +404,11 @@ def test_auto_merge_clears_every_cluster(duplicated_catalog) -> None:
 
 
 def test_merging_is_refused_when_detection_is_disabled(demo_config, tone_factory) -> None:
-    demo_config.speaker_management.dedup_enabled = False
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config,
+        speaker_management={"dedup_enabled": False},
+        enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1},
+    )
     with TestClient(create_app(demo_config)) as client:
         wav = tone_factory("only.wav", 300, duration=1.0)
         client.post(

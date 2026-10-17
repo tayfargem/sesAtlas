@@ -15,6 +15,7 @@ from importlib.resources import files
 from pathlib import Path
 
 import pytest
+from config_factory import updated
 
 from sa_app.api.routers.ui import _ANALYSIS_OPERATIONS, _NAV_ITEMS
 from sa_app.ui.i18n import CATALOG, DEFAULT_LOCALE, LOCALES
@@ -131,8 +132,9 @@ def test_locale_route_refuses_offsite_redirects(tmp_path: Path) -> None:
         root / "config" / "base.yaml",
         ["app.device=cpu", "embedding.provider=fake", "embedding.model=deterministic"],
     )
-    config.paths.database = tmp_path / "speakers.db"
-    config.paths.index = tmp_path / "speakers.faiss"
+    config = updated(
+        config, paths={"database": tmp_path / "speakers.db", "index": tmp_path / "speakers.faiss"}
+    )
     with TestClient(create_app(config)) as client:
         response = client.get(
             "/ui/lang/en", params={"next": "https://example.com/evil"}, follow_redirects=False

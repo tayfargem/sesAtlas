@@ -2,6 +2,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from config_factory import updated
 
 from sa_app.config.assembly import ApplicationConfig
 from sa_app.orchestration import create_emotion_service
@@ -62,7 +63,7 @@ def test_emotion_config_rejects_invalid_window_relationships():
 
 
 def test_fake_emotion_service_analyzes_stereo_tracks(demo_config, tone_factory):
-    demo_config.audio.channel_mode = "split_channels"
+    demo_config = updated(demo_config, audio={"channel_mode": "split_channels"})
     path = tone_factory("stereo.wav", 440, duration=0.5, stereo=True)
     result = create_emotion_service(demo_config).analyze_audio(path)
 
@@ -73,7 +74,7 @@ def test_fake_emotion_service_analyzes_stereo_tracks(demo_config, tone_factory):
 
 
 def test_short_speech_is_reported_without_model_inference(demo_config, tone_factory):
-    demo_config.emotion.min_speech_seconds = 1.0
+    demo_config = updated(demo_config, emotion={"min_speech_seconds": 1.0})
     path = tone_factory("short.wav", 440, duration=0.2)
     result = create_emotion_service(demo_config).analyze_audio(path)
 
@@ -89,7 +90,7 @@ def test_emotion2vec_is_lazy_and_reports_missing_local_model(tmp_path: Path):
 
 
 def test_fake_emotion_service_analyzes_in_memory_audio_data(demo_config):
-    demo_config.audio.channel_mode = "split_channels"
+    demo_config = updated(demo_config, audio={"channel_mode": "split_channels"})
     from sa_core.types import AudioData
 
     audio_data = AudioData(

@@ -24,6 +24,8 @@ pytest.importorskip("playwright.sync_api")
 
 from playwright.sync_api import sync_playwright  # noqa: E402
 
+from sa_app.config.assembly import overlay_config
+
 
 def _free_port() -> int:
     with socket.socket() as sock:
@@ -87,7 +89,7 @@ def live_server_with_stt(demo_config, tmp_path) -> Iterator[str]:
     """A server whose transcription service returns a deterministic stub result."""
     from sa_stt import TranscriptionService
 
-    demo_config.stt.enabled = True
+    demo_config = overlay_config(demo_config, stt={"enabled": True})
 
     def configure(app: Any) -> None:
         app.state.service_state.get().transcription = TranscriptionService(
@@ -100,8 +102,7 @@ def live_server_with_stt(demo_config, tmp_path) -> Iterator[str]:
 @pytest.fixture
 def live_server_emotion(demo_config) -> Iterator[str]:
     """A server with the deterministic fake emotion provider enabled."""
-    demo_config.emotion.enabled = True
-    demo_config.emotion.provider = "fake"
+    demo_config = overlay_config(demo_config, emotion={"enabled": True, "provider": "fake"})
     yield from _serve(demo_config)
 
 
@@ -116,8 +117,9 @@ def live_server_duplicates(monkeypatch, tmp_path, demo_config, tone_factory) -> 
         tone_factory(f"{speaker_id}.wav", 300, duration=1.0).replace(
             dataset / speaker_id / "call.wav"
         )
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
 
     # Enroll against the same configuration the server will serve, so the
     # catalog it renders is the one seeded here.

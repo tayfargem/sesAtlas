@@ -11,7 +11,7 @@ defaults, same validation, same fingerprint.
 """
 
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, model_validator
 
@@ -165,3 +165,21 @@ class ApplicationConfig(StrictModel):
                 "audio.target_sample_rate must be 8000 or 16000 when vad.provider is silero"
             )
         return self
+
+
+def overlay_config(config: ApplicationConfig, **sections: dict[str, Any]) -> ApplicationConfig:
+    """Derive ``config`` with per-section field overlays, immutably.
+
+    The trees are frozen, so a variant — a benchmark profile, a test fixture, a
+    smoke-run configuration — is built as an overlay instead of assignments
+    into a tree someone else may hold. One level deep: nested rewrites (metric
+    profile dictionaries) stay explicit at their call sites.
+
+        overlay_config(base, search={"backend": "numpy"}, api={"auth_required": True})
+    """
+    return config.model_copy(
+        update={
+            name: getattr(config, name).model_copy(update=update)
+            for name, update in sections.items()
+        }
+    )

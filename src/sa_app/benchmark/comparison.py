@@ -10,24 +10,22 @@ from .runner import run_benchmark
 from .store import save_benchmark_run
 
 
-def _select_model(config: ApplicationConfig, key: str) -> None:
+def _select_model(config: ApplicationConfig, key: str) -> ApplicationConfig:
+    """Derive the benchmark config for one model key as an immutable copy."""
     if key.startswith("redimnet2_"):
-        config.embedding.provider = "redimnet2"
-        config.embedding.model = key.removeprefix("redimnet2_")
+        update = {"provider": "redimnet2", "model": key.removeprefix("redimnet2_")}
     elif key == "campplus":
-        config.embedding.provider = "campplus"
         # Canonical variant name; the embedder resolves it to the snapshot
         # folder scripts/download_models.py creates (see the model table in
         # docs/architecture/configuration.md).
-        config.embedding.model = "3dspeaker_16k"
+        update = {"provider": "campplus", "model": "3dspeaker_16k"}
     elif key == "ecapa":
-        config.embedding.provider = "ecapa"
-        config.embedding.model = "speechbrain_voxceleb"
+        update = {"provider": "ecapa", "model": "speechbrain_voxceleb"}
     elif key == "fake_deterministic":
-        config.embedding.provider = "fake"
-        config.embedding.model = "deterministic"
+        update = {"provider": "fake", "model": "deterministic"}
     else:
         raise ValueError(f"Unsupported benchmark model key: {key}")
+    return config.model_copy(update={"embedding": config.embedding.model_copy(update=update)})
 
 
 def compare_models(
@@ -45,11 +43,18 @@ def compare_models(
     with tempfile.TemporaryDirectory(prefix="speaker-benchmark-") as temporary:
         root = Path(temporary)
         for key in base_config.benchmark.models:
-            config = base_config.model_copy(deep=True)
-            _select_model(config, key)
-            config.paths.database = root / key / "speakers.db"
-            config.paths.index = root / key / "speakers.faiss"
-            config.paths.enrollment = root / key / "enrollment"
+            config = _select_model(base_config, key)
+            config = config.model_copy(
+                update={
+                    "paths": config.paths.model_copy(
+                        update={
+                            "database": root / key / "speakers.db",
+                            "index": root / key / "speakers.faiss",
+                            "enrollment": root / key / "enrollment",
+                        }
+                    )
+                }
+            )
             runtime = create_services(config)
             try:
                 for speaker_id, files in grouped.items():

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from config_factory import updated
 
 import sa_speaker.speaker_engine as engine_module
 from sa_core.audio import slice_samples
@@ -137,7 +138,7 @@ def test_no_speech_preserves_vad_diagnostics(demo_config):
 
 
 def test_segments_below_embedding_minimum_are_not_embedded(demo_config):
-    demo_config.embedding.min_segment_seconds = 1.0
+    demo_config = updated(demo_config, embedding={"min_segment_seconds": 1.0})
     pipeline = _pipeline(demo_config, _Vad([]), _Diarizer())
     stream = AudioStream("mono", np.zeros(1600, dtype=np.float32), 16000)
 
@@ -150,8 +151,9 @@ def test_segments_below_embedding_minimum_are_not_embedded(demo_config):
 
 
 def test_stereo_processing_bypasses_diarization(demo_config, monkeypatch):
-    demo_config.diarization.enabled = True
-    demo_config.embedding.min_segment_seconds = 0.01
+    demo_config = updated(
+        demo_config, diarization={"enabled": True}, embedding={"min_segment_seconds": 0.01}
+    )
     samples = np.ones((2, 1600), dtype=np.float32)
     monkeypatch.setattr(
         engine_module,
@@ -205,9 +207,11 @@ def test_pipeline_load_preprocesses_with_inference_scope(demo_config, monkeypatc
 
 
 def test_diarization_cap_falls_back_to_vad_and_warns(demo_config, monkeypatch):
-    demo_config.diarization.enabled = True
-    demo_config.diarization.max_stream_seconds = 0.5
-    demo_config.embedding.min_segment_seconds = 0.01
+    demo_config = updated(
+        demo_config,
+        diarization={"enabled": True, "max_stream_seconds": 0.5},
+        embedding={"min_segment_seconds": 0.01},
+    )
     samples = np.ones((1, 16000), dtype=np.float32)
     monkeypatch.setattr(
         engine_module, "load_audio", lambda path: AudioData(samples=samples, sample_rate=16000)
@@ -229,9 +233,11 @@ def test_diarization_cap_falls_back_to_vad_and_warns(demo_config, monkeypatch):
 
 
 def test_diarization_runs_when_stream_within_cap(demo_config, monkeypatch):
-    demo_config.diarization.enabled = True
-    demo_config.diarization.max_stream_seconds = 5.0
-    demo_config.embedding.min_segment_seconds = 0.01
+    demo_config = updated(
+        demo_config,
+        diarization={"enabled": True, "max_stream_seconds": 5.0},
+        embedding={"min_segment_seconds": 0.01},
+    )
     samples = np.ones((1, 16000), dtype=np.float32)
     monkeypatch.setattr(
         engine_module, "load_audio", lambda path: AudioData(samples=samples, sample_rate=16000)

@@ -11,6 +11,7 @@ resolves.
 """
 
 from dataclasses import dataclass
+from typing import cast
 
 from sa_app.config.assembly import ApplicationConfig
 from sa_app.orchestration import create_emotion_service
@@ -57,7 +58,13 @@ def create_services(
             "enrollment service"
         )
     return ApplicationServices(
-        config=config,
+        # The engine's tree, not the caller's: create_speaker_engine derives
+        # the effective settings (calibrated thresholds, the saturation the
+        # search stage inherits from enrollment) as a new immutable tree, and
+        # the runtime must carry exactly what it runs with. The derivation
+        # preserves the concrete type; the engine's protocol-typed attribute
+        # just cannot express it.
+        config=cast(ApplicationConfig, engine.config),
         repository=engine.repository,
         embedder=engine.embedder,
         search=engine.search,

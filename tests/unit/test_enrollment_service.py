@@ -583,7 +583,7 @@ def test_with_audio_config_rebuilds_registration_preprocessor_when_split_enabled
     audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
     stream = AudioStream("mono", audio.samples[0], 16000)
     config = _enrollment_config()
-    config.register_recordings_split = True
+    config = config.model_copy(update={"register_recordings_split": True})
     service, _, _ = _build_service(tmp_path, config, [stream], [SpeechSegment(0.0, 0.1)])
 
     clone = service.with_audio_config(demo_config.audio)
@@ -596,9 +596,13 @@ def test_with_audio_config_keeps_hard_filter_fold_precedence(demo_config, tmp_pa
     audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
     stream = AudioStream("mono", audio.samples[0], 16000)
     config = _enrollment_config()
-    config.hard_filtering = True
-    config.hard_filter_min_seconds = 9.0
-    config.hard_filter_tail_seconds = 4.0
+    config = config.model_copy(
+        update={
+            "hard_filtering": True,
+            "hard_filter_min_seconds": 9.0,
+            "hard_filter_tail_seconds": 4.0,
+        }
+    )
     service, _, _ = _build_service(tmp_path, config, [stream], [SpeechSegment(0.0, 0.1)])
 
     # A quick set below the global floor must not weaken the hard filter.

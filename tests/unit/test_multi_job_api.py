@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 
+from config_factory import updated
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
@@ -88,7 +89,7 @@ def test_job_limit_and_catalog_busy_error_mapping(demo_config):
 
 def test_one_shot_cap_refuses_a_new_analysis_with_429(demo_config):
     config = demo_config.model_copy(deep=True)
-    config.api.max_concurrent_jobs = 1
+    config = updated(config, api={"max_concurrent_jobs": 1})
     app = create_app(config)
     with TestClient(app) as client:
         manager = app.state.job_manager
@@ -105,7 +106,7 @@ def test_one_shot_cap_refuses_a_new_analysis_with_429(demo_config):
 
 def test_merge_refused_while_benchmark_runs(demo_config):
     config = demo_config.model_copy(deep=True)
-    config.api.catalog_maintenance_timeout_seconds = 0.2
+    config = updated(config, api={"catalog_maintenance_timeout_seconds": 0.2})
     app = create_app(config)
     with TestClient(app) as client:
         manager = app.state.job_manager

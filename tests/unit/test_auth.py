@@ -7,6 +7,8 @@ decodes headers as latin-1, so the check itself must tolerate them.
 
 from types import SimpleNamespace
 
+from config_factory import updated
+
 from sa_app.api.auth import bearer_authorized, bearer_from_authorization
 
 
@@ -57,9 +59,10 @@ def test_failed_auth_is_rate_limited(demo_config, monkeypatch):
     from sa_app.api.app import create_app
 
     monkeypatch.setenv("SESATLAS_API_TOKEN", "secret-token")
-    demo_config.api.auth_required = True
-    demo_config.api.rate_limit_requests = 3
-    demo_config.api.rate_limit_window_seconds = 60.0
+    demo_config = updated(
+        demo_config,
+        api={"auth_required": True, "rate_limit_requests": 3, "rate_limit_window_seconds": 60.0},
+    )
     with TestClient(create_app(demo_config)) as client:
         statuses = [
             client.get("/ui/workspace", headers={"Authorization": "Bearer wrong"}).status_code

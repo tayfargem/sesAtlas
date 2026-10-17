@@ -7,7 +7,6 @@ When an item is done, remove it in the same commit.
 - [ ] Route the enrollment endpoints (`/v1/enrollment`, `/v1/enrollment/recording`, GSM,
       WS emotion, `/v1/stream`) through the inference executor so a native crash cannot
       take down the API worker.
-- [ ] Stop mutating the shared configuration at the composition root (`state.apply`).
 - [ ] Execute the GUI/implementation refinement plan's remaining phases — [refinement-gui-dedup.md](refinement-gui-dedup.md).
 
 ## Decision-gated

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
+from config_factory import updated
 from fastapi.testclient import TestClient
 
 import sa_app.api.routers.enrollment as enrollment_router
@@ -44,7 +45,7 @@ def test_enrollment_cleans_uploads_when_a_later_file_is_rejected(demo_config, mo
         return path
 
     monkeypatch.setattr(enrollment_router, "save_upload", tracking_save)
-    demo_config.api.max_upload_bytes = len(good)
+    demo_config = updated(demo_config, api={"max_upload_bytes": len(good)})
 
     with TestClient(create_app(demo_config)) as client:
         response = client.post(
