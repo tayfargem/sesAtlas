@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from sa_app import __version__
+from sa_app.audio_import import sweep_imports
 from sa_app.config import ApplicationConfig, load_config
 from sa_app.data_sources import (
     DataSourceRegistry,
@@ -37,6 +38,7 @@ from .rate_limit import RateLimiter
 from .routers.analysis import router as analysis_router
 from .routers.audit import router as audit_router
 from .routers.enrollment import router as enrollment_router
+from .routers.imports import router as imports_router
 from .routers.playback import router as playback_router
 from .routers.sources import router as sources_router
 from .routers.speakers import router as speakers_router
@@ -163,6 +165,19 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        # Sweep stale imports on the way up, not on the way down: staging files are
+        # ordinary data on disk, so a container that is recreated rather than
+        # gracefully stopped would otherwise accumulate them forever.
+        try:
+            removed = sweep_imports(
+                selected.paths.imports, retention_hours=selected.api.import_retention_hours
+            )
+            if removed:
+                logger.info(
+                    "import_sweep_removed count=%s root=%s", removed, selected.paths.imports
+                )
+        except OSError as exc:
+            logger.warning("import_sweep_failed root=%s error=%s", selected.paths.imports, exc)
         yield
         job_manager.shutdown()
         playback.sweep()
@@ -249,6 +264,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     application.include_router(enrollment_router)
     application.include_router(analysis_router)
     application.include_router(audit_router)
+    application.include_router(imports_router)
     register_handlers(application)
 
     @application.middleware("http")

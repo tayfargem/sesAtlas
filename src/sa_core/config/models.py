@@ -47,6 +47,10 @@ class PathsConfig(StrictModel):
     # Append-only JSONL trail of identity decisions (who matched whom, when,
     # with which score and threshold); see sa_app/api/decision_audit.py.
     decision_audit: Path = Path("data/audit/decisions.jsonl")
+    # Staging area for imported files (browser upload or fetched URL). Registered
+    # as a folder data source so imported audio is analysable through the ordinary
+    # source pipeline; see sa_app/audio_import.py.
+    imports: Path = Path("data/imports")
 
 
 class AudioConfig(StrictModel):
@@ -59,6 +63,10 @@ class AudioConfig(StrictModel):
     analysis_window_seconds: float | None = Field(None, ge=0)
     mono_merge: Literal["mean", "energy_select"] = "mean"
     merge_window_seconds: float = Field(1.0, gt=0)
+    # How an imported file the analysis path cannot read is normalised. libsndfile
+    # covers WAV/FLAC/MP3/OGG but not AAC-in-MP4 or WebM; "ffmpeg" transcodes those
+    # once at import time so the analysis path stays dependency-free.
+    transcoder: Literal["sndfile", "ffmpeg"] = "sndfile"
     # Schema defaults stay permissive (no gates): operational policy lives in
     # config/base.yaml (60s / 3MiB there). Pinned by
     # test_audio_model_defaults_are_conservative.

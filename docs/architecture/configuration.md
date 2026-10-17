@@ -1,6 +1,6 @@
 # Configuration Profiles (shipped yaml layout)
 
-Status verified: 0.111.8 working tree (2026-10-17)
+Status verified: 0.114.0 working tree (2026-10-17)
 
 > **Shipped files:** `config/base.yaml` (full schema), `config/application-docker.yaml`
 > (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`),
@@ -294,6 +294,73 @@ instead of offering an "automatic" choice that would only resolve back to the sa
 A match at 0.84 therefore says nothing on its own: under cosine the bar is 0.7 and the
 match is clear, while under the default hybrid the bar is 0.82 and 0.84 clears it by
 0.02. Confirm the metric and threshold on the result before treating a score as a match.
+
+## Importing audio from outside the data sources
+
+An operator can bring in a file they already have (a browser upload) or one behind a link,
+without first registering a folder for it. Both are **staged** under `paths.imports`
+(default `data/imports`), which is registered as an ordinary folder data source. That is
+the design in one sentence: the inference executor only ever receives a filesystem path,
+and `DataSourceRegistry.resolve_audio` only accepts a relative path inside a registered
+folder, so staging an import as a managed source makes it analysable, enrollable and
+re-runnable with **no new job type and no retention token**.
+
+```yaml
+paths:
+  imports: data/imports           # staging root, registered as a folder data source
+
+api:
+  import_enabled: true             # the import panel on the Analysis screen
+  import_url_enabled: false        # fetching a URL: opt-in, see below
+  import_url_max_duration_seconds: 900.0
+  import_url_timeout_seconds: 120.0
+  import_retention_hours: 72.0     # 0 keeps every staged import
+  import_requires_allowed_root: true
+
+audio:
+  transcoder: sndfile              # sndfile | ffmpeg
+```
+
+**An import is staged, not analysed.** The response (and the UI redirect) names the
+`sourceId` / `relativePath` pair the Analysis screen already accepts, so the operation,
+metric and speaker controls stay the single path into a run and the run is recorded like
+any other. A rejected import re-renders the Analysis screen with a named error rather
+than dropping the operator somewhere else.
+
+### `audio.transcoder` — why an import can need transcoding
+
+The analysis path decodes with libsndfile alone, which covers WAV, FLAC, MP3 and
+OGG/Vorbis/Opus. It does **not** cover AAC-in-MP4 (`.m4a`, the iPhone default) or WebM.
+An import in one of those containers is normalised **once, at import time**, to FLAC, so
+the hot analysis path stays dependency-free.
+
+| `transcoder` | behaviour |
+| --- | --- |
+| `sndfile` (default) | No transcoding. A file libsndfile cannot read is refused with a message naming `audio.transcoder`. |
+| `ffmpeg` | Transcodes through the `ffmpeg` binary, which must be on `PATH`. |
+
+Selecting `ffmpeg` when the binary is absent raises `ModelUnavailableError` at the point
+of use, not at import time — the same convention as the VAD, diarization and search
+backends. Note this also **fixes `.m4a`**, which has always been in `AUDIO_SUFFIXES` but
+is unreadable by libsndfile: with `transcoder: ffmpeg` such a file now works everywhere,
+not only on import.
+
+### URL import is opt-in and SSRF-screened
+
+`api.import_url_enabled` is **false** by default: fetching a user-supplied URL is a
+server-side request on the operator's behalf. When enabled, `reject_private_url` accepts
+only `http`/`https`, resolves the host and refuses any address that is not globally
+routable — which blocks loopback, RFC1918 private ranges, link-local, and cloud metadata
+endpoints such as `169.254.169.254`. A literal address is checked without a DNS lookup;
+a hostname is checked by its **resolved** address, so DNS rebinding does not bypass it.
+Only a single item is ever fetched: `noplaylist` plus `playlist_items=1` in the
+downloader, and an explicit refusal of playlist/tab extractors, so a channel URL cannot
+fan out into an unbounded import. Size and duration are capped by `api.max_upload_bytes`
+and `api.import_url_max_duration_seconds`, and the size limit is enforced from yt-dlp's
+progress hook so an oversized transfer aborts mid-download rather than after the fact.
+
+`url-import` is an optional extra (`pip install '.[url-import]'`); without it the
+endpoints return an actionable 503 naming both the extra and the setting to turn off.
 
 ## Duplicate speaker detection and merge settings
 

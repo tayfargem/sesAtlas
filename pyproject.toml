@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sesatlas-poc"
-version = "0.113.1"
+version = "0.114.0"
 description = "SesAtlas speaker recognition and voice analysis platform"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
@@ -41,6 +41,7 @@ ser = [
   "modelscope>=1.39,<2", "huggingface-hub>=0.30,<2", "psutil>=6,<8",
 ]
 stt = ["faster-whisper>=1.0,<2"]
+url-import = ["yt-dlp>=2024.8,<2027"]
 stt-wav2vec = [
   "torch>=2.5,<3", "torchaudio>=2.5,<3", "transformers>=4.40,<6",
 ]
@@ -63,6 +64,7 @@ full = [
   "funasr>=1.4.3,<1.5",
   "huggingface-hub>=0.30,<2",
   "faster-whisper>=1.0,<2",
+  "yt-dlp>=2024.8,<2027",
 ]
 
 [project.scripts]
@@ -120,6 +122,6 @@ module = [
   "antalia_mini", "antalia_mini.*",
   "faiss", "faster_whisper.*", "funasr.*", "models_utils", "modelscope.*", "onnxruntime.*", "pyannote.*",
   "psutil", "scipy.*", "sherpa_onnx.*", "silero_vad.*", "soundfile",
-  "speechbrain.*", "torch.*", "torchaudio.*", "transformers.*",
+  "speechbrain.*", "torch.*", "torchaudio.*", "transformers.*", "yt_dlp.*",
 ]
 ignore_missing_imports = true
