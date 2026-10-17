@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.9] - 2026-10-17
+
+- docs: Strip completed tasks from the refinement plan. Every item still carrying a checked box in the Remaining-phases section had already been delivered and recorded in the Already-delivered narrative (dead-code resolution, utility consolidation, source-field and pagination partials, app.js polish); the checked boxes are removed so the plan now lists only open work. The plan file's status stamp is unchanged.
+
 ## [0.116.8] - 2026-10-17
 
 - maint: Freeze the configuration trees and adopt the effective tree immutably. Closes the "stop mutating the shared configuration at the composition root" debt: StrictModel is frozen, so an assembled tree can no longer be written to after validation, and a regression test asserts the ValidationError. The composition root used to derive calibrated thresholds and the search-stage saturation by writing into the shared config object (leaking into every holder, including operator saves); those derivations are now model_copy trees that create_speaker_engine builds, create_services carries, and state.apply/get adopt, keeping the shared view in sync with what the runtime runs with. apply_calibration returns the derived settings instead of mutating in place; benchmark model selection, benchmark overrides and the smoke-run configuration build their variants through overlays (new overlay_config helper in sa_app.config.assembly, shared with the tests). The config-surface Protocols (SpeakerSettings, EmotionSettings, _ApiAuthSettings) declare read-only members to match the frozen models. Full suite (1133 unit tests, integration), ruff, mypy and the coverage gate pass; the pre-existing Playwright strict-mode failure in tests/integration/test_ui_smoke.py::test_identity_gauge_is_server_rendered_without_javascript persists unchanged.

@@ -24,13 +24,11 @@ CHANGELOG.md):
   `src_analysis.size_eyebrow`, `cat.dup.audio_retained`, `cat.apply`, `common.back`,
   `common.name`, `adm.detail`, plus the two the removed jobs column orphaned
   (`jobs.open`, `jobs.view`).
-- The Phase 2 form dedup (0.111.x): `partials/job_detail.html`'s two candidate-row
-  branches collapsed into one loop over a normalized candidate list (a speaker without
-  a candidate list is its own single candidate; the identity-only branch's latent
-  duplicate select id is gone), `partials/source_picker.html` for the source-chooser
-  form shared by the enroll, analyze and source-analysis screens, and
-  `partials/config_summary.html` for the byte-identical active-config card on the
-  admin settings page and the advanced settings form.
+- The Phase 5 app.js polish (0.114.2): one `bindAll()` for the twin
+  `DOMContentLoaded`/`htmx:afterSwap` bind blocks, `initChart` calling `readPayload`
+  instead of re-parsing the payload script tag, and every match-player reset routing
+  through `stopMatchAudio()` with the shared playback-failure warning naming the
+  control that failed.
 - Phase 3 in full (0.111.x): the router micro-helpers (`_request_locale`,
   `_truthy`, `_known_speaker_ids`, `_reference_counts`), `_find_source` /
   `_page_source` folding the source-lookup and usability guards (with
@@ -107,70 +105,16 @@ superseded by source-file playback), the frontend dead-CSS residual (was Phase 2
       `<dl>` — each page keeps the `<section>` open for its own conditional content — so
       an include would split an open tag across files. Only worth extracting if the cards
       are restructured to close before the page-specific parts.
-- [x] Extract the source add/edit field group (2) and the pager nav (2) —
-  `partials/source_fields.html` and `partials/pagination.html`, 0.116.3; both verified
-  content-identical against the previous templates (whitespace-normalised render diff
-  over the add and edit shapes).
-- [ ] The reference-delete button (2, needs a
+- [ ] Extract the source add/edit field group (2), the reference-delete button (2, needs a
   cross-file macro import — the codebase currently uses includes only), the cutoff-effect
   table rows (2), and the select-all button pair (3, same import caveat).
 
 ### Phase 4 — Backend decisions and shared utilities
 
-Decision-gated (owner answers needed before code):
-
-- [x] Pre-existing dead code — resolved in 0.114.3 with the owner's sanction
-  ("resolve all"). Removed: `sa_stt/types.py` (a pure re-export module with no
-  importers), `_top_indices`, `HUMAN_TAG`/`ROBOT_TAG`, `supports_streaming` on both
-  engine ABCs, `TelephonyLiveStreamHandler.window_path`, the `TwoSpeakerMetrics`
-  dataclass (the module's functions are alive; the dataclass had no users), the
-  test-only `get_active_references`/`get_enrollment_run` repository lookups,
-  `sa_speaker/cohort.py` (S-norm was never wired into matching; deleted with its
-  test), the legacy `float` union and `threshold` kwarg on `SpeakerVerifier`, and
-  the `embedding.l2_normalize` config field (set in `base.yaml`, read by nothing —
-  removed from both; a custom profile that still sets it now gets a StrictModel
-  error naming the key). Two audit claims did not survive re-verification and were
-  **not** acted on: `embedding.batch_size` is wired through the embedder factory,
-  and `faiss.use_gpu` is read by `_maybe_to_gpu`/`_maybe_to_cpu`. "Unreachable
-  guards": none identified on re-verification beyond deliberate defensive branches
-  that carry `pragma: no cover` and a reason; likely already removed in the 0.111.x
-  series.
-
 Not gated:
 
-- [x] Consolidate duplicated utilities (0.114.2 + 0.116.4): `_now()` (2) and the chunked
-  file sha256 (2) now live in `sa_core/utils/artifacts.py` (`utc_now_iso`, `file_sha256`),
-  and the STT/TTS `_sweep_expired` verbatim copy is one `sweep_expired_date_folders`. The
-  call sites keep their private names as thin aliases so the diff stays reviewable.
-  0.116.4 finished the list: the run-id/date-folder store creation is
-  `new_run_directory` (both engine stores call it), the recursive audio-file walk (the
-  three enrollment scanners, the CLI and the data-source registry) is
-  `sa_core.audio.iter_audio_files` with one `AUDIO_SUFFIXES` set (the registry's own
-  copy and `batch.AUDIO_EXTENSIONS` are gone), and the folder-name→speaker-id extraction
-  (batch, owner, data-source registry) is `sa_core.utils.speaker_ids.speaker_id_from_folder`.
-  One deliberate behaviour change: a `speaker_pattern` whose optional capture group does
-  not participate now skips that folder — the same semantics owner and the registry
-  already had — instead of aborting the whole batch with a misleading "has no capture
-  group" error; the genuine no-capture-group case is still rejected, once up front.
-  The CLI's `register-recording` now resolves walked paths to absolute ones, matching
-  every enrollment scanner.
 - [ ] `compare_configs` is test-only but already tracked by the TODO item "Surface which
   extraction parameters a config mismatch covers" — fold into that, do not double-plan.
-
-### Phase 5 — app.js polish (`maint`)
-
-Delivered in 0.114.2:
-
-- [x] One `bindAll()` for the twin `DOMContentLoaded`/`htmx:afterSwap` bind blocks. The twin
-  listeners were byte-identical copies, so a binder added to one and forgotten in the other
-  bound only on first load; `test_new_ui.py` used to pin the duplication by counting two
-  `bindSelectToggles();` calls and now asserts one `bindAll` bound to both events.
-- [x] `initChart` calls `readPayload` instead of re-parsing the payload script tag.
-- [x] Every match-player reset routes through `stopMatchAudio()` (the speaker player repeated
-  the bookkeeping inline), and the shared playback-failure warning names the control that
-  failed — "Candidate audio" was wrong for half the buttons. Verified in Chromium by
-  `test_the_merge_list_play_button_plays_the_referenced_recording` (click → playing, click →
-  stopped).
 
 ## Out of scope (recorded, not planned)
 
