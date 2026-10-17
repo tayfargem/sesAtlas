@@ -902,6 +902,54 @@ def test_enroll_and_analyze_explain_a_source_that_is_not_usable(demo_config, tmp
         assert "“Stale recordings” cannot be used right now" in english.text
 
 
+def test_mutations_reject_sources_that_cannot_run_them(demo_config, tmp_path):
+    """The enroll run and the inventory fragment refuse unusable sources.
+
+    A source the operator disabled, an unknown id from a stale form and a
+    deleted source all fail fast on the mutation path — the run never starts
+    and the fragment answers 404 — instead of failing partway through.
+    """
+    source_root = tmp_path / "unusable-recordings"
+    speaker_root = source_root / "alice"
+    speaker_root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate, dtype=np.float32) / sample_rate
+    tone = (0.25 * np.sin(2 * np.pi * 220 * time)).astype(np.float32)
+    sf.write(speaker_root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Disabled recordings", "path": str(source_root), "sourceType": "folder"},
+        )
+        source_id = added.json()["source"]["id"]
+        toggled = client.post(f"/ui/sources/{source_id}/toggle", follow_redirects=False)
+        assert toggled.status_code == 303
+
+        # A disabled source cannot start a registration.
+        disabled = client.post(
+            "/ui/enroll",
+            headers={"HX-Request": "true"},
+            data={"source_id": source_id, "selection": "all"},
+        )
+        assert disabled.status_code == 422
+        assert "Bu kaynak türünde kayıt başlatılamaz." in disabled.text
+
+        # Neither can an unknown id a stale form still carries.
+        unknown = client.post(
+            "/ui/enroll",
+            headers={"HX-Request": "true"},
+            data={"source_id": "deleted-source-id", "selection": "all"},
+        )
+        assert unknown.status_code == 422
+        assert "Bu kaynak türünde kayıt başlatılamaz." in unknown.text
+
+        # The inventory fragment answers 404 for a source that is gone.
+        missing = client.get("/ui/partials/sources/deleted-source-id/inventory")
+        assert missing.status_code == 404
+        assert "Data source was not found" in missing.text
+
+
 def test_select_all_deselect_all_reach_every_selectable_list(demo_config, tmp_path):
     """Bulk selection tools are not a duplicate-report-only feature.
 

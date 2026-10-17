@@ -64,22 +64,40 @@ superseded by source-file playback), the frontend dead-CSS residual (was Phase 2
 
 ### Phase 3 — `ui.py` internal dedup (`maint`, biggest line-count win)
 
-- [ ] `_find_source(request, source_id, *, managed, enabled)` helper for the source-lookup +
-  usability guard repeated at ~11 sites (15 `available_data_sources` callers fold into it).
-- [ ] `_catalog_mutate` wrapper for the lease + `SpeakerNotFoundError` → error-page block
-  repeated at ~10 catalog mutation routes (~90 lines).
 - [x] Small helpers: `_request_locale` (4 identical locale-resolution sites), `_truthy`
       (the `{"1", "true", "yes", "on"}` predicate shared by `_query_flag` and the three
       form-flag sites), `_known_speaker_ids` (2 catalog mutation guards), `_reference_counts`
       (2 sites; the call-site comment moved into the docstring). `_q(request, name)` was
       already covered by the existing `_query_flag`.
-- [ ] Shared speaker payload builders used by both the UI detail page and
-  `api/routers/speakers.py` (the two are near-copies; the 0.106.3 fix was the minimal patch,
-  this is the structural one).
-- [ ] `_workflow_source_context` for the enroll/analyze preamble; unify the three background
-  runners' claim/lease/run/finish skeleton.
-- [ ] Rewrite the module docstring (it still describes the pre-migration specialist pages) and
-  drop the local `database_inventory` re-import.
+- [x] `_find_source(request, source_id, require_managed=, require_enabled=)` for the
+      source-lookup + usability guard: the five workflow mutation/job routes (enroll submit,
+      filters save, filter preview, analyze submit, job re-run's `usable_source`) and the two
+      raw lookups (filter-form region, inventory fragment) fold into it, with
+      `test_mutations_reject_sources_that_cannot_run_them` covering the previously untested
+      rejection branches. `_page_source(request, sources, source_id)` carries the page-GET
+      shape (stored choice or query param, disabled reads as absent, unmanaged passes through
+      so the page can explain itself); the page GETs keep their `sources` list for the
+      unusable-source notice.
+- [x] Shared speaker payload builder: `serialize_profile` in `serializers.py` now owns the
+      per-model profile row used by both the v1 `GET /v1/speakers/{id}` payload
+      (`include_updated_at=True` keeps the public JSON contract) and the UI detail page. The
+      remaining speaker/runs/warnings blocks stay per-surface on purpose: their shapes differ
+      deliberately (presentation-tuned defaults, keys the page does not show, the UI-only
+      centroid-mode profile fallback, the v1-only `includeInactive` gate and fingerprints).
+- [x] Rewrite the module docstring (it described the pre-migration specialist pages) and drop
+      the local `database_inventory` re-import in the inventory fragment.
+- [ ] ~~`_catalog_mutate`~~ — evaluated and declined: the ten catalog mutation routes carry
+      three different exception contracts (SpeakerNotFound→404 only; +ValueError→422;
+      EnrollmentValidationError+SpeakerNotFound→422), mixed sync/async bodies, and
+      single-statement mutations. A wrapper would relocate the try/except lines rather than
+      remove them, and a uniform one would silently change error semantics (ValueError
+      reaching routes without a handler would turn 500 into 422).
+- [ ] ~~`_workflow_source_context` and the background runners' claim/lease/run/finish
+      skeleton~~ — evaluated and declined: the launch side is already unified
+      (`_queue_ui_job` + the per-kind launchers from the 0.104 series), the page preambles
+      differ in their inventory call and everything after it, and the three `_run_ui_*`
+      runners share only a seven-line linear frame — the benchmark runner cannot use a
+      wrapper at all (no lease, early-fail returns, manifest cleanup in its own `finally`).
 
 ### Phase 4 — Backend decisions and shared utilities
 

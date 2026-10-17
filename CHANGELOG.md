@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.111.6] - 2026-10-17
+
+- maint: Fold the source lookups and the shared profile row into helpers. The five workflow mutation routes and the two raw fragment lookups now resolve their source through _find_source, and the page GETs through _page_source, so the managed/enabled usability rules live in one place; a new unit test covers the previously untested rejection branches. serialize_profile in serializers.py owns the per-model profile row for both the v1 payload (updatedAt kept: public JSON contract) and the speaker detail page. The module docstring no longer describes the pre-migration specialist pages and the inventory fragment drops its redundant local import. The plan records why _catalog_mutate and the runner-skeleton unification were evaluated and declined. Phase 3 of the refinement plan is complete. Full suite, lint, mypy and the coverage guard pass.
+
 ## [0.111.5] - 2026-10-17
 
 - docs: Regenerate the coverage report after the router helper extraction. Branch-aware total 85.2% against the 72% floor; the per-file completeness guard passes 3/3. The movement over the previous report reflects the 0.107-0.111 feature series plus the helper extraction, which is line-count neutral.

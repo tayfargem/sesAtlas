@@ -1,9 +1,10 @@
 """Server-rendered operator UI routes.
 
-The original UI modules remain available only for the specialist pages that
-have not yet received their replacement. The primary workspace and source
-workflow are rendered from packaged Jinja templates and use the existing
-application services through ``app.state``.
+Every screen the operator sees is rendered here from packaged Jinja templates,
+against the same application services the v1 JSON routers reach through
+``app.state``. The templates are the single source of truth for markup: each
+page renders fully without JavaScript, and the enhancements in
+``static/app.js`` only re-render or extend what the server already sent.
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ from sa_app.api.job_configs import (
 from sa_app.api.jobs import JobBusyError, JobLimitError
 from sa_app.api.reruns import prepare_api_rerun
 from sa_app.api.runtime import run_inference, with_playback
-from sa_app.api.serializers import serialize, serialize_reference
+from sa_app.api.serializers import serialize, serialize_profile, serialize_reference
 from sa_app.api.source_inventory import available_data_sources, directory_entries
 from sa_app.api.workflows import (
     analyze_data_source_file,
@@ -524,6 +525,49 @@ templates.env.filters["result_summary"] = _result_summary
 def _selected_source(request: Request, sources: list[dict[str, Any]]) -> dict[str, Any] | None:
     source_id = request.query_params.get("source", "").strip()
     return next((source for source in sources if source.get("id") == source_id), None)
+
+
+def _find_source(
+    request: Request,
+    source_id: str | None,
+    *,
+    require_managed: bool = False,
+    require_enabled: bool = False,
+) -> dict[str, Any] | None:
+    """Look up a data source by id, optionally restricted to usable ones.
+
+    Workflow mutations only run on sources the inventory can walk
+    (``require_managed``) and the operator has not disabled
+    (``require_enabled``); for them a source failing either check is
+    indistinguishable from a missing one.
+    """
+    sources = available_data_sources(
+        request.app.state.data_sources, request.app.state.service_state.config
+    )
+    source = next((item for item in sources if str(item.get("id")) == str(source_id or "")), None)
+    if source is None:
+        return None
+    if require_managed and not source.get("managed", True):
+        return None
+    if require_enabled and not source.get("enabled", True):
+        return None
+    return source
+
+
+def _page_source(
+    request: Request, sources: list[dict[str, Any]], source_id: str | None = None
+) -> dict[str, Any] | None:
+    """The source a workflow page shows: its stored choice or the query param.
+
+    Disabled sources read as absent; unmanaged ones pass through so the page
+    can explain why the workflow cannot run on them.
+    """
+    source = next((item for item in sources if str(item.get("id")) == str(source_id or "")), None)
+    if source is None:
+        source = _selected_source(request, sources)
+    if source is not None and not source.get("enabled", True):
+        source = None
+    return source
 
 
 def _request_locale(request: Request) -> str:
@@ -1453,8 +1497,7 @@ def _enroll_filters_region(
     reset reflects what is actually persisted rather than what the form sent.
     """
     state = request.app.state.service_state
-    sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = next((item for item in sources if str(item.get("id")) == source_id), None)
+    source = _find_source(request, source_id)
     return _partial(
         request,
         "partials/enroll_filter_form.html",
@@ -1479,14 +1522,7 @@ def _enroll_page(
 ) -> Any:
     state = request.app.state.service_state
     sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = next(
-        (item for item in sources if str(item.get("id")) == str(source_id or "")),
-        None,
-    )
-    if source is None:
-        source = _selected_source(request, sources)
-    if source is not None and not source.get("enabled", True):
-        source = None
+    source = _page_source(request, sources, source_id)
     inventory: list[dict[str, Any]] = []
     inventory_error: str | None = None
     if source is not None:
@@ -1879,14 +1915,7 @@ def _analyze_page(
 ) -> Any:
     state = request.app.state.service_state
     sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = next(
-        (item for item in sources if str(item.get("id")) == str(source_id or "")),
-        None,
-    )
-    if source is None:
-        source = _selected_source(request, sources)
-    if source is not None and not source.get("enabled", True):
-        source = None
+    source = _page_source(request, sources, source_id)
     files: list[dict[str, str]] = []
     file_total = 0
     inventory_error: str | None = None
@@ -2062,9 +2091,7 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
     """
     state = request.app.state.service_state
     sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = _selected_source(request, sources)
-    if source is not None and not source.get("enabled", True):
-        source = None
+    source = _page_source(request, sources)
     summary: dict[str, Any] | None = None
     thresholds: dict[str, Any] | None = None
     folder_only_notice = False
@@ -2358,16 +2385,7 @@ def _speaker_detail_page(request: Request, speaker_id: str) -> Any:
                 for profile in repository.list_profiles(model_key)
                 if profile.speaker_id == speaker_id
             ]
-            profiles = [
-                {
-                    "modelKey": profile.model_key,
-                    "dimension": profile.dimension,
-                    "referenceCount": profile.reference_count,
-                    "createdAt": profile.created_at,
-                    "isActiveModel": profile.model_key == model_key,
-                }
-                for profile in speaker_profiles
-            ]
+            profiles = [serialize_profile(profile, model_key) for profile in speaker_profiles]
             # A centroid-mode speaker keeps no reference rows, so its settings live
             # on the profile instead; both are read here so the page can show
             # whichever the speaker actually has. The settings come from the raw
@@ -2625,14 +2643,11 @@ def browse_sources_partial(
 @router.get("/ui/partials/sources/{source_id}/inventory", include_in_schema=False)
 def source_inventory_partial(request: Request, source_id: str):
     state = request.app.state.service_state
-    sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = next((item for item in sources if item.get("id") == source_id), None)
+    source = _find_source(request, source_id)
     if source is None:
         raise HTTPException(status_code=404, detail="Data source was not found")
     try:
         if source_id == "active-database":
-            from sa_app.data_sources import database_inventory
-
             items = database_inventory(state.config.paths.database.expanduser())
         elif source.get("managed", True):
             ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
@@ -3448,10 +3463,8 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
     if not source_id:
         return fail(_msg(request, "error.pick_a_source"))
 
-    state = request.app.state.service_state
-    sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = next((item for item in sources if str(item.get("id")) == source_id), None)
-    if source is None or not source.get("managed", True) or not source.get("enabled", True):
+    source = _find_source(request, source_id, require_managed=True, require_enabled=True)
+    if source is None:
         return fail(_msg(request, "error.enroll_unsupported"))
     try:
         # The inventory walks the whole source tree and probes audio headers;
@@ -3539,21 +3552,14 @@ async def save_enrollment_filters_ui(request: Request):
     form = await request.form()
     source_id = str(form.get("source_id", "")).strip()
     hx_request = bool(request.headers.get("HX-Request"))
-    state = request.app.state.service_state
-    sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = next((item for item in sources if str(item.get("id")) == source_id), None)
+    source = _find_source(request, source_id, require_managed=True, require_enabled=True)
 
     def fail(message: str) -> Any:
         if hx_request:
             return _enroll_filters_region(request, source_id, error=message, status_code=422)
         return _enroll_page(request, source_id=source_id, error=message, status_code=422)
 
-    if (
-        source is None
-        or source.get("sourceType") != "folder"
-        or not source.get("managed", True)
-        or not source.get("enabled", True)
-    ):
+    if source is None or source.get("sourceType") != "folder":
         return fail(_msg(request, "error.enroll_unsupported"))
     if str(form.get("reset", "")).strip() == "1":
         request.app.state.data_sources.set_record_filters(source_id, None)
@@ -3595,14 +3601,8 @@ async def enroll_filter_preview_partial(request: Request):
     source_id = str(form.get("source_id", "")).strip()
     state = request.app.state.service_state
     config = state.config
-    sources = available_data_sources(request.app.state.data_sources, config)
-    source = next((item for item in sources if str(item.get("id")) == source_id), None)
-    if (
-        source is None
-        or source.get("sourceType") != "folder"
-        or not source.get("managed", True)
-        or not source.get("enabled", True)
-    ):
+    source = _find_source(request, source_id, require_managed=True, require_enabled=True)
+    if source is None or source.get("sourceType") != "folder":
         return _partial(
             request,
             "partials/enroll_filter_preview.html",
@@ -3684,9 +3684,8 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
     if not source_id or not relative_path:
         return fail(_msg(request, "error.pick_source_and_file"), 422)
     state = request.app.state.service_state
-    sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = next((item for item in sources if str(item.get("id")) == source_id), None)
-    if source is None or not source.get("managed", True) or not source.get("enabled", True):
+    source = _find_source(request, source_id, require_managed=True, require_enabled=True)
+    if source is None:
         return fail(_msg(request, "error.analyze_unsupported"), 422)
     if operation not in ANALYSIS_OPERATIONS:
         return fail("Desteklenmeyen analiz işlemi.", 422)
@@ -3914,13 +3913,9 @@ def rerun_job(request: Request, job_id: str, background_tasks: BackgroundTasks):
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     state = request.app.state.service_state
-    sources = available_data_sources(request.app.state.data_sources, state.config)
 
     def usable_source(source_id: str) -> dict[str, Any] | None:
-        source = next((item for item in sources if str(item.get("id")) == source_id), None)
-        if source is None or not source.get("managed", True) or not source.get("enabled", True):
-            return None
-        return source
+        return _find_source(request, source_id, require_managed=True, require_enabled=True)
 
     try:
         if isinstance(config, AnalyzeJobConfig):
