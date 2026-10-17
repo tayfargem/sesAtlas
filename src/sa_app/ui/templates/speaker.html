@@ -118,7 +118,7 @@
               <td>{{ reference.qualityScore | round(3) }}</td>
               <td>{{ reference.createdAt or '—' }}</td>
               <td>{{ t('cat.active') if reference.active else t('cat.inactive') }}</td>
-              <td><form method="post" action="/ui/catalog/speakers/{{ speaker.speakerId | urlencode }}/references/{{ reference.id }}/delete" hx-confirm="{{ t('cat.delete_reference_confirm') }}" onsubmit="return confirm({{ t('cat.delete_reference_confirm') | tojson }});"><button class="button danger compact-button" type="submit">{{ t('common.delete') }}</button></form></td>
+              <td>{% set speaker_id = speaker.speakerId %}{% set reference_id = reference.id %}{% include "partials/reference_delete_button.html" %}</td>
             </tr>
           {% endfor %}
         </tbody>
