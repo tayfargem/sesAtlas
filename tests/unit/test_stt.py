@@ -31,7 +31,7 @@ class RecordingEngine(TurkishSTTEngine):
 
 def test_disabled_stt_factory_fails_without_importing_optional_runtimes():
     with pytest.raises(ModelUnavailableError, match="disabled"):
-        create_transcription_service(STTConfig())
+        create_transcription_service(STTConfig(enabled=False))
 
 
 def test_transcription_service_persists_text_and_metadata_by_run(tmp_path):

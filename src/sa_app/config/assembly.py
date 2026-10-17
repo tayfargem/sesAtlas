@@ -38,7 +38,7 @@ from sa_tts.config import TTSConfig
 
 
 class BenchmarkConfig(StrictModel):
-    enabled: bool = False
+    enabled: bool = True
     warmup_runs: int = Field(
         5, ge=0, description="Legacy CLI warmup; dashboard-driven runs force 0"
     )
@@ -75,8 +75,9 @@ class ApiConfig(StrictModel):
     # is staged as a real file so the existing analyse/enrol pipeline can read it.
     import_enabled: bool = True
     # Fetching a user-supplied URL is an SSRF vector, so the resolved host must not
-    # be loopback, private, link-local or a cloud metadata address.
-    import_url_enabled: bool = False
+    # be loopback, private, link-local or a cloud metadata address; it is on by
+    # default and can be turned off to refuse those requests entirely.
+    import_url_enabled: bool = True
     import_url_max_duration_seconds: float = Field(900.0, gt=0)
     import_url_timeout_seconds: float = Field(120.0, gt=0)
     # Staged imports are ordinary files on disk, so a retention sweep keeps a

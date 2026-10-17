@@ -8,7 +8,7 @@ from sa_tts.config import SUPPORTED_SAMPLE_RATES
 
 def test_tts_config_defaults_match_contract():
     config = TTSConfig()
-    assert config.enabled is False
+    assert config.enabled is True
     assert config.provider == "antalia_mini"
     assert config.model == "cloud0day3/antalia-mini"
     assert config.model_revision and config.model_revision != "main"

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.0] - 2026-10-17
+
+- feat: Enable the optional feature stages by default. Turn on the stages the owner asked to ship enabled: speech-to-text, speech synthesis, the benchmark and URL import (the shared base profile carried those edits in an earlier commit). The matching Pydantic defaults move with it, so ApplicationConfig() and config/base.yaml agree. Diarization stays off: it runs on every analysis and would make the core identify flow depend on the sherpa-onnx extra. Safety and privacy switches (api.auth_required, api.expose_embeddings, api.rate_limit_requests, enrollment.store_reference_audio, search.require_calibration, faiss.use_gpu) are untouched. Engine runtimes still load lazily, so boot and worker recycle pay nothing until a feature is first used.
+
 ## [0.115.1] - 2026-10-17
 
 - maint: Resolve the dead-code decision: remove every verified-dead member, with the
