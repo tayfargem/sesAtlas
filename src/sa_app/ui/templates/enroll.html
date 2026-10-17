@@ -15,19 +15,9 @@
 {% endif %}
 {% include "partials/edit_context.html" %}
 
-<section class="card narrow-card">
-  <h2>{{ t('enr.pick') }}</h2>
-  <form method="get" action="/ui/enroll" class="stack-form">
-    <label for="enroll-source">{{ t('enr.source_label') }}</label>
-    <select id="enroll-source" name="source">
-      <option value="">{{ t('enr.pick_placeholder') }}</option>
-      {% for source in sources if source.enabled %}
-        <option value="{{ source.id }}" {% if selected_source and selected_source.id == source.id %}selected{% endif %}>{{ source.name }}</option>
-      {% endfor %}
-    </select>
-    <button class="button primary" type="submit">{{ t('enr.use_source') }}</button>
-  </form>
-</section>
+{% set picker_action = '/ui/enroll' %}
+{% set picker_id = 'enroll-source' %}
+{% include "partials/source_picker.html" %}
 
 {# The quick set decides which recordings reach the form below it, so it is read
    and adjusted first rather than after the button that uses it. #}

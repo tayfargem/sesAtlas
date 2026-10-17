@@ -40,16 +40,27 @@ superseded by source-file playback), the frontend dead-CSS residual (was Phase 2
 
 ### Phase 2 — Template deduplication (`fix`/`maint`)
 
-- [ ] Extract one `partials/reference_player.html` for the "player + multi-recording select +
+- [x] Collapse `partials/job_detail.html`'s two candidate-row branches into one loop
+      over a normalized candidate list (a speaker without a candidate list is its own
+      single candidate); verified content-identical rendering across multi-candidate,
+      identity-only and unknown-identity shapes. Also removes the identity-only branch's
+      latent duplicate select id when two rows share an identity.
+- [x] Extract `partials/source_picker.html` for the source-chooser form shared by the
+      enroll, analyze and source-analysis screens (3 copies).
+- [x] Extract `partials/config_summary.html` for the byte-identical active-config card
+      on the admin settings page and the advanced settings form (2 copies).
+- [ ] Extract `partials/reference_player.html` for the "player + multi-recording select +
   noscript fallback" block that `catalog.html`'s `match_speaker` macro and the job match
-  tables still repeat (post-0.105.0 shape: source-file playback links).
-- [ ] Collapse `partials/job_detail.html`'s two candidate-row branches (`{% if
-  speaker.get('candidates') %}` at line 131 vs the `{% else %}`) into one macro over a
-  normalized candidate list; the branches are a 64-line near-copy.
-- [ ] Extract the source-picker form (3 copies: `enroll.html`, `analyze.html`,
-  `source_analysis.html`), the source-context card (2), the config-summary card (2), the
-  source add/edit field group (2), the reference-delete button (2), the cutoff-effect table
-  rows (2), and the select-all button pair (3).
+  tables still repeat (post-0.105.0 shape: source-file playback links). The three
+  remaining sites differ in button type, labels and surrounding cells, so the macro needs
+  a careful parameter inventory first.
+- [ ] The source-context card (enroll/analyze): the two copies diverge right after the
+      `<dl>` — each page keeps the `<section>` open for its own conditional content — so
+      an include would split an open tag across files. Only worth extracting if the cards
+      are restructured to close before the page-specific parts.
+- [ ] Extract the source add/edit field group (2), the reference-delete button (2, needs a
+  cross-file macro import — the codebase currently uses includes only), the cutoff-effect
+  table rows (2), and the select-all button pair (3, same import caveat).
 
 ### Phase 3 — `ui.py` internal dedup (`maint`, biggest line-count win)
 
