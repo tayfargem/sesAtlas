@@ -24,6 +24,7 @@ from sa_app.api.helpers import (
     ensure_allowed_data_path,
     temp_upload_file,
 )
+from sa_app.api.inference_executor import InferenceRequest
 from sa_app.api.job_configs import (
     ApiDataSourceEnrollConfig,
     ApiEnrollmentBatchConfig,
@@ -31,7 +32,7 @@ from sa_app.api.job_configs import (
     ApiGsmEnrollConfig,
 )
 from sa_app.api.jobs import JobHandle, JobManager
-from sa_app.api.runtime import current_services
+from sa_app.api.runtime import current_services, execute_request
 from sa_app.api.serializers import serialize
 from sa_app.api.workflows import (
     _checkpoint_advance,
@@ -154,29 +155,37 @@ async def enroll(
         # leak the temp files already written for uploads 1..N-1.
         for upload in audio_files:
             paths.append(await save_upload(upload, state.config.api.max_upload_bytes))
-        effective_display = display_name
         if mode == "newPerson":
-            label = (display_name or speaker_id).strip()
+            label = (display_name or speaker_id or "").strip()
             if not label:
                 raise HTTPException(
                     status_code=422,
                     detail="A display name or speaker id is required in newPerson mode",
                 )
-
-            def _enroll_new_person():
-                # Services resolve inside the worker thread: the first
-                # resolution loads the models and must not block the event
-                # loop (every other request would wait behind it).
-                repository = current_services(state).repository
-                external_id = generate_unique_speaker_id(label, repository.has_speaker)
-                return current_services(state).enrollment.enroll(external_id, paths, label)
-
-            result = await run_in_threadpool(_enroll_new_person)
-            return serialize({**asdict(result), "generatedId": True})
-        result = await run_in_threadpool(
-            lambda: current_services(state).enrollment.enroll(speaker_id, paths, effective_display)
+            req_speaker_id: str | None = None
+            req_display: str | None = label
+            req_mode = "newPerson"
+        else:
+            req_speaker_id = speaker_id
+            req_display = display_name
+            req_mode = "existing"
+        payload = await run_in_threadpool(
+            execute_request,
+            state,
+            InferenceRequest(
+                operation="enroll",
+                paths=tuple(str(path) for path in paths),
+                speaker_id=req_speaker_id,
+                display_name=req_display,
+                mode=req_mode,
+            ),
         )
-        return serialize(result)
+        # The child owns the write in subprocess mode; reload so the parent's
+        # in-memory catalog reflects the new speaker. Inline mode already
+        # mutated the parent's index, so the reload is skipped there.
+        if state.config.api.inference_executor != "inline":
+            await run_in_threadpool(state.apply, state.config)
+        return payload
     finally:
         for path in paths:
             path.unlink(missing_ok=True)
