@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.11] - 2026-10-17
+
+- fix: Exempt the browser UI from the API bearer token. With api.auth_required on, the bearer middleware covered /ui/*, so a browser session got 401 on every screen and the operator UI was unusable in the hardened profile. / and /ui/* (including the asset mount) are now public; the token still protects /v1/*. This is the documented trusted-network UI model, now enforced in code and pinned by a regression test.
+
 ## [0.116.10] - 2026-10-17
 
 - docs: Expand the remaining phases with concrete feasibility and task lists. Phase 2.5 (import staging) gets a feasibility/value assessment, decline criterion, and a five-step task list. Phase 2's template items are split into 2a (reference_player, feasible), 2b (source-context card, feasible only with restructuring), 2c (reference-delete button, feasible), 2d (cutoff-effect rows, declined), 2e (select-all pair, declined) — each with reasoning and, where applicable, parameter inventories and render-equivalence checks. Phase 4 and 5 are recorded as fold-in / delivered. No code changes.
