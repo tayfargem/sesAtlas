@@ -1,9 +1,10 @@
 import json
-import shutil
 from dataclasses import asdict
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
+
+from sa_core.utils import sweep_expired_date_folders
 
 from .base import STTResult, TurkishSTTEngine
 
@@ -23,23 +24,12 @@ class TranscriptionService:
     def _sweep_expired(self) -> None:
         """Remove date folders older than ``retention_days`` before writing a new run.
 
-        Transcript artifacts carry call content, so retention stays bounded:
-        each run lazily sweeps the date-named folders it shares the store
-        with. Foreign entries (non date-named) are left untouched, and a
-        failed removal never fails the transcription that triggered it.
+        Transcript artifacts carry call content, so retention stays bounded: each run
+        lazily sweeps the date-named folders it shares the store with. This used to be
+        a verbatim copy of the same method in the TTS store; the shared sweep now
+        defines the policy once.
         """
-        today = datetime.now(UTC).date()
-        if not self.output_directory.exists():
-            return
-        for entry in self.output_directory.iterdir():
-            if not entry.is_dir():
-                continue
-            try:
-                folder_date = date.fromisoformat(entry.name)
-            except ValueError:
-                continue
-            if (today - folder_date).days > self.retention_days:
-                shutil.rmtree(entry, ignore_errors=True)
+        sweep_expired_date_folders(self.output_directory, self.retention_days)
 
     def transcribe(self, audio: str | Path, source_name: str) -> tuple[STTResult, dict[str, str]]:
         self._sweep_expired()

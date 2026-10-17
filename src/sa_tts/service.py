@@ -2,11 +2,12 @@ import json
 import shutil
 import threading
 from dataclasses import asdict
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
 from sa_core.exceptions import SynthesisBusyError, SynthesisError
+from sa_core.utils import sweep_expired_date_folders
 
 from .base import SynthesisResult, TurkishTTSEngine
 
@@ -60,23 +61,12 @@ class SynthesisService:
     def _sweep_expired(self) -> None:
         """Remove date folders older than ``retention_days`` before a new run.
 
-        Synthesized speech can quote call content, so retention stays bounded:
-        each run lazily sweeps the date-named folders it shares the store with.
-        Foreign entries are left untouched and a failed removal never fails the
-        synthesis that triggered it.
+        Synthesized speech can quote call content, so retention stays bounded: each run
+        lazily sweeps the date-named folders it shares the store with. This used to be a
+        verbatim copy of the same method in the transcript store; the shared sweep now
+        defines the policy once.
         """
-        today = datetime.now(UTC).date()
-        if not self.output_directory.exists():
-            return
-        for entry in self.output_directory.iterdir():
-            if not entry.is_dir():
-                continue
-            try:
-                folder_date = date.fromisoformat(entry.name)
-            except ValueError:
-                continue
-            if (today - folder_date).days > self.retention_days:
-                shutil.rmtree(entry, ignore_errors=True)
+        sweep_expired_date_folders(self.output_directory, self.retention_days)
 
     def synthesize(self, text: str) -> tuple[SynthesisResult, dict[str, str]]:
         payload_text = self._validate(text)

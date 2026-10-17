@@ -1,6 +1,6 @@
 # Test Coverage Report
 
-Generated: 2026-10-17 17:45 (local) — line coverage, worst first within each group.
+Generated: 2026-10-17 18:48 (local) — line coverage, worst first within each group.
 Branch-aware total: 85.3%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
@@ -9,12 +9,12 @@ Overall line coverage per package:
 
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| sa_app | 6749 | 7854 | 85.9% |
+| sa_app | 6750 | 7855 | 85.9% |
 | sa_emotion | 284 | 330 | 86.1% |
-| sa_speaker | 3515 | 3905 | 90.0% |
-| sa_stt | 207 | 228 | 90.8% |
-| sa_core | 835 | 912 | 91.6% |
-| sa_tts | 179 | 184 | 97.3% |
+| sa_speaker | 3511 | 3901 | 90.0% |
+| sa_stt | 198 | 217 | 91.2% |
+| sa_core | 858 | 935 | 91.8% |
+| sa_tts | 170 | 174 | 97.7% |
 
 ## sa_app — 85.9%
 
@@ -130,7 +130,7 @@ Overall line coverage per package:
 |---|---:|---:|---:|
 | audio_import.py | 137 | 163 | 84.0% |
 | resources.py | 73 | 79 | 92.4% |
-| data_sources.py | 403 | 434 | 92.9% |
+| data_sources.py | 404 | 435 | 92.9% |
 | audio_duration.py | 25 | 26 | 96.2% |
 | data_source_analysis.py | 106 | 109 | 97.2% |
 | __init__.py | 1 | 1 | 100.0% |
@@ -167,12 +167,12 @@ Overall line coverage per package:
 | embedding/windowing.py | 56 | 57 | 98.2% |
 | embedding/__init__.py | 3 | 3 | 100.0% |
 
-### enrollment — 90.8%
+### enrollment — 90.7%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | enrollment/owner.py | 93 | 113 | 82.3% |
-| enrollment/service.py | 511 | 576 | 88.7% |
+| enrollment/service.py | 507 | 572 | 88.6% |
 | enrollment/batch.py | 168 | 185 | 90.8% |
 | enrollment/gsm.py | 276 | 301 | 91.7% |
 | enrollment/centroids.py | 52 | 55 | 94.5% |
@@ -212,21 +212,21 @@ Overall line coverage per package:
 | persistence/speaker_repository.py | 346 | 358 | 96.6% |
 | persistence/__init__.py | 2 | 2 | 100.0% |
 
-## sa_stt — 90.8%
+## sa_stt — 91.2%
 
-### sa_stt — 90.8%
+### sa_stt — 91.2%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | types.py | 0 | 2 | 0.0% |
 | engines.py | 114 | 129 | 88.4% |
 | base.py | 21 | 23 | 91.3% |
-| service.py | 37 | 39 | 94.9% |
 | __init__.py | 5 | 5 | 100.0% |
 | config.py | 16 | 16 | 100.0% |
 | factory.py | 14 | 14 | 100.0% |
+| service.py | 28 | 28 | 100.0% |
 
-## sa_core — 91.6%
+## sa_core — 91.8%
 
 ### vad — 72.7%
 
@@ -253,18 +253,6 @@ Overall line coverage per package:
 | diarization/refine.py | 31 | 32 | 96.9% |
 | diarization/postprocess.py | 43 | 44 | 97.7% |
 
-### utils — 94.8%
-
-| File | Covered | Statements | Coverage |
-|---|---:|---:|---:|
-| utils/normalization.py | 13 | 15 | 86.7% |
-| utils/speaker_ids.py | 32 | 34 | 94.1% |
-| utils/model_manifest.py | 25 | 26 | 96.2% |
-| utils/__init__.py | 2 | 2 | 100.0% |
-| utils/device.py | 15 | 15 | 100.0% |
-| utils/request_context.py | 2 | 2 | 100.0% |
-| utils/speaker_tags.py | 3 | 3 | 100.0% |
-
 ### audio — 95.6%
 
 | File | Covered | Statements | Coverage |
@@ -276,6 +264,19 @@ Overall line coverage per package:
 | audio/analysis.py | 38 | 38 | 100.0% |
 | audio/g711.py | 38 | 38 | 100.0% |
 | audio/slicing.py | 6 | 6 | 100.0% |
+
+### utils — 95.8%
+
+| File | Covered | Statements | Coverage |
+|---|---:|---:|---:|
+| utils/normalization.py | 13 | 15 | 86.7% |
+| utils/speaker_ids.py | 32 | 34 | 94.1% |
+| utils/model_manifest.py | 19 | 20 | 95.0% |
+| utils/__init__.py | 3 | 3 | 100.0% |
+| utils/artifacts.py | 28 | 28 | 100.0% |
+| utils/device.py | 15 | 15 | 100.0% |
+| utils/request_context.py | 2 | 2 | 100.0% |
+| utils/speaker_tags.py | 3 | 3 | 100.0% |
 
 ### config — 97.8%
 
@@ -292,15 +293,15 @@ Overall line coverage per package:
 | exceptions.py | 38 | 38 | 100.0% |
 | types.py | 50 | 50 | 100.0% |
 
-## sa_tts — 97.3%
+## sa_tts — 97.7%
 
-### sa_tts — 97.3%
+### sa_tts — 97.7%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | engines.py | 51 | 54 | 94.4% |
 | base.py | 24 | 25 | 96.0% |
-| service.py | 59 | 60 | 98.3% |
 | __init__.py | 5 | 5 | 100.0% |
 | config.py | 30 | 30 | 100.0% |
 | factory.py | 10 | 10 | 100.0% |
+| service.py | 50 | 50 | 100.0% |

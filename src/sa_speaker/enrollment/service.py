@@ -27,7 +27,7 @@ from sa_core.types import (
     AudioStream,
     SpeechSegment,
 )
-from sa_core.utils.normalization import normalize_l2
+from sa_core.utils import file_sha256, normalize_l2
 from sa_core.utils.speaker_ids import generate_unique_speaker_id, recording_persona_ids
 from sa_core.vad.base import VoiceActivityDetector
 from sa_speaker.config import (
@@ -85,11 +85,13 @@ def ensure_profile_sub_centers(
 
 
 def _file_sha256(path: Path) -> str:
-    hasher = sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(65536):
-            hasher.update(chunk)
-    return hasher.hexdigest()
+    """Digest of a reference's audio, which is half of its identity.
+
+    Two enrollments of the same bytes must produce the same key or the catalog would
+    treat one person as two; the shared helper is the single definition of how a file
+    is digested.
+    """
+    return file_sha256(path)
 
 
 def _segment_ranges(segments: Sequence[SpeechSegment], offset: float = 0.0) -> list[list[float]]:

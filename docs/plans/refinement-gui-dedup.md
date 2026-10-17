@@ -88,18 +88,30 @@ Decision-gated (owner answers needed before code):
 
 Not gated:
 
-- [ ] Consolidate duplicated utilities: `_now()` (2), chunked file sha256 (2), the STT/TTS
-  `_sweep_expired` + run-id/date-folder store (verbatim copy), the recursive audio-file walk
-  (3), speaker-id-from-folder extraction (3).
+- [x] Consolidate duplicated utilities (0.114.2): `_now()` (2) and the chunked file sha256 (2)
+  now live in `sa_core/utils/artifacts.py` (`utc_now_iso`, `file_sha256`), and the STT/TTS
+  `_sweep_expired` verbatim copy is one `sweep_expired_date_folders`. The call sites keep
+  their private names as thin aliases so the diff stays reviewable. Still open from the
+  original list: the run-id/date-folder *store* creation (the two sites diverge right after
+  the four shared lines), the recursive audio-file walk (3) and speaker-id-from-folder
+  extraction (3) — those cross package boundaries and need their own pass.
 - [ ] `compare_configs` is test-only but already tracked by the TODO item "Surface which
   extraction parameters a config mismatch covers" — fold into that, do not double-plan.
 
 ### Phase 5 — app.js polish (`maint`)
 
-- [ ] One `bindAll()` for the twin `DOMContentLoaded`/`htmx:afterSwap` bind blocks (~1116).
-- [ ] `initChart` should call `readPayload` instead of re-parsing the payload script tag.
-- [ ] Route every match-player reset through `stopMatchAudio()`; the shared warn message
-  currently says "Candidate audio" even for the speaker player.
+Delivered in 0.114.2:
+
+- [x] One `bindAll()` for the twin `DOMContentLoaded`/`htmx:afterSwap` bind blocks. The twin
+  listeners were byte-identical copies, so a binder added to one and forgotten in the other
+  bound only on first load; `test_new_ui.py` used to pin the duplication by counting two
+  `bindSelectToggles();` calls and now asserts one `bindAll` bound to both events.
+- [x] `initChart` calls `readPayload` instead of re-parsing the payload script tag.
+- [x] Every match-player reset routes through `stopMatchAudio()` (the speaker player repeated
+  the bookkeeping inline), and the shared playback-failure warning names the control that
+  failed — "Candidate audio" was wrong for half the buttons. Verified in Chromium by
+  `test_the_merge_list_play_button_plays_the_referenced_recording` (click → playing, click →
+  stopped).
 
 ## Out of scope (recorded, not planned)
 
