@@ -43,6 +43,48 @@ def list_data_sources(request: Request):
     return {"sources": available_data_sources(data_sources, state.config)}
 
 
+def _gsm_speakers(state: Any, root: Path) -> tuple[list[Any], list[Any], list[dict[str, Any]]]:
+    """Inventory a GSM tree and build its speaker rows.
+
+    Both the registered-source inventory and the path preview answer "which
+    speakers would this GSM folder enroll", so the channel-side or
+    extracted-role naming lives here once instead of in two envelopes.
+    """
+    runtime = current_services(state)
+    enrollment_config = state.config.enrollment
+    phones, warnings = gsm_inventory(
+        root,
+        preprocessor=runtime.enrollment.preprocessor,
+        vad=runtime.enrollment.vad,
+        use_channel_sides=enrollment_config.gsm_use_channel_sides,
+        extract_roles=enrollment_config.gsm_extract_roles,
+    )
+    if enrollment_config.gsm_use_channel_sides:
+        rows = [
+            {
+                "speakerId": f"{item['phone']}_left_{item['leftRole']}",
+                "fileCount": item["validCount"],
+            }
+            for item in phones
+        ] + [
+            {
+                "speakerId": f"{item['phone']}_right_{item['rightRole']}",
+                "fileCount": item["validCount"],
+            }
+            for item in phones
+        ]
+    else:
+        rows = [
+            {
+                "speakerId": f"{item['phone']}_{role}",
+                "fileCount": item["validCount"],
+            }
+            for item in phones
+            for role in item.get("extractedRoles", [])
+        ]
+    return phones, warnings, rows
+
+
 @router.get("/v1/data-sources/{source_id}/inventory")
 def data_source_inventory(request: Request, source_id: str):
     state = request.app.state.service_state
@@ -57,38 +99,7 @@ def data_source_inventory(request: Request, source_id: str):
         source = data_sources.get(source_id)
         ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
         if source["sourceType"] == "folder" and source.get("folderLayout") == "gsm":
-            runtime = current_services(state)
-            enrollment_config = state.config.enrollment
-            phones, warnings = gsm_inventory(
-                Path(source["path"]),
-                preprocessor=runtime.enrollment.preprocessor,
-                vad=runtime.enrollment.vad,
-                use_channel_sides=enrollment_config.gsm_use_channel_sides,
-                extract_roles=enrollment_config.gsm_extract_roles,
-            )
-            if enrollment_config.gsm_use_channel_sides:
-                items = [
-                    {
-                        "speakerId": f"{item['phone']}_left_{item['leftRole']}",
-                        "fileCount": item["validCount"],
-                    }
-                    for item in phones
-                ] + [
-                    {
-                        "speakerId": f"{item['phone']}_right_{item['rightRole']}",
-                        "fileCount": item["validCount"],
-                    }
-                    for item in phones
-                ]
-            else:
-                items = [
-                    {
-                        "speakerId": f"{item['phone']}_{role}",
-                        "fileCount": item["validCount"],
-                    }
-                    for item in phones
-                    for role in item.get("extractedRoles", [])
-                ]
+            phones, warnings, items = _gsm_speakers(state, Path(source["path"]))
             return {
                 "sourceId": source_id,
                 "sourceType": source["sourceType"],
@@ -226,38 +237,7 @@ def preview_data_source_speakers(
             detection = detect_folder_layout(allowed_path)
             requested_layout = str(detection["layout"])
         if requested_layout == "gsm":
-            runtime = current_services(state)
-            enrollment_config = state.config.enrollment
-            phones, warnings = gsm_inventory(
-                allowed_path,
-                preprocessor=runtime.enrollment.preprocessor,
-                vad=runtime.enrollment.vad,
-                use_channel_sides=enrollment_config.gsm_use_channel_sides,
-                extract_roles=enrollment_config.gsm_extract_roles,
-            )
-            if enrollment_config.gsm_use_channel_sides:
-                speakers = [
-                    {
-                        "speakerId": f"{item['phone']}_left_{item['leftRole']}",
-                        "fileCount": item["validCount"],
-                    }
-                    for item in phones
-                ] + [
-                    {
-                        "speakerId": f"{item['phone']}_right_{item['rightRole']}",
-                        "fileCount": item["validCount"],
-                    }
-                    for item in phones
-                ]
-            else:
-                speakers = [
-                    {
-                        "speakerId": f"{item['phone']}_{role}",
-                        "fileCount": item["validCount"],
-                    }
-                    for item in phones
-                    for role in item.get("extractedRoles", [])
-                ]
+            phones, warnings, speakers = _gsm_speakers(state, allowed_path)
             return {
                 "path": str(allowed_path),
                 "speakerIdPattern": pattern,

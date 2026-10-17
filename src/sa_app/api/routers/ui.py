@@ -1853,9 +1853,13 @@ def _stored_job(request: Request, job_id: str) -> dict[str, Any] | None:
 
 
 def _region_jobs(
-    request: Request, kind: str, primary: dict[str, Any] | None = None
+    request: Request, kind: str | None, primary: dict[str, Any] | None = None
 ) -> list[dict[str, Any]]:
-    """Active jobs of ``kind`` plus the primary job card for a workflow region."""
+    """Active jobs of ``kind`` plus the primary job card for a workflow region.
+
+    ``kind=None`` collects every active job, which is what the jobs screen
+    wants: unlike a workflow region it has no single kind to filter by.
+    """
     cards: list[dict[str, Any]] = []
     seen: set[str] = set()
     if primary is not None:
@@ -1868,7 +1872,9 @@ def _region_jobs(
     except RuntimeError:
         active = []
     for snap in active:
-        if not snap.get("active", True) or snap.get("kind") != kind:
+        if not snap.get("active", True):
+            continue
+        if kind is not None and snap.get("kind") != kind:
             continue
         jid = str(snap.get("jobId") or "")
         if jid and jid in seen:
@@ -2455,28 +2461,9 @@ def jobs_ui(request: Request):
         if job_id
         else request.app.state.job_manager.snapshot()
     )
-    display_jobs: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    if selected_job is not None:
-        display_jobs.append(selected_job)
-        sid = str(selected_job.get("jobId") or "")
-        if sid:
-            seen.add(sid)
-    try:
-        active_snapshots = request.app.state.job_manager.snapshots()
-    except RuntimeError:
-        active_snapshots = []
-    for snap in active_snapshots:
-        if not snap.get("active", True):
-            continue
-        jid = str(snap.get("jobId") or "")
-        if jid and jid in seen:
-            continue
-        resolved = _stored_job(request, jid) if jid else _annotate_card_actions(dict(snap))
-        if resolved is not None:
-            display_jobs.append(resolved)
-            if jid:
-                seen.add(jid)
+    # The jobs screen lists every active job, so it is the one region without
+    # a kind filter; the selected job (or the live snapshot) leads the list.
+    display_jobs = _region_jobs(request, None, primary=selected_job)
     return _render(
         request,
         "jobs.html",

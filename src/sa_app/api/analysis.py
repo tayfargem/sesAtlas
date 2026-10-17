@@ -26,11 +26,18 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, get_args
 
 from fastapi import HTTPException
 
 from sa_app.data_sources import AUDIO_SUFFIXES, DataSourceRegistry
+
+#: The public matching-metric vocabulary. Every place that validates, annotates
+#: or offers a metric derives from this one ``Literal`` so the form annotation,
+#: the runtime allow-list and the stream-control check cannot drift.
+AnalysisMetric = Literal["cosine", "l2", "hamming", "hybrid"]
+
+ANALYSIS_METRICS: tuple[Any, ...] = (None, *get_args(AnalysisMetric))
 
 ANALYSIS_OPERATIONS: dict[str, str] = {
     "identify": "identify_metrics",
@@ -39,8 +46,6 @@ ANALYSIS_OPERATIONS: dict[str, str] = {
     "emotion": "emotion",
     "transcribe": "transcribe",
 }
-
-ANALYSIS_METRICS: tuple[Any, ...] = (None, "cosine", "l2", "hamming", "hybrid")
 
 #: Optional inputs each operation reads. Anything absent here is ignored by
 #: :func:`sa_app.api.inference_worker.run_operation`, so offering the control
