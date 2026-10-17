@@ -194,6 +194,10 @@ def apply_configuration(request: Request, payload: Annotated[dict[str, Any], Bod
     config_value = validated_runtime_config(payload)
     previous_model = state.services.embedder.model_key if state.services is not None else None
     runtime = state.apply(config_value)
+    request.app.state.job_manager.set_limits(
+        max_shared_jobs=config_value.api.max_concurrent_jobs,
+        max_writer_jobs=config_value.api.max_writer_jobs,
+    )
     profile_count = len(runtime.repository.list_profiles(runtime.embedder.model_key))
     return {
         "status": "APPLIED",
@@ -217,6 +221,10 @@ def save_configuration(request: Request, payload: Annotated[dict[str, Any], Body
     config_value = validated_runtime_config(payload)
     previous_model = state.services.embedder.model_key if state.services is not None else None
     runtime = state.apply(config_value)
+    request.app.state.job_manager.set_limits(
+        max_shared_jobs=config_value.api.max_concurrent_jobs,
+        max_writer_jobs=config_value.api.max_writer_jobs,
+    )
     try:
         path = save_local_config(config_value)
     except OSError as exc:

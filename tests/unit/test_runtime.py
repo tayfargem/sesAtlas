@@ -67,7 +67,7 @@ def test_run_inference_runs_alongside_the_writer_job():
 
 
 def test_run_inference_reports_busy_while_a_writer_holds_the_slot():
-    manager = JobManager()
+    manager = JobManager(max_writer_jobs=1)
     manager.begin("benchmark", 1)
 
     with pytest.raises(JobBusyError):

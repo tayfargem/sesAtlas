@@ -124,3 +124,50 @@ parameter on the body-less mutation endpoints (delete, purge, rebuild, restore, 
   conflicts and pool saturation, not for a second one-shot job.
 - `make lint format type-check coverage` — `docs/operations/COVERAGE.md` and the per-file
   guard must not regress.
+
+---
+
+## Phase 2: Multi-writer concurrency, intra-job parallelism, and CUDA batching (2026-10-16)
+
+### Goals
+
+1. **Multi-job processing (3–4+ concurrent writer and shared jobs)**:
+   - Remove the single-writer bottleneck (`max_writer_jobs=1`) in `JobManager` and replace it
+     with a configurable `api.max_writer_jobs` (default `4`, configurable `1..32`) alongside
+     `api.max_concurrent_jobs` (`max_shared_jobs`) and a dedicated `JobManager.submit` worker
+     pool.
+   - Update `CatalogGate` to inspect all active writer jobs (`writer_handles()`), refusing
+     mutations when any enrollment job is active and pausing/resuming all active benchmarks when
+     `acceptBenchmarkRisk=true`.
+   - Render all concurrently active jobs live on `/ui/jobs`, `/ui/enroll`, and `/ui/analyze`
+     without overwriting running job cards on subsequent form submissions.
+2. **Intra-job parallel processing & full CUDA utilization**:
+   - Thread-local `SileroVoiceActivityDetector` model cache + CUDA device support, and a
+     thread-safe `SherpaOnnxDiarizer` instance pool with `provider="cuda"` (when available) and
+     `num_threads` configuration so concurrent threads never serialize on a single lock.
+   - True variable-length CUDA tensor batching in `CampPlusEmbedder.embed_batch`,
+     `EcapaEmbedder.embed_batch`, and `RedimNet2Embedder.embed_batch` honoring
+     `embedding.batch_size`, plus `Emotion2VecEmotionAnalyzer.predict_batch` and FAISS GPU
+     index support (`search.faiss.use_gpu`).
+   - Intra-job parallel execution (`api.intra_job_workers`, `enrollment.workers`) across files
+     and speakers in `EnrollmentService.enroll`, `enroll_batch`, `enroll_owner_batch`,
+     `analyze_gsm_folder`, `run_analysis_batch`, and `run_benchmark`, with deferred single-pass
+     index rebuild at batch completion.
+
+### Incremental delivery plan
+
+1. **Part 1**: Plan documentation, configuration (`api.max_writer_jobs`, `api.intra_job_workers`,
+   `enrollment.workers`), `JobManager` multi-writer capacity + `submit` executor, and
+   `CatalogGate` multi-writer support.
+2. **Part 2**: UI multi-job live rendering (`/ui/jobs`, `/ui/enroll`, `/ui/analyze`) and
+   concurrency settings in `/ui/settings`.
+3. **Part 3**: Thread-local `SileroVoiceActivityDetector` and pooled `SherpaOnnxDiarizer` with
+   CUDA execution provider support.
+4. **Part 4**: True variable-length CUDA batching for `CampPlusEmbedder`, `EcapaEmbedder`,
+   `RedimNet2Embedder`, `Emotion2VecEmotionAnalyzer.predict_batch`, and `FaissSearchBackend`
+   GPU index transfer.
+5. **Part 5**: Intra-job parallel processing across `EnrollmentService`, `enroll_batch`,
+   `enroll_owner_batch`, `analyze_gsm_folder`, `run_analysis_batch`, and `run_benchmark`.
+6. **Part 6**: Deterministic unit/integration tests for multi-job concurrency, intra-job
+   parallelism, and CUDA batching, plus documentation and coverage verification.
+

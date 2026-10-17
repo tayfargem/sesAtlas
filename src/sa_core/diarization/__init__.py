@@ -22,14 +22,20 @@ class FakeAlternatingDiarizer(SpeakerDiarizer):
         ]
 
 
-def create_diarizer(config: DiarizationConfig, models_dir: Path) -> SpeakerDiarizer:
+def create_diarizer(
+    config: DiarizationConfig,
+    models_dir: Path,
+    *,
+    device: str = "auto",
+    num_threads: int = 4,
+) -> SpeakerDiarizer:
     if not config.enabled:
         return SingleSpeakerDiarizer()
     if config.provider == "fake":
         return FakeAlternatingDiarizer()
     from .sherpa_diarizer import SherpaOnnxDiarizer
 
-    return SherpaOnnxDiarizer(config, models_dir)
+    return SherpaOnnxDiarizer(config, models_dir, device=device, num_threads=num_threads)
 
 
 __all__ = [

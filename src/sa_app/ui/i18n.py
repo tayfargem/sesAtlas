@@ -849,6 +849,18 @@ CATALOG: dict[str, dict[str, str]] = {
     "adm.inference_executor": {"tr": "Inference yürütücüsü", "en": "Inference executor"},
     "adm.executor_subprocess": {"tr": "Alt süreç", "en": "Subprocess"},
     "adm.executor_inline": {"tr": "Satır içi", "en": "Inline"},
+    "adm.max_concurrent_jobs": {
+        "tr": "Azami eşzamanlı iş",
+        "en": "Maximum concurrent jobs",
+    },
+    "adm.max_writer_jobs": {
+        "tr": "Azami eşzamanlı yazıcı iş",
+        "en": "Maximum concurrent writer jobs",
+    },
+    "adm.intra_job_workers": {
+        "tr": "İş içi paralel işçi sayısı",
+        "en": "Intra-job parallel workers",
+    },
     "adm.max_upload": {"tr": "Azami yükleme boyutu (bayt)", "en": "Maximum upload size (bytes)"},
     "adm.allow_local_dialog": {
         "tr": "Yerel dosya seçiciyi etkinleştir",

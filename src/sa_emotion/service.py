@@ -193,9 +193,11 @@ class EmotionAnalysisService:
             resolved_channel_mode = "split_channels" if len(streams) > 1 else "mono"
         tracks = []
         for stream, label, speech in raw_tracks:
-            windows = []
+            windows: list[EmotionWindowResult] = []
             weighted = dict.fromkeys(EMOTION_LABELS, 0.0)
             total_speech = 0.0
+            pending_specs: list[tuple[float, float, float, np.ndarray | None]] = []
+            active_waveforms: list[np.ndarray] = []
             for start, end in window_bounds(
                 stream.duration_seconds,
                 self.config.window_seconds,
@@ -204,11 +206,28 @@ class EmotionAnalysisService:
                 active = _intersections(speech, start, end)
                 speech_seconds = sum(item.duration_seconds for item in active)
                 if speech_seconds < self.config.min_speech_seconds:
+                    pending_specs.append((start, end, speech_seconds, None))
+                else:
+                    wf = _waveform(stream, active)
+                    pending_specs.append((start, end, speech_seconds, wf))
+                    active_waveforms.append(wf)
+            batch_scores = (
+                self.analyzer.predict_batch(active_waveforms, stream.sample_rate)
+                if len(active_waveforms) > 1
+                else (
+                    [self.analyzer.predict(active_waveforms[0], stream.sample_rate)]
+                    if active_waveforms
+                    else []
+                )
+            )
+            score_iter = iter(batch_scores)
+            for start, end, speech_seconds, window_wf in pending_specs:
+                if window_wf is None:
                     windows.append(
                         EmotionWindowResult(start, end, speech_seconds, "insufficient_speech")
                     )
                     continue
-                scores = self.analyzer.predict(_waveform(stream, active), stream.sample_rate)
+                scores = next(score_iter)
                 summary = summarize_scores(scores)
                 windows.append(EmotionWindowResult(start, end, speech_seconds, "analyzed", summary))
                 for emotion, score in summary.emotion_scores.items():

@@ -66,15 +66,17 @@ class CatalogGate:
     ) -> T:
         """Apply one catalog mutation under the writer-job gate."""
         with self._mutation_lock:
-            writer = self._job_manager.writer_handle()
-            if writer is None:
+            writers = self._job_manager.writer_handles()
+            if not writers:
                 return mutate()
-            if writer.kind != "benchmark":
+            non_benchmark = next((w for w in writers if w.kind != "benchmark"), None)
+            if non_benchmark is not None:
                 raise CatalogBusyError(
-                    f"'{writer.kind}' (job {writer.job_id}) is writing the catalog; "
+                    f"'{non_benchmark.kind}' (job {non_benchmark.job_id}) is writing the catalog; "
                     "wait for it to finish before changing speakers.",
                 )
             if not accept_benchmark_risk:
+                writer = writers[0]
                 raise CatalogBusyError(
                     f"A benchmark run (job {writer.job_id}) is using the catalog; "
                     "merging or deleting speakers now would change what it measures. "
@@ -82,19 +84,22 @@ class CatalogGate:
                     "the change and resume it automatically.",
                     code="BENCHMARK_ACTIVE",
                 )
-            self._job_manager.pause(writer.job_id)
+            for writer in writers:
+                self._job_manager.pause(writer.job_id)
             try:
                 # The benchmark never parking at a checkpoint — or being
                 # resumed, cancelled or finished while we waited — only leaves
                 # the catalog free to mutate when the writer slot is gone.
-                timed_out = not writer.wait_yielded(self._maintenance_timeout_seconds)
-                if timed_out and self._job_manager.writer_handle() is not None:
-                    raise CatalogBusyError(
-                        f"The benchmark (job {writer.job_id}) did not reach a "
-                        f"pause checkpoint within "
-                        f"{self._maintenance_timeout_seconds:g}s; the catalog "
-                        "mutation was not applied.",
-                    )
+                for writer in writers:
+                    timed_out = not writer.wait_yielded(self._maintenance_timeout_seconds)
+                    if timed_out and self._job_manager.get(writer.job_id) is not None:
+                        raise CatalogBusyError(
+                            f"The benchmark (job {writer.job_id}) did not reach a "
+                            f"pause checkpoint within "
+                            f"{self._maintenance_timeout_seconds:g}s; the catalog "
+                            "mutation was not applied.",
+                        )
                 return mutate()
             finally:
-                self._job_manager.resume(writer.job_id)
+                for writer in writers:
+                    self._job_manager.resume(writer.job_id)
