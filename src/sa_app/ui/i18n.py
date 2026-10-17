@@ -1191,6 +1191,10 @@ CATALOG: dict[str, dict[str, str]] = {
     "notice.source_added": {"tr": "Veri kaynağı eklendi.", "en": "Data source added."},
     "notice.source_updated": {"tr": "Veri kaynağı güncellendi.", "en": "Data source updated."},
     "notice.source_deleted": {"tr": "Veri kaynağı kaldırıldı.", "en": "Data source removed."},
+    "notice.import_imported": {
+        "tr": "Dosya içe aktarıldı ve İçe aktarılan dosyalar kaynağına eklendi.",
+        "en": "The file was imported into the imports source.",
+    },
     "notice.speaker_updated": {"tr": "Konuşmacı güncellendi.", "en": "Speaker updated."},
     "notice.speaker_deleted": {"tr": "Konuşmacı silindi.", "en": "Speaker deleted."},
     "notice.speaker_restored": {"tr": "Konuşmacı geri alındı.", "en": "Speaker restored."},

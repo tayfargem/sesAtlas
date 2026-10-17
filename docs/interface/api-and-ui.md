@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.114.0 working tree (2026-10-17)
+Status verified: 0.115.0 working tree (2026-10-17)
 
 ## Persistent background jobs
 
@@ -152,7 +152,8 @@ it has no place in the source-centric analysis form.
 - `/ui/sources`: CRUD, refresh, enable/disable and inventory preview for folder/SQLite
   sources, served from the allowed data roots (directories and files, hidden files and
   symlinks included). Forms POST without JavaScript; a registered row has Edit / Refresh /
-  enable-disable-remove actions.
+  enable-disable-remove actions. It also carries the shared **Import** panel (below), which
+  brings a single file or a link in without registering a folder.
 - `/ui/enroll?source=<id>`: background enrollment of all/first-N/selected speakers, with GSM
   role/channel and split modes. Managed folder sources offer a per-source **record-filter
   quick set** (min duration/size, max duration, over-duration policy, head/tail crop), stored
@@ -173,15 +174,18 @@ it has no place in the source-centric analysis form.
   for the active model. Hidden fields are dropped from the posting (`operation_reads_field`)
   so a stale value is never written to the job record. The file picker is capped at
   `AUDIO_CHOICE_LIMIT` (1000) options and reports the source total.
-  An **Import** panel (`<details>`, server-rendered from the live configuration) sits
-  above the source picker when `api.import_enabled`: a `<form enctype="multipart/form-data">`
-  to `POST /ui/imports/upload`, plus a URL form to `POST /ui/imports/url` **only** when
-  `api.import_url_enabled`. Both stage the file and redirect (303) back to
+  An **Import** panel (`<details>`, server-rendered from the live configuration, shared with
+  `/ui/sources`) sits above the source picker when `api.import_enabled`: a
+  `<form enctype="multipart/form-data">` to `POST /ui/imports/upload`, plus a URL form to
+  `POST /ui/imports/url` **only** when `api.import_url_enabled`. Each form carries a hidden
+  `return_to` (`analyze` or `sources`, defaulting to `analyze`) that is validated against an
+  allowlist. From the analysis screen both stage the file and redirect (303) back to
   `/ui/analyze?source=<id>&file=<relativePath>&notice=imported`, which opens the form on
-  the file just imported. An import never starts a run itself — the same form does, so
-  the operation/metric/speaker controls stay meaningful. A rejection re-renders the whole
-  page with the error and the panel intact (no region exists to swap for a file that was
-  never staged).
+  the file just imported; from the sources screen they redirect (303) to
+  `/ui/sources?notice=imported` and the file appears in the imports source. An import never
+  starts a run itself — the same form does, so the operation/metric/speaker controls stay
+  meaningful. A rejection re-renders the whole page it came from with the error and the panel
+  intact (no region exists to swap for a file that was never staged).
 - `/ui/tts`: standalone text-to-speech screen (text in, synthetic audio out). A labelled text
   area with a live character count against `tts.max_characters`, an HTMX submit with an
   in-progress state (`#tts-result` region), and the result as a `playbackToken` audio player
