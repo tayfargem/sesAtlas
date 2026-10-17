@@ -57,11 +57,33 @@ All five browser libraries load from a CDN. Vendoring is an open resilience deci
     the UI the moment it is declared and a key cannot go missing; field labels are the dotted
     configuration keys, which keeps rule 10 intact without a translated alias layer. A new
     annotation the walker cannot map raises `TypeError` on purpose, so it fails a test instead
-    of producing a field nobody can reach. A key that is real but not a decision an operator
-    makes — `app.mode` is the only one today — is withheld through the module's `NOT_EDITABLE`
-    set rather than deleted from the schema, because a shipped profile or saved
-    `.gui-local.json` that still sets it must keep loading. Each entry states why the control
-    would do nothing, and a test fails if one is added without that reason.
+    of producing a field nobody can reach.
+
+    **One page, two tiers, one vocabulary.** The whole schema is a single form at
+    `/ui/admin/settings`, submitted once, so a promoted key and a grouped key can be changed in
+    the same submission — a two-tab layout could not express that. The two tiers are curation
+    over that one derivation, never a second copy of it:
+
+    - `PINNED` is the short list of routinely-changed keys, promoted out of their section so it
+      renders open at the top. It is excluded from the section groups, so no input renders
+      twice, and a promoted key is **moved, never renamed** — the page shows one name per key.
+      It is an explicit list rather than a derived one because "the settings that matter daily"
+      would otherwise be a side effect of how the schema happens to be shaped (`search` alone is
+      28 flat keys).
+    - `NOT_EDITABLE` is the list of keys the form must not offer. They stay in the schema because
+      shipped profiles and saved `.gui-local.json` files set them and `StrictModel` forbids
+      unknown keys, so deleting them would stop those files loading rather than silence a dead
+      option. Each entry states why the control would do nothing, and a test fails if one is
+      added without a recorded reason. **The page lists the withheld keys explicitly**, because a
+      section that silently vanishes (`logging`, whose every key is withheld) otherwise reads as
+      an oversight rather than a decision.
+
+    The remaining keys sit in native `<details>` disclosures grouped by top-level section, each
+    showing how many settings it holds. The filter is a `GET` that re-renders a narrowed page
+    rather than a client-side hide, so rule 6 holds and it works with scripting unavailable; it
+    is a separate form from the settings form so filtering cannot discard an unsubmitted edit.
+    Validate reports how many keys *would* change, which sizes the edit before the rebuild that
+    the apply notice warns about.
 
 ## 3. Layering — engines vs. control layer
 
@@ -216,9 +238,14 @@ delivered shares one contract with the API:
   UI paths are resolved and validated again at execution time.
 - Job results are JSON-safe and path-sanitized before durable persistence.
 - Source paths are shown only for explicitly managed source records.
+- The settings screen is one page over the whole configuration schema: a promoted tier of
+  routinely-changed keys, then every remaining key grouped into section disclosures, narrowed
+  by a server-rendered key filter, with Validate / Apply / Save in a sticky action bar and
+  Validate reporting how many keys would change (rule 11).
 - Legacy `?tab=` links and old page URLs remain safe 307 redirects. Retired CSS/JS URLs
   redirect to `/ui/assets/app.css` or `/ui/assets/app.js`; the old Python-generated HTML/CSS/
-  JavaScript modules and their string-level tests were removed in `0.50.0`.
+  JavaScript modules and their string-level tests were removed in `0.50.0`. The retired
+  `/ui/admin/settings/advanced` tab is a 307 redirect to `/ui/admin/settings`.
 
 **Verification baseline.** Deterministic route, workflow, job, sanitizer and retirement
 tests; the existing API/integration suite; Playwright coverage of the source → registration →
