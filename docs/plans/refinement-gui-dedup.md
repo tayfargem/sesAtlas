@@ -56,7 +56,9 @@ CHANGELOG.md):
   pair that duplicated its `region_*` keys) (0.116.2). `partials/pagination.html`
   for the pager nav the catalog speaker table and the source-analysis folder list
   had copied verbatim, and `partials/source_fields.html` for the source add/edit
-  field group (0.116.3, see Phase 2). The router round: the GSM speaker-row naming
+  field group (0.116.3, see Phase 2), and `partials/reference_delete_button.html`
+  for the reference-delete form shared by the catalog speaker table and the speaker
+  detail page (0.116.11). The router round: the GSM speaker-row naming
   in one `_gsm_speakers` helper, the jobs screen's active-job loop as
   `_region_jobs(kind=None)`, `enrollment.py` importing the `_checkpoint` helpers
   instead of re-declaring them, the legacy pause/resume/stop trio on one
@@ -126,10 +128,6 @@ not three times.
   split an open tag. **Decision needed:** restructure both pages to close the
   card before the page-specific parts. Low priority — ~15 lines of identical
   `<dl>`. If not restructured, decline with reasoning.
-- [ ] The reference-delete button (2) — **feasible, low value.** Two sites
-  (`catalog.html`, `speaker.html`), differing only in the speaker id variable
-  name. A partial taking `speaker_id` and `reference_id` removes the inline
-  form. Cross-file include with pre-set variables works.
 - [ ] The cutoff-effect table rows (2) — **declined.** Two tables
   (`source_analysis_content.html`, `enroll_filter_preview.html`) with the same
   four-row shape but different field namespaces (`thresholds.*` vs

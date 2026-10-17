@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.14] - 2026-10-17
+
+- maint: Extract the reference-delete form into a shared partial. partials/reference_delete_button.html for the reference-delete form shared by the catalog speaker table and the speaker detail page; both sites verified content-identical against the previous inline form (whitespace-normalised render diff). 116 template tests pass.
+
 ## [0.116.13] - 2026-10-17
 
 - docs: Record the resolved decision and security backlog. Resolves the decision-gated and security items in docs/plans/TODO.md: the operator UI's auth model (bearer token applies to /v1/* only; the UI relies on the network boundary), the CWD-relative default config (checkout fallback, writable state and CLI outputs stay CWD-relative), re-enrollment in centroid mode (replace with warning vs append in multi-reference modes), and the deferrals for Netgsm ingestion, file-vs-file comparison, RBAC, retention scheduling and encryption-at-rest, now stated in known-limitations.md. TODO.md keeps only the genuinely open maintenance work and the data-gated matching/analysis items, each with an explicit gate.

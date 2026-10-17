@@ -1,0 +1,1 @@
+<form method="post" action="/ui/catalog/speakers/{{ speaker_id | urlencode }}/references/{{ reference_id }}/delete" hx-confirm="{{ t('cat.delete_reference_confirm') }}" onsubmit="return confirm({{ t('cat.delete_reference_confirm') | tojson }});"><button class="button danger compact-button" type="submit">{{ t('common.delete') }}</button></form>
