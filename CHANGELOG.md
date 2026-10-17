@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.117.5] - 2026-10-18
+
+- docs: Track the process-enroll executor slice. /v1/process/enroll is now routed through the executor (0.117.4); the TODO item lists the remaining surfaces.
+
 ## [0.117.4] - 2026-10-18
 
 - fix: Route /v1/process/enroll through the inference executor (Option B). The detected-speaker enrollment endpoint now runs detected_speaker_clips and enroll in a supervised child; the parent resolves and validates the source and speaker existence first. Native crashes in the analysis or embedding stack can no longer take down the API worker.
