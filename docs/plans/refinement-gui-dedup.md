@@ -68,8 +68,11 @@ superseded by source-file playback), the frontend dead-CSS residual (was Phase 2
   usability guard repeated at ~11 sites (15 `available_data_sources` callers fold into it).
 - [ ] `_catalog_mutate` wrapper for the lease + `SpeakerNotFoundError` → error-page block
   repeated at ~10 catalog mutation routes (~90 lines).
-- [ ] Small helpers: `_known_speaker_ids`, `_reference_counts`, `_form_flag`,
-  `_request_locale`, `_q(request, name)`.
+- [x] Small helpers: `_request_locale` (4 identical locale-resolution sites), `_truthy`
+      (the `{"1", "true", "yes", "on"}` predicate shared by `_query_flag` and the three
+      form-flag sites), `_known_speaker_ids` (2 catalog mutation guards), `_reference_counts`
+      (2 sites; the call-site comment moved into the docstring). `_q(request, name)` was
+      already covered by the existing `_query_flag`.
 - [ ] Shared speaker payload builders used by both the UI detail page and
   `api/routers/speakers.py` (the two are near-copies; the 0.106.3 fix was the minimal patch,
   this is the structural one).
