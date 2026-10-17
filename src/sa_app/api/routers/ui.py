@@ -1073,6 +1073,9 @@ def _runtime_settings_values(config: ApplicationConfig) -> dict[str, Any]:
         "max_upload_bytes": config.api.max_upload_bytes,
         "allow_local_file_dialog": config.api.allow_local_file_dialog,
         "inference_executor": config.api.inference_executor,
+        "max_concurrent_jobs": config.api.max_concurrent_jobs,
+        "max_writer_jobs": config.api.max_writer_jobs,
+        "intra_job_workers": config.api.intra_job_workers,
         "allowed_data_roots": "\n".join(str(item) for item in config.api.allowed_data_roots),
     }
 
@@ -1093,6 +1096,9 @@ def _admin_settings_form_values(form: Any) -> dict[str, Any]:
         "allow_local_file_dialog": str(form.get("allow_local_file_dialog", "")).lower()
         in {"1", "true", "yes", "on"},
         "inference_executor": str(form.get("inference_executor", "subprocess")),
+        "max_concurrent_jobs": str(form.get("max_concurrent_jobs", "")),
+        "max_writer_jobs": str(form.get("max_writer_jobs", "")),
+        "intra_job_workers": str(form.get("intra_job_workers", "")),
         "allowed_data_roots": str(form.get("allowed_data_roots", "")),
     }
 
@@ -1489,6 +1495,7 @@ def _enroll_page(
             inventory = _source_inventory(request, source, probe=DurationProbe())
         except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
             inventory_error = str(exc)
+    primary_job = _stored_job(request, job_id) if job_id else None
     return _render(
         request,
         "enroll.html",
@@ -1503,7 +1510,8 @@ def _enroll_page(
             # form they used instead of sending them to /ui/jobs: enrollment is
             # one step in a series, and the card streams to its terminal result
             # here while they read what it enrolled.
-            "job": _stored_job(request, job_id) if job_id else None,
+            "job": primary_job,
+            "region_jobs": _region_jobs(request, "enroll", primary_job),
             "region_id": _ENROLL_JOB_REGION,
             "notice": _enroll_notice(request),
             # The stored configuration of the job named by ``?edit=``, so the
@@ -1720,6 +1728,35 @@ def _stored_job(request: Request, job_id: str) -> dict[str, Any] | None:
     return _annotate_card_actions(job)
 
 
+def _region_jobs(
+    request: Request, kind: str, primary: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """Active jobs of ``kind`` plus the primary job card for a workflow region."""
+    cards: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    if primary is not None:
+        cards.append(primary)
+        pid = str(primary.get("jobId") or "")
+        if pid:
+            seen.add(pid)
+    try:
+        active = request.app.state.job_manager.snapshots()
+    except RuntimeError:
+        active = []
+    for snap in active:
+        if not snap.get("active", True) or snap.get("kind") != kind:
+            continue
+        jid = str(snap.get("jobId") or "")
+        if jid and jid in seen:
+            continue
+        resolved = _stored_job(request, jid) if jid else _annotate_card_actions(dict(snap))
+        if resolved is not None:
+            cards.append(resolved)
+            if jid:
+                seen.add(jid)
+    return cards
+
+
 def _job_prefill(request: Request, kind: str) -> Any:
     """The parsed run configuration named by ``?edit=``, for form prefilling.
 
@@ -1862,6 +1899,7 @@ def _analyze_page(
         except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
             inventory_error = str(exc)
     operation = _analysis_operation(request) or (prefill.operation if prefill else "")
+    primary_job = _stored_job(request, job_id) if job_id else None
     return _render(
         request,
         "analyze.html",
@@ -1880,7 +1918,8 @@ def _analyze_page(
             # The job the operator last started, so the result renders on this
             # page instead of sending them to /ui/jobs: running one operation is
             # usually a step in a series on the same recording.
-            "job": _stored_job(request, job_id) if job_id else None,
+            "job": primary_job,
+            "region_jobs": _region_jobs(request, "analyze", primary_job),
             "region_id": _ANALYSIS_JOB_REGION,
             "error": error or inventory_error,
             "unusable_notice": _unusable_source_notice(request, sources, source_id, source),
@@ -2243,17 +2282,40 @@ def jobs_ui(request: Request):
     jobs = store.list(30)
     job_id = request.query_params.get("job", "").strip()
     selected_job = (
-        _annotate_card_actions(store.get(job_id))
+        _annotate_card_actions(store.get(job_id) or request.app.state.job_manager.get(job_id))
         if job_id
         else request.app.state.job_manager.snapshot()
     )
+    display_jobs: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    if selected_job is not None:
+        display_jobs.append(selected_job)
+        sid = str(selected_job.get("jobId") or "")
+        if sid:
+            seen.add(sid)
+    try:
+        active_snapshots = request.app.state.job_manager.snapshots()
+    except RuntimeError:
+        active_snapshots = []
+    for snap in active_snapshots:
+        if not snap.get("active", True):
+            continue
+        jid = str(snap.get("jobId") or "")
+        if jid and jid in seen:
+            continue
+        resolved = _stored_job(request, jid) if jid else _annotate_card_actions(dict(snap))
+        if resolved is not None:
+            display_jobs.append(resolved)
+            if jid:
+                seen.add(jid)
     return _render(
         request,
         "jobs.html",
         context={
             "active_page": "jobs",
             "jobs": jobs,
-            "job": selected_job,
+            "selected_job": selected_job,
+            "display_jobs": display_jobs,
             "notice": _msg(request, "notice.job_started")
             if request.query_params.get("notice") == "queued"
             else "",
@@ -3118,6 +3180,12 @@ async def apply_admin_settings(request: Request):
             ).lower() in {"1", "true", "yes", "on"}
         if "inference_executor" in form:
             candidate.api.inference_executor = str(form.get("inference_executor", "subprocess"))
+        if "max_concurrent_jobs" in form and str(form.get("max_concurrent_jobs", "")).strip():
+            candidate.api.max_concurrent_jobs = int(str(form.get("max_concurrent_jobs")))
+        if "max_writer_jobs" in form and str(form.get("max_writer_jobs", "")).strip():
+            candidate.api.max_writer_jobs = int(str(form.get("max_writer_jobs")))
+        if "intra_job_workers" in form and str(form.get("intra_job_workers", "")).strip():
+            candidate.api.intra_job_workers = int(str(form.get("intra_job_workers")))
         if "allowed_data_roots" in form:
             roots = [
                 Path(line.strip()).expanduser()
@@ -3130,6 +3198,10 @@ async def apply_admin_settings(request: Request):
         # run on the event loop or every request, health check and SSE stream
         # stalls for the duration.
         await run_in_threadpool(state.apply, validated)
+        request.app.state.job_manager.set_limits(
+            max_shared_jobs=validated.api.max_concurrent_jobs,
+            max_writer_jobs=validated.api.max_writer_jobs,
+        )
     except (TypeError, ValueError, ValidationError, OSError) as exc:
         return fail(str(exc))
     except Exception as exc:
@@ -3178,6 +3250,10 @@ async def apply_admin_advanced_settings(request: Request):
             # Same as the basic settings form: apply rebuilds the service tree
             # and must run off the event loop.
             await run_in_threadpool(state.apply, candidate)
+            request.app.state.job_manager.set_limits(
+                max_shared_jobs=candidate.api.max_concurrent_jobs,
+                max_writer_jobs=candidate.api.max_writer_jobs,
+            )
             if action == "save":
                 save_local_config(candidate)
         except Exception as exc:
@@ -3289,10 +3365,15 @@ async def start_benchmark_ui(request: Request, background_tasks: BackgroundTasks
     except JobBusyError:
         return fail(_busy_message(request), 409)
     if hx_request:
+        primary_snap = handle.snapshot()
         return _partial(
             request,
             "partials/job_region.html",
-            {"region_id": _BENCHMARK_JOB_REGION, "job": handle.snapshot()},
+            {
+                "region_id": _BENCHMARK_JOB_REGION,
+                "job": primary_snap,
+                "region_jobs": _region_jobs(request, "benchmark", primary_snap),
+            },
         )
     return RedirectResponse(
         f"/ui/admin/benchmarks?job={handle.job_id}&notice=benchmark_queued",
@@ -3343,7 +3424,11 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
             return _partial(
                 request,
                 "partials/job_region.html",
-                {"region_id": _ENROLL_JOB_REGION, "region_error": message},
+                {
+                    "region_id": _ENROLL_JOB_REGION,
+                    "region_error": message,
+                    "region_jobs": _region_jobs(request, "enroll"),
+                },
                 status_code=status_code,
             )
         return _enroll_page(request, source_id=source_id, error=message, status_code=status_code)
@@ -3412,10 +3497,15 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
     if hx_request:
         # The card lands in the result region under the form and streams itself
         # to a terminal result there, so the screen stays put.
+        primary_snap = handle.snapshot()
         return _partial(
             request,
             "partials/job_region.html",
-            {"region_id": _ENROLL_JOB_REGION, "job": handle.snapshot()},
+            {
+                "region_id": _ENROLL_JOB_REGION,
+                "job": primary_snap,
+                "region_jobs": _region_jobs(request, "enroll", primary_snap),
+            },
         )
     # No JavaScript: fall back to the redirect, but to this page rather than
     # /ui/jobs. The job card renders inline here too, under the form that
@@ -3570,7 +3660,11 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
             return _partial(
                 request,
                 "partials/job_region.html",
-                {"region_id": _ANALYSIS_JOB_REGION, "region_error": message},
+                {
+                    "region_id": _ANALYSIS_JOB_REGION,
+                    "region_error": message,
+                    "region_jobs": _region_jobs(request, "analyze"),
+                },
                 status_code=status_code,
             )
         return _analyze_page(request, source_id=source_id, error=message, status_code=status_code)
@@ -3612,10 +3706,15 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
     if hx_request:
         # The card lands in the result region under the form and streams itself
         # to a terminal result there, so the screen stays put.
+        primary_snap = handle.snapshot()
         return _partial(
             request,
             "partials/job_region.html",
-            {"region_id": _ANALYSIS_JOB_REGION, "job": handle.snapshot()},
+            {
+                "region_id": _ANALYSIS_JOB_REGION,
+                "job": primary_snap,
+                "region_jobs": _region_jobs(request, "analyze", primary_snap),
+            },
         )
     # No JavaScript: fall back to the redirect, but to this page rather than
     # /ui/jobs. The job card renders inline here too, and `operation` keeps the

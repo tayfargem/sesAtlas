@@ -2,6 +2,34 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.111.2] - 2026-10-17
+
+- maint: Merge the origin/dev multi-job concurrency and CUDA batching series (0.107.0-0.111.1) into the local 0.106.x refinement series. Resolution: version files rebased to 0.111.2 on top of the remote series; the changelog keeps both series in release order; coverage reports take the remote regeneration and are re-generated for the merged tree; the jobs-page context conflict between the local region-jobs refactor and the remote display-jobs feature is combined so /ui/jobs renders all active concurrent jobs through the region-jobs pattern.
+
+## [0.111.1] - 2026-10-17
+
+- test: add multi-job and CUDA batching regression tests and update docs. Add deterministic unit tests for multi-writer job admission, Silero VAD and Sherpa diarizer instance pooling and CUDA execution, variable-length GPU batching across CampPlus/ECAPA/ReDimNet2/Emotion2Vec, FAISS GPU index transfer and fallback, and intra-job ThreadPoolExecutor order preservation; refresh configuration, API/UI, and coverage docs.
+
+## [0.111.0] - 2026-10-17
+
+- feat: parallelize intra-job execution across enrollment, analysis, and benchmark. Add ThreadPoolExecutor-backed intra-job parallelism across EnrollmentService sample loading, enroll_batch, enroll_owner_batch, analyze_gsm_folder, register_gsm_recordings_split, run_analysis_batch, and benchmark _run_rows with deferred search index rebuilds and deterministic output ordering.
+
+## [0.110.0] - 2026-10-17
+
+- feat: enable variable-length CUDA batching across embedders, emotion2vec, and FAISS. Pass batch_size into CampPlus, ECAPA, and ReDimNet2 embedders, add length-bucketed GPU batching across speaker embedders and Emotion2Vec predict_batch, and support GPU-backed FAISS index search when configured.
+
+## [0.109.0] - 2026-10-16
+
+- feat: add pooled thread-safe Silero VAD and Sherpa-ONNX diarizer with CUDA support. Pool Silero VAD and Sherpa-ONNX diarization pipelines across concurrent worker threads to eliminate RNN state and clustering lock contention, and enable CUDA execution providers when available.
+
+## [0.108.0] - 2026-10-16
+
+- feat: render all active concurrent jobs in UI and expose concurrency settings. Update /ui/jobs, /ui/enroll, and /ui/analyze to render all active concurrent jobs via display_jobs and region_jobs, and expose max_concurrent_jobs, max_writer_jobs, and intra_job_workers in /ui/admin/settings.
+
+## [0.107.0] - 2026-10-16
+
+- feat: add multi-writer job capacity and concurrency config. Allow configurable concurrent writer jobs (max_writer_jobs) and intra-job worker pools alongside multi-writer catalog gating and phase 2 execution plan.
+
 ## [0.106.13] - 2026-10-16
 
 - docs: Regenerate the coverage report after the refinement series. Branch-aware total 85.0% against the 72% floor, per-file guard passing; the numbers move with the 0.106.x series' dead-code removals and the new speaker-settings regression test.

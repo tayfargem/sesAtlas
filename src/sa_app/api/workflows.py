@@ -10,6 +10,7 @@ HTTP parsing and durable-job lifecycle.
 from __future__ import annotations
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -410,6 +411,7 @@ def run_analysis_batch(
     speaker_id: str | None = None,
     metric: str | None = None,
     audio_url_prefix: str | None = None,
+    max_workers: int | None = None,
 ) -> dict[str, Any]:
     """Run one operation over many audio files under a shared job handle.
 
@@ -424,8 +426,23 @@ def run_analysis_batch(
     the progress card offers for the file under processing.
     """
     handle.claim_ownership()
-    results: list[dict[str, Any]] = []
-    for label, path in entries:
+    workers = (
+        max(1, int(max_workers))
+        if max_workers is not None
+        else max(
+            1,
+            int(
+                getattr(
+                    getattr(getattr(state, "config", None), "api", None),
+                    "intra_job_workers",
+                    1,
+                )
+                or 1
+            ),
+        )
+    )
+
+    def _run_entry(label: str, path: Path) -> dict[str, Any]:
         handle.checkpoint()
         audio_url = f"{audio_url_prefix}{quote(label)}" if audio_url_prefix else None
         # Set before the call, so the progress card names (and can play) the
@@ -456,7 +473,15 @@ def run_analysis_batch(
             item["error"] = str(exc)
         else:
             handle.advance(current=label)
-        results.append(item)
+        return item
+
+    if workers <= 1 or len(entries) <= 1:
+        results = [_run_entry(label, path) for label, path in entries]
+    else:
+        with ThreadPoolExecutor(max_workers=min(len(entries), workers)) as executor:
+            futures = [executor.submit(_run_entry, label, path) for label, path in entries]
+            results = [fut.result() for fut in futures]
+
     completed = sum(1 for item in results if item["status"] == "COMPLETED")
     return {
         "total": len(results),

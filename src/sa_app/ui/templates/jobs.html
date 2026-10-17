@@ -10,9 +10,14 @@
   <a class="button secondary" href="/ui/workspace">{{ t('src.back') }}</a>
 </section>
 
-{% if job %}
+{% set cards = display_jobs if display_jobs is defined and display_jobs else ([selected_job] if selected_job else []) %}
+{% if cards %}
   <section class="job-panel" id="job-panel" aria-label="{{ t('jobs.selected_label') }}">
-    {% include "partials/job_detail.html" %}
+    {% for item in cards %}
+      {% with job=item %}
+        {% include "partials/job_detail.html" %}
+      {% endwith %}
+    {% endfor %}
   </section>
 {% endif %}
 

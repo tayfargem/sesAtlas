@@ -38,12 +38,23 @@ def test_job_handle_snapshot_reports_progress_and_staleness():
 
 
 def test_job_manager_allows_single_job_and_reports_busy():
-    manager = JobManager()
+    manager = JobManager(max_writer_jobs=1)
     manager.begin("benchmark", 10)
     with pytest.raises(JobBusyError):
         manager.begin("enroll", 5)
     assert manager.snapshot()["kind"] == "benchmark"
     manager.finish()
+    assert manager.snapshot() is None
+
+
+def test_job_manager_allows_multiple_writer_jobs_up_to_cap():
+    manager = JobManager(max_writer_jobs=4)
+    handles = [manager.begin("enroll", 5) for _ in range(4)]
+    with pytest.raises(JobBusyError):
+        manager.begin("benchmark", 10)
+    assert len(manager.writer_handles()) == 4
+    for handle in handles:
+        manager.finish(handle.job_id)
     assert manager.snapshot() is None
 
 
@@ -74,8 +85,8 @@ def test_shared_jobs_run_concurrently_up_to_the_cap():
     assert manager.snapshot() is None
 
 
-def test_writer_runs_alongside_shared_jobs_but_not_another_writer():
-    manager = JobManager()
+def test_writer_runs_alongside_shared_jobs_but_not_beyond_writer_cap():
+    manager = JobManager(max_writer_jobs=1)
     writer = manager.begin("benchmark", 1, job_class="writer")
     shared = manager.begin("analysis", 1)
     with pytest.raises(JobBusyError):
@@ -332,7 +343,7 @@ def test_job_manager_releases_slot_whose_owner_thread_died():
 
 
 def test_job_manager_keeps_slot_whose_owner_thread_is_alive():
-    manager = JobManager()
+    manager = JobManager(max_writer_jobs=1)
     begun = threading.Event()
     release = threading.Event()
 
@@ -387,7 +398,7 @@ def test_job_handle_claim_ownership_is_noop_for_current_owner():
 
 
 def test_job_manager_releases_slot_after_handoff_to_dead_worker():
-    manager = JobManager()
+    manager = JobManager(max_writer_jobs=1)
     handle = manager.begin("benchmark", 3)
     claimed = threading.Event()
 
@@ -407,7 +418,7 @@ def test_job_manager_releases_slot_after_handoff_to_dead_worker():
 
 
 def test_job_manager_keeps_slot_while_claimed_worker_is_alive():
-    manager = JobManager()
+    manager = JobManager(max_writer_jobs=1)
     handle = manager.begin("benchmark", 3)
     claimed = threading.Event()
     release = threading.Event()

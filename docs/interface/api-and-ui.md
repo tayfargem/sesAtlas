@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.106.2 working tree (2026-10-16)
+Status verified: 0.111.2 working tree (2026-10-17)
 
 ## Persistent background jobs
 
@@ -12,11 +12,13 @@ as the `requestId` correlation key. Pause/resume/cancel run on the existing cont
 cancelled jobs report `cancelled`, failed jobs `failed`. Audio, embedding and identity data
 are never written to the snapshot.
 
-Several jobs run at once. One catalog *writer* (a benchmark or an enrollment job) may be
-active at a time, alongside up to `api.max_concurrent_jobs` (default 5) *shared* one-shot jobs
-(single-file analysis, TTS, STT). A second writer is refused with `409 JOB_BUSY`; a shared
-job beyond the cap with `429 TOO_MANY_JOBS`. The legacy `GET /v1/jobs/active` reports the
-primary job (the writer when one runs, else the newest); `GET /v1/jobs/active/all` lists
+Several jobs run at once. Up to `api.max_writer_jobs` catalog *writers* (benchmark or
+enrollment jobs) may be active concurrently alongside up to `api.max_concurrent_jobs`
+*shared* one-shot jobs (single-file or batch analysis, TTS, STT), with intra-job work
+parallelized across `api.intra_job_workers` / `enrollment.workers` threads. A writer beyond
+`api.max_writer_jobs` is refused with `409 JOB_BUSY`; a shared job beyond the cap with
+`429 TOO_MANY_JOBS`. The legacy `GET /v1/jobs/active` reports the
+primary job (the newest writer when one runs, else the newest); `GET /v1/jobs/active/all` lists
 every running job and `POST /v1/jobs/{jobId}/pause|resume|stop` control one specific job.
 Every slot is watched: a handle whose owning thread has died is released at the next `begin`
 or progress poll and reported `failed`, so a lost worker cannot wedge a slot. Async

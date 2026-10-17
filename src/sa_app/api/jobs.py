@@ -26,6 +26,8 @@ import json
 import threading
 import time
 import uuid
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
 from sa_core.utils.request_context import request_id_context
@@ -293,10 +295,11 @@ _WRITER_KINDS = frozenset({"benchmark", "enroll"})
 class JobManager:
     """Registry of concurrently running jobs.
 
-    At most one catalog *writer* (a benchmark or an enrollment job) runs at a
-    time, alongside a bounded number of *shared* one-shot jobs (analysis,
-    TTS, STT). A second writer is refused with :class:`JobBusyError`; a
-    shared job beyond the cap with :class:`JobLimitError`.
+    Up to ``max_writer_jobs`` catalog *writer* jobs (benchmarks or enrollments)
+    run concurrently alongside up to ``max_shared_jobs`` *shared* one-shot jobs
+    (analysis, TTS, STT). A writer beyond the writer cap is refused with
+    :class:`JobBusyError`; a shared job beyond the shared cap with
+    :class:`JobLimitError`.
 
     Slots are watched lazily: ``begin`` and the snapshot readers first
     release a handle whose owning thread has died, so a worker lost mid-job
@@ -305,11 +308,61 @@ class JobManager:
     restart.
     """
 
-    def __init__(self, store: JobStore | None = None, *, max_shared_jobs: int = 5) -> None:
+    def __init__(
+        self,
+        store: JobStore | None = None,
+        *,
+        max_shared_jobs: int = 8,
+        max_writer_jobs: int = 4,
+    ) -> None:
         self._lock = threading.Lock()
         self._handles: dict[str, JobHandle] = {}
         self._store = store
         self._max_shared_jobs = max(1, int(max_shared_jobs))
+        self._max_writer_jobs = max(1, int(max_writer_jobs))
+        self._executor: ThreadPoolExecutor | None = None
+
+    @property
+    def max_shared_jobs(self) -> int:
+        with self._lock:
+            return self._max_shared_jobs
+
+    @property
+    def max_writer_jobs(self) -> int:
+        with self._lock:
+            return self._max_writer_jobs
+
+    def set_limits(
+        self,
+        *,
+        max_shared_jobs: int | None = None,
+        max_writer_jobs: int | None = None,
+    ) -> None:
+        """Update concurrency ceilings in-place without dropping active jobs."""
+        with self._lock:
+            if max_shared_jobs is not None:
+                self._max_shared_jobs = max(1, int(max_shared_jobs))
+            if max_writer_jobs is not None:
+                self._max_writer_jobs = max(1, int(max_writer_jobs))
+
+    def submit(self, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Future[Any]:
+        """Submit a background job callable to the dedicated job worker pool."""
+        with self._lock:
+            if self._executor is None:
+                self._executor = ThreadPoolExecutor(
+                    max_workers=32,
+                    thread_name_prefix="sa-job",
+                )
+            executor = self._executor
+        return executor.submit(fn, *args, **kwargs)
+
+    def shutdown(self, *, wait: bool = False) -> None:
+        """Shut down the dedicated job worker pool if initialized."""
+        with self._lock:
+            executor = self._executor
+            self._executor = None
+        if executor is not None:
+            executor.shutdown(wait=wait)
 
     def _release_if_wedged(self) -> None:
         with self._lock:
@@ -334,14 +387,24 @@ class JobManager:
                 return handle
         return max(handles, key=lambda item: item.started_at)
 
-    def writer_handle(self) -> JobHandle | None:
-        """The running catalog-writer job, if any (benchmark or enrollment)."""
+    def writer_handles(self) -> list[JobHandle]:
+        """All running catalog-writer jobs (benchmarks and enrollments)."""
         self._release_if_wedged()
         with self._lock:
-            for handle in self._handles.values():
-                if handle.job_class == "writer":
-                    return handle
-        return None
+            return sorted(
+                (handle for handle in self._handles.values() if handle.job_class == "writer"),
+                key=lambda item: item.started_at,
+            )
+
+    def writer_handle(self) -> JobHandle | None:
+        """The primary running catalog-writer job, if any (enrollment preferred)."""
+        writers = self.writer_handles()
+        if not writers:
+            return None
+        for handle in writers:
+            if handle.kind != "benchmark":
+                return handle
+        return writers[0]
 
     def begin(
         self,
@@ -360,11 +423,11 @@ class JobManager:
         self._release_if_wedged()
         with self._lock:
             if job_class == "writer":
-                writer = next(
-                    (handle for handle in self._handles.values() if handle.job_class == "writer"),
-                    None,
-                )
-                if writer is not None:
+                writers = [
+                    handle for handle in self._handles.values() if handle.job_class == "writer"
+                ]
+                if len(writers) >= self._max_writer_jobs:
+                    writer = writers[0]
                     raise JobBusyError(f"'{writer.kind}' is already running; wait for it to finish")
             if job_class == "shared":
                 running = sum(
@@ -434,7 +497,7 @@ class JobManager:
         return handle.snapshot() if handle is not None else None
 
     def snapshots(self) -> list[dict[str, Any]]:
-        """Snapshots of every running job; the writer comes first, then age."""
+        """Snapshots of every running job; writers come first, then age."""
         self._release_if_wedged()
         with self._lock:
             handles = sorted(

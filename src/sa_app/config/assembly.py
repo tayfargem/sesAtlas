@@ -93,11 +93,15 @@ class ApiConfig(StrictModel):
     # How many warm inference children may serve requests at once. One-shot
     # jobs (analysis, TTS, STT) check out a child each, so this bounds true
     # parallel execution (and the model memory resident per child).
-    inference_workers: int = Field(2, ge=1)
+    inference_workers: int = Field(4, ge=1)
     # Cap on concurrently running shared one-shot jobs; beyond this a new
-    # one-shot job is refused with 429 instead of queueing unboundedly. The
-    # single catalog-writer job (benchmark or enrollment) is not counted.
-    max_concurrent_jobs: int = Field(5, ge=1)
+    # one-shot job is refused with 429 instead of queueing unboundedly.
+    max_concurrent_jobs: int = Field(8, ge=1)
+    # Cap on concurrently running long/catalog-writer jobs (enrollment,
+    # benchmark); beyond this a new writer job is refused with 409 JOB_BUSY.
+    max_writer_jobs: int = Field(4, ge=1, le=32)
+    # Parallel worker threads used inside a single batch/enrollment/benchmark job.
+    intra_job_workers: int = Field(4, ge=1, le=32)
     # How long a catalog mutation that accepted benchmark risk waits for the
     # benchmark to reach a pause checkpoint before giving up with 409.
     catalog_maintenance_timeout_seconds: float = Field(30.0, gt=0)
