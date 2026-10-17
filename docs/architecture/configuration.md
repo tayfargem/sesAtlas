@@ -1,6 +1,6 @@
 # Configuration Profiles (shipped yaml layout)
 
-Status verified: 0.116.8 working tree (2026-10-17)
+Status verified: 0.116.13 working tree (2026-10-17)
 
 > **Shipped files:** `config/base.yaml` (full schema), `config/application-docker.yaml`
 > (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`),
@@ -30,7 +30,11 @@ validation (`src/sa_app/config/loader.py: _apply_overrides`). Types are inferred
 All wrappers (`sesatlas`, `scripts/rebuild_index.py`, `scripts/calibrate_threshold.py`,
 `scripts/prepare_dataset.py`) accept `--set` / sugar plus `--config` (default `config/base.yaml`).
 `SPEAKER_CONFIG` still selects a file; `.gui-local.json` (UI “Save and apply”) is auto-preferred
-unless `SPEAKER_CONFIG` is set (`loader.py: _resolve_default_config`).
+unless `SPEAKER_CONFIG` is set (`loader.py: _resolve_default_config`). The default config path
+is CWD-relative first (a local override), with a fallback to the checkout root's
+`config/base.yaml` so `uvicorn` works from any directory in a source tree. The writable
+`.gui-local.json` and the CLI's `reports/…` outputs stay CWD-relative; relocate data and model
+paths with `paths.*` / `SPEAKER_DATA_DIR` / `SPEAKER_MODEL_DIR` rather than by changing CWD.
 
 ## Call-center profile
 
@@ -186,9 +190,10 @@ docker run --rm -p 8000:8000 -v "$PWD/models:/models" -v "$PWD/data:/data" sesat
 
 The container profile is hardened deliberately, unlike the local-first `base.yaml`:
 
-- `api.auth_required: true` — every request except `/health`, `/ready`, `/docs`
-  and `/openapi.json` must carry `Authorization: Bearer $SESATLAS_API_TOKEN`.
-  With the env var unset the server starts but answers 401 (fail closed).
+- `api.auth_required: true` — every `/v1/*` request, except `/health`, `/ready`, `/docs`
+  and `/openapi.json`, must carry `Authorization: Bearer $SESATLAS_API_TOKEN`. The browser
+  UI (`/` and `/ui/*`) is exempt and relies on the network boundary. With the env var unset
+  the server starts but answers 401 (fail closed).
 - `api.rate_limit_requests: 100` per client per 60 s window — the limiter is
   off (`0`) in `base.yaml`; raise it for API-heavy consumers.
 

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.13] - 2026-10-17
+
+- docs: Record the resolved decision and security backlog. Resolves the decision-gated and security items in docs/plans/TODO.md: the operator UI's auth model (bearer token applies to /v1/* only; the UI relies on the network boundary), the CWD-relative default config (checkout fallback, writable state and CLI outputs stay CWD-relative), re-enrollment in centroid mode (replace with warning vs append in multi-reference modes), and the deferrals for Netgsm ingestion, file-vs-file comparison, RBAC, retention scheduling and encryption-at-rest, now stated in known-limitations.md. TODO.md keeps only the genuinely open maintenance work and the data-gated matching/analysis items, each with an explicit gate.
+
 ## [0.116.12] - 2026-10-17
 
 - fix: Resolve the default config against a source checkout. _resolve_default_config fell back to config/base.yaml relative to the current directory, so starting uvicorn from a directory other than the checkout root could not find the shipped default. It now falls back to the checkout root's config/base.yaml when the CWD has none; the CWD copy still wins, and the writable .gui-local.json stays CWD-relative.

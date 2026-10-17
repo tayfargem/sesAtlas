@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.115.0 working tree (2026-10-17)
+Status verified: 0.116.13 working tree (2026-10-17)
 
 ## Persistent background jobs
 
@@ -42,10 +42,15 @@ The `sa_app.api.audit` logger also writes every HTTP request as a JSON audit rec
 request/response body, audio, embedding or identity data.
 
 With `api.auth_required` on, `/v1/*` requests are protected with an
-`Authorization: Bearer ...` header; the same middleware covers `/ui/*`, but there is no
-separate browser session-cookie flow at this stage. The token comes from the environment
-variable named by `api.auth_token_env`, never from the YAML. `/health`, `/ready`, OpenAPI
-and docs paths stay public.
+`Authorization: Bearer ...` header. The server-rendered operator UI (`/` and
+`/ui/*`, including the `/ui/assets` mount) is deliberately **not** behind that
+check: a browser cannot attach the header to a navigation or a form post, so
+requiring it would lock the operator out entirely. In an authenticated
+deployment the UI therefore relies on the network boundary (a reverse proxy or a
+private network) for access control, while the JSON API keeps its token. There
+is no separate browser session-cookie flow at this stage. The token comes from
+the environment variable named by `api.auth_token_env`, never from the YAML.
+`/health`, `/ready`, OpenAPI and docs paths stay public.
 
 `api.cors_origins` limits CORS headers to the listed origins; CORS runs outside
 authentication, so preflights need no bearer token and 401/429 responses still carry
@@ -510,6 +515,7 @@ preprocessing, VAD, diarization, embedding, search, decision and total durations
 ## Security boundary
 
 No browser session-cookie authentication or role enforcement at this stage. The `/v1/*` API
-keeps the bearer-token contract while `api.auth_required` is on (default off in dev/demo).
-Before exposing the UI to the internet: TLS, audit retention/access policy, upload malware
-checks and a biometric-data retention policy are required.
+keeps the bearer-token contract while `api.auth_required` is on (default off in dev/demo);
+the browser UI is exempt from that token and relies on the network boundary. Before exposing
+the UI to the internet: TLS, audit retention/access policy, upload malware checks and a
+biometric-data retention policy are required.

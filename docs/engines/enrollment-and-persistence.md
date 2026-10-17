@@ -1,6 +1,6 @@
 # Enrollment and persistence
 
-Status verified: 0.106.2 working tree (2026-10-16)
+Status verified: 0.116.13 working tree (2026-10-17)
 
 ## Enrollment validation
 
@@ -441,6 +441,14 @@ carries a warning naming how many previously stored samples stopped contributing
 references are not purged, so a re-enrollment cannot silently drop stored samples. A
 different model is a separate profile row. One model's embedding is
 never converted into another model's space; switching models requires re-enrollment.
+
+This split is the deliberate semantic, not an accident: `centroid` mode stores a single
+voiceprint, so a re-enrollment is a fresh fit over the new audio and **replaces** the stored
+evidence (with the warning above so the drop is never silent); `multi_reference`/`sub_center`
+are evidence-accumulating modes, so a re-enrollment **appends** and re-selects the active set.
+The alternative — always accumulating, even in centroid mode — was considered and rejected: it
+would let a single new recording's centre drift away from the voiceprint the operator last
+reviewed, without the replace warning that makes the change visible.
 
 Deletion is a soft delete setting `speakers.active=0`, after which the search index is rebuilt
 from the active profiles. Physical destruction of the data — a data-destruction request such as a
