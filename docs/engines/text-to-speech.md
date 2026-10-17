@@ -1,13 +1,13 @@
 # Turkish text-to-speech (TTS)
 
-Status verified: 0.112.0 working tree (2026-10-17)
+Status verified: 0.116.0 working tree (2026-10-17)
 
-TTS is optional and disabled by default. After `tts.enabled: true`, the API and the
+TTS is optional and ships enabled (`tts.enabled: true`). The API and the
 "Metinden konuşma" page turn Turkish text into a single synthetic voice with
-**Antalia-2 Mini**. The package and model load lazily on the first synthesis, so the
-core service needs nothing while TTS is off and worker boot/recycle never pays the
-model load; a missing backend or damaged download surfaces the actionable
-`ModelUnavailableError` on that first use.
+**Antalia-2 Mini**. The package and model load lazily on the first synthesis, so
+boot/recycle never pays the model load while TTS is idle; a missing backend or damaged
+download surfaces the actionable `ModelUnavailableError` on that first use. Set
+`tts.enabled: false` to remove the synthesis surface entirely.
 
 | Voice | Default model | Install | Use |
 |---|---|---|---|

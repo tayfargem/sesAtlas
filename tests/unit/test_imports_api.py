@@ -157,9 +157,10 @@ def test_import_can_be_turned_off_entirely(demo_config, tmp_path: Path) -> None:
     assert response.status_code == 503
 
 
-def test_url_import_is_off_by_default(demo_config) -> None:
-    """URL import fetches a server-side request, so it must be opt-in."""
-    assert demo_config.api.import_url_enabled is False
+def test_url_import_is_on_by_default(demo_config) -> None:
+    """URL import ships enabled; turning it off refuses the request outright."""
+    assert demo_config.api.import_url_enabled is True
+    demo_config.api.import_url_enabled = False
     with _client(demo_config) as client:
         response = client.post("/v1/imports/url", json={"url": "https://example.com/a.mp3"})
 

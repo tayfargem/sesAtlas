@@ -83,7 +83,7 @@ def test_default_configuration_uses_campplus_with_automatic_device_selection():
     assert config.embedding.provider == "campplus"
     assert config.embedding.model == "campplus_cn_common"
     assert config.embedding.device == "auto"
-    assert config.stt.enabled is False
+    assert config.stt.enabled is True
     assert config.stt.provider == "faster_whisper"
     assert config.stt.output_directory.as_posix() == "data/transcripts"
     assert config.api.allow_local_file_dialog is True

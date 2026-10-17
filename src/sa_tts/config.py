@@ -4,8 +4,8 @@ The field set and defaults mirror the typed contract in the engine document
 `docs/engines/text-to-speech.md`. The backend is `antalia-mini` (Antalia-2 Mini),
 an optional, Apache-2.0 Turkish TTS package loaded lazily behind the shared
 supervised inference executor.
-Shipped profiles keep `tts.enabled: false`; nothing reads this section until the
-feature is enabled.
+Shipped profiles enable `tts.enabled`; nothing reads this section until the
+feature is used.
 """
 
 from pathlib import Path
@@ -22,7 +22,7 @@ SUPPORTED_SAMPLE_RATES: tuple[int, ...] = (48000, 24000, 16000, 8000)
 
 
 class TTSConfig(StrictModel):
-    enabled: bool = False
+    enabled: bool = True
     provider: Literal["antalia_mini"] = "antalia_mini"
     # Reviewed model identity, pinned to an immutable Hub revision so the
     # published weights cannot move under the application.

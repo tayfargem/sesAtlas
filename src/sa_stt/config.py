@@ -15,7 +15,7 @@ from sa_core.utils.device import DevicePreference
 
 
 class STTConfig(StrictModel):
-    enabled: bool = False
+    enabled: bool = True
     provider: Literal["faster_whisper", "wav2vec2", "noisy_whisper"] = "faster_whisper"
     model: str = "ogulcanakca/faster-whisper-small-tr"
     device: DevicePreference = "auto"

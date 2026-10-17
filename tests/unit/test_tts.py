@@ -121,7 +121,7 @@ def test_service_sweeps_expired_date_folders_only(tmp_path):
 
 def test_factory_rejects_disabled_config():
     with pytest.raises(ModelUnavailableError):
-        create_synthesis_service(TTSConfig())
+        create_synthesis_service(TTSConfig(enabled=False))
 
 
 def test_factory_forwards_config_to_the_engine(monkeypatch):

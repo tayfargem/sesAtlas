@@ -1,12 +1,12 @@
 # Turkish speech-to-text (STT)
 
-Status verified: 0.112.0 working tree (2026-10-17)
+Status verified: 0.116.0 working tree (2026-10-17)
 
-STT is optional and disabled by default. After `stt.enabled: true`, the API uses the
+STT is optional and ships enabled (`stt.enabled: true`). The API uses the
 provider and model id selected on the Settings screen. Heavy runtimes load lazily on
-the first transcription, so the core service needs nothing while STT is off and worker
-boot/recycle never pays the model load; a missing backend or broken model surfaces the
-actionable `ModelUnavailableError` on that first use.
+the first transcription, so boot/recycle never pays the model load while STT is idle;
+a missing backend or broken model surfaces the actionable `ModelUnavailableError` on
+that first use. Set `stt.enabled: false` to remove the transcription surface entirely.
 
 | Provider | Default model | Install | Use |
 |---|---|---|---|

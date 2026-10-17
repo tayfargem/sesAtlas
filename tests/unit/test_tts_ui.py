@@ -48,6 +48,7 @@ def _enabled_app(demo_config, tmp_path):
 
 
 def test_the_page_hides_the_form_when_synthesis_is_disabled(demo_config) -> None:
+    demo_config.tts.enabled = False
     with TestClient(create_app(demo_config)) as client:
         page = client.get("/ui/tts")
 
@@ -90,6 +91,7 @@ def test_an_htmx_post_returns_only_the_result_region(demo_config, tmp_path) -> N
 
 
 def test_a_post_is_refused_while_synthesis_is_disabled(demo_config) -> None:
+    demo_config.tts.enabled = False
     with TestClient(create_app(demo_config)) as client:
         response = client.post("/ui/tts", data={"text": "Merhaba"})
 

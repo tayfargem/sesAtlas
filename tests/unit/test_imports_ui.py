@@ -46,23 +46,24 @@ def test_the_panel_is_rendered_on_the_analyse_screen(demo_config, tmp_path: Path
     assert 'enctype="multipart/form-data"' in page
 
 
-def test_the_url_form_is_absent_until_it_is_enabled(demo_config, tmp_path: Path) -> None:
-    """URL import fetches on the server's behalf, so the field is opt-in."""
+def test_the_url_form_is_present_by_default(demo_config, tmp_path: Path) -> None:
+    """URL import ships enabled; the SSRF screen still gates what it may fetch."""
     _prepare(demo_config, tmp_path)
-    assert demo_config.api.import_url_enabled is False
-    with TestClient(create_app(demo_config)) as client:
-        page = client.get("/ui/analyze").text
-
-    assert 'action="/ui/imports/url"' not in page
-
-
-def test_the_url_form_appears_once_enabled(demo_config, tmp_path: Path) -> None:
-    _prepare(demo_config, tmp_path)
-    demo_config.api.import_url_enabled = True
+    assert demo_config.api.import_url_enabled is True
     with TestClient(create_app(demo_config)) as client:
         page = client.get("/ui/analyze").text
 
     assert 'action="/ui/imports/url"' in page
+
+
+def test_the_url_form_is_absent_when_disabled(demo_config, tmp_path: Path) -> None:
+    """An operator who refuses server-side fetches still gets the upload form."""
+    _prepare(demo_config, tmp_path)
+    demo_config.api.import_url_enabled = False
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get("/ui/analyze").text
+
+    assert 'action="/ui/imports/url"' not in page
 
 
 def test_the_panel_is_rendered_on_the_sources_screen(demo_config, tmp_path: Path) -> None:
@@ -247,6 +248,7 @@ def test_an_undecodable_upload_explains_itself_in_the_page(demo_config, tmp_path
 
 def test_url_import_through_the_ui_is_refused_while_disabled(demo_config, tmp_path: Path) -> None:
     _prepare(demo_config, tmp_path)
+    demo_config.api.import_url_enabled = False
     with TestClient(create_app(demo_config)) as client:
         response = client.post(
             "/ui/imports/url", data={"url": "https://youtu.be/abc"}, follow_redirects=False

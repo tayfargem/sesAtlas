@@ -1,6 +1,6 @@
 # Configuration Profiles (shipped yaml layout)
 
-Status verified: 0.114.0 working tree (2026-10-17)
+Status verified: 0.116.0 working tree (2026-10-17)
 
 > **Shipped files:** `config/base.yaml` (full schema), `config/application-docker.yaml`
 > (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`),
@@ -311,7 +311,7 @@ paths:
 
 api:
   import_enabled: true             # the import panel on the Analysis screen
-  import_url_enabled: false        # fetching a URL: opt-in, see below
+  import_url_enabled: true         # fetching a URL: on by default, see below
   import_url_max_duration_seconds: 900.0
   import_url_timeout_seconds: 120.0
   import_retention_hours: 72.0     # 0 keeps every staged import
@@ -345,12 +345,13 @@ backends. Note this also **fixes `.m4a`**, which has always been in `AUDIO_SUFFI
 is unreadable by libsndfile: with `transcoder: ffmpeg` such a file now works everywhere,
 not only on import.
 
-### URL import is opt-in and SSRF-screened
+### URL import is SSRF-screened and on by default
 
-`api.import_url_enabled` is **false** by default: fetching a user-supplied URL is a
-server-side request on the operator's behalf. When enabled, `reject_private_url` accepts
-only `http`/`https`, resolves the host and refuses any address that is not globally
-routable — which blocks loopback, RFC1918 private ranges, link-local, and cloud metadata
+`api.import_url_enabled` is **true** by default: fetching a user-supplied URL is a
+server-side request on the operator's behalf, so it is screened before anything is
+fetched. Set it to **false** to refuse URL imports entirely. `reject_private_url`
+accepts only `http`/`https`, resolves the host and refuses any address that is not
+globally routable — which blocks loopback, RFC1918 private ranges, link-local, and cloud metadata
 endpoints such as `169.254.169.254`. A literal address is checked without a DNS lookup;
 a hostname is checked by its **resolved** address, so DNS rebinding does not bypass it.
 Only a single item is ever fetched: `noplaylist` plus `playlist_items=1` in the
