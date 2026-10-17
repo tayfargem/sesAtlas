@@ -8,14 +8,11 @@ from __future__ import annotations
 
 import tempfile
 import uuid
-from dataclasses import asdict
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
-import numpy as np
-import soundfile as sf
 from fastapi import APIRouter, Body, File, Form, HTTPException, Request, UploadFile
 from starlette.concurrency import run_in_threadpool
 
@@ -53,7 +50,6 @@ from sa_core.exceptions import (
     NoSpeechDetectedError,
     SpeakerRecognitionError,
 )
-from sa_core.utils.speaker_ids import generate_unique_speaker_id
 from sa_speaker.enrollment import (
     BatchEnrollmentEntry,
     EnrollmentService,
@@ -483,7 +479,7 @@ def enroll_from_data_source(
 
 
 @router.post("/v1/process/enroll")
-def enroll_detected_speaker(request: Request, payload: Annotated[dict[str, Any], Body()]):
+async def enroll_detected_speaker(request: Request, payload: Annotated[dict[str, Any], Body()]):
     """Save one detected multi-speaker analysis speaker into the catalog.
 
     ``source`` points at the analyzed audio: a retained single-file upload
@@ -505,63 +501,33 @@ def enroll_detected_speaker(request: Request, payload: Annotated[dict[str, Any],
     mode = str(payload.get("mode") or "").strip()
     if mode not in ("newPerson", "existing"):
         raise HTTPException(status_code=422, detail="mode must be newPerson or existing")
-    runtime = current_services(state)
-    path = _resolve_process_source(request, source)
-    try:
-        extracted = runtime.pipeline.detected_speaker_clips(path, speaker_label)
-    except KeyError:
-        raise HTTPException(
-            status_code=422,
-            detail=f"No speaker labelled '{speaker_label}' was found in the analysis. "
-            "Re-run the analysis if the result is stale.",
-        ) from None
-    except NoSpeechDetectedError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    clips = extracted["clips"]
-    if not clips:
-        raise HTTPException(status_code=422, detail="The selected speaker has no audio segments")
-    sample_rate = extracted["sample_rate"]
     display_name = str(payload.get("displayName") or "").strip() or None
-    generated = False
-    speaker_id = ""
-    try:
-        with tempfile.TemporaryDirectory(prefix="sesatlas-enroll-") as temporary:
-            # Concatenate the speaker's segments into a single record so the
-            # enrollment VAD slices the whole utterance into proper
-            # multi-reference windows, and the standard per-record and total
-            # speech minimums produce clear validation messages.
-            clip_paths: list[Path] = [Path(temporary) / "speaker.wav"]
-            sf.write(
-                clip_paths[0],
-                np.concatenate([np.asarray(samples, dtype=np.float32) for samples in clips]),
-                sample_rate,
+    path = _resolve_process_source(request, source)
+    if mode == "existing":
+        speaker_id = str(payload.get("speakerId") or "").strip()
+        if not speaker_id:
+            raise HTTPException(status_code=422, detail="speakerId is required in existing mode")
+        if not current_services(state).repository.has_speaker(speaker_id):
+            raise HTTPException(
+                status_code=404, detail=f"Enrolled speaker was not found: {speaker_id}"
             )
-            if mode == "existing":
-                speaker_id = str(payload.get("speakerId") or "").strip()
-                if not speaker_id:
-                    raise HTTPException(
-                        status_code=422, detail="speakerId is required in existing mode"
-                    )
-                if not runtime.repository.has_speaker(speaker_id):
-                    raise HTTPException(
-                        status_code=404, detail=f"Enrolled speaker was not found: {speaker_id}"
-                    )
-                result = runtime.enrollment.enroll(
-                    speaker_id,
-                    clip_paths,
-                    display_name,
-                    apply_hard_filter=False,
-                )
-            else:
-                label = display_name or speaker_label
-                speaker_id = generate_unique_speaker_id(label, runtime.repository.has_speaker)
-                result = runtime.enrollment.enroll(
-                    speaker_id, clip_paths, label, apply_hard_filter=False
-                )
-                generated = True
-    except EnrollmentValidationError as exc:
+    else:
+        speaker_id = ""
+    try:
+        result_payload = await run_in_threadpool(
+            execute_request,
+            state,
+            InferenceRequest(
+                operation="enroll_detected",
+                path=str(path),
+                speaker_id=speaker_id if mode == "existing" else None,
+                display_name=display_name,
+                mode=mode,
+                speaker_label=speaker_label,
+            ),
+        )
+    except (EnrollmentValidationError, NoSpeechDetectedError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    response = serialize(asdict(result))
-    response["generatedId"] = generated
-    response["clipCount"] = len(clips)
-    return response
+    if state.config.api.inference_executor != "inline":
+        await run_in_threadpool(state.apply, state.config)
+    return result_payload

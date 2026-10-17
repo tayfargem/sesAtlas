@@ -30,15 +30,21 @@ import faulthandler
 import json
 import os
 import sys
+import tempfile
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any, TextIO
 
 import numpy as np
+import soundfile as sf
 
 from sa_app.config import ApplicationConfig
 from sa_app.orchestration.services import ApplicationServices, create_services
-from sa_core.exceptions import InvalidAudioError, ModelUnavailableError
+from sa_core.exceptions import (
+    EnrollmentValidationError,
+    InvalidAudioError,
+    ModelUnavailableError,
+)
 from sa_core.utils.request_context import request_id_context
 from sa_core.utils.speaker_ids import generate_unique_speaker_id
 
@@ -63,6 +69,7 @@ def run_operation(
     paths: list[str] | tuple[str, ...] | None = None,
     display_name: str | None = None,
     mode: str | None = None,
+    speaker_label: str | None = None,
 ) -> dict[str, Any]:
     """Run one analysis operation and return a JSON-safe response payload.
 
@@ -97,6 +104,49 @@ def run_operation(
             else serialize(enroll_result)
         )
         return result_payload
+    if operation == "enroll_detected":
+        if path is None:
+            raise ValueError("An audio path is required")
+        label = speaker_label or ""
+        try:
+            extracted = runtime.pipeline.detected_speaker_clips(path, label)
+        except KeyError as exc:
+            raise EnrollmentValidationError(
+                f"No speaker labelled '{label}' was found in the analysis. "
+                "Re-run the analysis if the result is stale."
+            ) from exc
+        clips = extracted["clips"]
+        if not clips:
+            raise EnrollmentValidationError("The selected speaker has no audio segments")
+        sample_rate = extracted["sample_rate"]
+        disp = (display_name or "").strip() or None
+        generated = False
+        sid = ""
+        with tempfile.TemporaryDirectory(prefix="sesatlas-enroll-") as temporary:
+            clip_paths = [Path(temporary) / "speaker.wav"]
+            sf.write(
+                clip_paths[0],
+                np.concatenate([np.asarray(samples, dtype=np.float32) for samples in clips]),
+                sample_rate,
+            )
+            if mode == "existing":
+                sid = speaker_id or ""
+                if not sid:
+                    raise ValueError("speakerId is required in existing mode")
+                enroll_result = runtime.enrollment.enroll(
+                    sid, clip_paths, disp, apply_hard_filter=False
+                )
+            else:
+                gen_label = disp or label
+                sid = generate_unique_speaker_id(gen_label, runtime.repository.has_speaker)
+                enroll_result = runtime.enrollment.enroll(
+                    sid, clip_paths, gen_label, apply_hard_filter=False
+                )
+                generated = True
+        response = serialize(asdict(enroll_result))
+        response["generatedId"] = generated
+        response["clipCount"] = len(clips)
+        return response
     if path is None:
         raise ValueError(f"Operation {operation} requires an audio path")
     if operation == "identify_metrics":
@@ -221,6 +271,7 @@ def _serve_one(runtime: ApplicationServices, line: str) -> dict[str, Any]:
             paths=envelope.get("paths"),
             display_name=envelope.get("displayName"),
             mode=envelope.get("mode"),
+            speaker_label=envelope.get("speakerLabel"),
         )
         return {"ok": True, "payload": payload}
     except Exception as exc:  # noqa: BLE001 - the parent maps every failure mode
