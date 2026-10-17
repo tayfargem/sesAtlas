@@ -74,6 +74,11 @@ WITHHELD = {
     "references from their original source file instead of copying audio, so the "
     "switch would offer a control that changes nothing; it survives only so saved "
     "configurations load",
+    "speaker_management.dedup_metric": "a dead control: the duplicate scan always "
+    "scores with search.metric, because duplicate_score_threshold and "
+    "suggestion_score_threshold are single values rather than per-metric profiles, so "
+    "another metric's scale would compare them against the wrong distribution; it "
+    "survives only so saved configurations load",
 }
 
 

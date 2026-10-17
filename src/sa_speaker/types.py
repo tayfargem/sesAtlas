@@ -49,6 +49,9 @@ class SpeakerResult:
     candidate_pool_size: int = 0
     reference_evidence: float | None = None
     centroid_evidence: float | None = None
+    # The similarity threshold this metric's profile actually applied, so a score
+    # can be read against the bar that judged it. `None` when no decision ran.
+    threshold: float | None = None
 
 
 @dataclass(slots=True)

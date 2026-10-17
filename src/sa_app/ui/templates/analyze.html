@@ -71,16 +71,20 @@
         </fieldset>
         {# Only these operations read the metric; identify always evaluates all
            four and emotion/transcribe never score embeddings, so the control is
-           hidden for them rather than left promising an effect. #}
+           hidden for them rather than left promising an effect. Every option is
+           preselected from the stored job or the configured pipeline metric, so
+           the form names the metric the run will really use: an "automatic"
+           choice here would only re-resolve to the same value at submit time and
+           hide which metric the resulting score is on. #}
         <div class="operation-field" data-op="verify process">
           <label for="analysis-metric">{{ t('ana.metric') }}</label>
           <select id="analysis-metric" name="metric">
-            <option value="">{{ t('ana.metric_auto') }}</option>
-            <option value="cosine" {% if prefill and prefill.metric == 'cosine' %}selected{% endif %}>Cosine</option>
-            <option value="l2" {% if prefill and prefill.metric == 'l2' %}selected{% endif %}>L2</option>
-            <option value="hamming" {% if prefill and prefill.metric == 'hamming' %}selected{% endif %}>Hamming</option>
-            <option value="hybrid" {% if prefill and prefill.metric == 'hybrid' %}selected{% endif %}>Hybrid</option>
+            {% set selected_metric = prefill.metric if prefill and prefill.metric else analysis_metric %}
+            {% for metric in ['cosine', 'l2', 'hamming', 'hybrid'] %}
+              <option value="{{ metric }}" {% if metric == selected_metric %}selected{% endif %}>{{ metric | capitalize }}</option>
+            {% endfor %}
           </select>
+          <small class="muted">{{ t('ana.metric_hint', metric=selected_metric) }}</small>
         </div>
         {# Verification is the only operation that needs a reference speaker, and
            it can only be run against an enrolled one, so the choice is a select

@@ -326,6 +326,7 @@ class SpeakerEngine:
                         candidate_pool_size=results[loser_index].candidate_pool_size,
                         reference_evidence=results[loser_index].reference_evidence,
                         centroid_evidence=results[loser_index].centroid_evidence,
+                        threshold=results[loser_index].threshold,
                     )
                 else:
                     matched_identities[item.identity] = index

@@ -517,7 +517,11 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Speech-to-text transcript",
     },
     "ana.metric": {"tr": "Benzetme ölçütü", "en": "Similarity metric"},
-    "ana.metric_auto": {"tr": "Otomatik", "en": "Automatic"},
+    "ana.metric_hint": {
+        "tr": "Puan ve karar eşiği bu ölçütün kendi ölçeğindedir; {metric} seçili.",
+        "en": "Scores and the decision threshold are on this metric's own scale; "
+        "{metric} is selected.",
+    },
     "ana.verify_speaker": {"tr": "Doğrulama konuşmacısı", "en": "Verification speaker"},
     "ana.verify_speaker_pick": {
         "tr": "Konuşmacı seçin",
@@ -653,7 +657,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Bu değerin üzerindeki eşleşmeler seçilir.",
         "en": "Matches scoring at or above this value are selected.",
     },
-    "cat.dup.min_score_auto": {"tr": "Otomatik", "en": "Auto"},
+    "cat.dup.min_score_reset": {
+        "tr": "Eşiğe dön",
+        "en": "Back to threshold",
+    },
     "cat.dup.select_all": {"tr": "Tümünü seç", "en": "Select all"},
     "cat.dup.deselect_all": {"tr": "Seçimi kaldır", "en": "Deselect all"},
     "cat.dup.selection_count": {
@@ -1347,6 +1354,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "raw similarity · not a probability",
     },
     "result.gauge.metric": {"tr": "metrik", "en": "metric"},
+    "result.gauge.threshold": {"tr": "eşik", "en": "threshold"},
 
     # --- result card: emotion ---------------------------------------------
     "result.emotion": {"tr": "Duygu analizi", "en": "Emotion analysis"},

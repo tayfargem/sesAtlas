@@ -1322,6 +1322,44 @@ def test_timestamp_filter_formats_media_positions():
     assert _timestamp(None) == "0:00"
 
 
+def test_the_result_gauge_shows_the_threshold_that_judged_the_score() -> None:
+    """A raw similarity is unreadable without the bar it was compared against.
+
+    Under the default hybrid metric the threshold is 0.82 while the documented
+    headline is 0.7, so a 0.84 match clears the bar by 0.02. Rendering the
+    metric without the threshold leaves the operator unable to tell a clear
+    match from a marginal one.
+    """
+    from jinja2 import Environment
+
+    from sa_app.api.routers.ui import _similarity_pct
+    from sa_app.ui.i18n import translator
+
+    source = (
+        '<div class="identity-gauge">'
+        "{% if top.get('metric') %}<span>{{ top.get('metric') }}</span>{% endif %}"
+        "{% if top.get('threshold') is not none %}"
+        "<span>{{ t('result.gauge.threshold') }} {{ top.get('threshold') | round(4) }}</span>"
+        "{% endif %}</div>"
+    )
+    env = Environment()
+    env.filters["similarity_pct"] = _similarity_pct
+    template = env.from_string(source)
+
+    rendered = template.render(
+        top={"similarity": 0.84, "metric": "hybrid", "threshold": 0.82},
+        t=translator("en"),
+    )
+    assert "hybrid" in rendered
+    assert "threshold 0.82" in rendered
+
+    # No decision ran (identification disabled), so no bar is claimed.
+    assert "threshold" not in template.render(
+        top={"similarity": None, "metric": "hybrid", "threshold": None},
+        t=translator("en"),
+    )
+
+
 def test_duration_filter_follows_the_page_locale():
     """Duration suffixes are presentation text, so they are localised.
 

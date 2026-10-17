@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.111.8] - 2026-10-17
+
+- fix: Remove the misleading "automatic" options from voice matching. `speaker_management.dedup_metric` is now a deprecated no-op: the duplicate scan always scores with `search.metric`, because `duplicate_score_threshold` and `suggestion_score_threshold` are single values rather than per-metric profiles, so an override compared `0.95` against another metric's score distribution. The key stays in the schema so saved configurations keep loading, a load-time warning names `search.metric` as the control to change, and the advanced settings form withholds the dropdown. The analyze page's "Automatic" metric option is gone: every option is preselected from the stored job or the configured `search.metric`, so the form names the metric a run will really score with and the job records it instead of `null`. The catalog duplicate filter's "Auto" link is renamed "Back to threshold", which is what it does — it returns to `duplicate_score_threshold` rather than auto-detecting anything. Identification results now carry the threshold that judged them (`SpeakerResult.threshold`, rendered beside the metric on the result gauge): under the default hybrid metric the bar is 0.82, not the documented 0.7, so a raw 0.84 clears it by 0.02 while the same score under cosine clears 0.7 outright — a score alone did not say whether a match was close to the bar.
+
 ## [0.111.7] - 2026-10-17
 
 - docs: Regenerate the coverage report after the source-lookup helpers. Branch-aware total 85.2% against the 72% floor; the per-file completeness guard passes 3/3. The new mutation-rejection test is the first to exercise the unsupported-source branches on the enroll run and the inventory fragment.

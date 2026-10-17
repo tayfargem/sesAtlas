@@ -71,6 +71,13 @@ NOT_EDITABLE: frozenset[str] = frozenset(
         # control that changes nothing. It stays in the schema so saved
         # configurations keep loading.
         "enrollment.store_reference_audio",
+        # Deprecated no-op: the duplicate scan always scores with
+        # `search.metric`, because `duplicate_score_threshold` and
+        # `suggestion_score_threshold` are single values rather than per-metric
+        # profiles. A dropdown here would offer scores on a scale the thresholds
+        # were not tuned for. The key stays in the schema so saved
+        # configurations keep loading.
+        "speaker_management.dedup_metric",
     }
 )
 

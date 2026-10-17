@@ -163,11 +163,7 @@ def build_coherence_report(
             profiles = repository.list_profiles(model_key)
             references = repository.list_references(model_key)
             clusters, suggestions = detect_duplicates(profiles, references, search, management)
-            metric = (
-                management.dedup_metric
-                if management.dedup_metric != "auto"
-                else search.config.metric
-            )
+            metric = search.config.metric
             duplicate_threshold = management.duplicate_score_threshold
             suggestion_threshold = management.suggestion_score_threshold
             checks_payload["duplicates"] = {
