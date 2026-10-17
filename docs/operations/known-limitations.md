@@ -5,27 +5,36 @@ one place, with context. The list of unfinished work is in `docs/plans/TODO.md`;
 of resolved findings lives in git history; the code and module documents are the authority
 for implementation details.
 
-Status verified: 0.106.2 working tree (2026-10-16); re-verified after the rate-limiter,
-error-shape, watchdog and warm-worker changes of 0.89.4–0.91.0, and the multi-job
-scheduling changes. The per-release history of
+Status verified: 0.116.13 working tree (2026-10-17); the security and data-governance
+section was re-checked for the resolved decision backlog. The per-release history of
 earlier checks lives in git.
 
 ## Security and data governance
 
 - `api.auth_required`, `api.rate_limit_requests` and `api.cors_origins` configure the API
-  security controls; they are off in the default demo profile. Browser session-cookie
-  authentication and role enforcement do not exist yet. Because the Docker image can bind to
+  security controls; they are off in the default demo profile. The bearer token protects
+  `/v1/*` only: the server-rendered operator UI (`/` and `/ui/*`) is exempt, because a browser
+  cannot attach the header, so in an authenticated deployment the UI is only as protected as
+  the network it runs on. Browser session-cookie authentication and role enforcement do not
+  exist yet: role-based access control is deferred until that session model exists, because a
+  single-operator install has no roles to assign and the shared token has no identity to hang a
+  role on. Because the Docker image can bind to
   `0.0.0.0`, the application must not be exposed to an untrusted network directly; it should
   run behind a reverse proxy or a private-network boundary.
 - `api.allow_local_file_dialog` defaults to `true` for desktop convenience; it must be turned
   off on untrusted setups. Local path access is limited to the `api.allowed_data_roots`
   (default `data/`) whitelist.
 - Erasure is a manual, per-speaker workflow (soft delete → review → purge via
-  `POST /v1/speakers/{id}/purge`); there is no scheduled retention policy and no
-  encryption-at-rest. Request audit logging, the identity-decision audit trail
-  (`data/audit/decisions.jsonl`) and speaker-deletion verification exist, but the
-  biometric data retention policy and the legal/operational governance between systems
-  still need to be added.
+  `POST /v1/speakers/{id}/purge`). Hard delete **already exists** for biometric data
+  (speaker rows, profiles, references, samples and sub-centers) and for temporary material:
+  import staging is swept by `api.import_retention_hours` and retained playback by
+  `api.playback_ttl_seconds`. What is deliberately **not** built is an automatic *scheduled*
+  biometric retention policy and encryption-at-rest for the catalog and reference vectors;
+  both are deferred decisions, not oversights — a schedule must match the operator's legal
+  retention rules, and encryption-at-rest without key management would give false assurance
+  on a single-host deployment. Request audit logging, the identity-decision audit trail
+  (`data/audit/decisions.jsonl`) and speaker-deletion verification exist, but the legal and
+  operational governance between systems still needs to be agreed before either lands.
 - SQLite source migration copies only the compatible centroid profiles of the active model;
   it does not carry the reference embedding or the quality history. This should be labelled
   a "profile copy/transfer" (for the semantics see `docs/architecture/architecture.md`). A
@@ -74,6 +83,14 @@ earlier checks lives in git.
 - Validating the `analysis_window_seconds` recommendation (120–180 s) against real call
   recordings.
 - A separate audio analysis module for transfer/counter detection.
+- Vendor call queues (Netgsm) are **not** integrated as a database source. A folder source
+  pointed at the recorder's export directory plus the import screen already covers the
+  ingestion and call-queue use cases; a dedicated Netgsm source and its API/protocol contract
+  are deliberately out of scope until a concrete integration requirement appears.
+- A raw **file-vs-file** comparison mode is **not** offered. `identify` (search a file against
+  the catalog) and `verify` (compare a file against a claimed speaker) are the supported
+  comparisons; comparing two arbitrary unenrolled recordings has no identity decision to
+  return and is left out until a concrete workflow needs it.
 
 ## Configuration
 

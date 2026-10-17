@@ -1,6 +1,6 @@
 # Architecture and the processing pipeline
 
-Status verified: 0.106.2 working tree (2026-10-16)
+Status verified: 0.116.13 working tree (2026-10-17)
 
 ## Design goal
 
@@ -260,7 +260,8 @@ the identity decision.
   lease is released on graceful shutdown and reclaimed from a dead owner on the next start.
 - Model weights are not bundled into the runtime image or the Git repository.
 - Covered by the current bearer-token API authentication and basic API security controls;
-  browser session-cookie authentication, role enforcement and encryption-at-rest are left to
+  the operator UI is exempt from the token and relies on the network boundary, while browser
+  session-cookie authentication, role enforcement and encryption-at-rest are left to
   later phases of the presentation migration.
 - The embedding is biometric data; even when raw audio is not stored it must be treated as
   sensitive.
