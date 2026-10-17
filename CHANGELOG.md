@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.15] - 2026-10-17
+
+- docs: Mark the declined template items as declined, not open. The reference-player, source-context-card, cutoff-effect-rows and select-all-pair items are converted from open checkboxes to declined bullets with reasoning; only Phase 2.5's five import-staging tasks remain open (in progress). compare_configs is folded into the existing TODO item.
+
 ## [0.116.14] - 2026-10-17
 
 - maint: Extract the reference-delete form into a shared partial. partials/reference_delete_button.html for the reference-delete form shared by the catalog speaker table and the speaker detail page; both sites verified content-identical against the previous inline form (whitespace-normalised render diff). 116 template tests pass.

@@ -109,42 +109,34 @@ not three times.
 
 ### Phase 2 — Template deduplication (`fix`/`maint`)
 
-- [ ] Extract `partials/reference_player.html` — **feasible, medium value.**
-  The macro in `catalog.html` and the candidate rows in `job_detail.html` repeat
-  the same player/select/noscript block, but with different button types
-  (`match-play-btn`/`data-speaker-play` vs `candidate-play-btn`/`data-candidate-play`),
-  different element ids, and different wrapper classes. A partial parameterised by
-  `button_class`, `button_data_attr`, `select_id`, `playback`, `speaker_name`,
-  `speaker_id`, `missing_label` covers both; the include passes these via pre-set
-  context variables (the established pattern — `{% import %}` is deliberately
-  avoided). Render-equivalence check against both shapes before committing.
-
-  - [ ] Inventory the parameter set from both call sites.
-  - [ ] Write the partial; rewire catalog and job_detail; verify
-        whitespace-normalised render diff on both.
-- [ ] The source-context card (enroll/analyze) — **feasible only with
-  restructuring.** The two copies are byte-identical through the `<dl>` and then
-  diverge: each page keeps `<section>` open for its own form. An include would
-  split an open tag. **Decision needed:** restructure both pages to close the
-  card before the page-specific parts. Low priority — ~15 lines of identical
-  `<dl>`. If not restructured, decline with reasoning.
-- [ ] The cutoff-effect table rows (2) — **declined.** Two tables
+- Extract `partials/reference_player.html` — **declined.** The macro in
+  `catalog.html` and the candidate rows in `job_detail.html` repeat a
+  player/select/noscript block, but the candidate link sits *between* the play
+  button and the select in job_detail, so the shared sub-block is not contiguous;
+  extracting it would either change element order or split into two partials.
+  Structural, not byte-identical; cost exceeds drift risk (same reasoning as
+  2d/2e).
+- The source-context card (enroll/analyze) — **declined.** The two copies
+  are byte-identical through the `<dl>` and then diverge: each page keeps
+  `<section>` open for its own form. An include would split an open tag; the
+  restructure (close the card before page-specific parts) touches `enroll.html`,
+  which is actively edited in-tree. Low priority — ~15 lines of identical `<dl>`.
+  Cost exceeds drift risk.
+- The cutoff-effect table rows (2) — **declined.** Two tables
   (`source_analysis_content.html`, `enroll_filter_preview.html`) with the same
   four-row shape but different field namespaces (`thresholds.*` vs
   `evaluation.*`) and different labels. Extracting would require a normalised
   row list passed from each page. Structural, not byte-identical; cost exceeds
   drift risk.
-- [ ] The select-all button pair (3) — **declined.** Three pairs use three
+- The select-all button pair (3) — **declined.** Three pairs use three
   different JS contracts (`data-select-scope` / `data-select-toggle` /
   `data-duplicate-select`). A shared partial would need a mechanism parameter
   and would hide which JS hook is in play.
 
 ### Phase 4 — Backend decisions and shared utilities
 
-Not gated:
-
-- [ ] `compare_configs` is test-only but already tracked by the TODO item "Surface which
-  extraction parameters a config mismatch covers" — fold into that, do not double-plan.
+Not gated: (no open items; `compare_configs` is tracked by the TODO item "Surface
+which extraction parameters a config mismatch covers").
 
 ## Out of scope (recorded, not planned)
 
