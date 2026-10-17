@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.117.3] - 2026-10-18
+
+- docs: Refresh the coverage report after the Enrol import. Re-run make coverage so docs/operations/COVERAGE.{md,html} match the source: the Enrol import feature (0.117.0) and the intervening enrollment-executor slices added statements to api/routers/ui.py and api/inference_worker.py. Per-file guard clean, branch-aware total 85.6%, fail_under 72% met.
+
 ## [0.117.2] - 2026-10-18
 
 - docs: Retire the refinement plan; move its decisions into proper docs. The plan file is deleted per the plans README convention. Its declined-extraction decisions (reference_player, source-context card, cutoff-effect rows, select-all pair, import staging core, _catalog_mutate, workflow skeleton, legacy job controls, truthy sets) and its when-to-extract pattern move to docs/operations/lessons-learned.md. The out-of-scope API decisions move to docs/operations/known-limitations.md. README.md and TODO.md are updated to reflect the retirement.
