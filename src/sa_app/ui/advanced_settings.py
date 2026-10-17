@@ -383,21 +383,6 @@ def iter_advanced_fields(values: Mapping[str, Any]) -> Iterator[AdvancedField]:
     return iter(collected)
 
 
-def advanced_field_groups(values: Mapping[str, Any]) -> list[AdvancedGroup]:
-    """Group every unpromoted editable field by top-level configuration section.
-
-    A key named in :data:`PINNED` is left out: it renders in the promoted tier, and
-    listing it again here would put the same input on the page under two names.
-    """
-    pinned = set(PINNED)
-    grouped: dict[str, list[AdvancedField]] = {}
-    for entry in iter_advanced_fields(values):
-        if entry.path in pinned:
-            continue
-        grouped.setdefault(entry.path.split(".", 1)[0], []).append(entry)
-    return [AdvancedGroup(key=key, fields=tuple(entries)) for key, entries in grouped.items()]
-
-
 def settings_form(values: Mapping[str, Any], *, needle: str = "") -> SettingsForm:
     """Build the whole settings page from a dumped configuration.
 

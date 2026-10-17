@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.2] - 2026-10-17
+
+- maint: Delete the functions and translation keys the recent series orphaned. writer_handle (superseded by writer_handles in the 0.107 multi-writer rework) and advanced_field_groups (its grouping loop lives inline in settings_form since the 0.113 one-page screen) had no callers left. Fifteen i18n keys orphaned by the settings merge or unreachable as group titles are gone, along with dead partial payload keys: the source-inventory fragment no longer receives request/source it never read, the source browser drops its redundant request entries, and the source-analysis swap no longer carries the full-page error/unusable_notice pair that duplicated its region_* keys. _top_indices was already gone. Scoped suites, ruff and mypy pass; the parallel backend consolidation work in the working tree is untouched.
+
 ## [0.116.1] - 2026-10-17
 
 - fix: Make the intra-job worker setting reach enrollment runs. api.intra_job_workers, the knob the one-page settings screen edits, previously affected only analysis batches and benchmarks: the enrollment paths fell back to enrollment.workers because no app-layer caller passed max_workers. All six engine call sites in enroll_data_source and run_gsm_enroll now resolve their workers through one _intra_job_workers helper (which also replaces run_analysis_batch's inline resolution), so the setting controls every job kind. Regression test test_enrollment_runs_honor_the_intra_job_workers_knob fails on the pre-fix code.

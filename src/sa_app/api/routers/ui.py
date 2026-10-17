@@ -2328,8 +2328,6 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
         "folder_pager": folder_pager,
         "breadcrumbs": breadcrumbs,
         "folder_only_notice": folder_only_notice,
-        "error": analysis_error,
-        "unusable_notice": unusable_notice,
     }
     if request.headers.get("HX-Request"):
         # Drill-down navigation from a subfolder, breadcrumb, or pagination link:
@@ -2339,10 +2337,23 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
         return _partial(
             request,
             "partials/source_analysis_content.html",
-            {**context, "region_error": analysis_error, "region_unusable_notice": unusable_notice},
+            {
+                **context,
+                "region_error": analysis_error,
+                "region_unusable_notice": unusable_notice,
+            },
             status_code=status_code,
         )
-    return _render(request, "source_analysis.html", context=context, status_code=status_code)
+    return _render(
+        request,
+        "source_analysis.html",
+        context={
+            **context,
+            "error": analysis_error,
+            "unusable_notice": unusable_notice,
+        },
+        status_code=status_code,
+    )
 
 
 @router.get("/ui/source-analysis", response_class=HTMLResponse, include_in_schema=False)
@@ -2728,7 +2739,6 @@ def browse_sources_partial(
             request,
             "partials/source_browser.html",
             {
-                "request": request,
                 "source_type": source_type,
                 "current_path": None,
                 "parent_path": None,
@@ -2754,7 +2764,6 @@ def browse_sources_partial(
             request,
             "partials/source_browser.html",
             {
-                "request": request,
                 "source_type": source_type,
                 "current_path": str(path),
                 "parent_path": None,
@@ -2772,7 +2781,6 @@ def browse_sources_partial(
         request,
         "partials/source_browser.html",
         {
-            "request": request,
             "source_type": source_type,
             "current_path": str(target),
             "parent_path": parent,
@@ -2800,7 +2808,7 @@ def source_inventory_partial(request: Request, source_id: str):
     return _partial(
         request,
         "partials/source_inventory.html",
-        {"request": request, "source": source, "items": items},
+        {"items": items},
     )
 
 
