@@ -1,6 +1,6 @@
 # Audio processing and VAD
 
-Status verified: 0.91.1 working tree (2026-10-03)
+Status verified: 0.114.0 working tree (2026-10-17)
 
 ## Internal audio format
 
@@ -11,6 +11,25 @@ contract:
 - channel-first shape: `[channels, samples]`
 - non-finite values and empty audio are rejected
 - `AudioData` is created preserving the source sample rate
+
+## Container coverage and import-time transcoding
+
+libsndfile reads WAV, AIFF, CAF, FLAC, MP3 and OGG (Vorbis/Opus). It does **not** read
+AAC-in-MP4 (`.m4a`) or WebM — so a file the loader cannot open is refused with
+`InvalidAudioError`, whatever produced it.
+
+That gap is closed at the boundary rather than in the hot path: `audio/transcode.py`
+defines an `AudioTranscoder` with a `create_transcoder(audio.transcoder)` factory, and an
+import the loader cannot read is normalised **once** to FLAC before it is ever staged.
+The analysis path therefore stays libsndfile-only and dependency-free, and an
+installation without ffmpeg behaves exactly as before (the default `sndfile` backend
+refuses the file and names the setting). See
+[../architecture/configuration.md](../architecture/configuration.md#importing-audio-from-outside-the-data-sources).
+
+Note that `.m4a` has been in `AUDIO_SUFFIXES` (the registry's accept list) since before
+the loader could read it: with the default `sndfile` transcoder an `.m4a` is offered by
+the file picker and then fails to load. Setting `transcoder: ffmpeg` makes such files
+work on every path.
 
 The preprocessor applies the pre-flight rules first. Files below either
 `min_file_duration_seconds` or `min_file_size_bytes` are skipped according to `skip_policy`

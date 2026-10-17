@@ -1,7 +1,7 @@
 # Test Coverage Report
 
-Generated: 2026-10-17 15:18 (local) — line coverage, worst first within each group.
-Branch-aware total: 85.3%.
+Generated: 2026-10-17 16:58 (local) — line coverage, worst first within each group.
+Branch-aware total: 85.2%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
 
@@ -9,11 +9,11 @@ Overall line coverage per package:
 
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| sa_app | 6438 | 7498 | 85.9% |
+| sa_app | 6704 | 7806 | 85.9% |
 | sa_emotion | 284 | 330 | 86.1% |
 | sa_speaker | 3515 | 3905 | 90.0% |
 | sa_stt | 207 | 228 | 90.8% |
-| sa_core | 710 | 772 | 92.0% |
+| sa_core | 835 | 912 | 91.6% |
 | sa_tts | 179 | 184 | 97.3% |
 
 ## sa_app — 85.9%
@@ -37,17 +37,18 @@ Overall line coverage per package:
 | benchmark/runner.py | 154 | 160 | 96.2% |
 | benchmark/__init__.py | 3 | 3 | 100.0% |
 
-### api/routers — 81.9%
+### api/routers — 82.3%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| api/routers/ui.py | 1375 | 1756 | 78.3% |
+| api/routers/ui.py | 1432 | 1821 | 78.6% |
 | api/routers/analysis.py | 290 | 358 | 81.0% |
 | api/routers/enrollment.py | 219 | 253 | 86.6% |
 | api/routers/sources.py | 165 | 186 | 88.7% |
 | api/routers/speakers.py | 212 | 236 | 89.8% |
 | api/routers/system.py | 143 | 157 | 91.1% |
 | api/routers/audit.py | 11 | 12 | 91.7% |
+| api/routers/imports.py | 60 | 65 | 92.3% |
 | api/routers/__init__.py | 0 | 0 | 100.0% |
 | api/routers/playback.py | 20 | 20 | 100.0% |
 | api/routers/stt.py | 14 | 14 | 100.0% |
@@ -69,7 +70,7 @@ Overall line coverage per package:
 | application/benchmark_config.py | 23 | 25 | 92.0% |
 | application/benchmark_sources.py | 15 | 15 | 100.0% |
 
-### api — 90.4%
+### api — 90.3%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
@@ -84,8 +85,8 @@ Overall line coverage per package:
 | api/exception_handlers.py | 61 | 68 | 89.7% |
 | api/inference_executor.py | 238 | 255 | 93.3% |
 | api/decision_audit.py | 70 | 74 | 94.6% |
+| api/app.py | 191 | 201 | 95.0% |
 | api/jobs.py | 257 | 268 | 95.9% |
-| api/app.py | 185 | 192 | 96.4% |
 | api/job_configs.py | 168 | 174 | 96.6% |
 | api/serializers.py | 34 | 35 | 97.1% |
 | api/playback.py | 73 | 75 | 97.3% |
@@ -114,19 +115,20 @@ Overall line coverage per package:
 | ui/i18n.py | 40 | 43 | 93.0% |
 | ui/__init__.py | 0 | 0 | 100.0% |
 
-### config — 91.4%
+### config — 91.6%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | config/loader.py | 113 | 130 | 86.9% |
 | config/__init__.py | 3 | 3 | 100.0% |
-| config/assembly.py | 61 | 61 | 100.0% |
+| config/assembly.py | 67 | 67 | 100.0% |
 | config/models.py | 3 | 3 | 100.0% |
 
-### sa_app — 94.1%
+### sa_app — 92.2%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
+| audio_import.py | 137 | 163 | 84.0% |
 | resources.py | 73 | 79 | 92.4% |
 | data_sources.py | 403 | 434 | 92.9% |
 | audio_duration.py | 25 | 26 | 96.2% |
@@ -224,7 +226,7 @@ Overall line coverage per package:
 | config.py | 16 | 16 | 100.0% |
 | factory.py | 14 | 14 | 100.0% |
 
-## sa_core — 92.0%
+## sa_core — 91.6%
 
 ### vad — 72.7%
 
@@ -233,6 +235,13 @@ Overall line coverage per package:
 | vad/silero_vad.py | 60 | 88 | 68.2% |
 | vad/base.py | 8 | 10 | 80.0% |
 | vad/__init__.py | 12 | 12 | 100.0% |
+
+### media — 86.6%
+
+| File | Covered | Statements | Coverage |
+|---|---:|---:|---:|
+| media/download.py | 56 | 65 | 86.2% |
+| media/__init__.py | 2 | 2 | 100.0% |
 
 ### diarization — 90.1%
 
@@ -256,22 +265,23 @@ Overall line coverage per package:
 | utils/request_context.py | 2 | 2 | 100.0% |
 | utils/speaker_tags.py | 3 | 3 | 100.0% |
 
-### audio — 97.0%
+### audio — 95.6%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | audio/loader.py | 15 | 17 | 88.2% |
+| audio/transcode.py | 64 | 70 | 91.4% |
 | audio/preprocessor.py | 91 | 95 | 95.8% |
-| audio/__init__.py | 5 | 5 | 100.0% |
+| audio/__init__.py | 6 | 6 | 100.0% |
 | audio/analysis.py | 38 | 38 | 100.0% |
 | audio/g711.py | 38 | 38 | 100.0% |
 | audio/slicing.py | 6 | 6 | 100.0% |
 
-### config — 97.7%
+### config — 97.8%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| config/models.py | 83 | 85 | 97.6% |
+| config/models.py | 85 | 87 | 97.7% |
 | config/__init__.py | 2 | 2 | 100.0% |
 
 ### sa_core — 100.0%

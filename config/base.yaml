@@ -1,6 +1,6 @@
 # Complete shared schema. Profile files override only intentional differences.
 app: {mode: identify, device: auto}
-paths: {database: data/database/speakers.db, index: data/indexes/speakers.faiss, models: models, enrollment: data/enrollment, calibration: data/calibration/matching.json, data_sources: data/data-sources.db, decision_audit: data/audit/decisions.jsonl}
+paths: {database: data/database/speakers.db, index: data/indexes/speakers.faiss, models: models, enrollment: data/enrollment, calibration: data/calibration/matching.json, data_sources: data/data-sources.db, decision_audit: data/audit/decisions.jsonl, imports: data/imports}
 audio:
   target_sample_rate: 16000
   # mono + prefer_channel_separation=true is contradictory; auto lets the loader
@@ -15,6 +15,11 @@ audio:
   analysis_window_seconds: null
   mono_merge: mean
   merge_window_seconds: 1.0
+  # How an imported file the analysis path cannot read is normalised. libsndfile
+  # covers WAV/FLAC/MP3/OGG but not AAC-in-M4A or WebM, which is what a phone
+  # recording and a YouTube stream arrive as; "ffmpeg" transcodes those once at
+  # import time so the analysis path stays dependency-free.
+  transcoder: sndfile
   min_file_duration_seconds: 60.0
   min_file_size_bytes: 3145728
   skip_policy: skip
@@ -88,6 +93,16 @@ api:
   expose_embeddings: false
   allow_local_file_dialog: true
   allowed_data_roots: [data]
+  # Import: stage a browser upload -- or, when import_url_enabled is on, a fetched
+  # URL -- into paths.imports, which is registered as a folder data source so the
+  # file is analysable through the ordinary pipeline.
+  import_enabled: true
+  # Fetching a user-supplied URL is a server-side request, so it is opt-in. The host
+  # must also resolve to a public address; see sa_app/audio_import.py.
+  import_url_enabled: false
+  import_url_max_duration_seconds: 900.0
+  import_url_timeout_seconds: 120.0
+  import_retention_hours: 72.0
   playback_ttl_seconds: 1800
   playback_max_entries: 64
   cors_origins: []

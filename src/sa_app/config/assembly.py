@@ -71,6 +71,21 @@ class ApiConfig(StrictModel):
     )
     auth_required: bool = False
     auth_token_env: str = "SESATLAS_API_TOKEN"
+    # Import feature (Settings -> Import): a browser-uploaded file or a fetched URL
+    # is staged as a real file so the existing analyse/enrol pipeline can read it.
+    import_enabled: bool = True
+    # Fetching a user-supplied URL is an SSRF vector, so the resolved host must not
+    # be loopback, private, link-local or a cloud metadata address.
+    import_url_enabled: bool = False
+    import_url_max_duration_seconds: float = Field(900.0, gt=0)
+    import_url_timeout_seconds: float = Field(120.0, gt=0)
+    # Staged imports are ordinary files on disk, so a retention sweep keeps a
+    # long-running instance from accumulating them without bound.
+    import_retention_hours: float = Field(72.0, ge=0)
+    # An operator may point paths.imports outside api.allowed_data_roots; doing so
+    # would otherwise stage a file the analyse pipeline then refuses to resolve,
+    # so the import path re-checks the root allowlist itself.
+    import_requires_allowed_root: bool = True
     # Durable per-decision audit trail (who matched whom, when, with which
     # score and threshold) under paths.decision_audit. Toggleable without a
     # restart via /v1/config/apply.

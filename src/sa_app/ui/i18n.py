@@ -516,6 +516,55 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Sesten metne döküm",
         "en": "Speech-to-text transcript",
     },
+    "imp.title": {"tr": "Dosya içe aktar", "en": "Import a file"},
+    "imp.lede": {
+        "tr": "Bilgisayarınızdaki bir sesi ya da bir bağlantıyı içe aktarın. "
+        "Dosya içe aktarılanlar klasörüne kaydedilir ve aşağıdaki analiz ekranında "
+        "seçilebilir.",
+        "en": "Bring in audio from your machine or from a link. The file is saved into "
+        "the imports folder and can be selected on the analysis screen below.",
+    },
+    "imp.file": {"tr": "Ses dosyası", "en": "Audio file"},
+    "imp.upload": {"tr": "Yükle", "en": "Upload"},
+    "imp.upload_hint": {
+        "tr": "En fazla {limit} MB. Okunamayan biçimler (m4a, webm) analiz için "
+        "ses.transcoder=ffmpeg ayarına ihtiyaç duyar.",
+        "en": "Up to {limit} MB. Containers the analysis path cannot read (m4a, webm) "
+        "need audio.transcoder=ffmpeg.",
+    },
+    "imp.url": {"tr": "Bağlantı", "en": "Link"},
+    "imp.fetch": {"tr": "Getir", "en": "Fetch"},
+    "imp.url_hint": {
+        "tr": "Tek bir kayıt bağlantısı yapıştırın (YouTube veya doğrudan ses adresi). "
+        "Oynatma listeleri kabul edilmez.",
+        "en": "Paste a link to a single recording (YouTube or a direct audio URL). "
+        "Playlists are not accepted.",
+    },
+    "imp.done": {
+        "tr": "Dosya içe aktarıldı; aşağıdan işlemi seçip analizi başlatabilirsiniz.",
+        "en": "The file was imported; pick an operation below to start the analysis.",
+    },
+    "error.import_disabled": {
+        "tr": "Dosya içe aktarma kapalı.",
+        "en": "File import is disabled.",
+    },
+    "error.import_no_file": {
+        "tr": "Bir ses dosyası seçilmedi.",
+        "en": "No audio file was chosen.",
+    },
+    "error.import_no_url": {
+        "tr": "Bir bağlantı girilmedi.",
+        "en": "No link was given.",
+    },
+    "error.import_too_large": {
+        "tr": "Dosya api.max_upload_bytes sınırını aşıyor.",
+        "en": "The file exceeds the api.max_upload_bytes limit.",
+    },
+    "error.import_url_disabled": {
+        "tr": "Bağlantıdan içe aktarma kapalı; Ayarlar'da api.import_url_enabled "
+        "değerini açın.",
+        "en": "URL import is disabled; enable api.import_url_enabled in Settings.",
+    },
     "ana.metric": {"tr": "Benzetme ölçütü", "en": "Similarity metric"},
     "ana.metric_hint": {
         "tr": "Puan ve karar eşiği bu ölçütün kendi ölçeğindedir; {metric} seçili.",

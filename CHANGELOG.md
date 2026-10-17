@@ -2,6 +2,34 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.114.0] - 2026-10-17
+
+- feat: Import audio from a local file or a URL, then analyse it like any source file.
+  `POST /v1/imports/upload` and `POST /v1/imports/url`, plus an Import panel on the
+  Analysis screen, stage a browser upload or a fetched link under `paths.imports`,
+  which is registered as a folder data source. Staging as a managed source is what makes
+  an imported file analysable, enrollable and re-runnable with no new job type and no
+  retention token: the inference executor only receives a filesystem path, and
+  `resolve_audio` only accepts a relative path inside a registered folder. An import is
+  staged, never auto-run — the redirect returns to the ordinary form with that file
+  selected, so the operation/metric/speaker controls stay the single path into a job.
+  Adds `sa_core/audio/transcode.py`: an `AudioTranscoder` with a
+  `create_transcoder(audio.transcoder)` factory that normalises a container libsndfile
+  cannot read (AAC/M4A, WebM — what a phone recording or a YouTube stream arrives as)
+  **once at import time**, keeping the hot analysis path dependency-free. The default
+  `sndfile` backend behaves exactly as before and names the setting when it refuses.
+  This also fixes `.m4a`, which has been in `AUDIO_SUFFIXES` since before the loader could
+  read it: with `transcoder: ffmpeg` such files now work on every path, not only on
+  import. URL import is opt-in (`api.import_url_enabled: false`) and SSRF-screened:
+  http/https only, the **resolved** host must be globally routable (blocking loopback,
+  RFC1918, link-local and `169.254.169.254`), a literal address skips DNS, playlists and
+  channel tabs are refused, and size/duration are capped with the size limit enforced
+  from yt-dlp's progress hook so an oversized transfer aborts mid-download. Backed by the
+  optional `url-import` extra; without it the endpoints return an actionable 503 naming
+  both the extra and the setting to turn off. Staged files are swept after
+  `api.import_retention_hours` at startup, since a container recreated rather than
+  gracefully stopped would otherwise accumulate them.
+
 ## [0.113.1] - 2026-10-17
 
 - docs: Bring the binding UI standard in line with the one-page settings screen. The settings screen was folded into one page in 0.113.0, but ui-standard.md was not updated with it, and that file is the governing document rather than a description. Rule 11 still referred to the advanced settings page, which no longer exists, and still named app.mode as the only withheld key when NOT_EDITABLE has held five since 0.106.x. The rule now states the shipped contract: one form submitted once, so a promoted and a grouped key can be changed in the same submission; PINNED as an explicit list rather than a derived one, with the reason (a derived tier would make the daily set a side effect of the schema's shape, since search alone is 28 flat keys); a promoted key being moved and never renamed, so the page keeps one name per key; and the withheld keys being listed on the page, because logging vanishing silently reads as an oversight rather than a decision. It also records the GET filter, why it is a separate form from the settings form, and the sticky action bar with validate reporting how many keys would change. Section 8 now lists the screen among the delivered scope and records the retired /ui/admin/settings/advanced redirect alongside the other legacy redirects, and configuration.md no longer calls the screen the advanced settings form. Verified against the running app: 12 promoted controls, 15 section disclosures each with its count, 193 controls in a browser submission, validate reporting 0 and 1 changed keys, one submission setting both app.device and search.faiss.nprobe, a rejection naming the key and keeping the typed value with the active configuration untouched, and Chromium confirming the tier renders 12 controls, the action bar is sticky and on screen at the page bottom, and the filter narrows to 34 controls across 3 groups with no horizontal overflow at 390px. 939 unit tests, Ruff, mypy and make coverage (85.3 percent branch-aware) green; the regenerated COVERAGE pages differ from the committed ones only in the timestamp.

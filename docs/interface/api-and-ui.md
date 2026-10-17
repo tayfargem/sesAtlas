@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.113.0 working tree (2026-10-17)
+Status verified: 0.114.0 working tree (2026-10-17)
 
 ## Persistent background jobs
 
@@ -173,6 +173,15 @@ it has no place in the source-centric analysis form.
   for the active model. Hidden fields are dropped from the posting (`operation_reads_field`)
   so a stale value is never written to the job record. The file picker is capped at
   `AUDIO_CHOICE_LIMIT` (1000) options and reports the source total.
+  An **Import** panel (`<details>`, server-rendered from the live configuration) sits
+  above the source picker when `api.import_enabled`: a `<form enctype="multipart/form-data">`
+  to `POST /ui/imports/upload`, plus a URL form to `POST /ui/imports/url` **only** when
+  `api.import_url_enabled`. Both stage the file and redirect (303) back to
+  `/ui/analyze?source=<id>&file=<relativePath>&notice=imported`, which opens the form on
+  the file just imported. An import never starts a run itself — the same form does, so
+  the operation/metric/speaker controls stay meaningful. A rejection re-renders the whole
+  page with the error and the panel intact (no region exists to swap for a file that was
+  never staged).
 - `/ui/tts`: standalone text-to-speech screen (text in, synthetic audio out). A labelled text
   area with a live character count against `tts.max_characters`, an HTMX submit with an
   in-progress state (`#tts-result` region), and the result as a `playbackToken` audio player
@@ -295,6 +304,8 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `GET /v1/speakers/duplicates` | Re-compares the active catalog (current search backend + `score_speaker`, `speaker_management.dedup_top_k` candidates per person). Pairs above `duplicate_score_threshold` → `autoMergeCandidates` as linked components; between that and `suggestion_score_threshold` → `suggestions`; response adds `metric`, thresholds and `catalogSize`. `enabled: false` when dedup or search is off. |
 | `POST /v1/speakers/duplicates/auto-merge` | Re-runs the scan and merges every auto-merge group into its canonical (most-referenced) id; optional `{canonicalIds: [...]}` or `acceptBenchmarkRisk: true` (see the merge gate) selects/confirms the run. References move (byte-identical audio dropped), centroids recomputed, index rebuilt once; per group `{canonicalId, mergedIds, movedReferenceCount, droppedDuplicateCount}`. No group → `status: "NO_DUPLICATES"`. |
 | `POST /v1/embed` | Single-audio embedding metadata; raw vector off by default. |
+| `POST /v1/imports/upload` | Stages one uploaded audio file (multipart `audio`) under `paths.imports` and returns `{sourceId, relativePath, originalName, transcoded, byteSize}` — the pair the Analysis screen already accepts. A container libsndfile cannot read is transcoded once when `audio.transcoder=ffmpeg`; otherwise 503 naming the setting. 413 over `api.max_upload_bytes`. |
+| `POST /v1/imports/url` | Stages one audio stream fetched from `{"url": "…"}`. Requires `api.import_url_enabled` (403 otherwise); the URL is SSRF-screened (422 for a non-public host or a non-http scheme) and only a single item is fetched. Needs the `url-import` extra. |
 | `POST /v1/identify` | Single-speaker-stream search; `all_metrics=true` returns all four metrics. |
 | `POST /v1/verify` | ACCEPT/REJECT against the claimed single profile. |
 | `POST /v1/diarize` | Temporary speaker time segments. |

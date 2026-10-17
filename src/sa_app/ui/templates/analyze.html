@@ -19,6 +19,40 @@
 {% set picker_id = 'analysis-source' %}
 {% include "partials/source_picker.html" %}
 
+{# A file the operator already has, or one behind a link, has no business being
+   copied into a data source by hand. The import lands in the imports folder source
+   and this form simply re-opens the analyse screen pointed at it, so the operation,
+   metric and speaker controls below stay the single path into a run. #}
+{% if import_enabled %}
+  <details class="card import-panel">
+    <summary>{{ t('imp.title') }}</summary>
+    <p class="muted">{{ t('imp.lede') }}</p>
+
+    <form method="post" action="/ui/imports/upload" enctype="multipart/form-data"
+          class="stack-form import-form">
+      <label for="import-file">{{ t('imp.file') }}</label>
+      <input id="import-file" name="audio" type="file" accept="audio/*,.m4a,.mp3,.wav,.flac,.ogg,.opus"
+             required>
+      <div class="form-actions">
+        <button class="button secondary" type="submit">{{ t('imp.upload') }}</button>
+      </div>
+      <small class="muted">{{ t('imp.upload_hint', limit=import_max_mb) }}</small>
+    </form>
+
+    {% if import_url_enabled %}
+      <form method="post" action="/ui/imports/url" class="stack-form import-form">
+        <label for="import-url">{{ t('imp.url') }}</label>
+        <input id="import-url" name="url" type="url" inputmode="url"
+               placeholder="https://www.youtube.com/watch?v=..." required>
+        <div class="form-actions">
+          <button class="button secondary" type="submit">{{ t('imp.fetch') }}</button>
+        </div>
+        <small class="muted">{{ t('imp.url_hint') }}</small>
+      </form>
+    {% endif %}
+  </details>
+{% endif %}
+
 {% if selected_source %}
   <section class="card source-context-card">
     <div class="card-heading">

@@ -34,6 +34,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from sa_app import __version__
 from sa_app.api.analysis import ANALYSIS_OPERATIONS, operation_reads_field
@@ -72,6 +73,7 @@ from sa_app.api.workflows import (
 )
 from sa_app.application.benchmark_sampling import validate_scope
 from sa_app.audio_duration import DurationProbe
+from sa_app.audio_import import ImportRejectedError, fetch_url, stage_upload
 from sa_app.benchmark import (
     list_benchmark_runs,
     list_deleted_benchmark_runs,
@@ -100,13 +102,16 @@ from sa_app.ui.i18n import (
     translate,
     translator,
 )
+from sa_core.audio import create_transcoder
 from sa_core.exceptions import (
     EnrollmentValidationError,
+    InvalidAudioError,
     ModelUnavailableError,
     SpeakerNotFoundError,
     SpeakerRecognitionError,
     SynthesisBusyError,
 )
+from sa_core.media.download import DownloadRejectedError
 from sa_speaker.config import compute_fingerprint, extract_extraction_config
 from sa_speaker.enrollment.coherence import build_coherence_report, extraction_config_diff
 from sa_speaker.enrollment.dedup import DuplicateCluster, detect_duplicates, merge_cluster
@@ -1891,6 +1896,15 @@ def _analyze_page(
             inventory_error = str(exc)
     operation = _analysis_operation(request) or (prefill.operation if prefill else "")
     primary_job = _stored_job(request, job_id) if job_id else None
+    # A redirect from the import panel names the file it just staged, so the picker
+    # opens on that file instead of the alphabetically first one in the source.
+    requested_file = request.query_params.get("file", "").strip()
+    if requested_file and prefill is None:
+        prefill = AnalyzeJobConfig(
+            source_id=str(source["id"]) if source else "",
+            relative_path=requested_file,
+            operation=operation or "identify",
+        )
     return _render(
         request,
         "analyze.html",
@@ -1906,6 +1920,14 @@ def _analyze_page(
             # run will actually score with instead of offering an opaque
             # "Automatic" that resolves to this value at submit time.
             "analysis_metric": state.config.search.metric,
+            # Import controls, and whether the URL form is offered at all. The
+            # panel is server-rendered from the live configuration, so an
+            # operator who has not enabled URL import never sees the field.
+            "import_enabled": state.config.api.import_enabled,
+            "import_url_enabled": (
+                state.config.api.import_enabled and state.config.api.import_url_enabled
+            ),
+            "import_max_mb": round(state.config.api.max_upload_bytes / (1024 * 1024), 1),
             # The stored configuration of the job named by ``?edit=``, so the
             # form opens with the file and parameters the previous run used.
             "analysis_prefill": prefill,
@@ -1918,8 +1940,12 @@ def _analyze_page(
             "region_id": _ANALYSIS_JOB_REGION,
             "error": error or inventory_error,
             "unusable_notice": _unusable_source_notice(request, sources, source_id, source),
+            # ``imported`` is the landing notice for a file just staged by the import
+            # panel, so the operator sees why the screen changed under them.
             "notice": _msg(request, "notice.analysis_queued")
             if request.query_params.get("notice") == "queued"
+            else _msg(request, "imp.done")
+            if request.query_params.get("notice") == "imported"
             else "",
         },
         status_code=status_code,
@@ -3551,6 +3577,116 @@ async def enroll_filter_preview_partial(request: Request):
         "partials/enroll_filter_preview.html",
         {"evaluation": evaluation, "readable": len(measures.durations)},
     )
+
+
+def _import_redirect(
+    request: Request, source_id: str, relative_path: str, *, notice: str = ""
+) -> RedirectResponse:
+    """Send the operator back to the analyse screen pointed at what they imported.
+
+    The import is deliberately *not* analysed here: staging it and letting the same
+    form launch the run keeps one code path into a job, so the operation/metric/
+    speaker controls stay meaningful and the run is recorded like any other.
+    """
+    query = {"source": source_id, "file": relative_path}
+    if notice:
+        query["notice"] = notice
+    return RedirectResponse(f"/ui/analyze?{urlencode(query)}", status_code=303)
+
+
+def _import_reject(request: Request, message: str, *, status_code: int = 422) -> HTMLResponse:
+    """Render an import failure on the analyse screen, with the controls intact.
+
+    Re-rendering the whole page (rather than swapping a region) is the no-JS-correct
+    choice: the file that failed to import has no region of its own to swap into.
+    """
+    return _analyze_page(request, error=message, status_code=status_code)
+
+
+def _import_guard(request: Request) -> tuple[Any, Path] | HTMLResponse:
+    """Resolve the runtime and staging root, or render the refusal.
+
+    ``paths.imports`` is checked against the data-root allowlist for the same reason
+    the analyse screen checks it: an import staged outside the allowlist would be
+    created and then refused by every run that tried to read it.
+    """
+    state = request.app.state.service_state
+    config = state.config
+    if not config.api.import_enabled:
+        return _import_reject(request, _msg(request, "error.import_disabled"), status_code=409)
+    root = Path(config.paths.imports)
+    if config.api.import_requires_allowed_root:
+        try:
+            ensure_allowed_data_path(root, config.api.allowed_data_roots)
+        except ValueError as exc:
+            return _import_reject(request, str(exc), status_code=422)
+    return state, root
+
+
+@router.post("/ui/imports/upload", response_class=HTMLResponse, include_in_schema=False)
+async def import_upload_ui(request: Request):
+    form = await request.form()
+    # A multipart field arrives as an UploadFile; anything else (a plain-text part, or
+    # a string when the body was not multipart) is not a file at all.
+    upload = form.get("audio")
+    guard = _import_guard(request)
+    if isinstance(guard, HTMLResponse):
+        return guard
+    state, root = guard
+    # Starlette's UploadFile, not FastAPI's: the parser produces the Starlette base
+    # and FastAPI's is a subclass of it, so the narrower isinstance would never match.
+    if not isinstance(upload, StarletteUploadFile) or not upload.filename:
+        return _import_reject(request, _msg(request, "error.import_no_file"))
+    payload = await upload.read(state.config.api.max_upload_bytes + 1)
+    if len(payload) > state.config.api.max_upload_bytes:
+        return _import_reject(request, _msg(request, "error.import_too_large"), status_code=413)
+    try:
+        # The upload may be an unreadable container, and transcoding is blocking I/O:
+        # keep it off the event loop.
+        imported = await run_in_threadpool(
+            stage_upload,
+            request.app.state.data_sources,
+            root,
+            payload,
+            filename=upload.filename,
+            transcoder=create_transcoder(state.config.audio.transcoder),
+        )
+    except ImportRejectedError as exc:
+        return _import_reject(request, str(exc))
+    except (ModelUnavailableError, InvalidAudioError, ValueError) as exc:
+        return _import_reject(request, str(exc), status_code=422)
+    return _import_redirect(request, imported.source_id, imported.relative_path, notice="imported")
+
+
+@router.post("/ui/imports/url", response_class=HTMLResponse, include_in_schema=False)
+async def import_url_ui(request: Request):
+    form = await request.form()
+    url = str(form.get("url", "")).strip()
+    guard = _import_guard(request)
+    if isinstance(guard, HTMLResponse):
+        return guard
+    state, root = guard
+    if not state.config.api.import_url_enabled:
+        return _import_reject(request, _msg(request, "error.import_url_disabled"), status_code=403)
+    if not url:
+        return _import_reject(request, _msg(request, "error.import_no_url"))
+    try:
+        imported = await run_in_threadpool(
+            fetch_url,
+            request.app.state.data_sources,
+            root,
+            url,
+            transcoder=create_transcoder(state.config.audio.transcoder),
+            audio=state.config.audio,
+            max_bytes=state.config.api.max_upload_bytes,
+            timeout_seconds=state.config.api.import_url_timeout_seconds,
+            max_duration_seconds=state.config.api.import_url_max_duration_seconds,
+        )
+    except (ImportRejectedError, DownloadRejectedError, ValueError) as exc:
+        return _import_reject(request, str(exc))
+    except (ModelUnavailableError, InvalidAudioError) as exc:
+        return _import_reject(request, str(exc), status_code=422)
+    return _import_redirect(request, imported.source_id, imported.relative_path, notice="imported")
 
 
 @router.post("/ui/analyze", response_class=HTMLResponse, include_in_schema=False)
