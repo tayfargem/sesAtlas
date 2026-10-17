@@ -11,6 +11,7 @@ import shutil
 from datetime import UTC, date, datetime
 from hashlib import sha256
 from pathlib import Path
+from uuid import uuid4
 
 #: Read size for a file digest. Model archives are large, so a megabyte at a time
 #: keeps the memory ceiling flat regardless of file size; the value does not change
@@ -26,6 +27,22 @@ def utc_now_iso() -> str:
     sort and compare the same way.
     """
     return datetime.now(UTC).isoformat()
+
+
+def new_run_directory(root: str | Path) -> tuple[datetime, Path]:
+    """Create and return a fresh ``date/run-id`` directory under ``root``.
+
+    The transcript and synthesis stores share this layout: runs are grouped by
+    UTC date so the retention sweep can delete whole days, and the run id is
+    time-of-day plus a short uuid so two runs in the same second never collide.
+    Returns the creation timestamp too, because both stores stamp it into their
+    result metadata; the caller must use the same instant, not a second ``now()``.
+    """
+    now = datetime.now(UTC)
+    run_id = f"{now.strftime('%H%M%S')}-{uuid4().hex[:8]}"
+    directory = Path(root) / now.date().isoformat() / run_id
+    directory.mkdir(parents=True, exist_ok=False)
+    return now, directory
 
 
 def file_sha256(path: str | Path, *, chunk_bytes: int = HASH_CHUNK_BYTES) -> str:

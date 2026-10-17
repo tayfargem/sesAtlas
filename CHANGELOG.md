@@ -2,6 +2,24 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.4] - 2026-10-17
+
+- maint: Finish the shared-utility consolidation across package boundaries. The recursive
+  audio-file walk existed as five hand-rolled `rglob` loops (the three enrollment folder
+  layouts, the data-source registry and the CLI), each with its own copy of the suffix set;
+  `sa_core.audio.iter_audio_files` and one `AUDIO_SUFFIXES` now serve all of them, so a
+  newly supported container reaches the enrollment scanner, the source registry and the
+  import staging together. The folder-name→speaker-id extraction existed as three drifted
+  copies (batch, owner and the data-source registry); `speaker_id_from_folder` defines it
+  once. The run-id/date-folder store creation shared by the transcript and synthesis stores
+  is `new_run_directory`, which also stamps both stores' metadata with the instant the
+  directory was named rather than a second `now()`. One deliberate behaviour change: a
+  `speaker_pattern` whose optional capture group does not participate now skips that
+  folder — the semantics owner and the registry already had — instead of aborting the whole
+  batch with a misleading "has no capture group" error; the genuine no-capture-group case
+  is still rejected, once up front instead of per folder. The CLI's `register-recording`
+  now resolves walked paths to absolute ones, matching every enrollment scanner.
+
 ## [0.116.3] - 2026-10-17
 
 - maint: Extract the pager nav and the source field group into shared partials. The catalog's speaker table and the source-analysis folder list rendered the same 21-line pagination nav twice since 0.114.1 copied it; partials/pagination.html now owns it, parameterised by the pager payload and its translated aria label. The add-source form and the per-row edit form shared their whole five-field body; partials/source_fields.html renders it once, prefilled when the caller sets form_source. Both were verified content-identical against the previous templates (whitespace-normalised render diff over the add and edit shapes), and the shared fields drop the stray trailing spaces the old edit options emitted.

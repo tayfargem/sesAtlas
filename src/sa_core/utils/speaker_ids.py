@@ -42,6 +42,23 @@ def slugify_speaker_name(name: str) -> str:
     return cleaned[:_SLUG_MAX_LENGTH].strip("-")
 
 
+def speaker_id_from_folder(folder_name: str, pattern: re.Pattern[str] | None) -> str | None:
+    """The speaker id a folder name yields, or ``None`` when it is skipped.
+
+    Without a pattern the folder name *is* the id. With one, the first capture
+    group is the id and a name that does not match — or whose group is empty —
+    is skipped rather than enrolled under a blank key. This logic existed as
+    three hand-rolled copies (batch, owner and the data-source registry) that
+    had already drifted on the empty-group case.
+    """
+    if pattern is None:
+        return folder_name or None
+    match = pattern.match(folder_name)
+    if match is None:
+        return None
+    return (match.group(1) or "").strip() or None
+
+
 def generate_unique_speaker_id(
     display_name: str,
     exists: Callable[[str], bool],

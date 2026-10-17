@@ -20,7 +20,7 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 
-from sa_core.audio import AudioPreprocessor, load_audio
+from sa_core.audio import AudioPreprocessor, iter_audio_files, load_audio
 from sa_core.exceptions import (
     AudioSkippedError,
     EnrollmentValidationError,
@@ -35,7 +35,7 @@ from sa_speaker.types import (
     RecordingEnrollmentResult,
 )
 
-from .batch import AUDIO_EXTENSIONS, BatchEnrollmentEntry
+from .batch import BatchEnrollmentEntry
 from .service import EnrollmentService
 
 logger = logging.getLogger("sa_speaker.enrollment")
@@ -63,11 +63,7 @@ def _audio_files(directory: Path) -> list[Path]:
     can never be attributed to the neighbouring number; the phone number is still
     the first level, and the container directory is transparent.
     """
-    return sorted(
-        path.resolve()
-        for path in directory.rglob("*")
-        if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS
-    )
+    return iter_audio_files(directory)
 
 
 def named_direction_channels(stem: str) -> tuple[int, int] | None:

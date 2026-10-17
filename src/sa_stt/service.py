@@ -1,10 +1,8 @@
 import json
 from dataclasses import asdict
-from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid4
 
-from sa_core.utils import sweep_expired_date_folders
+from sa_core.utils import new_run_directory, sweep_expired_date_folders
 
 from .base import STTResult, TurkishSTTEngine
 
@@ -34,10 +32,8 @@ class TranscriptionService:
     def transcribe(self, audio: str | Path, source_name: str) -> tuple[STTResult, dict[str, str]]:
         self._sweep_expired()
         result = self.engine.transcribe(audio)
-        now = datetime.now(UTC)
-        run_id = f"{now.strftime('%H%M%S')}-{uuid4().hex[:8]}"
-        run_directory = self.output_directory / now.date().isoformat() / run_id
-        run_directory.mkdir(parents=True, exist_ok=False)
+        now, run_directory = new_run_directory(self.output_directory)
+        run_id = run_directory.name
         text_path = run_directory / "transcript.txt"
         json_path = run_directory / "result.json"
         text_path.write_text(result.text + "\n", encoding="utf-8")
