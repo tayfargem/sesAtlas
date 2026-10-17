@@ -58,7 +58,13 @@ CHANGELOG.md):
   had copied verbatim, and `partials/source_fields.html` for the source add/edit
   field group (0.116.3, see Phase 2), and `partials/reference_delete_button.html`
   for the reference-delete form shared by the catalog speaker table and the speaker
-  detail page (0.116.11). The router round: the GSM speaker-row naming
+  detail page (0.116.11). The Phase 2.5 import staging (0.117.0): importing a
+  recording as a new speaker from the Enrol screen — `audio_import.import_item_name`
+  (a single safe path segment, Unicode-preserving, traversal-proof) and an `item`
+  parameter on `stage_upload`/`fetch_url`/`_commit`/`_unique_path`; the UI validates
+  the id before any bytes are written or fetched and renders the new speaker folder
+  ready to enrol. The import panel now also lives on the Enrol screen. The router
+  round: the GSM speaker-row naming
   in one `_gsm_speakers` helper, the jobs screen's active-job loop as
   `_region_jobs(kind=None)`, `enrollment.py` importing the `_checkpoint` helpers
   instead of re-declaring them, the legacy pause/resume/stop trio on one
@@ -98,14 +104,9 @@ domain-error contract. **Decline criterion:** if the only benefit is the size
 check being in one place, leave it — it is a two-line guard duplicated once,
 not three times.
 
-- [ ] Audit the two surfaces for hidden differences (transcoder creation,
-      `create_transcoder` reuse, progress/status reporting) before touching them.
-- [ ] Extract two core functions in `sa_app.audio_import`; move the size gate
-      into them.
-- [ ] Rewrite `imports.py` and `ui.py` to call the core and map exceptions.
-- [ ] Add `test_audio_import.py` cases for the domain-error contract (oversize,
-      disabled, rejected container).
-- [ ] Run `test_imports_api.py`, `test_imports_ui.py`, `test_new_ui.py`.
+Delivered in 0.117.0 (see "Already delivered" above). The open-task list is now
+empty; every remaining item has been either delivered, declined (with reasoning
+below), or folded into the TODO item.
 
 ### Phase 2 — Template deduplication (`fix`/`maint`)
 
