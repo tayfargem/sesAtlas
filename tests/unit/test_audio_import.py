@@ -18,6 +18,7 @@ from sa_app.audio_import import (
     ImportRejectedError,
     enforce_audio_limits,
     ensure_imports_source,
+    import_item_name,
     reject_private_url,
     safe_stem,
     stage_upload,
@@ -135,6 +136,54 @@ def test_a_very_long_name_is_capped() -> None:
     assert len(safe_stem("x" * 500)) <= 80
 
 
+# --- speaker subfolder handling ----------------------------------------------
+#
+# An import made to enrol is staged under a speaker subfolder so enrolment, which
+# reads speaker folders rather than root files, can use it. The id becomes both a
+# directory name and the enrolled speaker's external id, so it is validated as a
+# single safe path segment — but, unlike a filename, Unicode is preserved.
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("ayse", "ayse"),
+        ("  Ali Kaya  ", "Ali Kaya"),
+        ("Ayşe Yılmaz", "Ayşe Yılmaz"),
+    ],
+)
+def test_a_speaker_id_is_preserved(raw: str, expected: str) -> None:
+    assert import_item_name(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "",
+        "   ",
+        ".",
+        "..",
+        ".hidden",
+        "trailing.",
+        "a/b",
+        "..\\escape",
+        "c:name",
+        "a*b",
+        "a?b",
+        'quote"name',
+        "pipe|name",
+        "x\x00y",
+    ],
+)
+def test_a_dangerous_speaker_id_is_refused(raw: str) -> None:
+    with pytest.raises(ImportRejectedError):
+        import_item_name(raw)
+
+
+def test_a_speaker_id_is_length_capped() -> None:
+    assert len(import_item_name("x" * 500)) <= 80
+
+
 # --- staging -----------------------------------------------------------------
 
 
@@ -179,6 +228,43 @@ def test_repeated_uploads_do_not_overwrite_each_other(tmp_path: Path) -> None:
 
     assert first.relative_path != second.relative_path
     assert first.path.is_file() and second.path.is_file()
+
+
+def test_a_named_import_lands_in_that_speaker_subfolder(tmp_path: Path) -> None:
+    """Naming a speaker stages the file where enrolment reads speaker folders."""
+    from sa_speaker.enrollment.batch import entries_from_directory
+
+    registry, root = _registry(tmp_path)
+    imported = stage_upload(
+        registry,
+        root,
+        _wav_bytes(),
+        filename="kayit.wav",
+        transcoder=create_transcoder("sndfile"),
+        item="ayse",
+    )
+
+    assert imported.relative_path == "ayse/kayit.wav"
+    assert imported.path == root / "ayse" / "kayit.wav"
+    assert imported.path.is_file()
+    # The staged folder is exactly what batch enrolment scans.
+    assert [entry.speaker_id for entry in entries_from_directory(root)] == ["ayse"]
+
+
+def test_named_imports_for_one_speaker_accumulate(tmp_path: Path) -> None:
+    """A second recording for the same speaker joins the folder instead of replacing."""
+    registry, root = _registry(tmp_path)
+    transcoder = create_transcoder("sndfile")
+    first = stage_upload(
+        registry, root, _wav_bytes(), filename="one.wav", transcoder=transcoder, item="ayse"
+    )
+    second = stage_upload(
+        registry, root, _wav_bytes(), filename="two.wav", transcoder=transcoder, item="ayse"
+    )
+
+    assert first.relative_path == "ayse/one.wav"
+    assert second.relative_path == "ayse/two.wav"
+    assert sorted(path.name for path in (root / "ayse").iterdir()) == ["one.wav", "two.wav"]
 
 
 def test_an_undecodable_upload_names_the_transcoder_setting(tmp_path: Path) -> None:
@@ -270,6 +356,37 @@ def test_zero_retention_disables_the_sweep(tmp_path: Path) -> None:
     keep.write_bytes(b"x")
     assert sweep_imports(tmp_path, retention_hours=0.0) == 0
     assert keep.exists()
+
+
+def test_the_sweep_keeps_a_speaker_folder_with_recent_audio(tmp_path: Path) -> None:
+    """A named import is a folder; the sweep must not delete fresh ones on startup."""
+    import os
+
+    folder = tmp_path / "ayse"
+    folder.mkdir()
+    recent = folder / "recent.flac"
+    stale = folder / "stale.flac"
+    recent.write_bytes(b"x")
+    stale.write_bytes(b"x")
+    os.utime(stale, (0, 0))
+
+    assert sweep_imports(tmp_path, retention_hours=1.0) == 1
+    assert recent.exists()
+    assert not stale.exists()
+    assert folder.is_dir(), "the folder stays while it still holds current audio"
+
+
+def test_the_sweep_removes_a_fully_stale_speaker_folder(tmp_path: Path) -> None:
+    import os
+
+    folder = tmp_path / "ayse"
+    folder.mkdir()
+    stale = folder / "stale.flac"
+    stale.write_bytes(b"x")
+    os.utime(stale, (0, 0))
+
+    assert sweep_imports(tmp_path, retention_hours=1.0) == 1
+    assert not folder.exists()
 
 
 def test_sweeping_a_missing_directory_is_not_an_error(tmp_path: Path) -> None:

@@ -19,6 +19,7 @@ YouTube stream actually arrives as) is normalised once here through the configur
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import ipaddress
 import logging
@@ -57,6 +58,11 @@ _UNSAFE_STEM = re.compile(r"[^A-Za-z0-9._-]+")
 #: needs a stable stem, so fall back to this rather than writing ".flac".
 _FALLBACK_STEM = "import"
 
+#: Characters an operator-supplied speaker id may not contain. The id becomes a
+#: directory name and, for enrolment, the speaker's ``external_id``, so it must stay a
+#: single path segment: separators enable traversal and the rest are illegal on Windows.
+_ITEM_FORBIDDEN = re.compile(r'[/\\\x00-\x1f<>:"|?*]')
+
 
 class ImportRejectedError(ValueError):
     """The import was refused before any bytes were written."""
@@ -84,6 +90,30 @@ def safe_stem(name: str, *, max_length: int = 80) -> str:
     stem = _UNSAFE_STEM.sub("_", Path(base).stem).strip("._")
     stem = stem[:max_length].strip("._")
     return stem or _FALLBACK_STEM
+
+
+def import_item_name(name: str, *, max_length: int = 80) -> str:
+    """Validate an operator-supplied speaker id used as the import subfolder.
+
+    The value becomes a directory name under the imports root and, when the import
+    is enrolled, the speaker's ``external_id``. It must therefore be a single safe
+    path segment. Unicode is preserved so a name typed as ``Ayşe`` stays as typed,
+    unlike :func:`safe_stem`, which reduces an untrusted *filename* to ASCII.
+    """
+    item = str(name).strip()
+    if _ITEM_FORBIDDEN.search(item):
+        raise ImportRejectedError(
+            f"Invalid speaker id {name!r}: use a plain name without path separators."
+        )
+    if item in {"", ".", ".."} or item.startswith(".") or item.endswith("."):
+        raise ImportRejectedError(
+            "A speaker id is required to import under a speaker, and it may not be "
+            f"a hidden or relative name: {name!r}"
+        )
+    item = item[:max_length].strip()
+    if not item:
+        raise ImportRejectedError("A speaker id is required to import under a speaker.")
+    return item
 
 
 def ensure_imports_source(
@@ -119,11 +149,15 @@ def stage_upload(
     *,
     filename: str | None,
     transcoder: AudioTranscoder,
+    item: str | None = None,
 ) -> ImportedFile:
     """Stage an uploaded file under ``root`` and return its addressable form.
 
-    The payload is written to a temporary file first so the transcoder never sees a
-    name that has not been sanitised, and so a rejected upload leaves nothing behind.
+    ``item`` names the speaker subfolder the file is staged under. It is required to
+    import a file the enrol screen can use (enrolment reads speaker subfolders), and
+    is ``None`` for a plain analyse import that lands flat at the root. The payload is
+    written to a temporary file first so the transcoder never sees a name that has not
+    been sanitised, and so a rejected upload leaves nothing behind.
     """
     if not payload:
         raise ImportRejectedError("The uploaded file is empty.")
@@ -140,7 +174,13 @@ def stage_upload(
         staged = Path(staging) / f"{safe_stem(filename or _FALLBACK_STEM)}{suffix or '.bin'}"
         staged.write_bytes(payload)
         final = _commit(
-            registry, target_root, staged, transcoder, filename or staged.name, source_id
+            registry,
+            target_root,
+            staged,
+            transcoder,
+            filename or staged.name,
+            source_id,
+            item=item,
         )
     return final
 
@@ -152,11 +192,13 @@ def _commit(
     transcoder: AudioTranscoder,
     original_name: str,
     source_id: str,
+    *,
+    item: str | None = None,
 ) -> ImportedFile:
     """Transcode if needed, move into place under a collision-free name, and address it."""
     stem = safe_stem(original_name)
     readable, was_transcoded = transcoder.to_supported(staged, staged.parent)
-    destination = _unique_path(target_root, readable.name, stem)
+    destination = _unique_path(target_root, readable.name, stem, item)
     if readable != destination:
         destination.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -180,13 +222,18 @@ def _commit(
     )
 
 
-def _unique_path(root: Path, produced_name: str, stem: str) -> Path:
-    """Pick a free destination, keeping the transcoder's extension when it changed one."""
+def _unique_path(root: Path, produced_name: str, stem: str, item: str | None = None) -> Path:
+    """Pick a free destination, keeping the transcoder's extension when it changed one.
+
+    ``item`` places the file inside that speaker subfolder; the caller has already
+    validated it as a single safe path segment. Without one the file lands at the root.
+    """
     suffix = Path(produced_name).suffix
-    candidate = root / f"{stem}{suffix}"
+    directory = root / item if item else root
+    candidate = directory / f"{stem}{suffix}"
     counter = 2
     while candidate.exists():
-        candidate = root / f"{stem}-{counter}{suffix}"
+        candidate = directory / f"{stem}-{counter}{suffix}"
         counter += 1
     return candidate
 
@@ -253,8 +300,12 @@ def fetch_url(
     max_bytes: int,
     timeout_seconds: float,
     max_duration_seconds: float,
+    item: str | None = None,
 ) -> ImportedFile:
     """Fetch one audio stream from ``url`` into the imports source.
+
+    ``item`` names the speaker subfolder the download is staged under, mirroring
+    :func:`stage_upload`; it is ``None`` for a plain analyse import.
 
     The downloader is imported inside this function so that a deployment which never
     imports a URL does not need the dependency installed, and a missing one raises an
@@ -283,6 +334,7 @@ def fetch_url(
             transcoder,
             downloaded.suggested_name,
             source_id,
+            item=item,
         )
     if final.byte_size > max_bytes:
         final.path.unlink(missing_ok=True)
@@ -315,7 +367,8 @@ def sweep_imports(root: Path, *, retention_hours: float, now: float | None = Non
     """Delete staged imports older than ``retention_hours``; return how many went.
 
     Zero retention disables the sweep entirely, which is what an operator who wants to
-    keep every import chooses.
+    keep every import chooses. A speaker folder is treated as one item: its stale
+    files go, and the folder itself only goes once nothing current is left inside.
     """
     if retention_hours <= 0:
         return 0
@@ -326,12 +379,32 @@ def sweep_imports(root: Path, *, retention_hours: float, now: float | None = Non
         return 0
     for entry in root.iterdir():
         try:
-            if entry.is_file() and entry.stat().st_mtime < cutoff:
+            if entry.is_dir():
+                removed += _sweep_directory(entry, cutoff)
+            elif entry.stat().st_mtime < cutoff:
                 entry.unlink()
-                removed += 1
-            elif entry.is_dir():
-                shutil.rmtree(entry, ignore_errors=True)
                 removed += 1
         except OSError as exc:
             logger.warning("import_sweep_failed path=%s error=%s", entry, exc)
+    return removed
+
+
+def _sweep_directory(directory: Path, cutoff: float) -> int:
+    """Delete stale files under a speaker folder, then drop the folder if it emptied.
+
+    A folder holds one file per recording, so it survives while any of them is newer
+    than the cutoff and is only removed once every file inside is stale.
+    """
+    removed = 0
+    for entry in directory.iterdir():
+        try:
+            if entry.is_dir():
+                removed += _sweep_directory(entry, cutoff)
+            elif entry.stat().st_mtime < cutoff:
+                entry.unlink()
+                removed += 1
+        except OSError as exc:
+            logger.warning("import_sweep_failed path=%s error=%s", entry, exc)
+    with contextlib.suppress(OSError):
+        directory.rmdir()
     return removed

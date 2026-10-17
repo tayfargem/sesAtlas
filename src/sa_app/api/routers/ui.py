@@ -73,7 +73,7 @@ from sa_app.api.workflows import (
 )
 from sa_app.application.benchmark_sampling import validate_scope
 from sa_app.audio_duration import DurationProbe
-from sa_app.audio_import import ImportRejectedError, fetch_url, stage_upload
+from sa_app.audio_import import ImportRejectedError, fetch_url, import_item_name, stage_upload
 from sa_app.benchmark import (
     list_benchmark_runs,
     list_deleted_benchmark_runs,
@@ -636,6 +636,7 @@ _ENROLL_NOTICES = {
     "queued": "notice.enroll_queued",
     "filters_saved": "notice.filters_saved",
     "filters_reset": "notice.filters_reset",
+    "imported": "notice.import_imported",
 }
 
 #: What the advanced settings form can be asked to do, mapped to the notice its
@@ -1642,6 +1643,13 @@ def _enroll_page(
             # form opens with the scope the previous run used.
             "enroll_prefill": prefill,
             "edit_job_id": _edit_job_id(request, prefill),
+            # The import panel is shared with the analyse and sources screens, so
+            # this page carries the same controls and limits the partial reads.
+            "import_enabled": state.config.api.import_enabled,
+            "import_url_enabled": (
+                state.config.api.import_enabled and state.config.api.import_url_enabled
+            ),
+            "import_max_mb": round(state.config.api.max_upload_bytes / (1024 * 1024), 1),
         },
         status_code=status_code,
     )
@@ -3719,13 +3727,24 @@ async def enroll_filter_preview_partial(request: Request):
 #: allowlist here means the hidden ``return_to`` field is advisory: an unrecognised
 #: value falls back to the analyse screen rather than letting a POST pick an
 #: arbitrary render target.
-_IMPORT_RETURN_TARGETS = frozenset({"analyze", "sources"})
+_IMPORT_RETURN_TARGETS = frozenset({"analyze", "sources", "enroll"})
 
 
 def _import_return_to(value: Any) -> str:
     """Normalise a form's ``return_to`` onto a known page, defaulting to analyse."""
     text = str(value or "").strip()
     return text if text in _IMPORT_RETURN_TARGETS else "analyze"
+
+
+def _import_item(form: Any) -> str | None:
+    """The validated speaker subfolder a form names, or ``None`` for a flat import.
+
+    The enrol screen requires one (its import panel sends a ``speaker`` field) so the
+    staged file becomes a speaker folder enrolment can read; the analyse and sources
+    panels omit it and keep the flat, root-level import.
+    """
+    speaker = str(form.get("speaker", "")).strip()
+    return import_item_name(speaker) if speaker else None
 
 
 def _import_redirect(
@@ -3742,11 +3761,18 @@ def _import_redirect(
     launches the run, which keeps one code path into a job so the operation/metric/
     speaker controls stay meaningful. From the sources screen the outcome is the
     source list itself, so the file shows up as an added item there instead of
-    yanking the operator to a different screen.
+    yanking the operator to a different screen. The enrol screen lands on the
+    imports source with the new speaker folder ready to enrol, so it carries only
+    the source (enrolment has no single-file control to preselect).
     """
     if return_to == "sources":
         query = {"notice": notice or "imported"}
         return RedirectResponse(f"/ui/sources?{urlencode(query)}", status_code=303)
+    if return_to == "enroll":
+        query = {"source": source_id}
+        if notice:
+            query["notice"] = notice
+        return RedirectResponse(f"/ui/enroll?{urlencode(query)}", status_code=303)
     query = {"source": source_id, "file": relative_path}
     if notice:
         query["notice"] = notice
@@ -3763,6 +3789,8 @@ def _import_reject(
     """
     if return_to == "sources":
         return _sources_page(request, error=message, status_code=status_code)
+    if return_to == "enroll":
+        return _enroll_page(request, error=message, status_code=status_code)
     return _analyze_page(request, error=message, status_code=status_code)
 
 
@@ -3811,6 +3839,14 @@ async def import_upload_ui(request: Request):
             request, _msg(request, "error.import_too_large"), status_code=413, return_to=return_to
         )
     try:
+        item = _import_item(form)
+    except ImportRejectedError as exc:
+        return _import_reject(request, str(exc), return_to=return_to)
+    if return_to == "enroll" and item is None:
+        return _import_reject(
+            request, _msg(request, "error.import_no_speaker"), return_to=return_to
+        )
+    try:
         # The upload may be an unreadable container, and transcoding is blocking I/O:
         # keep it off the event loop.
         imported = await run_in_threadpool(
@@ -3820,6 +3856,7 @@ async def import_upload_ui(request: Request):
             payload,
             filename=upload.filename,
             transcoder=create_transcoder(state.config.audio.transcoder),
+            item=item,
         )
     except ImportRejectedError as exc:
         return _import_reject(request, str(exc), return_to=return_to)
@@ -3853,6 +3890,14 @@ async def import_url_ui(request: Request):
     if not url:
         return _import_reject(request, _msg(request, "error.import_no_url"), return_to=return_to)
     try:
+        item = _import_item(form)
+    except ImportRejectedError as exc:
+        return _import_reject(request, str(exc), return_to=return_to)
+    if return_to == "enroll" and item is None:
+        return _import_reject(
+            request, _msg(request, "error.import_no_speaker"), return_to=return_to
+        )
+    try:
         imported = await run_in_threadpool(
             fetch_url,
             request.app.state.data_sources,
@@ -3863,6 +3908,7 @@ async def import_url_ui(request: Request):
             max_bytes=state.config.api.max_upload_bytes,
             timeout_seconds=state.config.api.import_url_timeout_seconds,
             max_duration_seconds=state.config.api.import_url_max_duration_seconds,
+            item=item,
         )
     except (ImportRejectedError, DownloadRejectedError, ValueError) as exc:
         return _import_reject(request, str(exc), return_to=return_to)
