@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.117.7] - 2026-10-18
+
+- docs: Track the gsm-analyze executor slice. /v1/enrollment/gsm-analyze is now routed through the executor (0.117.6); the TODO item lists the remaining surfaces.
+
 ## [0.117.6] - 2026-10-18
 
 - fix: Route /v1/enrollment/gsm-analyze through the inference executor (Option B). GSM folder analysis (VAD/channel detection and CSV report) now runs in a supervised child. The parent validates the directory and CSV output paths first. Native crashes can no longer take down the API worker.
