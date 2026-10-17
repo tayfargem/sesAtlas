@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.12] - 2026-10-17
+
+- fix: Resolve the default config against a source checkout. _resolve_default_config fell back to config/base.yaml relative to the current directory, so starting uvicorn from a directory other than the checkout root could not find the shipped default. It now falls back to the checkout root's config/base.yaml when the CWD has none; the CWD copy still wins, and the writable .gui-local.json stays CWD-relative.
+
 ## [0.116.11] - 2026-10-17
 
 - fix: Exempt the browser UI from the API bearer token. With api.auth_required on, the bearer middleware covered /ui/*, so a browser session got 401 on every screen and the operator UI was unusable in the hardened profile. / and /ui/* (including the asset mount) are now public; the token still protects /v1/*. This is the documented trusted-network UI model, now enforced in code and pinned by a regression test.
