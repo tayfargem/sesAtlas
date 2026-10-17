@@ -4,39 +4,8 @@
         action="{{ url_for('update_source_ui', source_id=source.id) }}"
         hx-post="{{ url_for('update_source_ui', source_id=source.id) }}"
         hx-target="#source-list" hx-swap="outerHTML">
-    <label>
-      {{ t('src.form.name') }}
-      <input name="name" type="text" maxlength="120" value="{{ source.name }}" required>
-    </label>
-    <label>
-      {{ t('src.form.path') }}
-      <input name="path" type="text" value="{{ source.path }}" required>
-      <small>{{ t('src.form.path_help') }}</small>
-    </label>
-    <div class="form-grid">
-      <label>
-        {{ t('common.type') }}
-        <select name="source_type">
-          <option value="folder" {% if source.sourceType == 'folder' %}selected{% endif %}>{{ t('src.form.folder') }}</option>
-          <option value="database" {% if source.sourceType == 'database' %}selected{% endif %}>{{ t('src.form.database') }}</option>
-        </select>
-      </label>
-      <label>
-        {{ t('src.form.layout') }}
-        <select name="folder_layout">
-          {% for value, key in [('auto', 'src.form.layout_auto'), ('flat', 'src.form.layout_flat'), ('owner', 'src.form.layout_owner'), ('gsm', 'src.form.layout_gsm')] %}
-            <option value="{{ value }}" {% if (source.get('folderLayout') or 'auto') == value %}selected{% endif %}>{{ t(key) }}</option>
-          {% endfor %}
-        </select>
-      </label>
-    </div>
-    <label>
-      {{ t('src.form.pattern') }}
-      <input name="speaker_id_pattern" type="text"
-             value="{{ source.get('speakerIdPattern') or '' }}"
-             placeholder="{{ t('src.form.pattern_ph') }}">
-      <small>{{ t('src.form.pattern_help') }}</small>
-    </label>
+    {% set form_source = source %}
+    {% include "partials/source_fields.html" %}
     <div class="button-row">
       <button class="button primary" type="submit">{{ t('common.save') }}</button>
     </div>
