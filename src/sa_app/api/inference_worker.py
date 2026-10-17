@@ -30,7 +30,7 @@ import faulthandler
 import json
 import os
 import sys
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -40,6 +40,7 @@ from sa_app.config import ApplicationConfig
 from sa_app.orchestration.services import ApplicationServices, create_services
 from sa_core.exceptions import InvalidAudioError, ModelUnavailableError
 from sa_core.utils.request_context import request_id_context
+from sa_core.utils.speaker_ids import generate_unique_speaker_id
 
 from .serializers import (
     processing_payload,
@@ -59,6 +60,9 @@ def run_operation(
     filename: str | None = None,
     include_embedding: bool = False,
     text: str | None = None,
+    paths: list[str] | tuple[str, ...] | None = None,
+    display_name: str | None = None,
+    mode: str | None = None,
 ) -> dict[str, Any]:
     """Run one analysis operation and return a JSON-safe response payload.
 
@@ -72,6 +76,27 @@ def run_operation(
             raise ModelUnavailableError("Speech synthesis is disabled")
         speech_result, speech_artifacts = runtime.synthesis.synthesize(text or "")
         return synthesis_payload(speech_result, speech_artifacts)
+    if operation == "enroll":
+        enroll_paths = [Path(item) for item in (paths or [])]
+        generated = False
+        effective_display: str | None
+        if mode == "newPerson":
+            label = (display_name or speaker_id or "").strip()
+            if not label:
+                raise ValueError("A display name or speaker id is required in newPerson mode")
+            external_id = generate_unique_speaker_id(label, runtime.repository.has_speaker)
+            effective_display = label
+            generated = True
+        else:
+            external_id = speaker_id or ""
+            effective_display = display_name
+        enroll_result = runtime.enrollment.enroll(external_id, enroll_paths, effective_display)
+        result_payload = (
+            serialize({**asdict(enroll_result), "generatedId": True})
+            if generated
+            else serialize(enroll_result)
+        )
+        return result_payload
     if path is None:
         raise ValueError(f"Operation {operation} requires an audio path")
     if operation == "identify_metrics":
@@ -193,6 +218,9 @@ def _serve_one(runtime: ApplicationServices, line: str) -> dict[str, Any]:
             filename=envelope.get("filename"),
             include_embedding=bool(envelope.get("includeEmbedding", False)),
             text=envelope.get("text"),
+            paths=envelope.get("paths"),
+            display_name=envelope.get("displayName"),
+            mode=envelope.get("mode"),
         )
         return {"ok": True, "payload": payload}
     except Exception as exc:  # noqa: BLE001 - the parent maps every failure mode

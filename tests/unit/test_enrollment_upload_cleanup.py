@@ -16,6 +16,7 @@ from config_factory import updated
 from fastapi.testclient import TestClient
 
 import sa_app.api.routers.enrollment as enrollment_router
+import sa_app.api.runtime as runtime_module
 from sa_app.api.app import create_app
 
 
@@ -71,7 +72,7 @@ def test_async_enrollment_resolves_services_off_the_event_loop(demo_config, monk
     loop_threads: list[int] = []
     service_threads: list[int] = []
     original_save = enrollment_router.save_upload
-    original_services = enrollment_router.current_services
+    original_services = runtime_module.current_services
 
     async def tracking_save(upload, max_bytes: int) -> Path:
         loop_threads.append(threading.get_ident())
@@ -82,8 +83,11 @@ def test_async_enrollment_resolves_services_off_the_event_loop(demo_config, monk
         return original_services(state)
 
     monkeypatch.setattr(enrollment_router, "save_upload", tracking_save)
-    monkeypatch.setattr(enrollment_router, "current_services", tracking_services)
+    monkeypatch.setattr(runtime_module, "current_services", tracking_services)
 
+    # Force inline mode: it is the only mode that resolves services in the
+    # parent process, which is what this regression guard exercises.
+    demo_config = updated(demo_config, api={"inference_executor": "inline"})
     tone = _tone_bytes()
     with TestClient(create_app(demo_config)) as client:
         response = client.post(

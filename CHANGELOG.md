@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.16] - 2026-10-18
+
+- fix: Route /v1/enrollment through the inference executor (Option B). The single-file enrollment endpoint now runs the whole enrollment in a supervised child: the child persists to the catalog and index, the parent reloads its service tree afterward. A native crash in VAD or the embedder can no longer take down the API worker. Inline mode keeps the historical in-process path. The upload-cleanup regression test was retargeted to the runtime module and forced to inline mode.
+
 ## [0.116.15] - 2026-10-17
 
 - docs: Mark the declined template items as declined, not open. The reference-player, source-context-card, cutoff-effect-rows and select-all-pair items are converted from open checkboxes to declined bullets with reasoning; only Phase 2.5's five import-staging tasks remain open (in progress). compare_configs is folded into the existing TODO item.

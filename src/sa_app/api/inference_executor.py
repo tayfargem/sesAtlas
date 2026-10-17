@@ -72,12 +72,16 @@ class InferenceRequest:
     """One analysis request handed to an ``InferenceExecutor``."""
 
     operation: str
-    path: str
+    path: str = ""
     metric: str | None = None
     speaker_id: str | None = None
     filename: str | None = None
     include_embedding: bool = False
     text: str | None = None
+    # Enrollment-specific fields (used by the ``enroll`` operation).
+    paths: tuple[str, ...] = ()
+    display_name: str | None = None
+    mode: str | None = None
 
 
 class InferenceExecutor(ABC):
@@ -254,6 +258,9 @@ class _WarmWorker:
                 "filename": request.filename,
                 "includeEmbedding": request.include_embedding,
                 "text": request.text,
+                "paths": list(request.paths),
+                "displayName": request.display_name,
+                "mode": request.mode,
             }
             try:
                 assert self._proc.stdin is not None
@@ -515,6 +522,9 @@ class InlineExecutor(InferenceExecutor):
             filename=request.filename,
             include_embedding=request.include_embedding,
             text=request.text,
+            paths=request.paths,
+            display_name=request.display_name,
+            mode=request.mode,
         )
 
 
