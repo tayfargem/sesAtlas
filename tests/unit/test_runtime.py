@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from config_factory import updated
 
 from sa_app.api.inference_executor import InferenceRequest
 from sa_app.api.jobs import JobBusyError, JobManager
@@ -32,7 +33,7 @@ class _StubState:
 
 def _inline_state() -> _StubState:
     config = ApplicationConfig()
-    config.api.inference_executor = "inline"
+    config = updated(config, api={"inference_executor": "inline"})
     return _StubState(config, SimpleNamespace(pipeline=_StubPipeline()))
 
 

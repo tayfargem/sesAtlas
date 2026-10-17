@@ -89,8 +89,15 @@ def test_result_carries_the_threshold_that_judged_it():
 
 def test_non_cosine_metric_reports_its_own_profile_threshold():
     """A hybrid run is judged by the hybrid profile, not the headline cosine one."""
-    config = IdentificationConfig(similarity_threshold=0.7)
-    config.metric_profiles["hybrid"].similarity_threshold = 0.82
+    config = IdentificationConfig(
+        similarity_threshold=0.7,
+        metric_profiles={
+            **IdentificationConfig().metric_profiles,
+            "hybrid": IdentificationConfig()
+            .metric_profiles["hybrid"]
+            .model_copy(update={"similarity_threshold": 0.82}),
+        },
+    )
     identifier = SpeakerIdentifier(
         _Search([SpeakerCandidate("A", 0.84)]),
         config,

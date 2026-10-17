@@ -3,6 +3,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
+from sa_app.config.assembly import overlay_config
 from sa_stt import STTResult, TranscriptionService, TranscriptSegment
 from sa_tts import SynthesisResult, SynthesisService, TurkishTTSEngine
 
@@ -85,9 +86,14 @@ def test_health_ready_and_routes(demo_config, tone_factory):
 
 
 def test_enrollment_hard_filtering_skips_short_records_with_warnings(demo_config, tone_factory):
-    demo_config.enrollment.hard_filtering = True
-    demo_config.enrollment.hard_filter_min_seconds = 1.0
-    demo_config.enrollment.hard_filter_tail_seconds = 1.0
+    demo_config = overlay_config(
+        demo_config,
+        enrollment={
+            "hard_filtering": True,
+            "hard_filter_min_seconds": 1.0,
+            "hard_filter_tail_seconds": 1.0,
+        },
+    )
     app = create_app(demo_config)
     with TestClient(app) as client:
         short = tone_factory("short.wav", 300, duration=0.5)
@@ -108,12 +114,16 @@ def test_enrollment_hard_filtering_skips_short_records_with_warnings(demo_config
 
 
 def test_enrollment_recording_registers_diarized_personas(demo_config, tone_factory):
-    demo_config.diarization.enabled = True
-    demo_config.diarization.provider = "fake"
-    demo_config.enrollment.register_recordings_split = True
-    demo_config.enrollment.registration_split_analysis = "full"
-    demo_config.enrollment.registration_min_persona_speech_seconds = 0.1
-    demo_config.enrollment.min_reference_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config,
+        diarization={"enabled": True, "provider": "fake"},
+        enrollment={
+            "register_recordings_split": True,
+            "registration_split_analysis": "full",
+            "registration_min_persona_speech_seconds": 0.1,
+            "min_reference_speech_seconds": 0.1,
+        },
+    )
     app = create_app(demo_config)
     with TestClient(app) as client:
         recording = tone_factory("544111.wav", 300, duration=6.0)
@@ -148,11 +158,15 @@ def test_enrollment_recording_registers_diarized_personas(demo_config, tone_fact
 
 
 def test_enrollment_recording_without_split_uses_plain_id(demo_config, tone_factory):
-    demo_config.diarization.enabled = True
-    demo_config.diarization.provider = "fake"
-    demo_config.enrollment.register_recordings_split = False
-    demo_config.enrollment.registration_min_persona_speech_seconds = 0.1
-    demo_config.enrollment.min_reference_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config,
+        diarization={"enabled": True, "provider": "fake"},
+        enrollment={
+            "register_recordings_split": False,
+            "registration_min_persona_speech_seconds": 0.1,
+            "min_reference_speech_seconds": 0.1,
+        },
+    )
     app = create_app(demo_config)
     with TestClient(app) as client:
         recording = tone_factory("plain.wav", 300, duration=6.0)
@@ -168,8 +182,9 @@ def test_enrollment_recording_without_split_uses_plain_id(demo_config, tone_fact
 
 
 def test_speaker_duplicates_detect_and_auto_merge(demo_config, tone_factory):
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     app = create_app(demo_config)
 
     def enroll(speaker_id: str, wav) -> None:
@@ -226,7 +241,7 @@ def test_speaker_duplicates_detect_and_auto_merge(demo_config, tone_factory):
 
 
 def test_speaker_duplicates_disabled_when_dedup_toggled_off(demo_config, tone_factory):
-    demo_config.speaker_management.dedup_enabled = False
+    demo_config = overlay_config(demo_config, speaker_management={"dedup_enabled": False})
     app = create_app(demo_config)
     with TestClient(app) as client:
         payload = client.get("/v1/speakers/duplicates").json()
@@ -237,8 +252,9 @@ def test_speaker_duplicates_disabled_when_dedup_toggled_off(demo_config, tone_fa
 
 
 def test_coherence_report_is_shared_across_checks(demo_config, tone_factory):
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     app = create_app(demo_config)
     with TestClient(app) as client:
         same = tone_factory("coh-a.wav", 300, duration=1.0)
@@ -283,8 +299,9 @@ def test_coherence_report_is_shared_across_checks(demo_config, tone_factory):
 
 
 def test_coherence_duplicates_issue_after_merge_action(demo_config, tone_factory):
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     app = create_app(demo_config)
     with TestClient(app) as client:
         same_a = tone_factory("coh-dup-a.wav", 300, duration=1.0)
@@ -306,7 +323,7 @@ def test_coherence_duplicates_issue_after_merge_action(demo_config, tone_factory
 
 
 def test_speaker_catalog_rename_delete_restore_and_references(demo_config, tone_factory):
-    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config = overlay_config(demo_config, enrollment={"aggregation": "multi_reference"})
     first = tone_factory("cat-a1.wav", 300)
     second = tone_factory("cat-a2.wav", 420)
     app = create_app(demo_config)
@@ -434,7 +451,7 @@ def test_transcription_endpoint_returns_and_persists_result(demo_config, tone_fa
 
 
 def test_synthesis_endpoint_returns_audio_and_retains_playback(demo_config, tmp_path):
-    demo_config.tts.output_directory = tmp_path / "speech"
+    demo_config = overlay_config(demo_config, tts={"output_directory": tmp_path / "speech"})
     app = create_app(demo_config)
     app.state.service_state.get().synthesis = SynthesisService(StubTTSEngine(), tmp_path / "speech")
 
@@ -1575,8 +1592,10 @@ def test_data_source_picker_and_moved_path_update(monkeypatch, tmp_path, demo_co
 
 
 def test_data_source_paths_are_guarded_by_configuration(tmp_path, demo_config):
-    demo_config.api.allow_local_file_dialog = False
-    demo_config.api.allowed_data_roots = [tmp_path / "allowed"]
+    demo_config = overlay_config(
+        demo_config,
+        api={"allow_local_file_dialog": False, "allowed_data_roots": [tmp_path / "allowed"]},
+    )
     app = create_app(demo_config)
 
     with TestClient(app) as client:
@@ -1674,7 +1693,7 @@ def test_data_source_speaker_pattern_merges_sessions_end_to_end(
 
 
 def test_data_source_browser_lists_all_entries_within_allowed_roots(tmp_path, demo_config):
-    demo_config.api.allowed_data_roots = [tmp_path / "kayitlar"]
+    demo_config = overlay_config(demo_config, api={"allowed_data_roots": [tmp_path / "kayitlar"]})
     root = tmp_path / "kayitlar"
     (root / "muzik" / "derin").mkdir(parents=True)
     (root / ".gizli").mkdir()
@@ -1736,9 +1755,10 @@ def test_registered_database_profiles_can_be_imported_into_active_catalog(
 ):
     monkeypatch.chdir(tmp_path)
     audio = tone_factory("database-source.wav", 640)
-    source_config = demo_config.model_copy(deep=True)
-    source_config.paths.database = tmp_path / "source.db"
-    source_config.paths.index = tmp_path / "source.faiss"
+    source_config = overlay_config(
+        demo_config,
+        paths={"database": tmp_path / "source.db", "index": tmp_path / "source.faiss"},
+    )
     with TestClient(create_app(source_config)) as source_client:
         enrolled = source_client.post(
             "/v1/enrollment",
@@ -1747,9 +1767,10 @@ def test_registered_database_profiles_can_be_imported_into_active_catalog(
         )
         assert enrolled.status_code == 200, enrolled.text
 
-    active_config = demo_config.model_copy(deep=True)
-    active_config.paths.database = tmp_path / "active.db"
-    active_config.paths.index = tmp_path / "active.faiss"
+    active_config = overlay_config(
+        demo_config,
+        paths={"database": tmp_path / "active.db", "index": tmp_path / "active.faiss"},
+    )
     with TestClient(create_app(active_config)) as client:
         added = client.post(
             "/v1/data-sources",
@@ -1781,7 +1802,7 @@ def test_registered_database_profiles_can_be_imported_into_active_catalog(
 
 def test_centroid_enrollment_does_not_persist_reference_evidence(demo_config, tone_factory):
     config = demo_config.model_copy(deep=True)
-    config.enrollment.aggregation = "centroid"
+    config = overlay_config(config, enrollment={"aggregation": "centroid"})
     path = tone_factory("centroid.wav", 720)
     app = create_app(config)
     with TestClient(app) as client:
@@ -1797,7 +1818,7 @@ def test_centroid_enrollment_does_not_persist_reference_evidence(demo_config, to
 
 
 def test_speaker_list_includes_model_provenance_aggregates(demo_config, tone_factory):
-    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config = overlay_config(demo_config, enrollment={"aggregation": "multi_reference"})
     path = tone_factory("prov.wav", 300)
     app = create_app(demo_config)
     with TestClient(app) as client:
@@ -1895,7 +1916,7 @@ def test_bulk_delete_and_restore_speakers(demo_config, tone_factory):
 
 
 def test_merge_speakers_moves_references_and_recomputes_centroid(demo_config, tone_factory):
-    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config = overlay_config(demo_config, enrollment={"aggregation": "multi_reference"})
     source_tones = [tone_factory("mrg-s1.wav", 300), tone_factory("mrg-s2.wav", 330)]
     target_tone = tone_factory("mrg-t1.wav", 620)
     app = create_app(demo_config)
@@ -1954,7 +1975,7 @@ def test_merge_speakers_moves_references_and_recomputes_centroid(demo_config, to
 def test_sub_center_enrollment_persists_and_migrates(demo_config, tone_factory):
     import sqlite3
 
-    demo_config.enrollment.aggregation = "sub_center"
+    demo_config = overlay_config(demo_config, enrollment={"aggregation": "sub_center"})
     first = tone_factory("sub-a1.wav", 300)
     second = tone_factory("sub-a2.wav", 420)
     app = create_app(demo_config)
@@ -1995,7 +2016,7 @@ def test_sub_center_enrollment_persists_and_migrates(demo_config, tone_factory):
 
 
 def test_switching_to_centroid_clears_persisted_sub_centers(demo_config, tone_factory):
-    demo_config.enrollment.aggregation = "sub_center"
+    demo_config = overlay_config(demo_config, enrollment={"aggregation": "sub_center"})
     tone = tone_factory("clear-a1.wav", 300)
     app = create_app(demo_config)
 
@@ -2007,7 +2028,7 @@ def test_switching_to_centroid_clears_persisted_sub_centers(demo_config, tone_fa
         )
         assert enrolled.status_code == 200, enrolled.text
 
-    demo_config.enrollment.aggregation = "centroid"
+    demo_config = overlay_config(demo_config, enrollment={"aggregation": "centroid"})
     app = create_app(demo_config)
     with TestClient(app) as client:
         assert client.get("/v1/config").json()["config"]["enrollment"]["aggregation"] == "centroid"
@@ -2122,7 +2143,7 @@ def test_process_enroll_bypasses_registration_hard_filter(demo_config, tone_fact
     # The 120s registration floor normally rejects short recordings; the
     # detected-speaker save feeds already-vetted speech slices, so the hard
     # filter must not apply to it.
-    demo_config.enrollment.hard_filtering = True
+    demo_config = overlay_config(demo_config, enrollment={"hard_filtering": True})
     path = tone_factory("short-detect.wav", 300)
     app = create_app(demo_config)
 
@@ -2241,8 +2262,9 @@ def test_purge_speaker_erases_speaker_end_to_end(demo_config, tone_factory):
     """The erasure workflow over the API: soft delete keeps the row for the
     review page, then purge removes it for good — the speaker, its references
     and every trace disappear, and a second purge is a 404."""
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     app = create_app(demo_config)
     with TestClient(app) as client:
         response = client.post(
@@ -2330,7 +2352,7 @@ def test_decision_audit_records_verify_identify_and_process(demo_config, tone_fa
 
 
 def test_decision_audit_is_configurable_off(demo_config, tone_factory):
-    demo_config.api.decision_audit = False
+    demo_config = overlay_config(demo_config, api={"decision_audit": False})
     path = tone_factory("audit-off.wav", 300)
     app = create_app(demo_config)
 

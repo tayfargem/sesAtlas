@@ -1,5 +1,6 @@
 import pytest
 
+from sa_app.config.assembly import overlay_config
 from sa_app.orchestration.services import create_services
 from sa_core.exceptions import EnrollmentValidationError
 
@@ -22,10 +23,11 @@ def test_enrollment_identification_verification_and_process(demo_config, tone_fa
 
 
 def test_stereo_pipeline_bypasses_diarization(demo_config, tone_factory):
-    demo_config.audio.channel_mode = "auto"
-    demo_config.audio.prefer_channel_separation = True
-    demo_config.diarization.enabled = True
-    demo_config.diarization.provider = "fake"
+    demo_config = overlay_config(
+        demo_config,
+        audio={"channel_mode": "auto", "prefer_channel_separation": True},
+        diarization={"enabled": True, "provider": "fake"},
+    )
     runtime = create_services(demo_config)
     try:
         path = tone_factory("stereo.wav", 300, stereo="identical")
@@ -37,7 +39,7 @@ def test_stereo_pipeline_bypasses_diarization(demo_config, tone_factory):
 
 
 def test_explicit_stereo_split_overrides_correlation_guard(demo_config, tone_factory):
-    demo_config.audio.channel_mode = "split_channels"
+    demo_config = overlay_config(demo_config, audio={"channel_mode": "split_channels"})
     runtime = create_services(demo_config)
     try:
         result = runtime.pipeline.process(tone_factory("explicit-stereo.wav", 300, stereo=True))
@@ -47,9 +49,11 @@ def test_explicit_stereo_split_overrides_correlation_guard(demo_config, tone_fac
 
 
 def test_fake_diarization_path(demo_config, tone_factory):
-    demo_config.diarization.enabled = True
-    demo_config.diarization.provider = "fake"
-    demo_config.embedding.min_segment_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config,
+        diarization={"enabled": True, "provider": "fake"},
+        embedding={"min_segment_seconds": 0.1},
+    )
     runtime = create_services(demo_config)
     try:
         result = runtime.pipeline.process(tone_factory("mono.wav", 300, duration=0.5))
@@ -59,9 +63,11 @@ def test_fake_diarization_path(demo_config, tone_factory):
 
 
 def test_detected_speaker_clips_reproduce_analysis_segments(demo_config, tone_factory):
-    demo_config.diarization.enabled = True
-    demo_config.diarization.provider = "fake"
-    demo_config.embedding.min_segment_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config,
+        diarization={"enabled": True, "provider": "fake"},
+        embedding={"min_segment_seconds": 0.1},
+    )
     runtime = create_services(demo_config)
     try:
         path = tone_factory("two-speakers.wav", 300, duration=1.0)
@@ -82,7 +88,7 @@ def test_detected_speaker_clips_reproduce_analysis_segments(demo_config, tone_fa
 
 
 def test_detected_speaker_clips_keep_stereo_channel_separation(demo_config, tone_factory):
-    demo_config.audio.channel_mode = "split_channels"
+    demo_config = overlay_config(demo_config, audio={"channel_mode": "split_channels"})
     runtime = create_services(demo_config)
     try:
         path = tone_factory("channels.wav", 300, duration=1.0, stereo=True)
@@ -97,7 +103,7 @@ def test_detected_speaker_clips_keep_stereo_channel_separation(demo_config, tone
 
 
 def test_identification_feature_flag(demo_config, tone_factory):
-    demo_config.identification.enabled = False
+    demo_config = overlay_config(demo_config, identification={"enabled": False})
     runtime = create_services(demo_config)
     try:
         result = runtime.pipeline.process(tone_factory("mono.wav", 300))
@@ -112,8 +118,9 @@ def test_enrollment_records_speech_segments_instead_of_copies(demo_config, tone_
     The range is what playback seeks to in the original file, so the store the
     copy mechanism used stays empty even with the (deprecated) switch on.
     """
-    demo_config.enrollment.store_reference_audio = True
-    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config = overlay_config(
+        demo_config, enrollment={"store_reference_audio": True, "aggregation": "multi_reference"}
+    )
     runtime = create_services(demo_config)
     try:
         files = [tone_factory("a1.wav", 300), tone_factory("a2.wav", 320)]
@@ -132,8 +139,9 @@ def test_enrollment_records_speech_segments_instead_of_copies(demo_config, tone_
 
 
 def test_enrollment_uses_total_speech_duration_instead_of_file_count(demo_config, tone_factory):
-    demo_config.enrollment.min_total_speech_seconds = 0.4
-    demo_config.enrollment.max_total_speech_seconds = 2.0
+    demo_config = overlay_config(
+        demo_config, enrollment={"min_total_speech_seconds": 0.4, "max_total_speech_seconds": 2.0}
+    )
     runtime = create_services(demo_config)
     try:
         single = runtime.enrollment.enroll(
@@ -154,8 +162,9 @@ def test_enrollment_uses_total_speech_duration_instead_of_file_count(demo_config
 
 
 def test_enrollment_rejects_speech_below_configured_minimum(demo_config, tone_factory):
-    demo_config.enrollment.min_total_speech_seconds = 0.6
-    demo_config.enrollment.max_total_speech_seconds = 1.0
+    demo_config = overlay_config(
+        demo_config, enrollment={"min_total_speech_seconds": 0.6, "max_total_speech_seconds": 1.0}
+    )
     runtime = create_services(demo_config)
     try:
         with pytest.raises(EnrollmentValidationError, match="total speech|No usable speech"):
@@ -168,8 +177,9 @@ def test_enrollment_rejects_speech_below_configured_minimum(demo_config, tone_fa
 
 
 def test_enrollment_truncates_speech_beyond_configured_maximum(demo_config, tone_factory):
-    demo_config.enrollment.min_total_speech_seconds = 0.1
-    demo_config.enrollment.max_total_speech_seconds = 0.4
+    demo_config = overlay_config(
+        demo_config, enrollment={"min_total_speech_seconds": 0.1, "max_total_speech_seconds": 0.4}
+    )
     runtime = create_services(demo_config)
     try:
         result = runtime.enrollment.enroll(
@@ -183,9 +193,14 @@ def test_enrollment_truncates_speech_beyond_configured_maximum(demo_config, tone
 
 
 def test_hard_filtering_skips_short_records_and_reads_the_tail(demo_config, tone_factory):
-    demo_config.enrollment.hard_filtering = True
-    demo_config.enrollment.hard_filter_min_seconds = 1.0
-    demo_config.enrollment.hard_filter_tail_seconds = 1.0
+    demo_config = overlay_config(
+        demo_config,
+        enrollment={
+            "hard_filtering": True,
+            "hard_filter_min_seconds": 1.0,
+            "hard_filter_tail_seconds": 1.0,
+        },
+    )
     runtime = create_services(demo_config)
     try:
         short = tone_factory("short.wav", 300, duration=0.5)

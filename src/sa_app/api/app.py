@@ -70,6 +70,12 @@ class ServiceState:
             if self.services is None:
                 try:
                     self.services = create_services(self.config)
+                    # Adopt the effective tree the runtime runs with (calibrated
+                    # thresholds, propagated saturation) so the shared config
+                    # view and the services can never disagree. The trees are
+                    # frozen; before that, this adoption happened as in-place
+                    # mutation of the shared object.
+                    self.config = self.services.config
                     self.error = None
                 except Exception as exc:
                     self.error = str(exc)
@@ -90,7 +96,10 @@ class ServiceState:
         )
         with self._lock:
             previous = self.services
-            self.config = config
+            # The replacement's tree, not the submitted one: the runtime derives
+            # effective settings, and the shared view must show what is actually
+            # running (as the in-place mutation did before the trees froze).
+            self.config = replacement.config
             self.services = replacement
             self.error = None
             if previous is not None:

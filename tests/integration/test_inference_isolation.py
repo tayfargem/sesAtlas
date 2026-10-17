@@ -18,11 +18,13 @@ from sa_app.api.inference_executor import (
     InferenceRequest,
     SubprocessExecutor,
 )
+from sa_app.config.assembly import overlay_config
 
 
 def test_subprocess_analysis_end_to_end(demo_config, tone_factory):
-    demo_config.api.inference_executor = "subprocess"
-    demo_config.api.inference_timeout_seconds = 120
+    demo_config = overlay_config(
+        demo_config, api={"inference_executor": "subprocess", "inference_timeout_seconds": 120}
+    )
     path = tone_factory("iso-a.wav", 300)
     app = create_app(demo_config)
     with TestClient(app) as client:

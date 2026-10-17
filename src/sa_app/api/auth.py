@@ -14,9 +14,13 @@ from typing import Protocol
 
 
 class _ApiAuthSettings(Protocol):
-    """The slice of ``ApiConfig`` the token check depends on."""
+    """The slice of ``ApiConfig`` the token check depends on.
 
-    auth_token_env: str
+    Read-only, because the config trees are frozen.
+    """
+
+    @property
+    def auth_token_env(self) -> str: ...
 
 
 def bearer_authorized(supplied: str | None, settings: _ApiAuthSettings) -> bool:

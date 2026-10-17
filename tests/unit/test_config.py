@@ -3,6 +3,7 @@ import warnings
 from pathlib import Path
 
 import pytest
+from config_factory import updated
 from pydantic import ValidationError
 
 from sa_app.cli.main import build_parser
@@ -47,7 +48,7 @@ def test_thread_budget_defaults_to_auto_detection():
     assert ApplicationConfig().api.thread_budget is None
     config = load_config("config/base.yaml")
     assert config.api.thread_budget is None
-    config.api.thread_budget = 4
+    config = updated(config, api={"thread_budget": 4})
     assert config.api.thread_budget == 4
     with pytest.raises(ValidationError):
         ApplicationConfig(api={"thread_budget": 0})
@@ -409,3 +410,30 @@ def test_tuned_cosine_verification_profile_warns_it_is_shadowed():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         VerificationConfig()
+
+
+def test_assembled_config_trees_are_frozen():
+    """The mutation debt is closed: an assembled tree cannot be written to.
+
+    `state.apply` swaps whole trees atomically; nothing — not the engine
+    factory, not calibration, not a test — may write into a tree someone else
+    holds. Frozen models turn any attempted write into a loud ValidationError
+    instead of a silently shared mutation.
+    """
+    import pytest as _pytest
+    from pydantic import ValidationError
+
+    from sa_app.config.assembly import ApplicationConfig
+
+    config = ApplicationConfig()
+    with _pytest.raises(ValidationError, match="frozen_instance"):
+        config.search.metric = "cosine"
+    with _pytest.raises(ValidationError, match="frozen_instance"):
+        config.identification.similarity_threshold = 0.99
+    # Derivation is the supported path: model_copy builds a new tree and the
+    # original is untouched.
+    derived = config.model_copy(
+        update={"search": config.search.model_copy(update={"metric": "cosine"})}
+    )
+    assert derived.search.metric == "cosine"
+    assert config.search.metric != "cosine"

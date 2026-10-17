@@ -1,6 +1,6 @@
 # Configuration Profiles (shipped yaml layout)
 
-Status verified: 0.116.0 working tree (2026-10-17)
+Status verified: 0.116.8 working tree (2026-10-17)
 
 > **Shipped files:** `config/base.yaml` (full schema), `config/application-docker.yaml`
 > (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`),
@@ -295,6 +295,32 @@ A match at 0.84 therefore says nothing on its own: under cosine the bar is 0.7 a
 match is clear, while under the default hybrid the bar is 0.82 and 0.84 clears it by
 0.02. Confirm the metric and threshold on the result before treating a score as a match.
 
+## Frozen trees, the effective tree, and runtime changes
+
+Every settings model inherits `StrictModel`, which is `frozen`: once validated, a
+configuration tree can never be written to. There is no in-place tuning of a running
+system — not in tests, not in the engine factory, not in threshold calibration.
+
+What can look like mutation is **adoption of the effective tree**. When the service tree
+is built, the speaker engine derives two things as new immutable trees:
+
+- `search.duration_saturation_seconds` inherits the enrollment knob's value, so matching
+  and enrollment agree on what "long enough" means (and the calibration fingerprint sees
+  the effective value), and
+- a matching calibration artifact (`search.calibration` path) overrides the per-metric
+  similarity thresholds (see "Similarity threshold precedence" above for where each
+  metric reads its bar).
+
+`state.apply` — the admin settings and apply-configuration endpoints — validates a whole
+new tree, swaps it in atomically under the service lock, and adopts the replacement's
+effective tree as the shared view, so `state.config` always shows what the runtime is
+actually running with. Old trees are retired when the last request lease on them ends.
+
+Code that needs a variant (benchmark profiles, smoke runs, test fixtures) builds it with
+`overlay_config(base, section={"field": value, ...})` from `sa_app.config.assembly` —
+one level of per-section overlays — or `model_copy(update=...)` for deeper rewrites.
+An assignment into a settings tree raises a `ValidationError` at runtime.
+
 ## Importing audio from outside the data sources
 
 An operator can bring in a file they already have (a browser upload) or one behind a link,
@@ -405,6 +431,13 @@ change instead.
   stable; their contents apply the recommended base-plus-overrides model. The next major
   release may move them under `profiles/` with a deprecation window; the directory layout
   alone does not currently justify breaking the documented paths.
+- **Freezing the settings trees — accepted (0.116.8):** the composition root used to write
+  derived values (calibrated thresholds, the search-stage saturation) into the shared
+  config object in place, so every holder silently saw them. `StrictModel` is now frozen
+  and the derivation happens as new immutable trees that `state.apply` adopts; an
+  attempted assignment raises immediately instead of leaking between holders. The
+  submitted tree, the effective tree, and operator saves (`.gui-local.json`) now have
+  clearly separated lifecycles.
 
 ## Multi-job scheduling and intra-job CUDA parallelism
 

@@ -231,8 +231,9 @@ def test_a_readable_file_passes_through_untouched(tmp_path: Path) -> None:
 
 
 def test_an_over_long_import_is_refused_with_its_length(tmp_path: Path) -> None:
-    config = ApplicationConfig()
-    config.audio.max_duration_seconds = 1.0
+    config = ApplicationConfig().model_copy(
+        update={"audio": ApplicationConfig().audio.model_copy(update={"max_duration_seconds": 1.0})}
+    )
     path = tmp_path / "long.wav"
     path.write_bytes(_wav_bytes(seconds=3.0))
 

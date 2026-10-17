@@ -17,7 +17,12 @@ from sa_core.utils.device import DevicePreference
 
 
 class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    # Frozen, so an assembled configuration is immutable in process: the only
+    # way to change the running app is `state.apply`, which validates a whole
+    # new tree and swaps it atomically under the service lock. Before this,
+    # immutability was a convention enforced by nothing — any holder of a
+    # config reference could assign into the shared tree mid-request.
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class AppMode(StrEnum):

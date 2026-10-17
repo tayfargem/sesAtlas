@@ -5,6 +5,7 @@ import json
 import numpy as np
 import pytest
 import soundfile as sf
+from config_factory import updated
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
@@ -202,9 +203,14 @@ def test_analysis_endpoint_returns_summary_and_thresholds(demo_config, analysis_
 
 def test_analysis_endpoint_applies_hard_filter_floor(demo_config, analysis_source):
     """The evaluation must use the effective registration config, not the base one."""
-    demo_config.enrollment.hard_filtering = True
-    demo_config.enrollment.hard_filter_min_seconds = 60.0
-    demo_config.enrollment.hard_filter_tail_seconds = 30.0
+    demo_config = updated(
+        demo_config,
+        enrollment={
+            "hard_filtering": True,
+            "hard_filter_min_seconds": 60.0,
+            "hard_filter_tail_seconds": 30.0,
+        },
+    )
     with TestClient(create_app(demo_config)) as client:
         response = client.get(f"/v1/data-sources/{analysis_source}/analysis")
 
@@ -225,7 +231,7 @@ def test_source_analysis_page_marks_max_duration_inactive_under_window(
     demo_config, analysis_source
 ):
     """With hard filtering on, the window crop wins over the max-duration policy."""
-    demo_config.enrollment.hard_filtering = True
+    demo_config = updated(demo_config, enrollment={"hard_filtering": True})
     with TestClient(create_app(demo_config)) as client:
         page = client.get(f"/ui/source-analysis?source={analysis_source}")
 
@@ -265,9 +271,14 @@ def test_source_analysis_page_renders_one_toggleable_histogram_and_cutoffs(
 def test_source_analysis_page_warns_when_most_recordings_miss_the_floor(demo_config, tmp_path):
     """The point of the page: a cut-off most recordings fail must be called out."""
     root = make_source_root(tmp_path, {"alice": [20.0, 25.0, 30.0, 35.0, 200.0]})
-    demo_config.enrollment.hard_filtering = True
-    demo_config.enrollment.hard_filter_min_seconds = 120.0
-    demo_config.enrollment.hard_filter_tail_seconds = 60.0
+    demo_config = updated(
+        demo_config,
+        enrollment={
+            "hard_filtering": True,
+            "hard_filter_min_seconds": 120.0,
+            "hard_filter_tail_seconds": 60.0,
+        },
+    )
     with TestClient(create_app(demo_config)) as client:
         added = client.post(
             "/v1/data-sources",

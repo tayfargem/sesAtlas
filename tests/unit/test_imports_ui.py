@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import soundfile as sf
+from config_factory import updated
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
@@ -31,14 +32,18 @@ def _wav_bytes(seconds: float = 0.5, sample_rate: int = 16000) -> bytes:
     return buffer.getvalue()
 
 
-def _prepare(demo_config, tmp_path: Path) -> None:
-    demo_config.paths.imports = tmp_path / "imports"
-    demo_config.api.allowed_data_roots = [tmp_path]
-    demo_config.audio.transcoder = "sndfile"
+def _prepare(demo_config, tmp_path: Path):
+    """Derive the import-ready config: staging under tmp, tmp on the allowlist."""
+    return updated(
+        demo_config,
+        paths={"imports": tmp_path / "imports"},
+        api={"allowed_data_roots": [tmp_path]},
+        audio={"transcoder": "sndfile"},
+    )
 
 
 def test_the_panel_is_rendered_on_the_analyse_screen(demo_config, tmp_path: Path) -> None:
-    _prepare(demo_config, tmp_path)
+    demo_config = _prepare(demo_config, tmp_path)
     with TestClient(create_app(demo_config)) as client:
         page = client.get("/ui/analyze").text
 
@@ -48,7 +53,7 @@ def test_the_panel_is_rendered_on_the_analyse_screen(demo_config, tmp_path: Path
 
 def test_the_url_form_is_present_by_default(demo_config, tmp_path: Path) -> None:
     """URL import ships enabled; the SSRF screen still gates what it may fetch."""
-    _prepare(demo_config, tmp_path)
+    demo_config = _prepare(demo_config, tmp_path)
     assert demo_config.api.import_url_enabled is True
     with TestClient(create_app(demo_config)) as client:
         page = client.get("/ui/analyze").text
@@ -58,8 +63,8 @@ def test_the_url_form_is_present_by_default(demo_config, tmp_path: Path) -> None
 
 def test_the_url_form_is_absent_when_disabled(demo_config, tmp_path: Path) -> None:
     """An operator who refuses server-side fetches still gets the upload form."""
-    _prepare(demo_config, tmp_path)
-    demo_config.api.import_url_enabled = False
+    demo_config = _prepare(demo_config, tmp_path)
+    demo_config = updated(demo_config, api={"import_url_enabled": False})
     with TestClient(create_app(demo_config)) as client:
         page = client.get("/ui/analyze").text
 
@@ -68,7 +73,7 @@ def test_the_url_form_is_absent_when_disabled(demo_config, tmp_path: Path) -> No
 
 def test_the_panel_is_rendered_on_the_sources_screen(demo_config, tmp_path: Path) -> None:
     """The sources screen is the other place audio is brought in, so it shares the panel."""
-    _prepare(demo_config, tmp_path)
+    demo_config = _prepare(demo_config, tmp_path)
     with TestClient(create_app(demo_config)) as client:
         page = client.get("/ui/sources").text
 
@@ -79,8 +84,8 @@ def test_the_panel_is_rendered_on_the_sources_screen(demo_config, tmp_path: Path
 
 
 def test_the_sources_url_form_appears_once_enabled(demo_config, tmp_path: Path) -> None:
-    _prepare(demo_config, tmp_path)
-    demo_config.api.import_url_enabled = True
+    demo_config = _prepare(demo_config, tmp_path)
+    demo_config = updated(demo_config, api={"import_url_enabled": True})
     with TestClient(create_app(demo_config)) as client:
         page = client.get("/ui/sources").text
 
@@ -91,7 +96,7 @@ def test_a_sources_import_redirects_back_to_sources_with_a_notice(
     demo_config, tmp_path: Path
 ) -> None:
     """From the sources screen the outcome is the source list, not the analyse form."""
-    _prepare(demo_config, tmp_path)
+    demo_config = _prepare(demo_config, tmp_path)
     app = create_app(demo_config)
     with TestClient(app) as client:
         response = client.post(
@@ -112,7 +117,7 @@ def test_a_sources_import_redirects_back_to_sources_with_a_notice(
 
 
 def test_a_sources_import_rejection_keeps_the_sources_screen(demo_config, tmp_path: Path) -> None:
-    _prepare(demo_config, tmp_path)
+    demo_config = _prepare(demo_config, tmp_path)
     with TestClient(create_app(demo_config)) as client:
         response = client.post(
             "/ui/imports/upload", data={"return_to": "sources"}, follow_redirects=False
@@ -128,7 +133,7 @@ def test_a_sources_import_rejection_keeps_the_sources_screen(demo_config, tmp_pa
 
 def test_an_unknown_return_to_falls_back_to_the_analyse_screen(demo_config, tmp_path: Path) -> None:
     """The hidden field is advisory, so a forged value cannot pick an arbitrary page."""
-    _prepare(demo_config, tmp_path)
+    demo_config = _prepare(demo_config, tmp_path)
     with TestClient(create_app(demo_config)) as client:
         response = client.post(
             "/ui/imports/upload",
@@ -148,8 +153,8 @@ def test_an_m4a_upload_lands_as_a_readable_file(demo_config, tmp_path: Path) -> 
 
     if shutil.which("ffmpeg") is None:
         pytest.skip("ffmpeg is not installed on this host")
-    _prepare(demo_config, tmp_path)
-    demo_config.audio.transcoder = "ffmpeg"
+    demo_config = _prepare(demo_config, tmp_path)
+    demo_config = updated(demo_config, audio={"transcoder": "ffmpeg"})
 
     with tempfile.TemporaryDirectory() as staging:
         produced = Path(staging) / "phone.m4a"
@@ -188,8 +193,8 @@ def test_an_m4a_upload_lands_as_a_readable_file(demo_config, tmp_path: Path) -> 
 
 
 def test_the_panel_disappears_when_import_is_off(demo_config, tmp_path: Path) -> None:
-    _prepare(demo_config, tmp_path)
-    demo_config.api.import_enabled = False
+    demo_config = _prepare(demo_config, tmp_path)
+    demo_config = updated(demo_config, api={"import_enabled": False})
     with TestClient(create_app(demo_config)) as client:
         page = client.get("/ui/analyze").text
 
@@ -200,7 +205,7 @@ def test_an_upload_redirects_to_the_analyse_screen_with_that_file(
     demo_config, tmp_path: Path
 ) -> None:
     """The run is launched by the ordinary form, so the redirect must select the file."""
-    _prepare(demo_config, tmp_path)
+    demo_config = _prepare(demo_config, tmp_path)
     app = create_app(demo_config)
     with TestClient(app) as client:
         response = client.post(
@@ -223,7 +228,7 @@ def test_an_upload_redirects_to_the_analyse_screen_with_that_file(
 
 
 def test_a_posting_without_a_file_is_refused_with_a_message(demo_config, tmp_path: Path) -> None:
-    _prepare(demo_config, tmp_path)
+    demo_config = _prepare(demo_config, tmp_path)
     with TestClient(create_app(demo_config)) as client:
         response = client.post("/ui/imports/upload", data={})
 
@@ -233,7 +238,7 @@ def test_a_posting_without_a_file_is_refused_with_a_message(demo_config, tmp_pat
 
 def test_an_undecodable_upload_explains_itself_in_the_page(demo_config, tmp_path: Path) -> None:
     """An operator must be told which setting to change, not shown a bare failure."""
-    _prepare(demo_config, tmp_path)
+    demo_config = _prepare(demo_config, tmp_path)
     with TestClient(create_app(demo_config)) as client:
         response = client.post(
             "/ui/imports/upload",
@@ -247,8 +252,8 @@ def test_an_undecodable_upload_explains_itself_in_the_page(demo_config, tmp_path
 
 
 def test_url_import_through_the_ui_is_refused_while_disabled(demo_config, tmp_path: Path) -> None:
-    _prepare(demo_config, tmp_path)
-    demo_config.api.import_url_enabled = False
+    demo_config = _prepare(demo_config, tmp_path)
+    demo_config = updated(demo_config, api={"import_url_enabled": False})
     with TestClient(create_app(demo_config)) as client:
         response = client.post(
             "/ui/imports/url", data={"url": "https://youtu.be/abc"}, follow_redirects=False
@@ -259,8 +264,8 @@ def test_url_import_through_the_ui_is_refused_while_disabled(demo_config, tmp_pa
 
 
 def test_a_private_address_is_refused_in_the_page(demo_config, tmp_path: Path) -> None:
-    _prepare(demo_config, tmp_path)
-    demo_config.api.import_url_enabled = True
+    demo_config = _prepare(demo_config, tmp_path)
+    demo_config = updated(demo_config, api={"import_url_enabled": True})
     with TestClient(create_app(demo_config)) as client:
         response = client.post(
             "/ui/imports/url",
@@ -273,8 +278,11 @@ def test_a_private_address_is_refused_in_the_page(demo_config, tmp_path: Path) -
 
 
 def test_an_import_outside_the_allowed_roots_is_refused(demo_config, tmp_path: Path) -> None:
-    demo_config.paths.imports = tmp_path / "outside"
-    demo_config.api.allowed_data_roots = [tmp_path / "elsewhere"]
+    demo_config = updated(
+        demo_config,
+        paths={"imports": tmp_path / "outside"},
+        api={"allowed_data_roots": [tmp_path / "elsewhere"]},
+    )
     with TestClient(create_app(demo_config)) as client:
         response = client.post(
             "/ui/imports/upload",

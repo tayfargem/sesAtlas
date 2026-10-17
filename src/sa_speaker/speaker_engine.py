@@ -42,7 +42,7 @@ from sa_core.utils.request_context import request_id_context
 from sa_core.vad import create_vad
 from sa_core.vad.base import VoiceActivityDetector
 from sa_speaker.calibration import apply_calibration
-from sa_speaker.config import SpeakerSettings
+from sa_speaker.config import SpeakerSettings, copy_settings
 from sa_speaker.embedding import create_embedder
 from sa_speaker.embedding.base import SpeakerEmbedder
 from sa_speaker.embedding.windowing import (
@@ -514,9 +514,21 @@ def create_speaker_engine(
         embedder = create_embedder(config.embedding, config.paths.models)
         # Matching-time reference weighting must follow the enrollment saturation
         # knob so both stages agree on what "long enough" means. Applied before
-        # calibration so the fingerprint check sees the effective value.
-        config.search.duration_saturation_seconds = config.enrollment.duration_saturation_seconds
-        apply_calibration(config, embedder.model_key)
+        # calibration so the fingerprint check sees the effective value. The
+        # settings trees are frozen: the effective values are derived as a new
+        # tree this engine (and everyone who adopts `engine.config`) uses, so
+        # the caller's config object is never written to behind its back.
+        config = copy_settings(
+            config,
+            update={
+                "search": config.search.model_copy(
+                    update={
+                        "duration_saturation_seconds": config.enrollment.duration_saturation_seconds
+                    }
+                )
+            },
+        )
+        config, _calibrated = apply_calibration(config, embedder.model_key)
         if config.enrollment.aggregation == "sub_center":
             ensure_profile_sub_centers(
                 repository,

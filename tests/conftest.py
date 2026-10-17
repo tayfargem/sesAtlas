@@ -41,19 +41,35 @@ def demo_config(tmp_path: Path):
             "api.inference_executor=inline",
         ],
     ).model_copy(deep=True)
-    config.paths.database = tmp_path / "speakers.db"
-    config.paths.index = tmp_path / "speakers.faiss"
-    config.paths.models = tmp_path / "models"
-    config.paths.enrollment = tmp_path / "enrollment"
-    config.paths.data_sources = tmp_path / "data-sources.json"
-    # The decision audit log is append-only durable state: without remapping,
-    # records leak between tests (and between runs) through the shared
-    # data/audit/decisions.jsonl and the audit-trail tests flake.
-    config.paths.decision_audit = tmp_path / "decisions.jsonl"
-    config.benchmark.history_directory = tmp_path / "benchmark-history"
-    config.paths.reports = tmp_path / "reports"
-    config.api.allow_local_file_dialog = True
-    config.api.allowed_data_roots = [tmp_path]
+    # The trees are frozen, so remapping the durable-state paths happens as
+    # one immutable overlay instead of eight assignments into the shared tree.
+    config = config.model_copy(
+        update={
+            "paths": config.paths.model_copy(
+                update={
+                    "database": tmp_path / "speakers.db",
+                    "index": tmp_path / "speakers.faiss",
+                    "models": tmp_path / "models",
+                    "enrollment": tmp_path / "enrollment",
+                    "data_sources": tmp_path / "data-sources.json",
+                    # The decision audit log is append-only durable state: without remapping,
+                    # records leak between tests (and between runs) through the shared
+                    # data/audit/decisions.jsonl and the audit-trail tests flake.
+                    "decision_audit": tmp_path / "decisions.jsonl",
+                    "reports": tmp_path / "reports",
+                }
+            ),
+            "benchmark": config.benchmark.model_copy(
+                update={"history_directory": tmp_path / "benchmark-history"}
+            ),
+            "api": config.api.model_copy(
+                update={
+                    "allow_local_file_dialog": True,
+                    "allowed_data_roots": [tmp_path],
+                }
+            ),
+        }
+    )
     return config
 
 

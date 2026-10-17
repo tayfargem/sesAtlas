@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import soundfile as sf
+from config_factory import updated
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
@@ -61,9 +62,12 @@ def _aac_bytes() -> bytes:
 
 def test_an_m4a_upload_is_normalised_when_ffmpeg_is_selected(demo_config, tmp_path: Path) -> None:
     """The end-to-end proof that an import makes an otherwise undecodable file usable."""
-    demo_config.paths.imports = tmp_path / "imports"
-    demo_config.api.allowed_data_roots = [tmp_path]
-    demo_config.audio.transcoder = "ffmpeg"
+    demo_config = updated(
+        demo_config,
+        paths={"imports": tmp_path / "imports"},
+        api={"allowed_data_roots": [tmp_path]},
+        audio={"transcoder": "ffmpeg"},
+    )
 
     app = create_app(demo_config)
     with TestClient(app) as client:
@@ -90,9 +94,12 @@ def _client(config):
 
 def test_an_upload_returns_an_addressable_source_pair(demo_config, tmp_path: Path) -> None:
     """The response must be usable by /ui/analyze without any import-specific handling."""
-    demo_config.paths.imports = tmp_path / "imports"
-    demo_config.api.allowed_data_roots = [tmp_path]
-    demo_config.audio.transcoder = "sndfile"
+    demo_config = updated(
+        demo_config,
+        paths={"imports": tmp_path / "imports"},
+        api={"allowed_data_roots": [tmp_path]},
+        audio={"transcoder": "sndfile"},
+    )
 
     app = create_app(demo_config)
     with TestClient(app) as client:
@@ -115,8 +122,11 @@ def test_an_upload_returns_an_addressable_source_pair(demo_config, tmp_path: Pat
 
 def test_an_upload_outside_the_allowed_roots_is_refused(demo_config, tmp_path: Path) -> None:
     """Staging a file the analyse pipeline would reject would be a silent dead end."""
-    demo_config.paths.imports = tmp_path / "outside"
-    demo_config.api.allowed_data_roots = [tmp_path / "somewhere-else"]
+    demo_config = updated(
+        demo_config,
+        paths={"imports": tmp_path / "outside"},
+        api={"allowed_data_roots": [tmp_path / "somewhere-else"]},
+    )
 
     with _client(demo_config) as client:
         response = client.post(
@@ -130,9 +140,11 @@ def test_an_upload_outside_the_allowed_roots_is_refused(demo_config, tmp_path: P
 
 
 def test_an_over_sized_upload_is_refused(demo_config, tmp_path: Path) -> None:
-    demo_config.paths.imports = tmp_path / "imports"
-    demo_config.api.allowed_data_roots = [tmp_path]
-    demo_config.api.max_upload_bytes = 1024
+    demo_config = updated(
+        demo_config,
+        paths={"imports": tmp_path / "imports"},
+        api={"allowed_data_roots": [tmp_path], "max_upload_bytes": 1024},
+    )
 
     with _client(demo_config) as client:
         response = client.post(
@@ -144,9 +156,11 @@ def test_an_over_sized_upload_is_refused(demo_config, tmp_path: Path) -> None:
 
 
 def test_import_can_be_turned_off_entirely(demo_config, tmp_path: Path) -> None:
-    demo_config.paths.imports = tmp_path / "imports"
-    demo_config.api.allowed_data_roots = [tmp_path]
-    demo_config.api.import_enabled = False
+    demo_config = updated(
+        demo_config,
+        paths={"imports": tmp_path / "imports"},
+        api={"allowed_data_roots": [tmp_path], "import_enabled": False},
+    )
 
     with _client(demo_config) as client:
         response = client.post(
@@ -160,7 +174,7 @@ def test_import_can_be_turned_off_entirely(demo_config, tmp_path: Path) -> None:
 def test_url_import_is_on_by_default(demo_config) -> None:
     """URL import ships enabled; turning it off refuses the request outright."""
     assert demo_config.api.import_url_enabled is True
-    demo_config.api.import_url_enabled = False
+    demo_config = updated(demo_config, api={"import_url_enabled": False})
     with _client(demo_config) as client:
         response = client.post("/v1/imports/url", json={"url": "https://example.com/a.mp3"})
 
@@ -169,9 +183,11 @@ def test_url_import_is_on_by_default(demo_config) -> None:
 
 def test_a_url_pointing_at_a_private_address_is_refused(demo_config, tmp_path: Path) -> None:
     """The SSRF screen runs before anything is fetched, even with the feature enabled."""
-    demo_config.paths.imports = tmp_path / "imports"
-    demo_config.api.allowed_data_roots = [tmp_path]
-    demo_config.api.import_url_enabled = True
+    demo_config = updated(
+        demo_config,
+        paths={"imports": tmp_path / "imports"},
+        api={"allowed_data_roots": [tmp_path], "import_url_enabled": True},
+    )
 
     with _client(demo_config) as client:
         response = client.post(
@@ -183,9 +199,11 @@ def test_a_url_pointing_at_a_private_address_is_refused(demo_config, tmp_path: P
 
 
 def test_a_non_http_url_is_refused(demo_config, tmp_path: Path) -> None:
-    demo_config.paths.imports = tmp_path / "imports"
-    demo_config.api.allowed_data_roots = [tmp_path]
-    demo_config.api.import_url_enabled = True
+    demo_config = updated(
+        demo_config,
+        paths={"imports": tmp_path / "imports"},
+        api={"allowed_data_roots": [tmp_path], "import_url_enabled": True},
+    )
 
     with _client(demo_config) as client:
         response = client.post("/v1/imports/url", json={"url": "file:///etc/passwd"})
@@ -196,7 +214,7 @@ def test_a_non_http_url_is_refused(demo_config, tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("body", [{}, {"url": ""}, {"url": "https://x.com", "extra": 1}])
 def test_a_malformed_url_body_is_a_422(demo_config, body: dict) -> None:
-    demo_config.api.import_url_enabled = True
+    demo_config = updated(demo_config, api={"import_url_enabled": True})
     with _client(demo_config) as client:
         response = client.post("/v1/imports/url", json=body)
 
@@ -205,9 +223,12 @@ def test_a_malformed_url_body_is_a_422(demo_config, body: dict) -> None:
 
 def test_a_missing_transcoder_names_the_setting(demo_config, tmp_path: Path) -> None:
     """An unreadable container must say what to configure, not leak a 500."""
-    demo_config.paths.imports = tmp_path / "imports"
-    demo_config.api.allowed_data_roots = [tmp_path]
-    demo_config.audio.transcoder = "sndfile"
+    demo_config = updated(
+        demo_config,
+        paths={"imports": tmp_path / "imports"},
+        api={"allowed_data_roots": [tmp_path]},
+        audio={"transcoder": "sndfile"},
+    )
 
     with _client(demo_config) as client:
         response = client.post(
@@ -220,8 +241,9 @@ def test_a_missing_transcoder_names_the_setting(demo_config, tmp_path: Path) -> 
 
 
 def test_an_empty_upload_is_refused(demo_config, tmp_path: Path) -> None:
-    demo_config.paths.imports = tmp_path / "imports"
-    demo_config.api.allowed_data_roots = [tmp_path]
+    demo_config = updated(
+        demo_config, paths={"imports": tmp_path / "imports"}, api={"allowed_data_roots": [tmp_path]}
+    )
 
     with _client(demo_config) as client:
         response = client.post(

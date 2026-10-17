@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.8] - 2026-10-17
+
+- maint: Freeze the configuration trees and adopt the effective tree immutably. Closes the "stop mutating the shared configuration at the composition root" debt: StrictModel is frozen, so an assembled tree can no longer be written to after validation, and a regression test asserts the ValidationError. The composition root used to derive calibrated thresholds and the search-stage saturation by writing into the shared config object (leaking into every holder, including operator saves); those derivations are now model_copy trees that create_speaker_engine builds, create_services carries, and state.apply/get adopt, keeping the shared view in sync with what the runtime runs with. apply_calibration returns the derived settings instead of mutating in place; benchmark model selection, benchmark overrides and the smoke-run configuration build their variants through overlays (new overlay_config helper in sa_app.config.assembly, shared with the tests). The config-surface Protocols (SpeakerSettings, EmotionSettings, _ApiAuthSettings) declare read-only members to match the frozen models. Full suite (1133 unit tests, integration), ruff, mypy and the coverage gate pass; the pre-existing Playwright strict-mode failure in tests/integration/test_ui_smoke.py::test_identity_gauge_is_server_rendered_without_javascript persists unchanged.
+
 ## [0.116.7] - 2026-10-17
 
 - docs: Record the 0.116.x audit round in the refinement plan. The plan now carries the second audit's outcomes: the worker-knob behavior fix (0.116.1), the orphaned-member deletions (0.116.2), the pagination and source-field partials (0.116.3, with the Phase 2 item checked off), and the router dedup round (0.116.5) with its two declined candidates. The still-open import-staging split gets its own phase with the error-mapping constraint spelled out, and the js_strings payload-size question is recorded as out of scope.

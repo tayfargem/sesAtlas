@@ -2,9 +2,10 @@ import json
 import logging
 from hashlib import sha256
 from pathlib import Path
+from typing import Any
 
 from sa_core.exceptions import SearchIndexMismatchError
-from sa_speaker.config import SpeakerSettings
+from sa_speaker.config import SpeakerSettings, copy_settings
 
 SCORING_VERSION = 3
 
@@ -50,12 +51,20 @@ def calibration_fingerprint(config: SpeakerSettings, model_key: str) -> str:
     return sha256(payload.encode("utf-8")).hexdigest()
 
 
-def apply_calibration(config: SpeakerSettings, model_key: str) -> bool:
+def apply_calibration(config: SpeakerSettings, model_key: str) -> tuple[SpeakerSettings, bool]:
+    """Adopt the artifact's calibrated thresholds, as a derived settings tree.
+
+    Returns the settings to use (a copy with the calibrated limits when the
+    artifact matches, ``config`` unchanged otherwise) and whether the artifact
+    was applied. The trees are frozen, so the calibrated limits can no longer
+    leak into the caller's tree behind its back — the engine adopts the
+    returned tree instead.
+    """
     path = Path(config.paths.calibration)
     if not path.is_file():
         if config.search.require_calibration:
             raise SearchIndexMismatchError(f"Matching calibration artifact is missing: {path}")
-        return False
+        return config, False
     try:
         report = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(report, dict):
@@ -74,12 +83,16 @@ def apply_calibration(config: SpeakerSettings, model_key: str) -> bool:
             raise SearchIndexMismatchError(
                 "Matching calibration fingerprint does not match the active scoring configuration"
             )
-        return False
+        return config, False
     metrics = report.get("metrics")
     if not isinstance(metrics, dict):
         raise SearchIndexMismatchError(
             f"Matching calibration artifact at {path} is malformed: missing the 'metrics' object"
         )
+    identification_profiles = dict(config.identification.metric_profiles)
+    verification_profiles = dict(config.verification.metric_profiles)
+    identification_extra: dict[str, Any] = {}
+    verification_extra: dict[str, Any] = {}
     for metric, values in metrics.items():
         if metric not in config.identification.metric_profiles:
             continue
@@ -98,13 +111,30 @@ def apply_calibration(config: SpeakerSettings, model_key: str) -> bool:
             threshold,
             path,
         )
-        config.identification.metric_profiles[metric].similarity_threshold = threshold
-        config.verification.metric_profiles[metric].similarity_threshold = threshold
+        identification_profiles[metric] = identification_profiles[metric].model_copy(
+            update={"similarity_threshold": threshold}
+        )
+        verification_profiles[metric] = verification_profiles[metric].model_copy(
+            update={"similarity_threshold": threshold}
+        )
         if metric == "cosine":
             # Cosine consumes the top-level compatibility fields: both
             # IdentificationConfig.profile_for("cosine") and
             # VerificationConfig.threshold_for("cosine") read them, never the
             # metric profile entry. Mirror the calibrated limit there too.
-            config.identification.similarity_threshold = threshold
-            config.verification.similarity_threshold = threshold
-    return True
+            identification_extra["similarity_threshold"] = threshold
+            verification_extra["similarity_threshold"] = threshold
+    return (
+        copy_settings(
+            config,
+            update={
+                "identification": config.identification.model_copy(
+                    update={"metric_profiles": identification_profiles, **identification_extra}
+                ),
+                "verification": config.verification.model_copy(
+                    update={"metric_profiles": verification_profiles, **verification_extra}
+                ),
+            },
+        ),
+        True,
+    )

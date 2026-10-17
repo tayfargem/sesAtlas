@@ -2,6 +2,7 @@
 
 import numpy as np
 import soundfile as sf
+from config_factory import updated
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
@@ -36,7 +37,7 @@ def make_client(demo_config):
 
 def test_preview_auto_detects_gsm_layout_and_reports_phones(demo_config, tmp_path):
     root = make_gsm_root(tmp_path / "gsm", include_bad=False)
-    demo_config.enrollment.gsm_use_channel_sides = True
+    demo_config = updated(demo_config, enrollment={"gsm_use_channel_sides": True})
     client = make_client(demo_config)
 
     response = client.get(
@@ -58,7 +59,7 @@ def test_preview_auto_detects_gsm_layout_and_reports_phones(demo_config, tmp_pat
 
 def test_preview_gsm_layout_reports_crosstalk_warnings(demo_config, tmp_path):
     root = make_gsm_root(tmp_path / "gsm")
-    demo_config.enrollment.gsm_use_channel_sides = True
+    demo_config = updated(demo_config, enrollment={"gsm_use_channel_sides": True})
     client = make_client(demo_config)
 
     response = client.get(
@@ -108,9 +109,14 @@ def test_preview_owner_layout_keeps_speaker_folders(demo_config, tmp_path):
 
 
 def _add_source_with_gsm_inventory(demo_config, tmp_path):
+    """Register a GSM source with channel sides on; returns (source, ready config).
+
+    The caller enrolls through a second client built from the derived config,
+    so the channel-side setting reaches both the inventory and the run.
+    """
     root = make_gsm_root(tmp_path / "gsm")
-    demo_config.enrollment.gsm_use_channel_sides = True
-    client = make_client(demo_config)
+    ready = updated(demo_config, enrollment={"gsm_use_channel_sides": True})
+    client = make_client(ready)
 
     added = client.post(
         "/v1/data-sources",
@@ -133,12 +139,12 @@ def _add_source_with_gsm_inventory(demo_config, tmp_path):
         "05550001122_left_customer",
         "05550001122_right_cc",
     }
-    return source
+    return source, ready
 
 
 def test_enroll_from_gsm_source_enrolls_both_sides_of_selected_phone(demo_config, tmp_path):
-    source = _add_source_with_gsm_inventory(demo_config, tmp_path)
-    client = make_client(demo_config)
+    source, ready = _add_source_with_gsm_inventory(demo_config, tmp_path)
+    client = make_client(ready)
 
     response = client.post(
         f"/v1/data-sources/{source['id']}/enroll",

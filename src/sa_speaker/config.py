@@ -486,19 +486,53 @@ class SpeakerSettings(Protocol):
 
     Structural, so the engine accepts `ApplicationConfig` and any object that
     carries the same sections (tests, benchmark profiles) without importing the
-    host layer that assembles them.
+    host layer that assembles them. The members are read-only properties
+    because every settings tree is frozen: nothing may write into a tree
+    someone else holds, and a settable-variable protocol would admit exactly
+    that.
     """
 
-    audio: AudioConfig
-    vad: VadConfig
-    diarization: DiarizationConfig
-    embedding: EmbeddingConfig
-    search: SearchConfig
-    identification: IdentificationConfig
-    verification: VerificationConfig
-    enrollment: EnrollmentConfig
-    speaker_management: SpeakerManagementConfig
-    paths: PathsConfig
+    @property
+    def audio(self) -> AudioConfig: ...
+
+    @property
+    def vad(self) -> VadConfig: ...
+
+    @property
+    def diarization(self) -> DiarizationConfig: ...
+
+    @property
+    def embedding(self) -> EmbeddingConfig: ...
+
+    @property
+    def search(self) -> SearchConfig: ...
+
+    @property
+    def identification(self) -> IdentificationConfig: ...
+
+    @property
+    def verification(self) -> VerificationConfig: ...
+
+    @property
+    def enrollment(self) -> EnrollmentConfig: ...
+
+    @property
+    def speaker_management(self) -> SpeakerManagementConfig: ...
+
+    @property
+    def paths(self) -> PathsConfig: ...
+
+
+def copy_settings(config: SpeakerSettings, update: dict[str, Any]) -> SpeakerSettings:
+    """Derive a new settings tree from ``config`` with ``update`` overlaid.
+
+    The trees are frozen (``StrictModel``), so every derivation the engine
+    makes — the saturation the search stage inherits from enrollment, the
+    calibrated thresholds — happens as a copy, never as a write into the tree
+    the caller holds. ``model_copy`` is a pydantic concern the structural
+    protocol does not name, which is the single localized ``ignore`` below.
+    """
+    return config.model_copy(update=update)  # type: ignore[attr-defined]
 
 
 def extract_extraction_config(config: SpeakerSettings) -> dict[str, Any]:

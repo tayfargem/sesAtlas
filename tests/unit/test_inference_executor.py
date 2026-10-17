@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from config_factory import updated
 
 from sa_app.api import inference_executor as executor_module
 from sa_app.api.inference_executor import (
@@ -325,8 +326,9 @@ def test_pool_bounds_concurrency_to_the_worker_budget():
 def test_subprocess_recycles_worker_when_the_config_changes():
     command = _script(_SERVING_COUNTER)
     first = ApplicationConfig()
-    second = ApplicationConfig()
-    second.api.max_upload_bytes = 12345
+    second = ApplicationConfig().model_copy(
+        update={"api": ApplicationConfig().api.model_copy(update={"max_upload_bytes": 12345})}
+    )
 
     assert _run(command, config=first)["served"] == 1
     assert _run(command, config=second)["served"] == 1
@@ -343,7 +345,7 @@ def test_subprocess_shutdown_restarts_the_worker():
 
 def test_selector_honors_config():
     inline_config = ApplicationConfig()
-    inline_config.api.inference_executor = "inline"
+    inline_config = updated(inline_config, api={"inference_executor": "inline"})
     inline = create_inference_executor(inline_config, services=lambda: None)
     assert isinstance(inline, InlineExecutor)
     default = ApplicationConfig()
@@ -359,7 +361,7 @@ def test_child_env_thread_budget_inherit_then_enforce():
     inherited = executor._child_env(auto)
     # Auto mode keeps whatever the parent process applied.
     assert all(inherited.get(name) == os.environ.get(name) for name in THREAD_ENV_VARS)
-    auto.api.thread_budget = 4
+    auto = auto.model_copy(update={"api": auto.api.model_copy(update={"thread_budget": 4})})
     enforced = executor._child_env(auto)
     expected = {name: "4" for name in THREAD_ENV_VARS}
     assert {name: enforced[name] for name in THREAD_ENV_VARS} == expected

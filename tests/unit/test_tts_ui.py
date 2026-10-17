@@ -8,6 +8,7 @@ who misses that has been misled.
 
 from pathlib import Path
 
+from config_factory import updated
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
@@ -39,16 +40,19 @@ class StubTTSEngine(TurkishTTSEngine):
 def _enabled_app(demo_config, tmp_path):
     # Build the runtime with synthesis off so the factory does not reach for the
     # real (uninstalled) Antalia package, then install the stub and flip the flag
-    # the page reads.
+    # the page reads. The trees are frozen, so the flag flip is a derived tree
+    # swapped onto the state — the same adoption state.apply performs.
     app = create_app(demo_config)
-    app.state.service_state.get().synthesis = SynthesisService(StubTTSEngine(), tmp_path / "speech")
-    demo_config.tts.enabled = True
-    demo_config.tts.output_directory = tmp_path / "speech"
+    runtime = app.state.service_state.get()
+    runtime.synthesis = SynthesisService(StubTTSEngine(), tmp_path / "speech")
+    app.state.service_state.config = updated(
+        demo_config, tts={"enabled": True, "output_directory": tmp_path / "speech"}
+    )
     return app
 
 
 def test_the_page_hides_the_form_when_synthesis_is_disabled(demo_config) -> None:
-    demo_config.tts.enabled = False
+    demo_config = updated(demo_config, tts={"enabled": False})
     with TestClient(create_app(demo_config)) as client:
         page = client.get("/ui/tts")
 
@@ -91,7 +95,7 @@ def test_an_htmx_post_returns_only_the_result_region(demo_config, tmp_path) -> N
 
 
 def test_a_post_is_refused_while_synthesis_is_disabled(demo_config) -> None:
-    demo_config.tts.enabled = False
+    demo_config = updated(demo_config, tts={"enabled": False})
     with TestClient(create_app(demo_config)) as client:
         response = client.post("/ui/tts", data={"text": "Merhaba"})
 
