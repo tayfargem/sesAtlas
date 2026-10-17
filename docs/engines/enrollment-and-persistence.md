@@ -1,6 +1,6 @@
 # Enrollment and persistence
 
-Status verified: 0.106.1 working tree (2026-10-16)
+Status verified: 0.106.2 working tree (2026-10-16)
 
 ## Enrollment validation
 
@@ -154,7 +154,8 @@ path, a per-file remove button and a note that unsupported files are skipped.
 Large bulk runs can be stopped and paused: the enrollment pipeline takes a
 `JobHandle.checkpoint()` between speakers. The **job strip** in the fixed header on every
 page shows the phase label, progress and Pause/Resume/Stop controls; the controls are applied
-to the job record through `/v1/jobs/pause|resume|stop` and switching page or tab does not
+to that job's record through `POST /v1/jobs/{jobId}/pause|resume|stop` (the legacy
+`/v1/jobs/pause|resume|stop` still act on the primary job) and switching page or tab does not
 hide them. During the upload phase the controls are disabled; they activate at the first
 checkpoint. A job with `controllable=false` returns `409` for these controls. A paused job
 waits at the next checkpoint (no new heavy job can start), a stopped job closes at the next
