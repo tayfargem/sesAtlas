@@ -539,6 +539,16 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Paste a link to a single recording (YouTube or a direct audio URL). "
         "Playlists are not accepted.",
     },
+    "imp.speaker": {"tr": "Konuşmacı kimliği", "en": "Speaker id"},
+    "imp.speaker_ph": {"tr": "ör. ayse-kaya", "en": "e.g. jane-doe"},
+    "imp.speaker_hint": {
+        "tr": "Dosya bu konuşmacının klasörüne kaydedilir ve Enroll ekranında "
+        "seçilebilir. Aynı kimliği yeniden kullanarak bir konuşmacıya birden çok "
+        "kayıt ekleyebilirsiniz.",
+        "en": "The file is saved under this speaker's folder and becomes selectable "
+        "on the Enrol screen. Reuse the same id to add several recordings to one "
+        "speaker.",
+    },
     "imp.done": {
         "tr": "Dosya içe aktarıldı; aşağıdan işlemi seçip analizi başlatabilirsiniz.",
         "en": "The file was imported; pick an operation below to start the analysis.",
@@ -554,6 +564,12 @@ CATALOG: dict[str, dict[str, str]] = {
     "error.import_no_url": {
         "tr": "Bir bağlantı girilmedi.",
         "en": "No link was given.",
+    },
+    "error.import_no_speaker": {
+        "tr": "Enroll için içe aktarırken bir konuşmacı kimliği gerekir; dosya "
+        "konuşmacı klasörlerinden okunur.",
+        "en": "A speaker id is required to import for enrolment: the file is read "
+        "from speaker folders.",
     },
     "error.import_too_large": {
         "tr": "Dosya api.max_upload_bytes sınırını aşıyor.",

@@ -19,6 +19,12 @@
 {% set picker_id = 'enroll-source' %}
 {% include "partials/source_picker.html" %}
 
+{# Bring a recording in from a file or a link and enrol it as a new speaker. The
+   import panel lives next to the source picker, as on the analyse screen, so the
+   operator does not have to leave Enrol to add the person they came to enrol. #}
+{% set import_return_to = 'enroll' %}
+{% include "partials/import_panel.html" %}
+
 {# The quick set decides which recordings reach the form below it, so it is read
    and adjusted first rather than after the button that uses it. #}
 {% if selected_source and filter_values %}

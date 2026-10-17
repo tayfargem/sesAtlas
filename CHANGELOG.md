@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.117.0] - 2026-10-18
+
+- feat: Import a recording as a new speaker from the Enrol screen. The import panel now also lives on the Enrol screen, carrying a required speaker id so the staged file lands under a speaker subfolder that enrolment can read. audio_import gains import_item_name (a single safe path segment, Unicode-preserving, traversal-proof) and an item parameter on stage_upload/fetch_url/_commit/_unique_path; the UI validates the id before any bytes are written or fetched and renders the new speaker folder ready to enrol. i18n gains the speaker-id label/hint and the missing-speaker error. 147 import/UI tests pass; ruff and mypy clean.
+
 ## [0.116.17] - 2026-10-18
 
 - docs: Track the remaining enrollment executor slices. /v1/enrollment is now routed through the executor (0.116.16); the TODO item lists the remaining surfaces and notes the channel-mode extension needed for the streaming ones.

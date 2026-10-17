@@ -292,3 +292,142 @@ def test_an_import_outside_the_allowed_roots_is_refused(demo_config, tmp_path: P
     assert response.status_code == 422
     assert "allowed_data_roots" in response.text
     assert not (tmp_path / "outside").exists()
+
+
+# --- Enrol import: the file is staged under a speaker subfolder -------------------
+#
+# Enrolment reads speaker *subfolders* (``entries_from_directory`` ignores files at
+# the source root), so an import made to enrol has to name the speaker it belongs to.
+# The shared panel sends that id only on the enrol screen; the tests below pin both
+# the extra field and the staging/redirect it drives.
+
+
+def test_the_panel_is_rendered_on_the_enrol_screen(demo_config, tmp_path: Path) -> None:
+    demo_config = _prepare(demo_config, tmp_path)
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get("/ui/enroll").text
+
+    assert 'action="/ui/imports/upload"' in page
+    assert 'name="return_to" value="enroll"' in page
+    # The enrol panel asks for the speaker the file belongs to; the other screens
+    # pick a single file, so they must not offer it.
+    assert 'name="speaker"' in page
+
+
+def test_the_analyse_and_sources_screens_do_not_ask_for_a_speaker(
+    demo_config, tmp_path: Path
+) -> None:
+    demo_config = _prepare(demo_config, tmp_path)
+    with TestClient(create_app(demo_config)) as client:
+        assert 'name="speaker"' not in client.get("/ui/analyze").text
+        assert 'name="speaker"' not in client.get("/ui/sources").text
+
+
+def test_an_enrol_upload_stages_under_the_speaker_folder(demo_config, tmp_path: Path) -> None:
+    """The import becomes a speaker folder the enrol screen can read and list."""
+    from sa_app.data_sources import folder_inventory
+    from sa_speaker.enrollment.batch import entries_from_directory
+
+    demo_config = _prepare(demo_config, tmp_path)
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        response = client.post(
+            "/ui/imports/upload",
+            files={"audio": ("kayit.wav", _wav_bytes(), "audio/wav")},
+            data={"return_to": "enroll", "speaker": "ayse"},
+            follow_redirects=False,
+        )
+
+    assert response.status_code == 303, response.text
+    location = response.headers["location"]
+    assert location.startswith("/ui/enroll?")
+    assert "source=" in location
+    assert "notice=imported" in location
+
+    root = tmp_path / "imports"
+    assert (root / "ayse" / "kayit.wav").is_file()
+    assert not (root / "kayit.wav").exists(), "an enrol import must not land flat"
+
+    assert [item["speakerId"] for item in folder_inventory(root)] == ["ayse"]
+    entries = entries_from_directory(root)
+    assert [entry.speaker_id for entry in entries] == ["ayse"]
+
+    # It opens the imports source with the new speaker ready to tick.
+    with TestClient(app) as client:
+        page = client.get(location).text
+    assert 'value="ayse"' in page
+
+
+def test_an_enrol_import_without_a_speaker_is_refused(demo_config, tmp_path: Path) -> None:
+    demo_config = _prepare(demo_config, tmp_path)
+    with TestClient(create_app(demo_config)) as client:
+        client.cookies.set("sesatlas-lang", "en")
+        response = client.post(
+            "/ui/imports/upload",
+            files={"audio": ("kayit.wav", _wav_bytes(), "audio/wav")},
+            data={"return_to": "enroll"},
+        )
+
+    assert response.status_code == 422
+    assert "speaker id is required" in response.text
+    assert not (tmp_path / "imports" / "kayit.wav").exists()
+
+
+def test_an_enrol_url_import_without_a_speaker_is_refused_before_fetching(
+    demo_config, tmp_path: Path
+) -> None:
+    """The speaker check runs before any network fetch, so it stays offline."""
+    demo_config = _prepare(demo_config, tmp_path)
+    with TestClient(create_app(demo_config)) as client:
+        client.cookies.set("sesatlas-lang", "en")
+        response = client.post(
+            "/ui/imports/url",
+            data={"url": "https://example.com/voice.mp3", "return_to": "enroll"},
+        )
+
+    assert response.status_code == 422
+    assert "speaker id is required" in response.text
+
+
+def test_a_traversal_speaker_id_is_refused(demo_config, tmp_path: Path) -> None:
+    """The speaker id is untrusted and becomes a directory name: traversal must die."""
+    demo_config = _prepare(demo_config, tmp_path)
+    with TestClient(create_app(demo_config)) as client:
+        response = client.post(
+            "/ui/imports/upload",
+            files={"audio": ("kayit.wav", _wav_bytes(), "audio/wav")},
+            data={"return_to": "enroll", "speaker": "a/../escape"},
+        )
+
+    assert response.status_code == 422
+    assert "Invalid speaker id" in response.text
+    assert not (tmp_path.parent / "escape").exists()
+
+
+def test_a_relative_speaker_id_is_refused(demo_config, tmp_path: Path) -> None:
+    """A name that only looks like navigation is refused before any path is built."""
+    demo_config = _prepare(demo_config, tmp_path)
+    with TestClient(create_app(demo_config)) as client:
+        response = client.post(
+            "/ui/imports/upload",
+            files={"audio": ("kayit.wav", _wav_bytes(), "audio/wav")},
+            data={"return_to": "enroll", "speaker": ".."},
+        )
+
+    assert response.status_code == 422
+    assert not (tmp_path / "imports" / "kayit.wav").exists()
+
+
+def test_an_enrol_import_notice_is_shown_on_the_enrol_screen(demo_config, tmp_path: Path) -> None:
+    demo_config = _prepare(demo_config, tmp_path)
+    with TestClient(create_app(demo_config)) as client:
+        response = client.post(
+            "/ui/imports/upload",
+            files={"audio": ("kayit.wav", _wav_bytes(), "audio/wav")},
+            data={"return_to": "enroll", "speaker": "ayse"},
+            follow_redirects=False,
+        )
+        client.cookies.set("sesatlas-lang", "en")
+        page = client.get(response.headers["location"]).text
+
+    assert "The file was imported into the imports source." in page
