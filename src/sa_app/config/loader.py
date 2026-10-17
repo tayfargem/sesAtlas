@@ -15,6 +15,17 @@ _GUI_STATE_PATH = Path(".gui-local.json")
 _DEFAULT_CONFIG = Path("config/base.yaml")
 
 
+def _install_root() -> Path:
+    """The checkout root when the package runs from a source tree.
+
+    ``src/sa_app/config/loader.py`` sits three levels under the repository root.
+    In an installed wheel that path is a ``site-packages`` ancestor with no
+    ``config/`` directory, so the fallback below simply does not apply and the
+    CWD-relative default is used unchanged.
+    """
+    return Path(__file__).resolve().parents[3]
+
+
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     merged = deepcopy(base)
     for key, value in override.items():
@@ -138,6 +149,12 @@ def _resolve_default_config() -> Path:
         return Path(configured)
     if _GUI_STATE_PATH.is_file():
         return _GUI_STATE_PATH
+    # Prefer the CWD-relative default (a local override), then fall back to the
+    # one shipped with a source checkout so ``uvicorn`` works from any directory.
+    if not _DEFAULT_CONFIG.is_file():
+        packaged = _install_root() / _DEFAULT_CONFIG
+        if packaged.is_file():
+            return packaged
     return _DEFAULT_CONFIG
 
 

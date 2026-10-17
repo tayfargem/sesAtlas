@@ -378,6 +378,23 @@ def test_gui_json_configuration_is_preferred_on_restart(monkeypatch, tmp_path):
     assert load_config().audio.max_duration_seconds == 900
 
 
+def test_default_config_falls_back_to_the_source_checkout(monkeypatch, tmp_path):
+    """Run from an arbitrary directory with no config/: the default resolves
+    against the checkout root instead of failing to load."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SPEAKER_CONFIG", raising=False)
+    config = load_config()
+    assert config.audio.max_duration_seconds > 0
+
+
+def test_cwd_config_wins_over_the_source_checkout_default(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SPEAKER_CONFIG", raising=False)
+    Path("config").mkdir(parents=True, exist_ok=True)
+    Path("config/base.yaml").write_text("audio: {max_duration_seconds: 301}\n", encoding="utf-8")
+    assert load_config().audio.max_duration_seconds == 301
+
+
 def test_tuned_cosine_profile_warns_it_is_shadowed_by_top_level_fields():
     """m1 regression guard: an explicitly tuned metric_profiles.cosine entry is
     ignored (cosine reads the top-level fields), so the load must say so
