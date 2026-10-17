@@ -1,6 +1,9 @@
+import re
+
 from sa_core.utils.speaker_ids import (
     generate_unique_speaker_id,
     slugify_speaker_name,
+    speaker_id_from_folder,
 )
 
 
@@ -33,3 +36,23 @@ def test_generation_falls_back_to_counter_after_repeated_collisions():
     )
 
     assert candidate == "veli-demir-0033"
+
+
+def test_speaker_id_from_folder_without_pattern_is_the_name() -> None:
+    assert speaker_id_from_folder("alice", None) == "alice"
+    # An empty folder name cannot be a speaker id; skipping is safer than enrolling
+    # every file in it under a blank key.
+    assert speaker_id_from_folder("", None) is None
+
+
+def test_speaker_id_from_folder_extracts_first_capture_group() -> None:
+    pattern = re.compile(r"^([a-z]+)-\d{8}$")
+
+    assert speaker_id_from_folder("ali-20150308", pattern) == "ali"
+    # No match skips the folder.
+    assert speaker_id_from_folder("bob.wav", pattern) is None
+    assert speaker_id_from_folder("20150308", re.compile(r"^(\d{8})-[a-z]+$")) is None
+    # An optional group that did not participate yields an empty id, which skips
+    # the folder rather than enrolling it under a blank key.
+    optional = re.compile(r"^([a-z]+)?(-\d+)?$")
+    assert speaker_id_from_folder("-5", optional) is None

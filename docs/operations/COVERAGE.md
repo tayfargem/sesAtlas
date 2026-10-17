@@ -1,7 +1,7 @@
 # Test Coverage Report
 
-Generated: 2026-10-17 19:47 (local) — line coverage, worst first within each group.
-Branch-aware total: 85.4%.
+Generated: 2026-10-17 20:26 (local) — line coverage, worst first within each group.
+Branch-aware total: 85.5%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
 
@@ -9,14 +9,28 @@ Overall line coverage per package:
 
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| sa_app | 6746 | 7848 | 86.0% |
 | sa_emotion | 284 | 330 | 86.1% |
-| sa_speaker | 3480 | 3863 | 90.1% |
-| sa_core | 856 | 933 | 91.7% |
-| sa_stt | 196 | 212 | 92.5% |
-| sa_tts | 168 | 171 | 98.2% |
+| sa_app | 6739 | 7829 | 86.1% |
+| sa_speaker | 3477 | 3854 | 90.2% |
+| sa_core | 877 | 954 | 91.9% |
+| sa_stt | 192 | 208 | 92.3% |
+| sa_tts | 164 | 167 | 98.2% |
 
-## sa_app — 86.0%
+## sa_emotion — 86.1%
+
+### sa_emotion — 86.1%
+
+| File | Covered | Statements | Coverage |
+|---|---:|---:|---:|
+| emotion2vec.py | 75 | 109 | 68.8% |
+| base.py | 13 | 16 | 81.2% |
+| fake.py | 16 | 17 | 94.1% |
+| service.py | 124 | 131 | 94.7% |
+| config.py | 18 | 19 | 94.7% |
+| __init__.py | 7 | 7 | 100.0% |
+| types.py | 31 | 31 | 100.0% |
+
+## sa_app — 86.1%
 
 ### cli — 61.1%
 
@@ -46,7 +60,7 @@ Overall line coverage per package:
 | api/routers/enrollment.py | 219 | 253 | 86.6% |
 | api/routers/sources.py | 165 | 186 | 88.7% |
 | api/routers/speakers.py | 212 | 236 | 89.8% |
-| api/routers/system.py | 143 | 157 | 91.1% |
+| api/routers/system.py | 142 | 157 | 90.4% |
 | api/routers/audit.py | 11 | 12 | 91.7% |
 | api/routers/imports.py | 60 | 65 | 92.3% |
 | api/routers/__init__.py | 0 | 0 | 100.0% |
@@ -70,35 +84,6 @@ Overall line coverage per package:
 | streaming/live_stream.py | 100 | 111 | 90.1% |
 | streaming/__init__.py | 0 | 0 | 100.0% |
 
-### api — 90.3%
-
-| File | Covered | Statements | Coverage |
-|---|---:|---:|---:|
-| api/__init__.py | 8 | 15 | 53.3% |
-| api/instance_guard.py | 57 | 77 | 74.0% |
-| api/inference_worker.py | 90 | 115 | 78.3% |
-| api/benchmark_runs.py | 179 | 228 | 78.5% |
-| api/helpers.py | 44 | 52 | 84.6% |
-| api/workflows.py | 164 | 192 | 85.4% |
-| api/reruns.py | 134 | 155 | 86.5% |
-| api/local_path_picker.py | 26 | 29 | 89.7% |
-| api/exception_handlers.py | 61 | 68 | 89.7% |
-| api/inference_executor.py | 238 | 255 | 93.3% |
-| api/decision_audit.py | 70 | 74 | 94.6% |
-| api/app.py | 191 | 201 | 95.0% |
-| api/jobs.py | 257 | 268 | 95.9% |
-| api/job_configs.py | 168 | 174 | 96.6% |
-| api/serializers.py | 34 | 35 | 97.1% |
-| api/playback.py | 73 | 75 | 97.3% |
-| api/analysis.py | 63 | 64 | 98.4% |
-| api/persistent_jobs.py | 67 | 68 | 98.5% |
-| api/audit.py | 12 | 12 | 100.0% |
-| api/auth.py | 19 | 19 | 100.0% |
-| api/catalog_gate.py | 36 | 36 | 100.0% |
-| api/rate_limit.py | 21 | 21 | 100.0% |
-| api/runtime.py | 32 | 32 | 100.0% |
-| api/source_inventory.py | 20 | 20 | 100.0% |
-
 ### orchestration — 90.5%
 
 | File | Covered | Statements | Coverage |
@@ -107,13 +92,34 @@ Overall line coverage per package:
 | orchestration/services.py | 32 | 33 | 97.0% |
 | orchestration/__init__.py | 3 | 3 | 100.0% |
 
-### ui — 91.1%
+### api — 90.6%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| ui/advanced_settings.py | 186 | 205 | 90.7% |
-| ui/i18n.py | 40 | 43 | 93.0% |
-| ui/__init__.py | 0 | 0 | 100.0% |
+| api/__init__.py | 8 | 15 | 53.3% |
+| api/instance_guard.py | 57 | 77 | 74.0% |
+| api/inference_worker.py | 89 | 115 | 77.4% |
+| api/benchmark_runs.py | 179 | 228 | 78.5% |
+| api/helpers.py | 44 | 52 | 84.6% |
+| api/workflows.py | 166 | 194 | 85.6% |
+| api/reruns.py | 134 | 155 | 86.5% |
+| api/local_path_picker.py | 26 | 29 | 89.7% |
+| api/exception_handlers.py | 61 | 68 | 89.7% |
+| api/inference_executor.py | 238 | 255 | 93.3% |
+| api/decision_audit.py | 70 | 74 | 94.6% |
+| api/app.py | 191 | 201 | 95.0% |
+| api/job_configs.py | 168 | 174 | 96.6% |
+| api/serializers.py | 34 | 35 | 97.1% |
+| api/playback.py | 73 | 75 | 97.3% |
+| api/analysis.py | 63 | 64 | 98.4% |
+| api/jobs.py | 256 | 260 | 98.5% |
+| api/persistent_jobs.py | 67 | 68 | 98.5% |
+| api/audit.py | 12 | 12 | 100.0% |
+| api/auth.py | 19 | 19 | 100.0% |
+| api/catalog_gate.py | 36 | 36 | 100.0% |
+| api/rate_limit.py | 21 | 21 | 100.0% |
+| api/runtime.py | 32 | 32 | 100.0% |
+| api/source_inventory.py | 20 | 20 | 100.0% |
 
 ### config — 91.6%
 
@@ -124,34 +130,28 @@ Overall line coverage per package:
 | config/assembly.py | 67 | 67 | 100.0% |
 | config/models.py | 3 | 3 | 100.0% |
 
-### sa_app — 92.2%
+### sa_app — 92.1%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | audio_import.py | 137 | 163 | 84.0% |
 | resources.py | 73 | 79 | 92.4% |
-| data_sources.py | 404 | 435 | 92.9% |
+| data_sources.py | 399 | 430 | 92.8% |
 | audio_duration.py | 25 | 26 | 96.2% |
 | data_source_analysis.py | 106 | 109 | 97.2% |
 | __init__.py | 1 | 1 | 100.0% |
 | record_filters.py | 40 | 40 | 100.0% |
 | versions.py | 5 | 5 | 100.0% |
 
-## sa_emotion — 86.1%
-
-### sa_emotion — 86.1%
+### ui — 93.8%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| emotion2vec.py | 75 | 109 | 68.8% |
-| base.py | 13 | 16 | 81.2% |
-| fake.py | 16 | 17 | 94.1% |
-| service.py | 124 | 131 | 94.7% |
-| config.py | 18 | 19 | 94.7% |
-| __init__.py | 7 | 7 | 100.0% |
-| types.py | 31 | 31 | 100.0% |
+| ui/i18n.py | 40 | 43 | 93.0% |
+| ui/advanced_settings.py | 185 | 197 | 93.9% |
+| ui/__init__.py | 0 | 0 | 100.0% |
 
-## sa_speaker — 90.1%
+## sa_speaker — 90.2%
 
 ### embedding — 65.8%
 
@@ -167,13 +167,13 @@ Overall line coverage per package:
 | embedding/windowing.py | 56 | 57 | 98.2% |
 | embedding/__init__.py | 3 | 3 | 100.0% |
 
-### enrollment — 90.7%
+### enrollment — 91.1%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| enrollment/owner.py | 93 | 113 | 82.3% |
+| enrollment/owner.py | 93 | 108 | 86.1% |
 | enrollment/service.py | 507 | 572 | 88.6% |
-| enrollment/batch.py | 168 | 185 | 90.8% |
+| enrollment/batch.py | 165 | 181 | 91.2% |
 | enrollment/gsm.py | 276 | 301 | 91.7% |
 | enrollment/centroids.py | 52 | 55 | 94.5% |
 | enrollment/coherence.py | 79 | 80 | 98.8% |
@@ -211,7 +211,7 @@ Overall line coverage per package:
 | persistence/speaker_repository.py | 338 | 349 | 96.8% |
 | persistence/__init__.py | 2 | 2 | 100.0% |
 
-## sa_core — 91.7%
+## sa_core — 91.9%
 
 ### vad — 72.7%
 
@@ -238,27 +238,28 @@ Overall line coverage per package:
 | diarization/refine.py | 31 | 32 | 96.9% |
 | diarization/postprocess.py | 43 | 44 | 97.7% |
 
-### audio — 95.6%
+### audio — 95.7%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | audio/loader.py | 15 | 17 | 88.2% |
 | audio/transcode.py | 64 | 70 | 91.4% |
 | audio/preprocessor.py | 91 | 95 | 95.8% |
-| audio/__init__.py | 6 | 6 | 100.0% |
+| audio/__init__.py | 7 | 7 | 100.0% |
 | audio/analysis.py | 38 | 38 | 100.0% |
+| audio/files.py | 6 | 6 | 100.0% |
 | audio/g711.py | 38 | 38 | 100.0% |
 | audio/slicing.py | 6 | 6 | 100.0% |
 
-### utils — 95.8%
+### utils — 96.2%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | utils/normalization.py | 13 | 15 | 86.7% |
-| utils/speaker_ids.py | 32 | 34 | 94.1% |
 | utils/model_manifest.py | 19 | 20 | 95.0% |
+| utils/speaker_ids.py | 39 | 41 | 95.1% |
 | utils/__init__.py | 3 | 3 | 100.0% |
-| utils/artifacts.py | 28 | 28 | 100.0% |
+| utils/artifacts.py | 35 | 35 | 100.0% |
 | utils/device.py | 15 | 15 | 100.0% |
 | utils/request_context.py | 2 | 2 | 100.0% |
 | utils/speaker_tags.py | 1 | 1 | 100.0% |
@@ -278,9 +279,9 @@ Overall line coverage per package:
 | exceptions.py | 38 | 38 | 100.0% |
 | types.py | 50 | 50 | 100.0% |
 
-## sa_stt — 92.5%
+## sa_stt — 92.3%
 
-### sa_stt — 92.5%
+### sa_stt — 92.3%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
@@ -289,7 +290,7 @@ Overall line coverage per package:
 | __init__.py | 5 | 5 | 100.0% |
 | config.py | 16 | 16 | 100.0% |
 | factory.py | 14 | 14 | 100.0% |
-| service.py | 28 | 28 | 100.0% |
+| service.py | 24 | 24 | 100.0% |
 
 ## sa_tts — 98.2%
 
@@ -302,4 +303,4 @@ Overall line coverage per package:
 | base.py | 22 | 22 | 100.0% |
 | config.py | 30 | 30 | 100.0% |
 | factory.py | 10 | 10 | 100.0% |
-| service.py | 50 | 50 | 100.0% |
+| service.py | 46 | 46 | 100.0% |

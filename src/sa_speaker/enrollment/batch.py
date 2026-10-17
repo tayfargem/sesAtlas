@@ -8,7 +8,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from sa_core.audio import iter_audio_files
 from sa_core.exceptions import EnrollmentValidationError, SpeakerRecognitionError
+from sa_core.utils.speaker_ids import speaker_id_from_folder
 from sa_speaker.types import (
     BatchEnrollmentItemResult,
     BatchEnrollmentResult,
@@ -17,8 +19,6 @@ from sa_speaker.types import (
 
 from .run_recorder import EnrollmentRunRecorder
 from .service import EnrollmentService
-
-AUDIO_EXTENSIONS = {".aif", ".aiff", ".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"}
 
 
 @dataclass(slots=True)
@@ -59,29 +59,21 @@ def entries_from_directory(
     speaker_pattern: re.Pattern[str] | None = None,
 ) -> list[BatchEnrollmentEntry]:
     source = _require_source(root, "directory")
+    if speaker_pattern is not None and speaker_pattern.groups < 1:
+        # Checked once up front rather than per folder: compile_speaker_pattern
+        # already enforces this for every caller, so this only catches a
+        # hand-built pattern passed straight to the batch scanner.
+        raise EnrollmentValidationError(
+            "speaker_pattern has no capture group; wrap the speaker id in (...)"
+        )
     grouped: OrderedDict[str, BatchEnrollmentEntry] = OrderedDict()
     matched_directories = 0
     for directory in sorted(item for item in source.iterdir() if item.is_dir()):
-        if speaker_pattern is None:
-            speaker_id = directory.name
-        else:
-            match = speaker_pattern.match(directory.name)
-            if match is None:
-                continue
-            if match.lastindex is None:
-                raise EnrollmentValidationError(
-                    f"speaker_pattern has no capture group (matched {directory.name!r}); "
-                    "wrap the speaker id in (...)"
-                )
-            speaker_id = (match.group(1) or "").strip()
-            if not speaker_id:
-                continue
+        speaker_id = speaker_id_from_folder(directory.name, speaker_pattern)
+        if speaker_id is None:
+            continue
         matched_directories += 1
-        files = sorted(
-            path.resolve()
-            for path in directory.rglob("*")
-            if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS
-        )
+        files = iter_audio_files(directory)
         entry = grouped.setdefault(
             speaker_id,
             BatchEnrollmentEntry(speaker_id=speaker_id, files=[], display_name=speaker_id),

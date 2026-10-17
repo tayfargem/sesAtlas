@@ -87,3 +87,23 @@ def test_sweep_boundary_is_exclusive_at_retention_days(tmp_path: Path) -> None:
     sweep_expired_date_folders(tmp_path, retention_days=30)
 
     assert (tmp_path / edge.isoformat()).is_dir()
+
+
+def test_new_run_directory_groups_runs_by_utc_date(tmp_path: Path) -> None:
+    """A fresh run directory exists, sits under today's date folder, and is unique.
+
+    The transcript and synthesis stores both stamp the returned timestamp into
+    their result metadata, so it must be the instant the directory was named
+    with, not a second ``now()`` the caller takes separately.
+    """
+    from sa_core.utils import new_run_directory
+
+    now, first = new_run_directory(tmp_path)
+    later, second = new_run_directory(tmp_path)
+
+    assert first.is_dir() and second.is_dir()
+    assert first != second
+    assert first.parent == second.parent == tmp_path / now.date().isoformat()
+    assert (later - now).total_seconds() < 5
+    # Date-named, so the retention sweep can delete whole days.
+    assert first.parent.name.count("-") == 2 and len(first.parent.name) == 10

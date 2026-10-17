@@ -26,14 +26,15 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from sa_core.audio import iter_audio_files
 from sa_core.exceptions import EnrollmentValidationError
+from sa_core.utils.speaker_ids import speaker_id_from_folder
 from sa_speaker.types import (
     BatchEnrollmentItemResult,
     BatchEnrollmentResult,
     EnrollmentSourceContext,
 )
 
-from .batch import AUDIO_EXTENSIONS
 from .run_recorder import EnrollmentRunRecorder
 
 if TYPE_CHECKING:
@@ -107,13 +108,7 @@ def select_owner_cluster(
 
 
 def _resolve_owner(folder_name: str, pattern: re.Pattern[str] | None) -> str | None:
-    if pattern is None:
-        return folder_name or None
-    match = pattern.match(folder_name)
-    if match is None:
-        return None
-    owner_id = (match.group(1) or "").strip()
-    return owner_id or None
+    return speaker_id_from_folder(folder_name, pattern)
 
 
 def _audio_files(directory: Path) -> list[Path]:
@@ -123,11 +118,7 @@ def _audio_files(directory: Path) -> list[Path]:
     ``raw_wav_files``/``wav`` directory below the owner is bypassed so it never
     becomes part of the identity.
     """
-    return sorted(
-        path.resolve()
-        for path in directory.rglob("*")
-        if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS
-    )
+    return iter_audio_files(directory)
 
 
 def enroll_owner_batch(

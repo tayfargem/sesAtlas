@@ -95,13 +95,22 @@ Decision-gated (owner answers needed before code):
 
 Not gated:
 
-- [x] Consolidate duplicated utilities (0.114.2): `_now()` (2) and the chunked file sha256 (2)
-  now live in `sa_core/utils/artifacts.py` (`utc_now_iso`, `file_sha256`), and the STT/TTS
-  `_sweep_expired` verbatim copy is one `sweep_expired_date_folders`. The call sites keep
-  their private names as thin aliases so the diff stays reviewable. Still open from the
-  original list: the run-id/date-folder *store* creation (the two sites diverge right after
-  the four shared lines), the recursive audio-file walk (3) and speaker-id-from-folder
-  extraction (3) — those cross package boundaries and need their own pass.
+- [x] Consolidate duplicated utilities (0.114.2 + 0.116.4): `_now()` (2) and the chunked
+  file sha256 (2) now live in `sa_core/utils/artifacts.py` (`utc_now_iso`, `file_sha256`),
+  and the STT/TTS `_sweep_expired` verbatim copy is one `sweep_expired_date_folders`. The
+  call sites keep their private names as thin aliases so the diff stays reviewable.
+  0.116.4 finished the list: the run-id/date-folder store creation is
+  `new_run_directory` (both engine stores call it), the recursive audio-file walk (the
+  three enrollment scanners, the CLI and the data-source registry) is
+  `sa_core.audio.iter_audio_files` with one `AUDIO_SUFFIXES` set (the registry's own
+  copy and `batch.AUDIO_EXTENSIONS` are gone), and the folder-name→speaker-id extraction
+  (batch, owner, data-source registry) is `sa_core.utils.speaker_ids.speaker_id_from_folder`.
+  One deliberate behaviour change: a `speaker_pattern` whose optional capture group does
+  not participate now skips that folder — the same semantics owner and the registry
+  already had — instead of aborting the whole batch with a misleading "has no capture
+  group" error; the genuine no-capture-group case is still rejected, once up front.
+  The CLI's `register-recording` now resolves walked paths to absolute ones, matching
+  every enrollment scanner.
 - [ ] `compare_configs` is test-only but already tracked by the TODO item "Surface which
   extraction parameters a config mismatch covers" — fold into that, do not double-plan.
 
