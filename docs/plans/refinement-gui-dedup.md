@@ -6,7 +6,7 @@ record-name redundancies in the GUI lists, duplicated template and router logic,
 dead members. This plan tracks the remaining work; each phase ships as its own commit series
 with `fix`/`maint` pairings.
 
-Already delivered by this effort (the 0.106.x and 0.111.x series; exact versions in
+Already delivered by this effort (the 0.106.x, 0.111.x and 0.116.x series; exact versions in
 CHANGELOG.md):
 
 - The plan file itself (this document).
@@ -43,6 +43,33 @@ CHANGELOG.md):
   change error semantics) and `_workflow_source_context` plus the background runners'
   claim/lease/run/finish skeleton (the launch side is already unified and the runners
   share only a seven-line linear frame the benchmark runner cannot use).
+- The 0.116.x audit round (second full audit, re-verified against 0.114.1): the
+  behavior fix that `api.intra_job_workers` — the knob the one-page settings screen
+  edits — never reached enrollment jobs (they fell back to `enrollment.workers`
+  because no app-layer caller passed `max_workers`); all six engine call sites in
+  `enroll_data_source`/`run_gsm_enroll` now resolve through one `_intra_job_workers`
+  helper that `run_analysis_batch` also uses, with
+  `test_enrollment_runs_honor_the_intra_job_workers_knob` failing on the pre-fix
+  code (0.116.1, owner chose "honor the settings knob" over document-only). The
+  members the recent series orphaned: `JobManager.writer_handle`,
+  `advanced_field_groups`, fifteen stale translation keys, and the dead partial
+  payload keys (source-inventory `request`/`source`, the source browser's `request`
+  trio, the source-analysis swap carrying the full-page `error`/`unusable_notice`
+  pair that duplicated its `region_*` keys) (0.116.2). `partials/pagination.html`
+  for the pager nav the catalog speaker table and the source-analysis folder list
+  had copied verbatim, and `partials/source_fields.html` for the source add/edit
+  field group (0.116.3, see Phase 2). The router round: the GSM speaker-row naming
+  in one `_gsm_speakers` helper, the jobs screen's active-job loop as
+  `_region_jobs(kind=None)`, `enrollment.py` importing the `_checkpoint` helpers
+  instead of re-declaring them, the legacy pause/resume/stop trio on one
+  `_control_primary_job` that keeps each endpoint's exact 409 wording, the four
+  progress lambdas as `partial`s, and one `AnalysisMetric` `Literal` as the metric
+  vocabulary source for `ANALYSIS_METRICS`, the three batch `Form` annotations and
+  the stream-control check (0.116.5). Two candidates were evaluated and declined:
+  folding the legacy no-id job controls into `_control_job_by_id` (their failure
+  text and post-action response differ — public v1 surface, kept byte-for-byte),
+  and unifying the truthy-string sets across `ui.py`, `analysis.py` and
+  `advanced_settings.py` (no layering-clean home; three one-line constants).
 
 The audit also found dead backend members — `supports_streaming` on both engine bases, the
 streaming handler's `window_path`, `TwoSpeakerMetrics`, the unused tag constants, and the
@@ -57,6 +84,18 @@ superseded by source-file playback), the frontend dead-CSS residual (was Phase 2
 
 ## Remaining phases
 
+### Phase 2.5 — Import staging, one core (`maint`)
+
+- [ ] The UI import routes (`ui.py`) and the JSON import API (`imports.py`) each
+  hand-roll the same `fetch_url`/`stage_upload` calls with the same parameter
+  sets and the read-one-past-limit upload size check; only the error mapping
+  differs (JSON 4xx detail vs HTML redirect with a notice). A shared staging
+  core per input kind (URL, upload), taking the config and returning the
+  imported record or raising, would leave each surface with just its mapping.
+  The same shape was declined for `_catalog_mutate` because of three exception
+  contracts; here there are exactly two and they are the surfaces' own, so the
+  core raises domain errors and each router maps them.
+
 ### Phase 2 — Template deduplication (`fix`/`maint`)
 
 - [ ] Extract `partials/reference_player.html` for the "player + multi-recording select +
@@ -68,7 +107,11 @@ superseded by source-file playback), the frontend dead-CSS residual (was Phase 2
       `<dl>` — each page keeps the `<section>` open for its own conditional content — so
       an include would split an open tag across files. Only worth extracting if the cards
       are restructured to close before the page-specific parts.
-- [ ] Extract the source add/edit field group (2), the reference-delete button (2, needs a
+- [x] Extract the source add/edit field group (2) and the pager nav (2) —
+  `partials/source_fields.html` and `partials/pagination.html`, 0.116.3; both verified
+  content-identical against the previous templates (whitespace-normalised render diff
+  over the add and edit shapes).
+- [ ] The reference-delete button (2, needs a
   cross-file macro import — the codebase currently uses includes only), the cutoff-effect
   table rows (2), and the select-all button pair (3, same import caveat).
 
@@ -131,6 +174,9 @@ Delivered in 0.114.2:
 
 ## Out of scope (recorded, not planned)
 
+- `js_strings()` ships the whole translation catalog (all keys, both languages)
+  to every page while `app.js` reads roughly eighteen; trimming it to the keys
+  the scripts use is a payload-size decision the owner has not asked for.
 - `snrDb`, per-reference `displayName`, `speakerId`, `modelKey` in `serialize_reference` are
   unread in-repo but are public v1 JSON surface; removal is an API contract decision.
 - Legacy redirect endpoints and asset redirects: documented transition compatibility

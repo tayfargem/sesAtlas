@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.7] - 2026-10-17
+
+- docs: Record the 0.116.x audit round in the refinement plan. The plan now carries the second audit's outcomes: the worker-knob behavior fix (0.116.1), the orphaned-member deletions (0.116.2), the pagination and source-field partials (0.116.3, with the Phase 2 item checked off), and the router dedup round (0.116.5) with its two declined candidates. The still-open import-staging split gets its own phase with the error-mapping constraint spelled out, and the js_strings payload-size question is recorded as out of scope.
+
 ## [0.116.6] - 2026-10-17
 
 - docs: Regenerate the coverage report after the router dedup. Branch-aware total moves 85.5% to 85.6% against the 72% floor after 0.116.5 removed duplicated router code; the per-file completeness guard passes 3/3.
