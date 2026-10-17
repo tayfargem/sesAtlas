@@ -24,7 +24,3 @@ class TurkishSTTEngine(ABC):
     @abstractmethod
     def transcribe(self, audio: str | Path, *, return_timestamps: bool = True) -> STTResult:
         pass
-
-    @property
-    def supports_streaming(self) -> bool:
-        return False

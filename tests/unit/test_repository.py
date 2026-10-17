@@ -210,7 +210,12 @@ def test_purge_speaker_removes_every_stored_trace(tmp_path):
             repository.restore_speaker("A")
         # Run history no longer names the speaker; the run row itself survives.
         assert repository.list_runs_for_speaker("A") == []
-        assert repository.get_enrollment_run("run-1") is not None
+        assert (
+            repository.db.connection.execute(
+                "SELECT COUNT(*) FROM enrollment_runs WHERE id='run-1'"
+            ).fetchone()[0]
+            == 1
+        )
         with pytest.raises(SpeakerNotFoundError):
             repository.purge_speaker("A")
     finally:

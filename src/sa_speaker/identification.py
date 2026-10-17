@@ -127,21 +127,11 @@ class SpeakerIdentifier:
 class SpeakerVerifier:
     def __init__(
         self,
-        config: VerificationConfig | float | None = None,
+        config: VerificationConfig | None = None,
         search_config: SearchConfig | None = None,
         default_metric: str = "cosine",
-        *,
-        threshold: float | None = None,
     ):
-        if threshold is not None:
-            config = threshold
-        if config is None:
-            config = VerificationConfig()
-        self.config = (
-            config
-            if isinstance(config, VerificationConfig)
-            else VerificationConfig(similarity_threshold=float(config))
-        )
+        self.config = config or VerificationConfig()
         self.search_config = search_config or SearchConfig(metric="cosine")
         self.default_metric = default_metric
 

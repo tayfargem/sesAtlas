@@ -22,11 +22,7 @@ REPORT_PATH = ROOT / "coverage.json"
 PACKAGES = ("sa_app", "sa_core", "sa_emotion", "sa_speaker", "sa_stt", "sa_tts")
 
 #: Modules with no covered line today. Remove an entry when its tests land.
-PRE_EXISTING_GAPS = frozenset(
-    {
-        "src/sa_stt/types.py",
-    }
-)
+PRE_EXISTING_GAPS = frozenset()
 
 
 def _report_files() -> dict[str, Any]:

@@ -350,14 +350,6 @@ class SpeakerRepository:
             ).fetchall()
         return [self._row_to_reference(row) for row in rows]
 
-    def get_active_references(self, external_id: str, model_key: str) -> list[SpeakerReference]:
-        references = self.list_references(model_key, external_id, active_only=True)
-        if not references:
-            raise SpeakerNotFoundError(
-                f"No active references for speaker '{external_id}' and model '{model_key}'"
-            )
-        return references
-
     def upsert_profile(
         self,
         external_id: str,
@@ -1055,13 +1047,6 @@ class SpeakerRepository:
             enrolled_count=int(row["enrolled_count"]),
             failed_count=int(row["failed_count"]),
         )
-
-    def get_enrollment_run(self, run_id: str) -> EnrollmentRun | None:
-        with self._lock:
-            row = self.db.connection.execute(
-                "SELECT * FROM enrollment_runs WHERE id=?", (run_id,)
-            ).fetchone()
-        return self._row_to_run(row) if row is not None else None
 
     def list_runs_for_speaker(self, external_id: str) -> list[EnrollmentRun]:
         """Runs that touched a speaker, newest first, with their per-speaker rows."""

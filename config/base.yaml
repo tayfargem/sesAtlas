@@ -41,10 +41,10 @@ diarization:
   overlap_detection: false
   clustering_threshold: 0.5
   max_stream_seconds: 0
-embedding: {provider: campplus, model: campplus_cn_common, device: auto, l2_normalize: true, batch_size: 32, min_segment_seconds: 1.0, segment_aggregation: duration_weighted_centroid, window_seconds: 3.0, window_hop_seconds: 1.5, max_query_windows: 6}
+embedding: {provider: campplus, model: campplus_cn_common, device: auto, batch_size: 32, min_segment_seconds: 1.0, segment_aggregation: duration_weighted_centroid, window_seconds: 3.0, window_hop_seconds: 1.5, max_query_windows: 6}
 emotion: {enabled: true, provider: emotion2vec, model: emotion2vec_plus_base, device: auto, window_seconds: 10, hop_seconds: 5, min_speech_seconds: 1}
-stt: {enabled: false, provider: faster_whisper, model: ogulcanakca/faster-whisper-small-tr, device: auto, compute_type: int8, output_directory: data/transcripts, language: tr, beam_size: 5, condition_on_previous_text: true, retention_days: 30}
-tts: {enabled: false, provider: antalia_mini, model: cloud0day3/antalia-mini, model_revision: 8a79528770af2ed5cb6d3b9ac1248d370429f272, model_directory: null, variant: fp32, sample_rate: 48000, device: auto, output_directory: data/speech, max_characters: 2000, steps: 8, cfg: 2.0, speed: 0.95, seed: null, eq: true, retention_days: 30, timeout_seconds: 900}
+stt: {enabled: true, provider: faster_whisper, model: ogulcanakca/faster-whisper-small-tr, device: auto, compute_type: int8, output_directory: data/transcripts, language: tr, beam_size: 5, condition_on_previous_text: true, retention_days: 30}
+tts: {enabled: true, provider: antalia_mini, model: cloud0day3/antalia-mini, model_revision: 8a79528770af2ed5cb6d3b9ac1248d370429f272, model_directory: null, variant: fp32, sample_rate: 48000, device: auto, output_directory: data/speech, max_characters: 2000, steps: 8, cfg: 2.0, speed: 0.95, seed: null, eq: true, retention_days: 30, timeout_seconds: 900}
 search:
   enabled: true
   backend: faiss
@@ -87,7 +87,7 @@ enrollment:
   gsm_use_channel_sides: false
   gsm_extract_roles: [customer]
   workers: 4
-benchmark: {enabled: false, warmup_runs: 5, test_runs: 100, models: [redimnet2_b2, campplus, ecapa], history_directory: reports/benchmark-history}
+benchmark: {enabled: true, warmup_runs: 5, test_runs: 100, models: [redimnet2_b2, campplus, ecapa], history_directory: reports/benchmark-history}
 api:
   max_upload_bytes: 52428800
   expose_embeddings: false
@@ -97,9 +97,10 @@ api:
   # URL -- into paths.imports, which is registered as a folder data source so the
   # file is analysable through the ordinary pipeline.
   import_enabled: true
-  # Fetching a user-supplied URL is a server-side request, so it is opt-in. The host
-  # must also resolve to a public address; see sa_app/audio_import.py.
-  import_url_enabled: false
+  # Fetching a user-supplied URL is a server-side request. It is on by default, and
+  # the host must still resolve to a public address (SSRF screen); turn it off to
+  # refuse those requests entirely. See sa_app/audio_import.py.
+  import_url_enabled: true
   import_url_max_duration_seconds: 900.0
   import_url_timeout_seconds: 120.0
   import_retention_hours: 72.0

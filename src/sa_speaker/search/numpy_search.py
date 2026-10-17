@@ -17,13 +17,6 @@ from sa_speaker.types import (
 from .base import CandidateSearchBackend
 
 
-def _top_indices(scores: np.ndarray, count: int) -> np.ndarray:
-    if scores.size <= count:
-        return np.argsort(-scores, kind="stable")
-    selected = np.argpartition(scores, -count)[-count:]
-    return selected[np.argsort(-scores[selected], kind="stable")]
-
-
 class NumPySearchBackend(CandidateSearchBackend):
     def __init__(self, model_key: str, dimension: int, config: SearchConfig | None = None):
         super().__init__(model_key, dimension, config)

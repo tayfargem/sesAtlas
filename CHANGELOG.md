@@ -2,6 +2,25 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.115.1] - 2026-10-17
+
+- maint: Resolve the dead-code decision: remove every verified-dead member, with the
+  owner's sanction. Removed: `sa_stt/types.py` (a pure re-export module with no
+  importers), `_top_indices` in the NumPy search backend, the unused `HUMAN_TAG` /
+  `ROBOT_TAG` constants, `supports_streaming` on both engine ABCs (defined, never
+  called, never overridden), `TelephonyLiveStreamHandler.window_path`, the
+  `TwoSpeakerMetrics` dataclass (the rest of `two_speaker.py` is alive and used), the
+  test-only `get_active_references` / `get_enrollment_run` repository lookups,
+  `sa_speaker/cohort.py` (S-norm was never wired into matching; deleted with its test),
+  the legacy `float` union and `threshold` kwarg on `SpeakerVerifier` (tests now build a
+  `VerificationConfig` like production does), and the `embedding.l2_normalize` config
+  field, which was set in `base.yaml` and read by nothing — removed from both; a custom
+  profile that still sets it now gets a StrictModel error naming the key. Two audit
+  claims did not survive re-verification and were kept: `embedding.batch_size` is wired
+  through the embedder factory, and `faiss.use_gpu` is read by the FAISS backend's GPU
+  placement. No unreachable guards were found beyond deliberate defensive branches that
+  carry `pragma: no cover` and a reason.
+
 ## [0.115.0] - 2026-10-17
 
 - feat: Offer the import panel on the Sources screen as well. An operator registering sources is already in the 'bring audio in' frame of mind, but the file/URL import panel only existed on the Analyse screen. The panel is now one partial included by both screens instead of a second copy, and each form carries a hidden return_to that the endpoints validate against an allowlist: from Analyse the file still opens in the analysis form, and from Sources the operator returns to the source list with a notice, where the imports source shows the added file. A rejection re-renders the screen the form was submitted from so the operator is never displaced by an error. The API surface is unchanged.
