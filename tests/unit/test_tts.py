@@ -207,10 +207,14 @@ def test_engine_pins_revision_for_hub_model(monkeypatch, tmp_path):
     assert calls["init"]["device"] is None
 
 
-def test_engine_reports_missing_backend(monkeypatch):
+def test_engine_reports_missing_backend(monkeypatch, tmp_path):
+    """Lazy-load regression guard: the engine constructs without the backend
+    installed and surfaces the actionable error on first synthesis."""
     monkeypatch.setitem(sys.modules, "antalia_mini", None)
+    engine = AntaliaMiniEngine("cloud0day3/antalia-mini", "rev")
+
     with pytest.raises(ModelUnavailableError, match="not installed"):
-        AntaliaMiniEngine("cloud0day3/antalia-mini", "rev")
+        engine.synthesize("merhaba", tmp_path / "out.wav")
 
 
 def test_engine_turns_empty_output_into_domain_error(monkeypatch, tmp_path):
@@ -251,22 +255,71 @@ def test_engine_verifies_local_model_cache_against_the_manifest(monkeypatch, tmp
 
 def test_engine_rejects_local_tree_missing_from_the_manifest(monkeypatch, tmp_path):
     """A manifest without the provider entry fails with the actionable error
-    instead of an opaque package load failure."""
+    instead of an opaque package load failure (raised on first use)."""
     _fake_antalia(monkeypatch)
     release = _model_tree(tmp_path, {"campplus": {"root": "campplus", "files": {}}})
+
+    engine = AntaliaMiniEngine("cloud0day3/antalia-mini", "8a795287", model_directory=release)
 
     with pytest.raises(
         ModelUnavailableError, match="no entry for selected provider 'antalia_mini'"
     ):
-        AntaliaMiniEngine("cloud0day3/antalia-mini", "8a795287", model_directory=release)
+        engine.synthesize("merhaba", tmp_path / "out.wav")
 
 
 def test_engine_rejects_checksum_mismatch_in_local_tree(monkeypatch, tmp_path):
-    """A partial or damaged download fails the checksum verification."""
+    """A partial or damaged download fails the checksum verification (raised
+    on first use)."""
     _fake_antalia(monkeypatch)
     entry = _matching_entry()
     entry["files"]["acoustic.safetensors"] = "0" * 64
     release = _model_tree(tmp_path, {"antalia_mini": entry})
 
+    engine = AntaliaMiniEngine("cloud0day3/antalia-mini", "8a795287", model_directory=release)
+
     with pytest.raises(ModelUnavailableError, match="checksum mismatch"):
-        AntaliaMiniEngine("cloud0day3/antalia-mini", "8a795287", model_directory=release)
+        engine.synthesize("merhaba", tmp_path / "out.wav")
+
+
+def test_engine_wraps_model_construction_failures(monkeypatch, tmp_path):
+    """An installed backend that fails to load surfaces the actionable error
+    on first use, not a bare package exception."""
+
+    class BrokenAntalia:
+        def __init__(self, model=None, **kwargs):
+            raise RuntimeError("weights corrupted")
+
+    monkeypatch.setitem(sys.modules, "antalia_mini", types.SimpleNamespace(Antalia=BrokenAntalia))
+    engine = AntaliaMiniEngine("cloud0day3/antalia-mini", "rev")
+
+    with pytest.raises(ModelUnavailableError, match="Could not load Antalia-2 Mini"):
+        engine.synthesize("merhaba", tmp_path / "out.wav")
+
+
+def test_engine_constructs_without_the_backend_and_loads_it_once(monkeypatch, tmp_path):
+    """Lazy-load regression guard: construction never touches the backend, and
+    repeated syntheses reuse one loaded model instance."""
+
+    class CountingAntalia:
+        instances = 0
+
+        def __init__(self, model=None, **kwargs):
+            CountingAntalia.instances += 1
+
+        def say(self, text, path=None, **kwargs):
+            if path is not None:
+                Path(path).write_bytes(b"RIFFdummy")
+            return types.SimpleNamespace(sample_rate=48000, duration=1.0, seed=7)
+
+        @staticmethod
+        def normalize(text):
+            return text.lower()
+
+    monkeypatch.setitem(sys.modules, "antalia_mini", types.SimpleNamespace(Antalia=CountingAntalia))
+    engine = AntaliaMiniEngine("cloud0day3/antalia-mini", "rev", device_preference="cpu")
+    assert CountingAntalia.instances == 0
+
+    engine.synthesize("merhaba", tmp_path / "first.wav")
+    engine.synthesize("dünya", tmp_path / "second.wav")
+
+    assert CountingAntalia.instances == 1

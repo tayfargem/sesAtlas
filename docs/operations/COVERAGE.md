@@ -1,6 +1,6 @@
 # Test Coverage Report
 
-Generated: 2026-10-17 09:40 (local) — line coverage, worst first within each group.
+Generated: 2026-10-17 10:41 (local) — line coverage, worst first within each group.
 Branch-aware total: 85.2%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
@@ -11,10 +11,10 @@ Overall line coverage per package:
 |---|---:|---:|---:|
 | sa_app | 6443 | 7502 | 85.9% |
 | sa_emotion | 284 | 330 | 86.1% |
-| sa_stt | 171 | 195 | 87.7% |
 | sa_speaker | 3515 | 3905 | 90.0% |
+| sa_stt | 207 | 228 | 90.8% |
 | sa_core | 710 | 772 | 92.0% |
-| sa_tts | 164 | 170 | 96.5% |
+| sa_tts | 179 | 184 | 97.3% |
 
 ## sa_app — 85.9%
 
@@ -149,20 +149,6 @@ Overall line coverage per package:
 | __init__.py | 7 | 7 | 100.0% |
 | types.py | 31 | 31 | 100.0% |
 
-## sa_stt — 87.7%
-
-### sa_stt — 87.7%
-
-| File | Covered | Statements | Coverage |
-|---|---:|---:|---:|
-| types.py | 0 | 2 | 0.0% |
-| engines.py | 78 | 96 | 81.2% |
-| base.py | 21 | 23 | 91.3% |
-| service.py | 37 | 39 | 94.9% |
-| __init__.py | 5 | 5 | 100.0% |
-| config.py | 16 | 16 | 100.0% |
-| factory.py | 14 | 14 | 100.0% |
-
 ## sa_speaker — 90.0%
 
 ### embedding — 65.8%
@@ -224,6 +210,20 @@ Overall line coverage per package:
 | persistence/speaker_repository.py | 346 | 358 | 96.6% |
 | persistence/__init__.py | 2 | 2 | 100.0% |
 
+## sa_stt — 90.8%
+
+### sa_stt — 90.8%
+
+| File | Covered | Statements | Coverage |
+|---|---:|---:|---:|
+| types.py | 0 | 2 | 0.0% |
+| engines.py | 114 | 129 | 88.4% |
+| base.py | 21 | 23 | 91.3% |
+| service.py | 37 | 39 | 94.9% |
+| __init__.py | 5 | 5 | 100.0% |
+| config.py | 16 | 16 | 100.0% |
+| factory.py | 14 | 14 | 100.0% |
+
 ## sa_core — 92.0%
 
 ### vad — 72.7%
@@ -282,13 +282,13 @@ Overall line coverage per package:
 | exceptions.py | 38 | 38 | 100.0% |
 | types.py | 50 | 50 | 100.0% |
 
-## sa_tts — 96.5%
+## sa_tts — 97.3%
 
-### sa_tts — 96.5%
+### sa_tts — 97.3%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| engines.py | 36 | 40 | 90.0% |
+| engines.py | 51 | 54 | 94.4% |
 | base.py | 24 | 25 | 96.0% |
 | service.py | 59 | 60 | 98.3% |
 | __init__.py | 5 | 5 | 100.0% |

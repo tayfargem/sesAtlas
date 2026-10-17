@@ -318,13 +318,23 @@ backend's faiss import silences the `faiss.loader` logger while the package
 loads, so the fallback chatter stays out of the server log. Regression
 guard: `test_faiss_import_silences_loader_chatter`.
 
-### 🟢 S1-9 Worker boot eagerly loads every enabled engine — DEFERRED (Session 3)
+### 🟢 S1-9 Worker boot eagerly loads every enabled engine — FIXED
 
-`create_services` constructs emotion + STT + diarization engines at worker
+`create_services` constructed emotion + STT + diarization engines at worker
 boot even for identify-only traffic: first-request latency ≈ 25s on this
 machine (66s including faster-whisper's first inference). The warm pool
-mitigates steady-state, but every recycle (config apply, timeout, S1-2's
-false crash) pays it again. Optimization material for Session 3.
+mitigated steady-state, but every recycle (config apply, timeout, S1-2's
+false crash) paid it again. Fixed in stages: the embedders, Silero VAD, the
+Sherpa diarizer and the emotion2vec analyzer already loaded their models on
+first use under a lock, and the last eager loaders — the three STT engines
+(Faster-Whisper, Wav2Vec2, noisy Whisper) and the Antalia-2 Mini TTS engine —
+now do the same: construction is parameters plus device resolution only,
+the heavy backend import and the model load happen on the first
+transcribe/synthesize, and a missing backend or broken model surfaces the
+actionable `ModelUnavailableError` at that point instead of at worker boot.
+Regression guards: `test_stt_engines_construct_without_the_backend_and_fail_on_first_use`,
+`test_faster_whisper_loads_the_model_once_across_transcriptions`,
+`test_engine_constructs_without_the_backend_and_loads_it_once`.
 
 ### 🟢 S1-10 Venv launcher doubles the visible worker process count — DOCUMENTED
 

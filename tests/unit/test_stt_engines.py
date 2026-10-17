@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from sa_core.exceptions import ModelUnavailableError
 from sa_stt import STTConfig, factory
 from sa_stt.engines import (
     FasterWhisperTurkishEngine,
@@ -157,6 +158,69 @@ def test_noisy_whisper_adapter_handles_word_and_text_outputs(monkeypatch, with_c
     assert result.text == "Gürültülü metin"
     assert result.segments[0].start_seconds == 0.0
     assert result.segments[0].end_seconds == (1.5 if with_chunks else 0.0)
+
+
+def test_faster_whisper_loads_the_model_once_across_transcriptions(monkeypatch, tmp_path):
+    """Lazy-load guard: repeated transcriptions reuse one WhisperModel."""
+
+    class CountingModel:
+        instances = 0
+
+        def __init__(self, model_id, **options):
+            CountingModel.instances += 1
+
+        def transcribe(self, audio, **options):
+            return iter([SimpleNamespace(start=0, end=1, text=" merhaba ", avg_logprob=None)]), (
+                SimpleNamespace()
+            )
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=CountingModel))
+    engine = FasterWhisperTurkishEngine("fast-tr", "cpu", "int8")
+    assert CountingModel.instances == 0
+
+    engine.transcribe(tmp_path / "a.wav")
+    engine.transcribe(tmp_path / "b.wav")
+
+    assert CountingModel.instances == 1
+
+
+def test_faster_whisper_wraps_model_construction_failures(monkeypatch, tmp_path):
+    """A backend that is installed but fails to load surfaces the actionable
+    error on first use, not a bare backend exception."""
+
+    class BrokenModel:
+        def __init__(self, model_id, **options):
+            raise RuntimeError("weights corrupted")
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=BrokenModel))
+    engine = FasterWhisperTurkishEngine("fast-tr", "cpu", "int8")
+
+    with pytest.raises(ModelUnavailableError, match="Could not load Faster-Whisper"):
+        engine.transcribe(tmp_path / "audio.wav")
+
+
+@pytest.mark.parametrize(
+    ("engine_factory", "blocked_module"),
+    [
+        (lambda: FasterWhisperTurkishEngine("fast-tr", "cpu", "int8"), "faster_whisper"),
+        (lambda: Wav2VecTurkishEngine("wav-tr", "cpu", "int8"), "transformers"),
+        (lambda: NoisyWhisperTurkishEngine("noisy-tr", "cpu", "int8"), "transformers"),
+    ],
+    ids=["faster_whisper", "wav2vec2", "noisy_whisper"],
+)
+def test_stt_engines_construct_without_the_backend_and_fail_on_first_use(
+    monkeypatch, tmp_path, engine_factory, blocked_module
+):
+    """Lazy-load regression guard (S3 Proposal 5 / S1-9): worker boot builds
+    the engines without the heavy backends installed; the actionable
+    ModelUnavailableError surfaces on the first transcription instead."""
+    monkeypatch.setitem(sys.modules, blocked_module, None)
+    engine = engine_factory()
+
+    assert engine.model_name
+    assert engine.device == "cpu"
+    with pytest.raises(ModelUnavailableError, match="not installed"):
+        engine.transcribe(tmp_path / "audio.wav")
 
 
 @pytest.mark.parametrize(
