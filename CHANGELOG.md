@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.6] - 2026-10-17
+
+- docs: Regenerate the coverage report after the router dedup. Branch-aware total moves 85.5% to 85.6% against the 72% floor after 0.116.5 removed duplicated router code; the per-file completeness guard passes 3/3.
+
 ## [0.116.5] - 2026-10-17
 
 - maint: Fold the duplicated router control paths into their shared helpers. Five router-layer copies from the audit: the GSM speaker-row naming that data_source_inventory and the preview endpoint each carried is now one _gsm_speakers helper; the jobs screen's active-job loop is _region_jobs with kind=None (its only difference from the region loops was having no kind filter); enrollment.py imports the _checkpoint helpers workflows.py already defines instead of re-declaring them; the legacy pause/resume/stop trio shares one _control_primary_job that keeps each endpoint's exact 409 wording and post-action snapshot response; and the four progress lambdas are partials like their run_gsm_enroll twins. The matching-metric vocabulary is now one AnalysisMetric Literal in api/analysis.py -- ANALYSIS_METRICS derives from it via get_args, the three batch Form annotations use it, and the stream-control check uses ANALYSIS_METRICS instead of a hand-rolled set. Scoped suites (149 job/UI/analysis tests plus the enrollment and analysis-contract sets), ruff and mypy pass.

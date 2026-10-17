@@ -1,7 +1,7 @@
 # Test Coverage Report
 
-Generated: 2026-10-17 20:26 (local) — line coverage, worst first within each group.
-Branch-aware total: 85.5%.
+Generated: 2026-10-17 20:36 (local) — line coverage, worst first within each group.
+Branch-aware total: 85.6%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
 
@@ -10,7 +10,7 @@ Overall line coverage per package:
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | sa_emotion | 284 | 330 | 86.1% |
-| sa_app | 6739 | 7829 | 86.1% |
+| sa_app | 6713 | 7789 | 86.2% |
 | sa_speaker | 3477 | 3854 | 90.2% |
 | sa_core | 877 | 954 | 91.9% |
 | sa_stt | 192 | 208 | 92.3% |
@@ -30,7 +30,7 @@ Overall line coverage per package:
 | __init__.py | 7 | 7 | 100.0% |
 | types.py | 31 | 31 | 100.0% |
 
-## sa_app — 86.1%
+## sa_app — 86.2%
 
 ### cli — 61.1%
 
@@ -51,14 +51,14 @@ Overall line coverage per package:
 | benchmark/runner.py | 154 | 160 | 96.2% |
 | benchmark/__init__.py | 3 | 3 | 100.0% |
 
-### api/routers — 82.5%
+### api/routers — 82.7%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| api/routers/ui.py | 1489 | 1881 | 79.2% |
-| api/routers/analysis.py | 290 | 358 | 81.0% |
-| api/routers/enrollment.py | 219 | 253 | 86.6% |
-| api/routers/sources.py | 165 | 186 | 88.7% |
+| api/routers/ui.py | 1481 | 1862 | 79.5% |
+| api/routers/analysis.py | 278 | 344 | 80.8% |
+| api/routers/enrollment.py | 213 | 247 | 86.2% |
+| api/routers/sources.py | 164 | 184 | 89.1% |
 | api/routers/speakers.py | 212 | 236 | 89.8% |
 | api/routers/system.py | 142 | 157 | 90.4% |
 | api/routers/audit.py | 11 | 12 | 91.7% |
@@ -111,7 +111,7 @@ Overall line coverage per package:
 | api/job_configs.py | 168 | 174 | 96.6% |
 | api/serializers.py | 34 | 35 | 97.1% |
 | api/playback.py | 73 | 75 | 97.3% |
-| api/analysis.py | 63 | 64 | 98.4% |
+| api/analysis.py | 64 | 65 | 98.5% |
 | api/jobs.py | 256 | 260 | 98.5% |
 | api/persistent_jobs.py | 67 | 68 | 98.5% |
 | api/audit.py | 12 | 12 | 100.0% |
