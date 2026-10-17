@@ -84,30 +84,62 @@ superseded by source-file playback), the frontend dead-CSS residual (was Phase 2
 
 ### Phase 2.5 — Import staging, one core (`maint`)
 
-- [ ] The UI import routes (`ui.py`) and the JSON import API (`imports.py`) each
-  hand-roll the same `fetch_url`/`stage_upload` calls with the same parameter
-  sets and the read-one-past-limit upload size check; only the error mapping
-  differs (JSON 4xx detail vs HTML redirect with a notice). A shared staging
-  core per input kind (URL, upload), taking the config and returning the
-  imported record or raising, would leave each surface with just its mapping.
-  The same shape was declined for `_catalog_mutate` because of three exception
-  contracts; here there are exactly two and they are the surfaces' own, so the
-  core raises domain errors and each router maps them.
+**Feasibility: medium. Value: low–medium.** The two surfaces already delegate the
+real work to `sa_app.audio_import.fetch_url` / `stage_upload`; what is duplicated
+is the call-site wiring (config extraction, `run_in_threadpool` wrapping, the
+read-one-past-limit size check) and the error mapping. The mapping genuinely
+differs (JSON 4xx detail vs HTML redirect with a notice), and the surfaces read
+from different upload types (FastAPI `UploadFile` vs Starlette's), so the core
+would own only the fetch/stage invocation plus the size gate, taking a callable
+reader. Estimated ~40 lines removed for ~30 added, plus tests for the core's
+domain-error contract. **Decline criterion:** if the only benefit is the size
+check being in one place, leave it — it is a two-line guard duplicated once,
+not three times.
+
+- [ ] Audit the two surfaces for hidden differences (transcoder creation,
+      `create_transcoder` reuse, progress/status reporting) before touching them.
+- [ ] Extract two core functions in `sa_app.audio_import`; move the size gate
+      into them.
+- [ ] Rewrite `imports.py` and `ui.py` to call the core and map exceptions.
+- [ ] Add `test_audio_import.py` cases for the domain-error contract (oversize,
+      disabled, rejected container).
+- [ ] Run `test_imports_api.py`, `test_imports_ui.py`, `test_new_ui.py`.
 
 ### Phase 2 — Template deduplication (`fix`/`maint`)
 
-- [ ] Extract `partials/reference_player.html` for the "player + multi-recording select +
-  noscript fallback" block that `catalog.html`'s `match_speaker` macro and the job match
-  tables still repeat (post-0.105.0 shape: source-file playback links). The three
-  remaining sites differ in button type, labels and surrounding cells, so the macro needs
-  a careful parameter inventory first.
-- [ ] The source-context card (enroll/analyze): the two copies diverge right after the
-      `<dl>` — each page keeps the `<section>` open for its own conditional content — so
-      an include would split an open tag across files. Only worth extracting if the cards
-      are restructured to close before the page-specific parts.
-- [ ] Extract the source add/edit field group (2), the reference-delete button (2, needs a
-  cross-file macro import — the codebase currently uses includes only), the cutoff-effect
-  table rows (2), and the select-all button pair (3, same import caveat).
+- [ ] Extract `partials/reference_player.html` — **feasible, medium value.**
+  The macro in `catalog.html` and the candidate rows in `job_detail.html` repeat
+  the same player/select/noscript block, but with different button types
+  (`match-play-btn`/`data-speaker-play` vs `candidate-play-btn`/`data-candidate-play`),
+  different element ids, and different wrapper classes. A partial parameterised by
+  `button_class`, `button_data_attr`, `select_id`, `playback`, `speaker_name`,
+  `speaker_id`, `missing_label` covers both; the include passes these via pre-set
+  context variables (the established pattern — `{% import %}` is deliberately
+  avoided). Render-equivalence check against both shapes before committing.
+
+  - [ ] Inventory the parameter set from both call sites.
+  - [ ] Write the partial; rewire catalog and job_detail; verify
+        whitespace-normalised render diff on both.
+- [ ] The source-context card (enroll/analyze) — **feasible only with
+  restructuring.** The two copies are byte-identical through the `<dl>` and then
+  diverge: each page keeps `<section>` open for its own form. An include would
+  split an open tag. **Decision needed:** restructure both pages to close the
+  card before the page-specific parts. Low priority — ~15 lines of identical
+  `<dl>`. If not restructured, decline with reasoning.
+- [ ] The reference-delete button (2) — **feasible, low value.** Two sites
+  (`catalog.html`, `speaker.html`), differing only in the speaker id variable
+  name. A partial taking `speaker_id` and `reference_id` removes the inline
+  form. Cross-file include with pre-set variables works.
+- [ ] The cutoff-effect table rows (2) — **declined.** Two tables
+  (`source_analysis_content.html`, `enroll_filter_preview.html`) with the same
+  four-row shape but different field namespaces (`thresholds.*` vs
+  `evaluation.*`) and different labels. Extracting would require a normalised
+  row list passed from each page. Structural, not byte-identical; cost exceeds
+  drift risk.
+- [ ] The select-all button pair (3) — **declined.** Three pairs use three
+  different JS contracts (`data-select-scope` / `data-select-toggle` /
+  `data-duplicate-select`). A shared partial would need a mechanism parameter
+  and would hide which JS hook is in play.
 
 ### Phase 4 — Backend decisions and shared utilities
 
