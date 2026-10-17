@@ -59,7 +59,6 @@ CATALOG: dict[str, dict[str, str]] = {
     "common.refreshing": {"tr": "Yenileniyor…", "en": "Refreshing…"},
     "common.save": {"tr": "Kaydet", "en": "Save"},
     "common.apply": {"tr": "Uygula", "en": "Apply"},
-    "common.cancel": {"tr": "Vazgeç", "en": "Cancel"},
     "common.delete": {"tr": "Sil", "en": "Delete"},
     "common.path": {"tr": "Yol", "en": "Path"},
     "common.type": {"tr": "Tür", "en": "Type"},
@@ -906,44 +905,11 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "adm.sections_label": {"tr": "Yönetim bölümleri", "en": "Administration sections"},
     "adm.runtime": {"tr": "Çalışma zamanı", "en": "Runtime"},
-    "adm.app_device": {"tr": "Uygulama cihazı", "en": "Application device"},
     "adm.embedding_provider": {"tr": "Embedding sağlayıcısı", "en": "Embedding provider"},
     "adm.embedding_model": {"tr": "Embedding modeli", "en": "Embedding model"},
     "adm.search_backend": {"tr": "Arama arka ucu", "en": "Search backend"},
     "adm.search_metric": {"tr": "Eşleşme ölçütü", "en": "Match metric"},
-    "adm.inference_executor": {"tr": "Inference yürütücüsü", "en": "Inference executor"},
-    "adm.executor_subprocess": {"tr": "Alt süreç", "en": "Subprocess"},
-    "adm.executor_inline": {"tr": "Satır içi", "en": "Inline"},
-    "adm.max_concurrent_jobs": {
-        "tr": "Azami eşzamanlı iş",
-        "en": "Maximum concurrent jobs",
-    },
-    "adm.max_writer_jobs": {
-        "tr": "Azami eşzamanlı yazıcı iş",
-        "en": "Maximum concurrent writer jobs",
-    },
-    "adm.intra_job_workers": {
-        "tr": "İş içi paralel işçi sayısı",
-        "en": "Intra-job parallel workers",
-    },
-    "adm.max_upload": {"tr": "Azami yükleme boyutu (bayt)", "en": "Maximum upload size (bytes)"},
-    "adm.allow_local_dialog": {
-        "tr": "Yerel dosya seçiciyi etkinleştir",
-        "en": "Enable the local file picker",
-    },
-    "adm.allowed_roots": {"tr": "İzinli veri kökleri", "en": "Allowed data roots"},
-    "adm.allowed_roots_help": {
-        "tr": "Her satır bir kök yol olmalı.",
-        "en": "Each line must be a root path.",
-    },
     "adm.apply_runtime": {"tr": "Çalışma zamanına uygula", "en": "Apply at runtime"},
-    "adm.rebuild_note": {
-        "tr": (
-            "Bu işlem etkin servisleri yeniden oluşturur; model değişiklikleri kayıt "
-            "uyumluluğunu etkileyebilir."
-        ),
-        "en": "This rebuilds the active services; model changes can affect record compatibility.",
-    },
     "adm.active_config": {"tr": "Etkin yapılandırma", "en": "Active configuration"},
     "adm.advanced_list_hint": {"tr": "virgülle ayırın", "en": "comma-separated"},
     "adm.advanced_validate": {"tr": "Yalnızca doğrula", "en": "Validate only"},
@@ -1028,7 +994,6 @@ CATALOG: dict[str, dict[str, str]] = {
             "instead of config/base.yaml."
         ),
     },
-    "adm.group.app": {"tr": "Uygulama", "en": "Application"},
     "adm.group.paths": {"tr": "Dosya yolları", "en": "File paths"},
     "adm.group.audio": {"tr": "Ses işleme", "en": "Audio processing"},
     "adm.group.vad": {"tr": "Konuşma algılama (VAD)", "en": "Voice activity detection (VAD)"},
@@ -1044,7 +1009,6 @@ CATALOG: dict[str, dict[str, str]] = {
     "adm.group.speaker_management": {"tr": "Konuşmacı yönetimi", "en": "Speaker management"},
     "adm.group.benchmark": {"tr": "Benchmark", "en": "Benchmark"},
     "adm.group.api": {"tr": "API ve güvenlik", "en": "API and security"},
-    "adm.group.logging": {"tr": "Günlükleme", "en": "Logging"},
     "adm.summary": {"tr": "Özet", "en": "Summary"},
     "adm.database": {"tr": "Veritabanı", "en": "Database"},
     "adm.index": {"tr": "İndeks", "en": "Index"},

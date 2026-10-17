@@ -396,16 +396,6 @@ class JobManager:
                 key=lambda item: item.started_at,
             )
 
-    def writer_handle(self) -> JobHandle | None:
-        """The primary running catalog-writer job, if any (enrollment preferred)."""
-        writers = self.writer_handles()
-        if not writers:
-            return None
-        for handle in writers:
-            if handle.kind != "benchmark":
-                return handle
-        return writers[0]
-
     def begin(
         self,
         kind: str,
