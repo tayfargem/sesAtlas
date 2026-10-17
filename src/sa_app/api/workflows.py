@@ -66,6 +66,17 @@ def _checkpoint_advance(handle: JobHandle, done: int, total: int, current: str) 
     handle.advance(current=current)
 
 
+def _intra_job_workers(api_config: Any) -> int:
+    """The intra-job parallelism knob the one-page settings screen edits.
+
+    Every job kind resolves its worker count through here — enrollment,
+    analysis and benchmark runs alike — so the setting actually reaches them.
+    The ``getattr`` default keeps the job-runner test doubles, which carry no
+    full config tree, working.
+    """
+    return max(1, int(getattr(api_config, "intra_job_workers", 1) or 1))
+
+
 def _gsm_phone_names(root: Path) -> list[str]:
     """Return the phone-folder names used by the source enrollment UI."""
 
@@ -207,6 +218,7 @@ def enroll_data_source(
                 source_context=source_context,
                 run_settings=run_settings,
                 source_kind="data_source",
+                max_workers=_intra_job_workers(config.api),
             )
         )
 
@@ -221,6 +233,7 @@ def enroll_data_source(
                 progress_cb=lambda done, total, current: _checkpoint_update(
                     handle, done, total, current
                 ),
+                max_workers=_intra_job_workers(config.api),
             )
             return serialize(reports)
 
@@ -264,6 +277,7 @@ def enroll_data_source(
                 source_context=source_context,
                 run_settings=run_settings,
                 source_kind="data_source",
+                max_workers=_intra_job_workers(config.api),
             )
         )
 
@@ -295,6 +309,7 @@ def enroll_data_source(
                 source_context=source_context,
                 run_settings=run_settings,
                 source_kind="data_source",
+                max_workers=_intra_job_workers(config.api),
             )
         )
 
@@ -375,6 +390,7 @@ def run_gsm_enroll(
             runtime.enrollment,
             selected_phones=selected_phones or None,
             progress_cb=partial(_checkpoint_update, handle),
+            max_workers=_intra_job_workers(config.api),
         )
         return serialize(reports)
     entries = entries_from_gsm_directory(
@@ -398,6 +414,7 @@ def run_gsm_enroll(
             entries,
             directory,
             progress_cb=partial(_checkpoint_advance, handle),
+            max_workers=_intra_job_workers(config.api),
         )
     )
 
@@ -429,17 +446,7 @@ def run_analysis_batch(
     workers = (
         max(1, int(max_workers))
         if max_workers is not None
-        else max(
-            1,
-            int(
-                getattr(
-                    getattr(getattr(state, "config", None), "api", None),
-                    "intra_job_workers",
-                    1,
-                )
-                or 1
-            ),
-        )
+        else _intra_job_workers(getattr(getattr(state, "config", None), "api", None))
     )
 
     def _run_entry(label: str, path: Path) -> dict[str, Any]:

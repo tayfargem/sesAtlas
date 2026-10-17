@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.116.1] - 2026-10-17
+
+- fix: Make the intra-job worker setting reach enrollment runs. api.intra_job_workers, the knob the one-page settings screen edits, previously affected only analysis batches and benchmarks: the enrollment paths fell back to enrollment.workers because no app-layer caller passed max_workers. All six engine call sites in enroll_data_source and run_gsm_enroll now resolve their workers through one _intra_job_workers helper (which also replaces run_analysis_batch's inline resolution), so the setting controls every job kind. Regression test test_enrollment_runs_honor_the_intra_job_workers_knob fails on the pre-fix code.
+
 ## [0.116.0] - 2026-10-17
 
 - feat: Enable the optional feature stages by default. Turn on the stages the owner asked to ship enabled: speech-to-text, speech synthesis, the benchmark and URL import (the shared base profile carried those edits in an earlier commit). The matching Pydantic defaults move with it, so ApplicationConfig() and config/base.yaml agree. Diarization stays off: it runs on every analysis and would make the core identify flow depend on the sherpa-onnx extra. Safety and privacy switches (api.auth_required, api.expose_embeddings, api.rate_limit_requests, enrollment.store_reference_audio, search.require_calibration, faiss.use_gpu) are untouched. Engine runtimes still load lazily, so boot and worker recycle pay nothing until a feature is first used.
