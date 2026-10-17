@@ -58,6 +58,26 @@ def serialize_reference(reference: Any) -> dict[str, Any]:
     }
 
 
+def serialize_profile(
+    profile: Any, active_model_key: str, *, include_updated_at: bool = False
+) -> dict[str, Any]:
+    """One per-model profile row, shared by the v1 payload and the detail page.
+
+    The v1 JSON surface also carries the profile's ``updatedAt``; the detail
+    page does not show it, so its payload omits the key.
+    """
+    row = {
+        "modelKey": profile.model_key,
+        "dimension": profile.dimension,
+        "referenceCount": profile.reference_count,
+        "createdAt": profile.created_at,
+        "isActiveModel": profile.model_key == active_model_key,
+    }
+    if include_updated_at:
+        row["updatedAt"] = profile.updated_at
+    return row
+
+
 def processing_payload(result: Any, emotion: Any | None = None) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "file": result.file,

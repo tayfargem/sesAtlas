@@ -12,7 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
 from sa_app.api.runtime import current_services
-from sa_app.api.serializers import serialize, serialize_reference
+from sa_app.api.serializers import serialize, serialize_profile, serialize_reference
 from sa_core.exceptions import (
     EnrollmentValidationError,
     SpeakerNotFoundError,
@@ -333,14 +333,7 @@ def get_speaker(request: Request, speaker_id: str, includeInactive: bool = False
     model_key = runtime.embedder.model_key
     references = repository.list_references(model_key, speaker_id, active_only=False)
     profiles = [
-        {
-            "modelKey": profile.model_key,
-            "dimension": profile.dimension,
-            "referenceCount": profile.reference_count,
-            "createdAt": profile.created_at,
-            "updatedAt": profile.updated_at,
-            "isActiveModel": profile.model_key == model_key,
-        }
+        serialize_profile(profile, model_key, include_updated_at=True)
         for profile in repository.list_profiles(model_key)
         if profile.speaker_id == speaker_id
     ]
