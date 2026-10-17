@@ -97,7 +97,61 @@ screen reader announce the highlighted option, options need `id`s and the focuse
 must track `aria-activedescendant` (the native control does this by itself, the fallback
 never does).
 
-## HTMX `load` triggers fire only for never-initialized nodes
+## Template and router extraction: when not to extract
+
+A second full audit (2026-10-16, re-verified against 0.114.1) proposed extracting several
+duplicated blocks. Some were done; the following were evaluated and **declined**, and the
+reasoning is recorded here so the same proposals are not re-raised:
+
+- **`partials/reference_player.html`** (catalog `match_speaker` macro + job_detail candidate
+  rows): the player/select/noscript block is not contiguous in job_detail — the candidate
+  link sits *between* the play button and the select — so extraction would either change
+  element order or split into two partials. Structural, not byte-identical; cost exceeds
+  drift risk.
+- **Source-context card** (enroll/analyze): the two copies are byte-identical through the
+  `<dl>` and then diverge (each page keeps `<section>` open for its own form). An include
+  would split an open tag; extraction requires restructuring to close the card before the
+  page-specific parts. Low priority (~15 lines of identical `<dl>`).
+- **Cutoff-effect table rows** (source_analysis + enroll_filter_preview): same four-row
+  shape but different field namespaces (`thresholds.*` vs `evaluation.*`) and different
+  labels. Extraction would require a normalised row list passed from each page — a
+  Python-side builder for a template-only cosmetic.
+- **Select-all button pair** (three sites): three different JS contracts
+  (`data-select-scope` / `data-select-toggle` / `data-duplicate-select`). A shared partial
+  would need a mechanism parameter and would hide which JS hook is in play.
+- **Import staging core** (ui.py vs imports.py): the two surfaces share `fetch_url` /
+  `stage_upload` already; only the call-site wiring and error mapping differ (JSON 4xx
+  detail vs HTML redirect). A shared core would own only the fetch/stage invocation plus
+  the size gate. **Decline criterion:** if the only benefit is the size check being in
+  one place, leave it.
+- **`_catalog_mutate`** (ten catalog mutation routes): three different exception contracts
+  and mixed sync/async bodies — a uniform wrapper would silently change error semantics.
+- **`_workflow_source_context` + runner skeleton**: the launch side is already unified; the
+  runners share only a seven-line linear frame the benchmark runner cannot use.
+- **Legacy no-id job controls into `_control_job_by_id`**: their failure text and
+  post-action response differ (public v1 surface) — kept byte-for-byte via a separate
+  `_control_primary_job`.
+- **Truthy-string sets** across `ui.py`, `analysis.py`, `advanced_settings.py`: no
+  layering-clean home (ui importing from api or vice versa); three one-line constants
+  stay.
+
+## Template and router extraction: when to extract
+
+Extracted (and the pattern to follow):
+
+- `partials/pagination.html` — identical 21-line nav, parameterised by `pager` payload and
+  translated aria label (0.116.3).
+- `partials/source_fields.html` — shared add/edit field group, prefill via `form_source`
+  (0.116.3).
+- `partials/reference_delete_button.html` — shared delete form, pre-set `speaker_id` /
+  `reference_id` (0.116.11).
+- `partials/source_picker.html`, `partials/config_summary.html` (0.111.x).
+- Router helpers: `_find_source` / `_page_source`, `_gsm_speakers`, `_region_jobs(kind=None)`,
+  `_checkpoint_*` (single home in workflows), `_control_primary_job`, `_intra_job_workers`,
+  `AnalysisMetric` Literal as the metric vocabulary source.
+
+Pattern: `{% include %}` with pre-set context variables (includes pass context; `{% import %}`
+does not). Verify render-equivalence with a whitespace-normalised diff before committing.
 
 The running-job card froze at `Envanter taranıyor… 0 / 49` and only showed the completed
 result after a manual reload. The server was innocent: the job advanced, the SQLite

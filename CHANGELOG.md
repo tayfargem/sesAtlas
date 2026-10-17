@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.117.2] - 2026-10-18
+
+- docs: Retire the refinement plan; move its decisions into proper docs. The plan file is deleted per the plans README convention. Its declined-extraction decisions (reference_player, source-context card, cutoff-effect rows, select-all pair, import staging core, _catalog_mutate, workflow skeleton, legacy job controls, truthy sets) and its when-to-extract pattern move to docs/operations/lessons-learned.md. The out-of-scope API decisions move to docs/operations/known-limitations.md. README.md and TODO.md are updated to reflect the retirement.
+
 ## [0.117.1] - 2026-10-18
 
 - docs: Mark Phase 2.5 delivered; plan's open-task list is now empty. Phase 2.5 (import staging) shipped as 0.117.0. All remaining phases are delivered, declined with reasoning, or folded into the TODO item. No open checkboxes remain in the plan.

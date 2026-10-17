@@ -14,9 +14,9 @@ security sections are recorded in `docs/operations/known-limitations.md` and
       GSM endpoints (`gsm-analyze`, `gsm-enroll`), `/v1/stream` and the WS emotion branch.
       `/v1/enrollment` (single-file) is done (0.116.16). The GSM and streaming surfaces
       need a channel-mode protocol extension beyond the one-shot executor pattern.
-- [ ] Execute the GUI/implementation refinement plan's remaining phases —
-      [refinement-gui-dedup.md](refinement-gui-dedup.md): the import staging core (Phase 2.5)
-      and the remaining template deduplication (Phase 2).
+- [ ] Execute the GUI/implementation refinement plan — delivered through 0.117.1;
+      the plan file is retired (its declined decisions and extraction rules now live in
+      `docs/operations/lessons-learned.md`).
 
 ## Matching quality — needs a labelled validation set
 

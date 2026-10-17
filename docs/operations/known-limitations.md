@@ -108,7 +108,16 @@ earlier checks lives in git.
 - Request-ID ↔ benchmark/enrollment job-ID correlation and structured audit logging were
   added.
 
-## Research and experiment (requires real data)
+## Refinement decisions (recorded, not planned)
+
+- `js_strings()` ships the whole translation catalog (all keys, both languages) to every
+  page while `app.js` reads roughly eighteen; trimming is a payload-size decision the
+  owner has not asked for.
+- `snrDb`, per-reference `displayName`, `speakerId`, `modelKey` in `serialize_reference`
+  are unread in-repo but are public v1 JSON surface; removal is an API contract decision.
+- Legacy redirect endpoints and asset redirects: documented transition compatibility
+  (`docs/interface/api-and-ui.md`), kept.
+- No dead CSS classes, dead JS selectors, or orphan templates were found at audit time.
 
 Domain calibration, folder-benchmark data leakage, stereo-threshold measurement, a richer
 quality measure, window sampling, Hybrid ablation and SER frame-level fusion were not moved
