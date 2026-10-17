@@ -518,11 +518,11 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "imp.title": {"tr": "Dosya içe aktar", "en": "Import a file"},
     "imp.lede": {
-        "tr": "Bilgisayarınızdaki bir sesi ya da bir bağlantıyı içe aktarın. "
-        "Dosya içe aktarılanlar klasörüne kaydedilir ve aşağıdaki analiz ekranında "
+        "tr": "Bilgisayarınızdaki bir sesi ya da bir bağlantıyı içe aktarın. Dosya "
+        "içe aktarılanlar klasörüne kaydedilir; kaynak seçtikten sonra listeden "
         "seçilebilir.",
         "en": "Bring in audio from your machine or from a link. The file is saved into "
-        "the imports folder and can be selected on the analysis screen below.",
+        "the imports folder, where you can pick it after choosing a source.",
     },
     "imp.file": {"tr": "Ses dosyası", "en": "Audio file"},
     "imp.upload": {"tr": "Yükle", "en": "Upload"},
@@ -750,6 +750,16 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "The integrity report could not be computed; the catalog records are still listed.",
     },
     "cat.bulk_label": {"tr": "Seçili kayıtlar için işlem", "en": "Action for the selected records"},
+    "cat.bulk_scope_page": {"tr": "bu sayfadakilere", "en": "on this page"},
+    "cat.index_aria": {"tr": "Konuşmacı baş harfi", "en": "Speaker initial"},
+    "cat.index_all": {"tr": "Tümü", "en": "All"},
+    "cat.index_letter": {"tr": "{count} konuşmacı", "en": "{count} speakers"},
+    "cat.index_no_letter": {
+        "tr": "“{letter}” ile başlayan konuşmacı yok",
+        "en": "No speaker starts with “{letter}”",
+    },
+    "cat.page_of": {"tr": "sayfa {page} / {pages}", "en": "page {page} of {pages}"},
+    "cat.pagination_aria": {"tr": "Konuşmacı sayfaları", "en": "Speaker pages"},
     "cat.restore": {"tr": "Geri al", "en": "Restore"},
     "cat.purge": {"tr": "Kalıcı olarak sil", "en": "Purge permanently"},
     "cat.purge_confirm": {

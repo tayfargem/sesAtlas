@@ -210,6 +210,19 @@ it has no place in the source-centric analysis form.
   the integrity summary. `speakersOnly=1` returns just the speaker table, so the duplicate
   check (the expensive part) is not re-run per keypress; the region is
   `partials/catalog_speakers.html`, included by `catalog.html` so the markup matches.
+  **The speaker table is paged and indexed.** Every row carries a checkbox, two links and an
+  inline edit form, so rendering the whole catalog made the page slow and unusable; it now
+  shows `CATALOG_SPEAKERS_PER_PAGE` (50) rows with the source-analysis pager below it. Rows
+  are sorted by `speakerId`, so an **A–Z index** (`?letter=A`) is a range over the list rather
+  than a search; ids beginning with a digit share a `0-9` bucket, and only letters that have
+  speakers are rendered, so the bar is not 26 dead links. `q`, `letter` and `includeInactive`
+  compose, and the pager links carry all three so paging never widens a filter. An unknown
+  `letter` is ignored rather than filtering to an empty catalog, and an out-of-range `page`
+  clamps to the nearest real page. The heading reports the *filtered* count against the whole
+  catalog (`5 / 59`), not the rows on screen, with a `page X of Y` caption for the pager.
+  Because the table is bounded, the bulk toolbar is labelled `· on this page` whenever there
+  is more than one page: Select-all/Deselect-all reach the rendered rows, and the label says
+  so rather than implying a bulk action reaches past the pager.
 - `/ui/speakers/{id}`: one speaker's enrollment provenance — identity, per-model profile
   status, the recordings used, the enrollment settings (stored vs current, key-by-key
   diff), enrollment runs and skipped recordings. 404 for unknown id; inactive speakers render
