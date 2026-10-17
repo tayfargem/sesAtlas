@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.117.1] - 2026-10-18
+
+- docs: Mark Phase 2.5 delivered; plan's open-task list is now empty. Phase 2.5 (import staging) shipped as 0.117.0. All remaining phases are delivered, declined with reasoning, or folded into the TODO item. No open checkboxes remain in the plan.
+
 ## [0.117.0] - 2026-10-18
 
 - feat: Import a recording as a new speaker from the Enrol screen. The import panel now also lives on the Enrol screen, carrying a required speaker id so the staged file lands under a speaker subfolder that enrolment can read. audio_import gains import_item_name (a single safe path segment, Unicode-preserving, traversal-proof) and an item parameter on stage_upload/fetch_url/_commit/_unique_path; the UI validates the id before any bytes are written or fetched and renders the new speaker folder ready to enrol. i18n gains the speaker-id label/hint and the missing-speaker error. 147 import/UI tests pass; ruff and mypy clean.
