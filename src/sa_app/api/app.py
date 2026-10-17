@@ -55,6 +55,19 @@ logger = logging.getLogger("sa_app.api")
 # they must be short, plain ASCII without control characters (log forging).
 _REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
+# Paths the bearer middleware always leaves public. The server-rendered operator
+# UI is opened in a browser, which cannot attach an ``Authorization`` header to a
+# navigation or a form post, so the UI screens and their asset mount are exempt
+# from the bearer check: with ``api.auth_required`` on, the UI remains usable and
+# depends on the network boundary for access control (see
+# ``docs/operations/known-limitations.md``). The ``/v1/*`` JSON API stays
+# token-protected. ``/`` only redirects into ``/ui/workspace``.
+_PUBLIC_PATHS = frozenset({"/health", "/ready", "/openapi.json", "/docs"})
+
+
+def _is_public_path(path: str) -> bool:
+    return path in _PUBLIC_PATHS or path == "/" or path == "/ui" or path.startswith("/ui/")
+
 
 class ServiceState:
     def __init__(self, config: ApplicationConfig):
@@ -213,12 +226,7 @@ def create_app(config: ApplicationConfig | None = None) -> FastAPI:
     # entirely, defeating the hardened profile's stated protection.
     @application.middleware("http")
     async def bearer_auth_middleware(request: Request, call_next):
-        if not state.config.api.auth_required or request.url.path in {
-            "/health",
-            "/ready",
-            "/openapi.json",
-            "/docs",
-        }:
+        if not state.config.api.auth_required or _is_public_path(request.url.path):
             return await call_next(request)
         expected_check = state.config.api
         supplied = bearer_from_authorization(request.headers.get("Authorization", ""))

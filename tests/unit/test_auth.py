@@ -65,8 +65,33 @@ def test_failed_auth_is_rate_limited(demo_config, monkeypatch):
     )
     with TestClient(create_app(demo_config)) as client:
         statuses = [
-            client.get("/ui/workspace", headers={"Authorization": "Bearer wrong"}).status_code
+            client.get("/v1/jobs/active", headers={"Authorization": "Bearer wrong"}).status_code
             for _ in range(5)
         ]
 
     assert statuses == [401, 401, 401, 429, 429]
+
+
+def test_bearer_auth_exempts_the_browser_ui_and_keeps_the_api_protected(demo_config, monkeypatch):
+    """The server-rendered UI is opened in a browser, which cannot send an
+    Authorization header; only the JSON API is token-protected. This is the
+    documented UI auth model (trusted network boundary), not an accident."""
+    from fastapi.testclient import TestClient
+
+    from sa_app.api.app import create_app
+
+    monkeypatch.setenv("SESATLAS_TEST_TOKEN", "secret-value")
+    demo_config = updated(
+        demo_config, api={"auth_required": True, "auth_token_env": "SESATLAS_TEST_TOKEN"}
+    )
+    with TestClient(create_app(demo_config)) as client:
+        assert client.get("/", follow_redirects=False).status_code in (307, 303)
+        assert client.get("/ui/workspace").status_code == 200
+        assert client.get("/ui/assets/app.css").status_code == 200
+        assert client.get("/v1/jobs/active").status_code == 401
+        assert (
+            client.get(
+                "/v1/jobs/active", headers={"Authorization": "Bearer secret-value"}
+            ).status_code
+            == 200
+        )
