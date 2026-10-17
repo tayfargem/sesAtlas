@@ -313,7 +313,7 @@ speaker_management:
 current search backend (hence the same `search.metric` scale); scores are raw similarities,
 not probabilities while calibration is off.
 
-`dedup_metric` is a deprecated no-op and is withheld from the advanced settings form. The
+`dedup_metric` is a deprecated no-op and is withheld from the settings form. The
 duplicate scan always scores with `search.metric`, because the two thresholds are single
 values rather than per-metric profiles: scoring them on another metric's scale would
 compare `0.95` against the wrong score distribution. The key stays in the schema so saved

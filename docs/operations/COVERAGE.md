@@ -1,6 +1,6 @@
 # Test Coverage Report
 
-Generated: 2026-10-17 13:55 (local) — line coverage, worst first within each group.
+Generated: 2026-10-17 15:18 (local) — line coverage, worst first within each group.
 Branch-aware total: 85.3%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
