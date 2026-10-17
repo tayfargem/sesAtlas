@@ -1,7 +1,8 @@
 # Multi-job scheduling and catalog-mutation gating – implementation plan
 
 > [!NOTE]
-> Delivered in 0.102.0. The shipped behaviour is documented in
+> Delivered in 0.102.0; the Phase 2 expansion below shipped as the 0.107.0–0.111.1
+> series (merged into the local series as 0.111.2). The shipped behaviour is documented in
 > [../interface/api-and-ui.md](../interface/api-and-ui.md) (jobs, endpoints, error codes),
 > [../architecture/architecture.md](../architecture/architecture.md) and
 > [../operations/known-limitations.md](../operations/known-limitations.md); this file is
@@ -156,18 +157,6 @@ parameter on the body-less mutation endpoints (delete, purge, rebuild, restore, 
 
 ### Incremental delivery plan
 
-1. **Part 1**: Plan documentation, configuration (`api.max_writer_jobs`, `api.intra_job_workers`,
-   `enrollment.workers`), `JobManager` multi-writer capacity + `submit` executor, and
-   `CatalogGate` multi-writer support.
-2. **Part 2**: UI multi-job live rendering (`/ui/jobs`, `/ui/enroll`, `/ui/analyze`) and
-   concurrency settings in `/ui/settings`.
-3. **Part 3**: Thread-local `SileroVoiceActivityDetector` and pooled `SherpaOnnxDiarizer` with
-   CUDA execution provider support.
-4. **Part 4**: True variable-length CUDA batching for `CampPlusEmbedder`, `EcapaEmbedder`,
-   `RedimNet2Embedder`, `Emotion2VecEmotionAnalyzer.predict_batch`, and `FaissSearchBackend`
-   GPU index transfer.
-5. **Part 5**: Intra-job parallel processing across `EnrollmentService`, `enroll_batch`,
-   `enroll_owner_batch`, `analyze_gsm_folder`, `run_analysis_batch`, and `run_benchmark`.
-6. **Part 6**: Deterministic unit/integration tests for multi-job concurrency, intra-job
-   parallelism, and CUDA batching, plus documentation and coverage verification.
+All six parts shipped, in order, as the 0.107.0–0.111.1 series on `origin/dev`
+(merged into the local series as 0.111.2).
 
