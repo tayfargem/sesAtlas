@@ -292,6 +292,25 @@ def test_the_metric_select_is_not_offered_to_operations_that_ignore_it(
     assert offered == {"verify", "process"}
 
 
+def test_the_metric_select_names_the_metric_instead_of_offering_automatic(
+    demo_config, source_id
+) -> None:
+    """The form must show the metric a run will really score with.
+
+    An "automatic" choice only resolves back to ``search.metric`` at submit time,
+    so it hides which metric the resulting score is on while offering a fifth
+    option that is not one. Every option is preselected from the configured
+    pipeline metric instead.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get(f"/ui/analyze?source={source_id}").text
+
+    _, body = _region_for(page, "analysis-metric")
+    values = re.findall(r'<option value="([^"]*)"', body)
+    assert values == ["cosine", "l2", "hamming", "hybrid"]
+    assert f'<option value="{demo_config.search.metric}" selected>' in body
+
+
 def test_verification_offers_enrolled_speakers_instead_of_a_free_text_id(
     demo_config, source_id
 ) -> None:

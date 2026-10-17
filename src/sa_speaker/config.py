@@ -443,6 +443,11 @@ class SpeakerManagementConfig(StrictModel):
         le=1,
         description="Pairs at/above this similarity are shown as merge suggestions",
     )
+    # Deprecated no-op: the duplicate scan always scores with ``search.metric``.
+    # The thresholds above are single numbers rather than per-metric profiles, so
+    # scoring them on a different metric's scale silently compares 0.95 against
+    # the wrong distribution. The key stays in the schema so saved configurations
+    # (profiles, .gui-local.json, --set overrides) keep loading.
     dedup_metric: Literal["auto", "cosine", "l2", "hamming", "hybrid"] = "auto"
     dedup_top_k: int = Field(20, ge=1)
 
@@ -452,6 +457,27 @@ class SpeakerManagementConfig(StrictModel):
             raise ValueError(
                 "speaker_management.suggestion_score_threshold cannot exceed "
                 "duplicate_score_threshold"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def warn_ignored_dedup_metric(self) -> "SpeakerManagementConfig":
+        """Load-time warning for the dedup metric override (dead control).
+
+        ``duplicate_score_threshold`` and ``suggestion_score_threshold`` are
+        single values, not per-metric profiles like
+        ``identification.metric_profiles``. Scoring the duplicate scan on a
+        metric other than the one the thresholds were tuned against compares
+        them against the wrong score distribution, so the override is ignored
+        and the scan follows ``search.metric``.
+        """
+        if self.dedup_metric != "auto":
+            warnings.warn(
+                "speaker_management.dedup_metric is ignored: the duplicate scan "
+                "always scores with search.metric, because duplicate_score_threshold "
+                "and suggestion_score_threshold are single values rather than "
+                "per-metric profiles. Change search.metric instead.",
+                stacklevel=2,
             )
         return self
 

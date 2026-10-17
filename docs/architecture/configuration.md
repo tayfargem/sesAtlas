@@ -1,6 +1,6 @@
 # Configuration Profiles (shipped yaml layout)
 
-Status verified: 0.111.2 working tree (2026-10-17)
+Status verified: 0.111.8 working tree (2026-10-17)
 
 > **Shipped files:** `config/base.yaml` (full schema), `config/application-docker.yaml`
 > (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`),
@@ -285,6 +285,16 @@ on the default pipeline. Tuning a non-cosine pipeline means tuning (or threshold
 that metric's profile; `scripts/calibrate_threshold.py` writes the profile of the metric
 it measures. `min_top1_top2_margin` follows the same precedence.
 
+Because the effective bar differs per metric, a raw similarity is not comparable across
+runs that used different metrics, and a score alone does not say whether a match was
+close to the bar. Identification results therefore carry the applied threshold
+(`SpeakerResult.threshold`), and the analyze form names the metric a run will score with
+instead of offering an "automatic" choice that would only resolve back to the same value.
+
+A match at 0.84 therefore says nothing on its own: under cosine the bar is 0.7 and the
+match is clear, while under the default hybrid the bar is 0.82 and 0.84 clears it by
+0.02. Confirm the metric and threshold on the result before treating a score as a match.
+
 ## Duplicate speaker detection and merge settings
 
 The thresholds of the "Find duplicates…" tool on the Library → Catalog tab live in the
@@ -295,13 +305,20 @@ speaker_management:
   dedup_enabled: true              # enable/disable duplicate detection
   duplicate_score_threshold: 0.95   # pairs above this are an auto-merge group (0–1)
   suggestion_score_threshold: 0.80  # between this and the duplicate threshold: manual suggestion (0–1)
-  dedup_metric: auto               # auto | cosine | l2 | hamming | hybrid
+  dedup_metric: auto               # deprecated, ignored: the scan always uses search.metric
   dedup_top_k: 20                  # nearest candidates scanned per person
 ```
 
 `duplicate_score_threshold` must be at least `suggestion_score_threshold`. The scan uses the
 current search backend (hence the same `search.metric` scale); scores are raw similarities,
 not probabilities while calibration is off.
+
+`dedup_metric` is a deprecated no-op and is withheld from the advanced settings form. The
+duplicate scan always scores with `search.metric`, because the two thresholds are single
+values rather than per-metric profiles: scoring them on another metric's scale would
+compare `0.95` against the wrong score distribution. The key stays in the schema so saved
+configurations keep loading, and a load-time warning names `search.metric` as the control to
+change instead.
 
 ## Decision records (config design)
 

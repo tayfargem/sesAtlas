@@ -118,6 +118,7 @@ class SpeakerIdentifier:
             candidate_pool_size=(candidates[0].candidate_pool_size if candidates else 0),
             reference_evidence=(candidates[0].reference_evidence if candidates else None),
             centroid_evidence=(candidates[0].centroid_evidence if candidates else None),
+            threshold=profile.similarity_threshold,
         )
         decision_ms = (perf_counter() - decision_start) * 1000
         return result, search_ms, decision_ms

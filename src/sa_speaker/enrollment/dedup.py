@@ -69,8 +69,6 @@ def detect_duplicates(
     references: Sequence[SpeakerReference],
     search: SpeakerSearchBackend,
     config: SpeakerManagementConfig,
-    *,
-    metric: str | None = None,
 ) -> tuple[list[DuplicateCluster], list[DuplicatePair]]:
     """Return (auto-merge clusters, manual-merge suggestions).
 
@@ -79,6 +77,10 @@ def detect_duplicates(
     with ``max``. Clusters are connected components of pairs scoring at or
     above ``config.duplicate_score_threshold``; suggestions are pairs between
     ``config.suggestion_score_threshold`` and the duplicate threshold.
+
+    The scan always scores with the backend's own ``search.metric``: the two
+    thresholds are single values rather than per-metric profiles, so another
+    metric's score scale would compare them against the wrong distribution.
     """
     reference_counts = {profile.speaker_id: int(profile.reference_count) for profile in profiles}
     refs_by_speaker: dict[str, list[SpeakerReference]] = {}
@@ -89,9 +91,7 @@ def detect_duplicates(
         if actual > reference_counts.get(profile.speaker_id, 0):
             reference_counts[profile.speaker_id] = actual
 
-    selected_metric = str(metric or config.dedup_metric)
-    if selected_metric == "auto":
-        selected_metric = search.config.metric
+    selected_metric = search.config.metric
     edges: dict[tuple[str, str], float] = {}
     for profile in profiles:
         if not refs_by_speaker.get(profile.speaker_id):

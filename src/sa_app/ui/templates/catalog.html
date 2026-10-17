@@ -140,8 +140,8 @@
       The score filter really removes rows rather than merely unticking them, which is
       what lets select-all and deselect-all mean "within what I am looking at". It is a
       GET form so it never submits a merge, and it sits outside the merge form because
-      HTML forbids nesting one form in another. "auto" is the duplicate threshold: the
-      matches the detector itself would auto-merge, with the weaker suggestions one
+      HTML forbids nesting one form in another. The reset link returns to the
+      duplicate threshold: the matches the detector itself would auto-merge, with the weaker suggestions one
       click away rather than pre-ticked into an irreversible bulk merge.
     #}
     <div class="duplicate-filter">
@@ -152,7 +152,7 @@
                value="{{ min_score | round(2) }}"
                aria-describedby="duplicate-min-score-hint">
         <button class="button secondary compact-button" type="submit">{{ t('common.apply') }}</button>
-        <a class="button secondary compact-button" href="/ui/catalog?duplicates=1">{{ t('cat.dup.min_score_auto') }}</a>
+        <a class="button secondary compact-button" href="/ui/catalog?duplicates=1">{{ t('cat.dup.min_score_reset') }}</a>
         <small id="duplicate-min-score-hint" class="muted">{{ t('cat.dup.min_score_hint') }}</small>
       </form>
       {% if matches %}
@@ -209,7 +209,7 @@
       {# The report found matches but the filter is above all of them: say so and
          offer the way back, rather than claiming the catalog is clean. #}
       <p class="muted catalog-note">{{ t('cat.dup.no_matches_above') }}</p>
-      <p class="muted catalog-note"><a href="/ui/catalog?duplicates=1">{{ t('cat.dup.min_score_auto') }}</a></p>
+      <p class="muted catalog-note"><a href="/ui/catalog?duplicates=1">{{ t('cat.dup.min_score_reset') }}</a></p>
     {% else %}
       <p class="muted catalog-note">{{ t('cat.dup.no_duplicates') }}</p>
     {% endif %}

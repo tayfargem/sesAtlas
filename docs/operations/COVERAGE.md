@@ -1,6 +1,6 @@
 # Test Coverage Report
 
-Generated: 2026-10-17 09:23 (local) — line coverage, worst first within each group.
+Generated: 2026-10-17 09:40 (local) — line coverage, worst first within each group.
 Branch-aware total: 85.2%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
@@ -12,7 +12,7 @@ Overall line coverage per package:
 | sa_app | 6443 | 7502 | 85.9% |
 | sa_emotion | 284 | 330 | 86.1% |
 | sa_stt | 171 | 195 | 87.7% |
-| sa_speaker | 3511 | 3901 | 90.0% |
+| sa_speaker | 3515 | 3905 | 90.0% |
 | sa_core | 710 | 772 | 92.0% |
 | sa_tts | 164 | 170 | 96.5% |
 
@@ -189,7 +189,7 @@ Overall line coverage per package:
 | enrollment/gsm.py | 276 | 301 | 91.7% |
 | enrollment/centroids.py | 52 | 55 | 94.5% |
 | enrollment/coherence.py | 79 | 80 | 98.8% |
-| enrollment/dedup.py | 96 | 97 | 99.0% |
+| enrollment/dedup.py | 94 | 95 | 98.9% |
 | enrollment/__init__.py | 6 | 6 | 100.0% |
 | enrollment/run_recorder.py | 20 | 20 | 100.0% |
 
@@ -203,18 +203,18 @@ Overall line coverage per package:
 | search/faiss_search.py | 289 | 307 | 94.1% |
 | search/__init__.py | 2 | 2 | 100.0% |
 
-### sa_speaker — 94.9%
+### sa_speaker — 95.0%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | speaker_engine.py | 224 | 258 | 86.8% |
 | cohort.py | 18 | 19 | 94.7% |
 | matching.py | 151 | 159 | 95.0% |
-| config.py | 235 | 245 | 95.9% |
+| config.py | 240 | 250 | 96.0% |
 | identification.py | 58 | 59 | 98.3% |
 | __init__.py | 12 | 12 | 100.0% |
 | calibration.py | 47 | 47 | 100.0% |
-| types.py | 265 | 265 | 100.0% |
+| types.py | 266 | 266 | 100.0% |
 
 ### persistence — 95.5%
 

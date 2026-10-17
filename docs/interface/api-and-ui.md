@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.111.2 working tree (2026-10-17)
+Status verified: 0.111.8 working tree (2026-10-17)
 
 ## Persistent background jobs
 
@@ -166,7 +166,10 @@ it has no place in the source-centric analysis form.
   **Fields appear only where the operation reads them**: `metric` is read by `verify` and
   `process`, `speaker_id` only by `verify`, and `identify` evaluates all four metrics
   (`identify_metrics`); the authoritative map is `ANALYSIS_OPERATION_FIELDS` in
-  `sa_app.api.analysis`. `speaker_id` is a `<select>` of catalog speakers that have a profile
+  `sa_app.api.analysis`. Every option is preselected from the stored job or the configured
+  `search.metric`, so the form names the metric the run will actually score with (an
+  "automatic" choice would only resolve back to the same value at submit time and hide
+  which metric the resulting score is on). `speaker_id` is a `<select>` of catalog speakers that have a profile
   for the active model. Hidden fields are dropped from the posting (`operation_reads_field`)
   so a stale value is never written to the job record. The file picker is capped at
   `AUDIO_CHOICE_LIMIT` (1000) options and reports the source total.
@@ -207,8 +210,8 @@ it has no place in the source-centric analysis form.
   threshold. Each row can play both sides' references from their original library
   files, seeking to each reference's recorded speech range (only references that
   still name a registered, present file; others say "no linked recording"). The
-  `minScore` GET field really hides weak rows (the
-  Auto value is `duplicate_score_threshold`); Select-all/Deselect-all work on the filtered
+  `minScore` GET field really hides weak rows (omitting it falls back to
+  `duplicate_score_threshold`; the "Back to threshold" link resets to it); Select-all/Deselect-all work on the filtered
   set. Connected rows are grouped; merging keeps the most-referenced speaker (ties by
   alphabetical order) and is irreversible, so it asks for confirmation — as do the
   speaker/reference deletes. "Merge all candidates" merges every group at once.

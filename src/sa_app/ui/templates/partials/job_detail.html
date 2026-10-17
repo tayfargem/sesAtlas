@@ -110,6 +110,9 @@
               <strong>{{ top.get('similarity') | round(4) }}</strong>
               <span class="muted">{{ t('result.gauge.raw') }}</span>
               {% if top.get('metric') %}<span class="muted">· {{ t('result.gauge.metric') }} {{ top.get('metric') }}</span>{% endif %}
+              {# The threshold that produced the decision, so a score can be read
+                 against the bar it was judged by rather than guessed at. #}
+              {% if top.get('threshold') is not none %}<span class="muted">· {{ t('result.gauge.threshold') }} {{ top.get('threshold') | round(4) }}</span>{% endif %}
             </p>
             <p class="identity-decision identity-decision--{{ (top.get('decision') or '') | lower }}">
               {{ top.get('decision') or '—' }}

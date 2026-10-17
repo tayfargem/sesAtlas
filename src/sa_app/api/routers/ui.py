@@ -1939,6 +1939,10 @@ def _analyze_page(
             "analysis_operation": operation,
             "analysis_operations": _ANALYSIS_OPERATIONS,
             "analysis_speakers": _verifiable_speakers(request),
+            # The effective pipeline metric, so the form preselects the metric a
+            # run will actually score with instead of offering an opaque
+            # "Automatic" that resolves to this value at submit time.
+            "analysis_metric": state.config.search.metric,
             # The stored configuration of the job named by ``?edit=``, so the
             # form opens with the file and parameters the previous run used.
             "analysis_prefill": prefill,
