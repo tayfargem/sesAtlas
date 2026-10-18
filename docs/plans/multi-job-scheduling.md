@@ -112,8 +112,13 @@ parameter on the body-less mutation endpoints (delete, purge, rebuild, restore, 
 - Dividing `detect_thread_budget` per child: with concurrency allowed by design, native
   libraries may oversubscribe cores; the OS scheduler degrades gracefully. Documented as a
   known tradeoff instead.
-- A persistent `queued` job state: when the pool is saturated, accepted jobs wait inside
-  `run_inference` and report `running` at 0 items.
+- Persistent `queued` job state: when the pool is saturated, accepted jobs wait inside
+  `run_inference` and report `running` at 0 items. **Implemented in 0.118.0** — JobHandle
+  gained `mark_queued()`/`mark_running()` and a first-class `queued` state; the warm-child
+  pool flips a job to `queued` while it blocks on a saturated permit (checking for
+  cancellation every 250 ms) and back to `running` once a worker is acquired;
+  `run_inference` passes its handle through `execute_request`. pause/resume/stop handle
+  the queued state. UI shows `strip.queued` with a stop control.
 
 ## Verification
 

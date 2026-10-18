@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.118.1] - 2026-10-18
+
+- docs: Record the queued-state implementation in the multi-job plan. The 'Not in scope' item 'Persistent queued job state' is now implemented (0.118.0). Moved to a 'Delivered since' note in the plan's Not-in-scope section.
+
 ## [0.118.0] - 2026-10-18
 
 - feat: Show a queued state while a job waits for a warm worker. JobHandle gains mark_queued()/mark_running() and 'queued' becomes a first-class state. The warm-child pool flips a job to queued while it blocks on a saturated permit (checking for cancellation every 250 ms so a stop is not stranded), and back to running once a worker is acquired. run_inference passes its handle through execute_request so one-shot jobs report queued instead of 'running at 0 items'. pause()/resume()/stop() handle the queued state (a pause arriving while queued takes effect when the worker is acquired). UI: strip.queued i18n key and job_strip/job_detail templates render the queued state with a stop control. known-limitations.md updated.
