@@ -52,9 +52,11 @@ earlier checks lives in git.
 - `JobManager` runs multiple concurrent slots with a persistent `JobStore`: one catalog
   writer (benchmark or enrollment) plus up to `api.max_concurrent_jobs` shared one-shot jobs
   (analysis, TTS, STT), each with progress, pause/resume, cancel and terminal error/result
-  snapshots. Catalog mutations are gated against the writer (pause → mutate → resume for an
-  accepted-risk benchmark, fail-fast for enrollment). UI jobs start with `BackgroundTasks`;
-  there is no external queue, no post-restart worker claim mechanism and no distributed lock.
+  snapshots. A shared job that is accepted but waiting for a warm child reports ``queued``
+  instead of ``running`` until a worker is acquired (0.117.3). Catalog mutations are gated
+  against the writer (pause → mutate → resume for an accepted-risk benchmark, fail-fast for
+  enrollment). UI jobs start with `BackgroundTasks`; there is no external queue, no
+  post-restart worker claim mechanism and no distributed lock.
   Heavy JSON API jobs still run as synchronous requests. Execution parallelism is bounded by
   the warm-child pool (`api.inference_workers`); native thread budgets are not divided per
   child, so a saturated pool can oversubscribe the CPU budget (documented tradeoff).

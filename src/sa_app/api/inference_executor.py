@@ -47,6 +47,7 @@ from typing import Any
 
 import sa_app
 import sa_core.exceptions
+from sa_app.api.jobs import JobCancelledError
 from sa_app.config.assembly import ApplicationConfig
 from sa_app.orchestration.services import ApplicationServices
 from sa_app.resources import child_thread_env
@@ -91,7 +92,9 @@ class InferenceExecutor(ABC):
     """Runs one analysis request and returns a JSON-safe response payload."""
 
     @abstractmethod
-    def run(self, request: InferenceRequest, *, config: ApplicationConfig) -> dict[str, Any]: ...
+    def run(
+        self, request: InferenceRequest, *, config: ApplicationConfig, handle: Any = None
+    ) -> dict[str, Any]: ...
 
 
 # Known domain errors the worker can report; anything else is treated as a crash
@@ -388,6 +391,7 @@ class _WorkerPool:
         command: tuple[str, ...],
         fingerprint: str,
         spawn: Callable[[], _WarmWorker],
+        handle: Any = None,
     ) -> _WarmWorker | None:
         """Check out one warm child for a single request.
 
@@ -395,8 +399,20 @@ class _WorkerPool:
         worker matches the command and config fingerprint; a spawned child
         that is already dead gets one replacement, then the caller is told the
         worker kept dying. The caller must pair this with :meth:`release`.
+
+        ``handle``, when given, is flipped to ``queued`` while this call blocks
+        on the permit and back to ``running`` once a worker has been acquired,
+        so a saturated pool is visible to the operator instead of masquerading
+        as a running job at zero items.
         """
-        self._permits.acquire()
+        if handle is not None:
+            with contextlib.suppress(Exception):
+                handle.mark_queued()
+        # Wait for a permit, checking for cancellation every quarter second so
+        # a stop issued while queued is not stranded behind a saturated pool.
+        while not self._permits.acquire(timeout=0.25):
+            if handle is not None and getattr(handle, "cancelled", False):
+                raise JobCancelledError("Job was stopped while queued")
         try:
             for _ in range(2):
                 with _pool_lock:
@@ -410,6 +426,9 @@ class _WorkerPool:
                 if worker.retired or not worker.alive:
                     worker.shutdown()
                     continue
+                if handle is not None:
+                    with contextlib.suppress(Exception):
+                        handle.mark_running()
                 return worker
             return None
         except BaseException:
@@ -443,6 +462,7 @@ def _warm_run(
     worker_command: list[str],
     idle_seconds: float,
     max_workers: int,
+    handle: Any = None,
 ) -> dict[str, Any]:
     """Serve one request through the process-wide warm-child pool, recycling
     workers when the command, the config, or the idle budget demands it."""
@@ -455,7 +475,9 @@ def _warm_run(
                 _pool.shutdown()
             _pool = _WorkerPool(max_workers, idle_seconds)
         pool = _pool
-    worker = pool.acquire(command, fingerprint, lambda: _WarmWorker(worker_command, config))
+    worker = pool.acquire(
+        command, fingerprint, lambda: _WarmWorker(worker_command, config), handle=handle
+    )
     if worker is None:
         raise InferenceCrashError(
             f"Inference worker kept dying before serving {request.operation} "
@@ -497,7 +519,9 @@ class SubprocessExecutor(InferenceExecutor):
             worker_command = [self._python, "-m", "sa_app.api.inference_worker"]
         self._worker_command = list(worker_command)
 
-    def run(self, request: InferenceRequest, *, config: ApplicationConfig) -> dict[str, Any]:
+    def run(
+        self, request: InferenceRequest, *, config: ApplicationConfig, handle: Any = None
+    ) -> dict[str, Any]:
         return _warm_run(
             request,
             config=config,
@@ -505,6 +529,7 @@ class SubprocessExecutor(InferenceExecutor):
             worker_command=self._worker_command,
             idle_seconds=self.idle_seconds,
             max_workers=self.max_workers,
+            handle=handle,
         )
 
     def _child_env(self, config: ApplicationConfig) -> dict[str, str]:
@@ -517,7 +542,9 @@ class InlineExecutor(InferenceExecutor):
     def __init__(self, services: Callable[[], ApplicationServices]) -> None:
         self._services = services
 
-    def run(self, request: InferenceRequest, *, config: ApplicationConfig) -> dict[str, Any]:
+    def run(
+        self, request: InferenceRequest, *, config: ApplicationConfig, handle: Any = None
+    ) -> dict[str, Any]:
         runtime = self._services()
         return run_operation(
             request.operation,

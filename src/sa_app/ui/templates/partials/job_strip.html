@@ -2,7 +2,7 @@
   {% if active_job and active_job.get('active', True) %}
     <span class="job-dot" aria-hidden="true"></span>
     <strong>{{ t('strip.job') }} · {{ active_job.get('kind', '—') }}</strong>
-    <span>{{ active_job.get('currentFile') or active_job.get('phase') or t('strip.running') }}</span>
+    <span>{{ active_job.get('currentFile') or active_job.get('phase') or (t('strip.queued') if active_job.get('state') == 'queued' else t('strip.running')) }}</span>
     {% if active_job.get('total') %}
       <span>{{ active_job.get('done', 0) }} / {{ active_job.get('total') }}</span>
     {% endif %}

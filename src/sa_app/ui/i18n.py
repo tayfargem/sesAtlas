@@ -1382,6 +1382,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "strip.active_count": {"tr": "{count} iş", "en": "{count} jobs"},
     "strip.job": {"tr": "İş", "en": "Job"},
     "strip.running": {"tr": "Çalışıyor", "en": "Running"},
+    "strip.queued": {"tr": "Sırada", "en": "Queued"},
 
     # --- shared job card ---------------------------------------------------
     "job.progress": {"tr": "İş ilerlemesi", "en": "Job progress"},

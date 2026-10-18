@@ -356,11 +356,11 @@
       <p class="muted"><a href="/ui/jobs?job={{ job.get('jobId') }}#job-panel">{{ t('job.refresh') }}</a></p>
     {% endif %}
   </div>
-  {% if job.get('controllable') and job.get('state') in ['running', 'paused'] %}
+  {% if job.get('controllable') and job.get('state') in ['queued', 'running', 'paused'] %}
     <div class="button-row">
       {% if job.get('state') == 'running' %}
         <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/pause"><button class="button secondary" type="submit">{{ t('job.pause') }}</button></form>
-      {% else %}
+      {% elif job.get('state') == 'paused' %}
         <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/resume"><button class="button secondary" type="submit">{{ t('job.resume') }}</button></form>
       {% endif %}
       <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/stop"><button class="button danger" type="submit">{{ t('job.stop') }}</button></form>

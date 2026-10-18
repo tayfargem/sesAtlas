@@ -191,10 +191,38 @@ class JobHandle:
             self.last_tick = time.monotonic()
         self._persist()
 
+    def mark_queued(self) -> None:
+        """Mark the job as waiting for an inference worker (pool saturated).
+
+        Called by the warm-worker pool while it blocks on a permit. The job
+        reports ``queued`` instead of ``running`` so the operator can tell the
+        difference between "executing" and "waiting for a slot".
+        """
+        with self._lock:
+            if self.state == "running":
+                self.state = "queued"
+                self.last_tick = time.monotonic()
+        self._persist()
+
+    def mark_running(self) -> None:
+        """Transition out of the queued state once a worker has been acquired."""
+        with self._lock:
+            if self.state == "queued":
+                self.state = "running"
+                self.last_tick = time.monotonic()
+            # A pause that arrived while queued takes effect now.
+            if self.paused and self.state == "running":
+                self.state = "paused"
+        self._persist()
+
     def pause(self) -> None:
         with self._condition:
             if self.state == "running":
                 self.state = "paused"
+                self.paused = True
+            elif self.state == "queued":
+                # Cannot pause a job that has not started; remember the request
+                # so it takes effect the moment a worker is acquired.
                 self.paused = True
             self.last_tick = time.monotonic()
             self._condition.notify_all()
@@ -204,6 +232,8 @@ class JobHandle:
         with self._condition:
             if self.state == "paused":
                 self.state = "running"
+                self.paused = False
+            elif self.state == "queued":
                 self.paused = False
             self.last_tick = time.monotonic()
             self._condition.notify_all()
