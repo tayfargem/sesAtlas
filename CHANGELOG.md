@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.118.3] - 2026-10-19
+
+- docs: Document the executor-routing and queued-state changes. api-and-ui.md, architecture.md and known-limitations.md now name exactly which enrollment surfaces still run in-process (the writer jobs plus streaming) and that /v1/enrollment, /v1/process/enroll and /v1/enrollment/gsm-analyze are isolated in the child; the /v1/jobs/active state set and job-strip description include the queued state (0.118.0); the Enrol screen's import panel is documented. Stamps refreshed.
+
 ## [0.118.2] - 2026-10-19
 
 - docs: Close the residual Round-2 documentation review findings. Re-verified faiss-index-recovery.md against the 0.118.1 tree (content current: 4-file + .json sidecar, scoring_version=3) and bumped its stale 0.91.1 stamp. Corrected the api.max_concurrent_jobs default (5 -> 8) in the multi-job plan to match source and configuration.md. Documented embedding.segment_aggregation in configuration.md and corrected the concurrency-snippet range comments (max_concurrent_jobs and inference_workers have no upper bound; max_writer_jobs and intra_job_workers are 1-32 per source). Rewrote docs/plans/check to keep only the three now-closed residual items with a fix log.
