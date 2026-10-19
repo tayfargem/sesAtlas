@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.118.5] - 2026-10-19
+
+- docs: Drop the retired refinement plan from the plans index. refinement-gui-dedup.md was deleted on delivery; the README table still linked to it. Moved it to the retired-plans sentence.
+
 ## [0.118.4] - 2026-10-19
 
 - docs: Retire the closed Round-2 review record; tidy the plans TODO and index. Removed the delivered GUI/refinement item from TODO.md and added the two-speaker plan's C4 stage-cache item plus the default-embedding-model comparison, which the plan says are tracked in TODO but were missing; enumerated the still-in-process enrollment writer jobs. Deleted docs/plans/check, whose three residual findings were all fixed (Fix log in 0.118.2).
