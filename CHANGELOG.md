@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.118.4] - 2026-10-19
+
+- docs: Retire the closed Round-2 review record; tidy the plans TODO and index. Removed the delivered GUI/refinement item from TODO.md and added the two-speaker plan's C4 stage-cache item plus the default-embedding-model comparison, which the plan says are tracked in TODO but were missing; enumerated the still-in-process enrollment writer jobs. Deleted docs/plans/check, whose three residual findings were all fixed (Fix log in 0.118.2).
+
 ## [0.118.3] - 2026-10-19
 
 - docs: Document the executor-routing and queued-state changes. api-and-ui.md, architecture.md and known-limitations.md now name exactly which enrollment surfaces still run in-process (the writer jobs plus streaming) and that /v1/enrollment, /v1/process/enroll and /v1/enrollment/gsm-analyze are isolated in the child; the /v1/jobs/active state set and job-strip description include the queued state (0.118.0); the Enrol screen's import panel is documented. Stamps refreshed.
