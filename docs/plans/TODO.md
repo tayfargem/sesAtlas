@@ -10,20 +10,24 @@ security sections are recorded in `docs/operations/known-limitations.md` and
 ## Maintenance
 
 - [ ] Route the remaining enrollment surfaces through the inference executor (Option B,
-      whole operation in the child): `/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll`,
-      `/v1/stream` and the WS emotion branch. `/v1/enrollment` (0.116.16),
-      `/v1/process/enroll` (0.117.4) and `/v1/enrollment/gsm-analyze` (0.117.6) are done.
-      `gsm-enroll` is a writer job with progress and needs progress hand-back; the
-      streaming surfaces need a channel-mode protocol extension.
-- [ ] Execute the GUI/implementation refinement plan — delivered through 0.117.1;
-      the plan file is retired (its declined decisions and extraction rules now live in
-      `docs/operations/lessons-learned.md`).
+      whole operation in the child): the writer jobs `/v1/enrollment/batch`,
+      `/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll` and
+      `/v1/data-sources/{source_id}/enroll`, plus `/v1/stream` and the WS emotion branch.
+      `/v1/enrollment` (0.116.16), `/v1/process/enroll` (0.117.4) and
+      `/v1/enrollment/gsm-analyze` (0.117.6) are done. The writer jobs need progress hand-back;
+      the streaming surfaces need a channel-mode protocol extension.
+- [ ] Stage cache (two-speaker plan C4): key `identify_metrics`,
+      `detected_speaker_clips`, `diarize`, `embed_query` on `(file sha256, config
+      fingerprint)` so the same file is not re-VADed/re-diarized from scratch; bounded and
+      service-scoped (no global state).
 
 ## Matching quality — needs a labelled validation set
 
 - [ ] Tune the hybrid metric and evidence weights. Gate: a labelled validation corpus
       (paired same/different-speaker trials with ground truth) that is not the benchmark
       manifest, so tuning cannot overfit the reported scores.
+- [ ] Select the default embedding model by comparison (campplus / redimnet2 / ecapa) on
+      the labelled corpus. Gate: the same labelled corpus, covering Turkish / telephony.
 - [ ] Replace the fixed reference/centroid blend with a learned combiner. Gate: the same
       labelled corpus, large enough to fit and hold out a combiner without leaking per-speaker
       identity.
