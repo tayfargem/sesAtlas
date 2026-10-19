@@ -5,9 +5,10 @@ one place, with context. The list of unfinished work is in `docs/plans/TODO.md`;
 of resolved findings lives in git history; the code and module documents are the authority
 for implementation details.
 
-Status verified: 0.116.13 working tree (2026-10-17); the security and data-governance
-section was re-checked for the resolved decision backlog. The per-release history of
-earlier checks lives in git.
+Status verified: 0.118.2 working tree (2026-10-19); the inference-isolation and `JobManager`
+entries were re-checked against the executor-routing and queued-state changes. The security and
+data-governance section was re-checked for the resolved decision backlog. The per-release
+history of earlier checks lives in git.
 
 ## Security and data governance
 
@@ -53,17 +54,19 @@ earlier checks lives in git.
   writer (benchmark or enrollment) plus up to `api.max_concurrent_jobs` shared one-shot jobs
   (analysis, TTS, STT), each with progress, pause/resume, cancel and terminal error/result
   snapshots. A shared job that is accepted but waiting for a warm child reports ``queued``
-  instead of ``running`` until a worker is acquired (0.117.3). Catalog mutations are gated
+  instead of ``running`` until a worker is acquired (0.118.0). Catalog mutations are gated
   against the writer (pause → mutate → resume for an accepted-risk benchmark, fail-fast for
   enrollment). UI jobs start with `BackgroundTasks`; there is no external queue, no
   post-restart worker claim mechanism and no distributed lock.
   Heavy JSON API jobs still run as synchronous requests. Execution parallelism is bounded by
   the warm-child pool (`api.inference_workers`); native thread budgets are not divided per
   child, so a saturated pool can oversubscribe the CPU budget (documented tradeoff).
-- Enrollment is not covered by the subprocess inference isolation: `/v1/enrollment`,
-  `/v1/enrollment/recording`, the GSM enrollment endpoints, the WebSocket emotion branch
+- The enrollment *writer jobs* are not yet covered by the subprocess inference isolation:
+  `/v1/enrollment/batch`, `/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll`,
+  `/v1/data-sources/{source_id}/enroll`, the WebSocket emotion branch
   and the live stream run VAD + embedding in the API process, so a native crash there
-  takes the worker down (the analysis endpoints survive the same crash in a child). The
+  takes the worker down (the analysis endpoints and the single-file `/v1/enrollment`,
+  `/v1/process/enroll` and `/v1/enrollment/gsm-analyze` survive the same crash in a child). The
   residual risk and mitigations are documented in
   [../interface/api-and-ui.md](../interface/api-and-ui.md); routing these routes through
   the executor is tracked in `docs/plans/TODO.md`.

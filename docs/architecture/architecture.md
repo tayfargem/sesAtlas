@@ -1,6 +1,6 @@
 # Architecture and the processing pipeline
 
-Status verified: 0.116.13 working tree (2026-10-17)
+Status verified: 0.118.2 working tree (2026-10-19)
 
 ## Design goal
 
@@ -138,6 +138,8 @@ is preserved.
 
 The analysis endpoints (`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/diarize`,
 `/v1/emotion`, `/v1/transcribe`, `/v1/embed`, `/v1/synthesize` and the data-source `/process`)
+and the single-file enrollment endpoints (`/v1/enrollment`, `/v1/process/enroll`,
+`/v1/enrollment/gsm-analyze`)
 by default do **not** run heavy local model code (native onnxruntime / sherpa-onnx /
 ctranslate2) in the API process. When `api.inference_executor=subprocess`, every analysis request flows like
 this:
@@ -167,19 +169,20 @@ environments that cannot spawn a child process) keeps the historical in-process 
 uses the existing `ServiceState` service tree instead of `create_services`; the two modes
 share the same `run_operation` dispatch, so responses are identical.
 
-Enrollment is a deliberate, tracked exception: `/v1/enrollment`, `/v1/enrollment/recording`,
-`/v1/process/enroll`, the GSM enrollment endpoints, the WebSocket emotion branch and the live
-stream still run VAD + embedding in the API process. Their request shapes (multipart file sets, streaming
-diarization, per-recording persona logic) do not fit the single-file `run_operation`
-dispatch yet, so a native crash on these routes takes the API worker down rather than a
-replaceable child. The residual risk and its mitigations are stated in
+Single-file enrollment is now isolated like analysis: `/v1/enrollment` (0.116.16),
+`/v1/process/enroll` (0.117.4) and `/v1/enrollment/gsm-analyze` (0.117.6) run the whole
+operation — VAD, embedding and (for process-enroll) the analysis re-run — in the child. The
+remaining faces of enrollment are the progress-reporting writer jobs (`/v1/enrollment/batch`,
+`/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll`, `/v1/data-sources/{source_id}/enroll`)
+plus the live `WS /v1/stream` emotion branch; they still run VAD + embedding in the API
+process because they are multi-file jobs that must hand progress back, or a streaming
+channel, whose shapes do not fit the one-shot `run_operation` dispatch yet, so a native
+crash on these routes takes the API worker down rather than a replaceable child. The residual
+risk and its mitigations are stated in
 [../interface/api-and-ui.md](../interface/api-and-ui.md); routing them through the executor
-is tracked in `docs/plans/TODO.md`.
-
-Deliberate scope: enrollment (`/v1/enrollment`, bulk registration) and the live `WS
-/v1/stream` emotion branches stay in-process because they are real-time/small-window jobs;
-tracked. Diarization is the only stage that runs on the whole file without bounds, so it is
-capped with `diarization.max_stream_seconds` (see `docs/engines/diarization.md`).
+is tracked in `docs/plans/TODO.md`. Diarization is the only stage that runs on the whole file
+without bounds, so it is capped with `diarization.max_stream_seconds` (see
+`docs/engines/diarization.md`).
 
 ## Resource budget (threads)
 

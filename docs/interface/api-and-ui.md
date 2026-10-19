@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.116.13 working tree (2026-10-17)
+Status verified: 0.118.2 working tree (2026-10-19)
 
 ## Persistent background jobs
 
@@ -190,7 +190,10 @@ it has no place in the source-centric analysis form.
   `/ui/sources?notice=imported` and the file appears in the imports source. An import never
   starts a run itself — the same form does, so the operation/metric/speaker controls stay
   meaningful. A rejection re-renders the whole page it came from with the error and the panel
-  intact (no region exists to swap for a file that was never staged).
+  intact (no region exists to swap for a file that was never staged). The same panel also
+  sits on `/ui/enroll` (`return_to=enroll`) with a required **speaker id** field
+  (`import_item_name`): the staged file lands under a `{speaker-id}/` subfolder of the
+  imports source so the enrollment run can read it as that speaker's recording.
 - `/ui/tts`: standalone text-to-speech screen (text in, synthetic audio out). A labelled text
   area with a live character count against `tts.max_characters`, an HTMX submit with an
   in-progress state (`#tts-result` region), and the result as a `playbackToken` audio player
@@ -346,7 +349,7 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `POST /v1/benchmarks/run` | Runs the test on the selected dataset with temporary metric/threshold overrides. CSV datasets run every manifest row exactly once (`testRuns`/`warmupRuns` ignored, warmup forced to 0); only `datasetPath=__builtin_smoke__` still reads them (default 0/4). |
 | `GET /v1/jobs` | Durable job records for the history screen, newest first. |
 | `GET /v1/jobs/{jobId}` | One durable job record; the result view reads this. |
-| `GET /v1/jobs/active` | Live snapshot of the primary running job (`{"active":false}` when idle): the catalog writer when one runs, else the newest job. `state` = `running\|paused\|cancelled`, `phase` = `upload`/`enroll`/`analyze` (the counted unit), `controllable` = checkpoints are taken, so pause/stop can take effect; playable records carry `currentAudioUrl`; `jobClass` = `writer`\|`shared`. |
+| `GET /v1/jobs/active` | Live snapshot of the primary running job (`{"active":false}` when idle): the catalog writer when one runs, else the newest job. `state` = `queued\|running\|paused\|cancelled`, `phase` = `upload`/`enroll`/`analyze` (the counted unit), `controllable` = checkpoints are taken, so pause/stop can take effect; playable records carry `currentAudioUrl`; `jobClass` = `writer`\|`shared`. |
 | `GET /v1/jobs/active/all` | Every running job in the same snapshot shape (`{"active":bool,"jobs":[…]}`, writer first). |
 | `GET /v1/audit/decisions` | Newest identity-decision records, newest first (`?limit=`, default 50). Empty when `api.decision_audit` is off. |
 | `POST /v1/jobs/pause` | Keeps a controllable running job waiting at the next checkpoint; 409 when none is busy, the job is not `running`, or it is not controllable. |
@@ -405,7 +408,8 @@ failures do not stop the job. Benchmark runs checkpoint in the progress callback
 analysis jobs can be paused/stopped before the inference starts, and a running inference is
 never cut. The fixed-header job strip polls `GET /v1/jobs/active/all` — 1 s while a job runs,
 5 s when idle, immediate on tab focus — and shows the phase, percentage, elapsed time,
-current file, a linear remaining estimate and a count of the running jobs. While a job is
+current file, a linear remaining estimate and a count of the running jobs. A one-shot job
+waiting for a warm child reports a ``queued`` badge with a stop control (0.118.0). While a job is
 paused its record stays busy; a paused writer still blocks other writers with
 `409 JOB_BUSY`, and one-shot jobs beyond the cap get `429 TOO_MANY_JOBS`.
 
@@ -419,12 +423,16 @@ child is recycled when the configuration changes, after
 `api.inference_worker_idle_seconds` (default 900 s) idle, or when it dies. Environments
 that cannot spawn a child process use `api.inference_executor=inline` with identical
 responses.
-**Residual risk:** enrollment and the live stream are not isolated. `/v1/enrollment`,
-`/v1/enrollment/recording`, `/v1/process/enroll`, the GSM enrollment endpoints, the WebSocket
+**Residual risk:** the enrollment *writer jobs* and the live stream are not isolated.
+`/v1/enrollment/batch`, `/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll`,
+`/v1/data-sources/{source_id}/enroll`, the WebSocket
 emotion branch and `/v1/stream` run VAD + embedding
 in-process, so a native crash (segmentation fault, CUDA abort) during these operations
 takes down the API worker itself instead of a replaceable child — the original
-`ERR_EMPTY_RESPONSE` scenario is still reachable through these routes. Run the service
+`ERR_EMPTY_RESPONSE` scenario is still reachable through these routes. The single-file
+`/v1/enrollment`, `/v1/process/enroll` and `/v1/enrollment/gsm-analyze` were moved into
+the child (0.116.16, 0.117.4, 0.117.6); the remaining writer jobs need progress hand-back
+before they can follow. Run the service
 under a supervisor/container restart policy and treat repeated worker restarts during
 enrollment as a model-runtime failure to investigate, not a transient. Routing these
 endpoints through the executor is tracked in `docs/plans/TODO.md`. Details:
