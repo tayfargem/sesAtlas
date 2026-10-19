@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.118.2] - 2026-10-19
+
+- docs: Close the residual Round-2 documentation review findings. Re-verified faiss-index-recovery.md against the 0.118.1 tree (content current: 4-file + .json sidecar, scoring_version=3) and bumped its stale 0.91.1 stamp. Corrected the api.max_concurrent_jobs default (5 -> 8) in the multi-job plan to match source and configuration.md. Documented embedding.segment_aggregation in configuration.md and corrected the concurrency-snippet range comments (max_concurrent_jobs and inference_workers have no upper bound; max_writer_jobs and intra_job_workers are 1-32 per source). Rewrote docs/plans/check to keep only the three now-closed residual items with a fix log.
+
 ## [0.118.1] - 2026-10-18
 
 - docs: Record the queued-state implementation in the multi-job plan. The 'Not in scope' item 'Persistent queued job state' is now implemented (0.118.0). Moved to a 'Delivered since' note in the plan's Not-in-scope section.

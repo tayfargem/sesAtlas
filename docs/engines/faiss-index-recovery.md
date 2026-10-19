@@ -1,6 +1,6 @@
 # Recovering from a FAISS index mismatch
 
-Status verified: 0.91.1 working tree (2026-10-03)
+Status verified: 0.118.1 working tree (2026-10-19)
 
 ## Symptom
 
