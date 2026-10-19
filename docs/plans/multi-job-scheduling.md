@@ -57,7 +57,7 @@ Two independent constraints replace the single slot:
 Scheduling policy in `JobManager.begin`:
 
 - At most **1 writer** job at a time (`JobBusyError` naming the writer).
-- Up to **`api.max_concurrent_jobs`** shared jobs (default 5); excess raises
+- Up to **`api.max_concurrent_jobs`** shared jobs (default 8); excess raises
   `JobLimitError` → `429 TOO_MANY_JOBS`.
 - Writer + shared may run together (benchmark concurrent with one-shots).
 

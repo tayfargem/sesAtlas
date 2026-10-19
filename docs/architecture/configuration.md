@@ -1,6 +1,6 @@
 # Configuration Profiles (shipped yaml layout)
 
-Status verified: 0.116.13 working tree (2026-10-17)
+Status verified: 0.118.1 working tree (2026-10-19)
 
 > **Shipped files:** `config/base.yaml` (full schema), `config/application-docker.yaml`
 > (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`),
@@ -450,14 +450,15 @@ Concurrency and GPU batching are controlled through `api`, `enrollment`, `embedd
 
 ```yaml
 api:
-  inference_workers: 4       # warm subprocess / thread pool workers (1–8)
-  max_concurrent_jobs: 8     # maximum active shared one-shot jobs (1–32)
-  max_writer_jobs: 4         # maximum concurrent catalog writer jobs (1–16)
-  intra_job_workers: 4       # per-job parallel file/speaker workers (1–16)
+  inference_workers: 4       # warm subprocess / thread pool workers (>=1)
+  max_concurrent_jobs: 8     # maximum active shared one-shot jobs (>=1)
+  max_writer_jobs: 4         # maximum concurrent catalog writer jobs (1–32)
+  intra_job_workers: 4       # per-job parallel file/speaker workers (1–32)
 enrollment:
   workers: 4                 # parallel speaker/file enrollment workers (1–32)
 embedding:
   batch_size: 32             # length-bucketed GPU batch size across CAM++, ECAPA, ReDimNet2
+  segment_aggregation: duration_weighted_centroid   # centroid | duration_weighted_centroid (default)
 emotion:
   batch_size: 16             # Emotion2Vec window batch size
 ```
