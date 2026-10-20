@@ -13,22 +13,14 @@
 {% if unusable_notice %}
   <div class="notice warning" role="status">{{ unusable_notice }}</div>
 {% endif %}
+{% include "partials/edit_context.html" %}
 
-<section class="card narrow-card">
-  <h2>{{ t('enr.pick') }}</h2>
-  <form method="get" action="/ui/analyze" class="stack-form">
-    {# Carried through so picking a source does not drop a deep link's operation. #}
-    <input type="hidden" name="operation" value="{{ analysis_operation }}">
-    <label for="analysis-source">{{ t('enr.source_label') }}</label>
-    <select id="analysis-source" name="source">
-      <option value="">{{ t('enr.pick_placeholder') }}</option>
-      {% for source in sources if source.enabled %}
-        <option value="{{ source.id }}" {% if selected_source and selected_source.id == source.id %}selected{% endif %}>{{ source.name }}</option>
-      {% endfor %}
-    </select>
-    <button class="button primary" type="submit">{{ t('enr.use_source') }}</button>
-  </form>
-</section>
+{% set picker_action = '/ui/analyze' %}
+{% set picker_id = 'analysis-source' %}
+{% include "partials/source_picker.html" %}
+
+{% set import_return_to = 'analyze' %}
+{% include "partials/import_panel.html" %}
 
 {% if selected_source %}
   <section class="card source-context-card">
@@ -48,11 +40,12 @@
       <form method="post" action="/ui/analyze" class="stack-form workflow-form"
             hx-post="/ui/analyze" hx-target="#analysis-job-region" hx-swap="outerHTML">
         <input type="hidden" name="source_id" value="{{ selected_source.id }}">
+        {% set prefill = analysis_prefill %}
         <label for="analysis-file">{{ t('ana.file') }}</label>
         <select id="analysis-file" name="relative_path" data-audio-picker required>
           <option value="">{{ t('ana.pick_file') }}</option>
           {% for file in analysis_files %}
-            <option value="{{ file.relativePath }}" {% if loop.first %}selected{% endif %}>{{ file.relativePath }}{% if file.speakerId %} · {{ file.speakerId }}{% endif %} · {{ file.durationSeconds | record_duration }}</option>
+            <option value="{{ file.relativePath }}" {% if (prefill and file.relativePath == prefill.relative_path) or (loop.first and not (prefill and prefill.relative_path)) %}selected{% endif %}>{{ file.relativePath }}{% if file.speakerId %} · {{ file.speakerId }}{% endif %} · {{ file.durationSeconds | record_duration }}</option>
           {% endfor %}
         </select>
         {# A native select cannot be searched, so a large source is offered in
@@ -81,16 +74,20 @@
         </fieldset>
         {# Only these operations read the metric; identify always evaluates all
            four and emotion/transcribe never score embeddings, so the control is
-           hidden for them rather than left promising an effect. #}
+           hidden for them rather than left promising an effect. Every option is
+           preselected from the stored job or the configured pipeline metric, so
+           the form names the metric the run will really use: an "automatic"
+           choice here would only re-resolve to the same value at submit time and
+           hide which metric the resulting score is on. #}
         <div class="operation-field" data-op="verify process">
           <label for="analysis-metric">{{ t('ana.metric') }}</label>
           <select id="analysis-metric" name="metric">
-            <option value="">{{ t('ana.metric_auto') }}</option>
-            <option value="cosine">Cosine</option>
-            <option value="l2">L2</option>
-            <option value="hamming">Hamming</option>
-            <option value="hybrid">Hybrid</option>
+            {% set selected_metric = prefill.metric if prefill and prefill.metric else analysis_metric %}
+            {% for metric in ['cosine', 'l2', 'hamming', 'hybrid'] %}
+              <option value="{{ metric }}" {% if metric == selected_metric %}selected{% endif %}>{{ metric | capitalize }}</option>
+            {% endfor %}
           </select>
+          <small class="muted">{{ t('ana.metric_hint', metric=selected_metric) }}</small>
         </div>
         {# Verification is the only operation that needs a reference speaker, and
            it can only be run against an enrolled one, so the choice is a select
@@ -100,7 +97,7 @@
           <select id="analysis-speaker" name="speaker_id">
             <option value="">{{ t('ana.verify_speaker_pick') }}</option>
             {% for speaker in analysis_speakers %}
-              <option value="{{ speaker.speakerId }}">{{ speaker.speakerId }} · {{ speaker.displayName }}</option>
+              <option value="{{ speaker.speakerId }}" {% if prefill and prefill.speaker_id == speaker.speakerId %}selected{% endif %}>{{ speaker.speakerId }} · {{ speaker.displayName }}</option>
             {% endfor %}
           </select>
           {% if not analysis_speakers %}

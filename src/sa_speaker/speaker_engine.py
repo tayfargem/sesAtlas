@@ -21,11 +21,12 @@ from typing import Any
 
 import numpy as np
 
-from sa_core.audio import AudioPreprocessor, load_audio
+from sa_core.audio import AudioPreprocessor, load_audio, slice_samples
 from sa_core.diarization import create_diarizer
 from sa_core.diarization.base import SpeakerDiarizer
 from sa_core.diarization.postprocess import intersect_diarization as _intersect_diarization
 from sa_core.diarization.postprocess import resolve_overlaps as _resolve_overlaps
+from sa_core.diarization.refine import prune_spurious_clusters
 from sa_core.exceptions import (
     InvalidAudioError,
     NoSpeechDetectedError,
@@ -41,10 +42,14 @@ from sa_core.utils.request_context import request_id_context
 from sa_core.vad import create_vad
 from sa_core.vad.base import VoiceActivityDetector
 from sa_speaker.calibration import apply_calibration
-from sa_speaker.config import SpeakerSettings
+from sa_speaker.config import SpeakerSettings, copy_settings
 from sa_speaker.embedding import create_embedder
 from sa_speaker.embedding.base import SpeakerEmbedder
-from sa_speaker.embedding.windowing import embedding_windows
+from sa_speaker.embedding.windowing import (
+    aggregate_query_windows,
+    embedding_windows,
+    extract_windows,
+)
 from sa_speaker.enrollment import EnrollmentService
 from sa_speaker.enrollment.service import ensure_profile_sub_centers
 from sa_speaker.identification import SpeakerIdentifier, SpeakerVerifier
@@ -59,12 +64,6 @@ from sa_speaker.types import (
 )
 
 logger = logging.getLogger("sa_speaker.engine")
-
-
-def _slice(stream: AudioStream, segment: SpeechSegment) -> np.ndarray:
-    start = max(0, round(segment.start_seconds * stream.sample_rate))
-    end = min(stream.samples.size, round(segment.end_seconds * stream.sample_rate))
-    return stream.samples[start:end]
 
 
 class SpeakerEngine:
@@ -109,6 +108,7 @@ class SpeakerEngine:
         allow_diarization: bool,
         timing: StageTiming,
         warnings: list[str] | None = None,
+        is_multichannel: bool = False,
     ):
         start = perf_counter()
         detect_with_diagnostics = getattr(self.vad, "detect_with_diagnostics", None)
@@ -153,6 +153,19 @@ class SpeakerEngine:
                 )
                 if not self.config.diarization.overlap_detection:
                     diarized = _resolve_overlaps(diarized)
+                min_cluster = float(getattr(self.config.diarization, "min_cluster_duration", 0.5))
+                diarized = prune_spurious_clusters(
+                    diarized, min_cluster_duration_seconds=min_cluster
+                )
+                if is_multichannel:
+                    diarized = [
+                        DiarizedSegment(
+                            item.start_seconds,
+                            item.end_seconds,
+                            f"{stream.label}_{item.speaker_label}",
+                        )
+                        for item in diarized
+                    ]
                 return diarized
         return [
             DiarizedSegment(item.start_seconds, item.end_seconds, stream.label) for item in speech
@@ -181,26 +194,142 @@ class SpeakerEngine:
             result.weights = np.ones(result.windows.shape[0], dtype=np.float32)
         return result
 
-    def process(self, path: str | Path, metric: str | None = None) -> ProcessingResult:
+    def process_with_tracks(
+        self, path: str | Path, metric: str | None = None
+    ) -> tuple[ProcessingResult, list[tuple[AudioStream, str, list[SpeechSegment]]]]:
         total_start = perf_counter()
         timing = StageTiming()
         warnings: list[str] = []
         audio, streams = self._load(path, timing)
         results = []
+        tracks_for_emotion: list[tuple[AudioStream, str, list[SpeechSegment]]] = []
         diarization_used = self.config.diarization.enabled and len(streams) == 1
+        is_multichannel = len(streams) > 1
+
+        track_candidates: list[tuple[AudioStream, str, list[DiarizedSegment]]] = []
         for stream in streams:
-            segments = self._segments(stream, diarization_used, timing, warnings)
+            segments = self._segments(
+                stream, diarization_used, timing, warnings, is_multichannel=is_multichannel
+            )
             groups: dict[str, list[DiarizedSegment]] = defaultdict(list)
             for item in segments:
                 groups[item.speaker_label].append(item)
             for label, items in sorted(groups.items()):
-                embedding = self._embed_group(stream, items, timing)
+                tracks_for_emotion.append(
+                    (
+                        stream,
+                        label,
+                        [SpeechSegment(item.start_seconds, item.end_seconds) for item in items],
+                    )
+                )
+                track_candidates.append((stream, label, items))
+
+        # Multi-window query extraction across all tracks
+        extracted_tracks: list[
+            tuple[AudioStream, str, list[DiarizedSegment], list[np.ndarray], list[float]]
+        ] = []
+        all_windows: list[np.ndarray] = []
+        track_slices: list[tuple[int, int] | None] = []
+
+        for stream, label, items in track_candidates:
+            try:
+                windows, durations = extract_windows(
+                    stream,
+                    items,
+                    window_seconds=self.config.embedding.window_seconds,
+                    hop_seconds=self.config.embedding.window_hop_seconds,
+                    max_windows=self.config.embedding.max_query_windows,
+                    min_segment_seconds=self.config.embedding.min_segment_seconds,
+                )
+                start_idx = len(all_windows)
+                all_windows.extend(windows)
+                end_idx = len(all_windows)
+                track_slices.append((start_idx, end_idx))
+                extracted_tracks.append((stream, label, items, windows, durations))
+            except ValueError:
+                track_slices.append(None)
+                extracted_tracks.append((stream, label, items, [], []))
+
+        # Batched embedding call across all windows from all tracks
+        all_matrices: np.ndarray | None = None
+        if all_windows:
+            start_embed = perf_counter()
+            sample_rate = streams[0].sample_rate
+            if hasattr(self.embedder, "embed_batch"):
+                all_matrices = np.asarray(
+                    self.embedder.embed_batch(all_windows, sample_rate), dtype=np.float32
+                )
+            else:
+                all_matrices = np.stack(
+                    [self.embedder.embed(item, sample_rate) for item in all_windows]
+                )
+            if all_matrices.ndim != 2 or all_matrices.shape[0] != len(all_windows):
+                all_matrices = np.stack(
+                    [self.embedder.embed(item, sample_rate) for item in all_windows]
+                )
+            timing.embedding_ms += (perf_counter() - start_embed) * 1000
+
+        # Score tracks
+        for idx, (_stream, label, items, windows, durations) in enumerate(extracted_tracks):
+            slice_range = track_slices[idx]
+            if slice_range is None or all_matrices is None:
+                if not diarization_used and len(streams) == 1:
+                    raise NoSpeechDetectedError(
+                        "Speech was found, but no segment met embedding.min_segment_seconds"
+                    )
+                result = SpeakerResult(
+                    speaker_label=label,
+                    identity=None,
+                    decision="UNKNOWN",
+                    similarity=None,
+                    speech_duration_seconds=sum(item.duration_seconds for item in items),
+                    segments=list(items),
+                    reason="INSUFFICIENT_SPEECH",
+                )
+            else:
+                start_i, end_i = slice_range
+                matrix = all_matrices[start_i:end_i]
+                embedding = aggregate_query_windows(
+                    windows,
+                    durations,
+                    matrix,
+                    segment_aggregation=self.config.embedding.segment_aggregation,
+                )
                 result, search_ms, decision_ms = self.identifier.identify_timed(
                     embedding, label, list(items), metric
                 )
                 timing.search_ms += search_ms
                 timing.decision_ms += decision_ms
-                results.append(result)
+            results.append(result)
+        # Disambiguate duplicate matches across tracks within the same recording
+        matched_identities: dict[str, int] = {}
+        for index, item in enumerate(results):
+            if item.decision == "MATCH" and item.identity:
+                if item.identity in matched_identities:
+                    prev_index = matched_identities[item.identity]
+                    prev_score = results[prev_index].similarity or 0.0
+                    curr_score = item.similarity or 0.0
+                    loser_index = prev_index if curr_score > prev_score else index
+                    winner_index = index if curr_score > prev_score else prev_index
+                    matched_identities[item.identity] = winner_index
+                    results[loser_index] = SpeakerResult(
+                        speaker_label=results[loser_index].speaker_label,
+                        identity=None,
+                        decision="UNKNOWN",
+                        similarity=results[loser_index].similarity,
+                        speech_duration_seconds=results[loser_index].speech_duration_seconds,
+                        candidates=results[loser_index].candidates,
+                        segments=results[loser_index].segments,
+                        reason="DUPLICATE_IDENTITY",
+                        metric=results[loser_index].metric,
+                        score_components=results[loser_index].score_components,
+                        candidate_pool_size=results[loser_index].candidate_pool_size,
+                        reference_evidence=results[loser_index].reference_evidence,
+                        centroid_evidence=results[loser_index].centroid_evidence,
+                        threshold=results[loser_index].threshold,
+                    )
+                else:
+                    matched_identities[item.identity] = index
         timing.total_ms = (perf_counter() - total_start) * 1000
         logger.info(
             "processing_complete request_id=%s file=%s audio_duration=%.3f provider=%s "
@@ -214,18 +343,25 @@ class SpeakerEngine:
             timing.total_ms,
             ",".join(item.decision for item in results),
         )
-        return ProcessingResult(
-            file=Path(path).name,
-            sample_rate=audio.sample_rate,
-            channel_mode=("split_channels" if len(streams) > 1 else "mono"),
-            vad_enabled=self.config.vad.enabled,
-            diarization_enabled=diarization_used,
-            embedding_model=self.embedder.model_key,
-            search_backend=self.config.search.backend,
-            speakers=results,
-            timing=timing,
-            warnings=warnings,
+        return (
+            ProcessingResult(
+                file=Path(path).name,
+                sample_rate=audio.sample_rate,
+                channel_mode=("split_channels" if len(streams) > 1 else "mono"),
+                vad_enabled=self.config.vad.enabled,
+                diarization_enabled=diarization_used,
+                embedding_model=self.embedder.model_key,
+                search_backend=self.config.search.backend,
+                speakers=results,
+                timing=timing,
+                warnings=warnings,
+            ),
+            tracks_for_emotion,
         )
+
+    def process(self, path: str | Path, metric: str | None = None) -> ProcessingResult:
+        result, _ = self.process_with_tracks(path, metric)
+        return result
 
     def detected_speaker_clips(self, path: str | Path, speaker_label: str) -> dict[str, Any]:
         """Return the audio clips of one detected speaker from a re-run analysis.
@@ -241,8 +377,11 @@ class SpeakerEngine:
         timing = StageTiming()
         _audio, streams = self._load(path, timing)
         diarization_used = self.config.diarization.enabled and len(streams) == 1
+        is_multichannel = len(streams) > 1
         for stream in streams:
-            segments = self._segments(stream, diarization_used, timing)
+            segments = self._segments(
+                stream, diarization_used, timing, is_multichannel=is_multichannel
+            )
             groups: dict[str, list[DiarizedSegment]] = defaultdict(list)
             for item in segments:
                 groups[item.speaker_label].append(item)
@@ -250,7 +389,10 @@ class SpeakerEngine:
             if not items:
                 continue
             return {
-                "clips": [_slice(stream, item).copy() for item in items],
+                "clips": [
+                    slice_samples(stream, item.start_seconds, item.end_seconds).copy()
+                    for item in items
+                ],
                 "sample_rate": stream.sample_rate,
                 "stream_label": stream.label,
                 "speech_seconds": sum(item.duration_seconds for item in items),
@@ -262,9 +404,12 @@ class SpeakerEngine:
         timing = StageTiming()
         _, streams = self._load(path, timing)
         diarization_used = self.config.diarization.enabled and len(streams) == 1
+        is_multichannel = len(streams) > 1
         queries = []
         for stream in streams:
-            segments = self._segments(stream, diarization_used, timing)
+            segments = self._segments(
+                stream, diarization_used, timing, is_multichannel=is_multichannel
+            )
             groups: dict[str, list[DiarizedSegment]] = defaultdict(list)
             for item in segments:
                 groups[item.speaker_label].append(item)
@@ -367,10 +512,23 @@ def create_speaker_engine(
     repository = SpeakerRepository(config.paths.database)
     try:
         embedder = create_embedder(config.embedding, config.paths.models)
-        apply_calibration(config, embedder.model_key)
         # Matching-time reference weighting must follow the enrollment saturation
-        # knob so both stages agree on what "long enough" means.
-        config.search.duration_saturation_seconds = config.enrollment.duration_saturation_seconds
+        # knob so both stages agree on what "long enough" means. Applied before
+        # calibration so the fingerprint check sees the effective value. The
+        # settings trees are frozen: the effective values are derived as a new
+        # tree this engine (and everyone who adopts `engine.config`) uses, so
+        # the caller's config object is never written to behind its back.
+        config = copy_settings(
+            config,
+            update={
+                "search": config.search.model_copy(
+                    update={
+                        "duration_saturation_seconds": config.enrollment.duration_saturation_seconds
+                    }
+                )
+            },
+        )
+        config, _calibrated = apply_calibration(config, embedder.model_key)
         if config.enrollment.aggregation == "sub_center":
             ensure_profile_sub_centers(
                 repository,
@@ -388,8 +546,10 @@ def create_speaker_engine(
             profile_mode=config.enrollment.aggregation,
             rebuild_on_mismatch=rebuild_search_index_on_mismatch,
         )
-        vad = create_vad(config.vad)
-        diarizer = create_diarizer(config.diarization, config.paths.models)
+        vad = create_vad(config.vad, device=config.embedding.device)
+        diarizer = create_diarizer(
+            config.diarization, config.paths.models, device=config.embedding.device
+        )
         identifier = SpeakerIdentifier(
             search,
             config.identification,

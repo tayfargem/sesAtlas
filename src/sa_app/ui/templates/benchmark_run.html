@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}SesAtlas · {{ t('bench.title') }}{% endblock %}
+{% block content %}
+{# One benchmark run's full record. The history table answers "what ran and how
+   well"; this page answers with which settings, on which data, and what came
+   out of every part of the run. Reached by clicking a run in the history. #}
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">{{ t('bench.eyebrow') }}</p>
+    <h1>{{ run.id }}</h1>
+    <p class="lede">{{ run.kind }} · {{ run.startedAt }} · {{ run.durationSeconds | duration }}</p>
+  </div>
+  <div class="button-row">
+    <a class="button secondary" href="/ui/admin/benchmarks">{{ t('bench.back') }}</a>
+    <form method="post" action="/ui/admin/benchmarks/{{ run.id | urlencode }}/delete">
+      <button class="button danger" type="submit">{{ t('common.delete') }}</button>
+    </form>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-heading"><div><p class="eyebrow">{{ t('bench.scores_category') }}</p><h2>{{ t('bench.scores') }}</h2></div><span class="badge">{{ report.get('model') or run.kind }}</span></div>
+  {% if sub_rows %}
+    {# A comparison or scaling record: one row per model or per scale, each with
+       its own complete score set, instead of a single headline. #}
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">{{ t('bench.scores') }}</caption>
+        <thead><tr><th scope="col">{{ t('bench.col.model') if run.kind == 'model-comparison' else t('bench.col.scale') }}</th><th scope="col">{{ t('spk.files') }}</th><th scope="col">{{ t('bench.top1') }}</th><th scope="col">{{ t('bench.rejection') }}</th><th scope="col">{{ t('bench.false_id') }}</th><th scope="col">{{ t('bench.errors') }}</th><th scope="col">{{ t('bench.col.p50') }}</th><th scope="col">{{ t('adm.col.duration') }}</th></tr></thead>
+        <tbody>
+          {% for row in sub_rows %}
+            <tr>
+              <th scope="row">{{ row.label }}</th>
+              <td>{{ row.report.get('files') or '—' }}</td>
+              <td>{{ ((row.report.get('top1Accuracy') or 0) * 100) | round(1) }}%</td>
+              <td>{{ ((row.report.get('unknownRejectionRate') or 0) * 100) | round(1) }}%</td>
+              <td>{{ ((row.report.get('falseIdentificationRate') or 0) * 100) | round(1) }}%</td>
+              <td>{{ row.report.get('processingErrors') or 0 }}</td>
+              <td>{{ row.report.get('p50Ms') | round(0) }} ms</td>
+              <td>{{ row.report.get('wallClockSeconds') | duration }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+  <dl class="source-summary">
+    <div><dt>{{ t('bench.top1') }}</dt><dd>{{ ((report.top1Accuracy or 0) * 100) | round(1) }}%</dd></div>
+    <div><dt>{{ t('bench.recall') }}</dt><dd>{{ ((report.knownRecall or 0) * 100) | round(1) }}%</dd></div>
+    <div><dt>{{ t('bench.rejection') }}</dt><dd>{{ ((report.unknownRejectionRate or 0) * 100) | round(1) }}%</dd></div>
+    <div><dt>{{ t('bench.false_id') }}</dt><dd>{{ ((report.falseIdentificationRate or 0) * 100) | round(1) }}%</dd></div>
+    <div><dt>{{ t('bench.rows') }}</dt><dd>{{ report.files or 0 }} ({{ report.knownRows or 0 }} {{ t('bench.known_rows') }} · {{ report.unknownRows or 0 }} {{ t('bench.unknown_rows') }})</dd></div>
+    <div><dt>{{ t('bench.errors') }}</dt><dd>{{ report.processingErrors or 0 }}</dd></div>
+    <div><dt>{{ t('bench.latency') }}</dt><dd>{{ report.p50Ms | round(0) }} / {{ report.p95Ms | round(0) }} / {{ report.p99Ms | round(0) }} ms</dd></div>
+    <div><dt>{{ t('bench.rtf') }}</dt><dd>{{ report.rtf | round(3) }}</dd></div>
+    <div><dt>{{ t('bench.fps') }}</dt><dd>{{ report.filesPerSecond | round(1) }}</dd></div>
+    {% set similarity = report.similarityStats %}
+    <div><dt>{{ t('bench.similarity') }}</dt><dd>{% if similarity and similarity.mean is not none %}{{ similarity.min | round(3) }} · {{ similarity.mean | round(3) }} · {{ similarity.max | round(3) }}{% else %}—{% endif %}</dd></div>
+    {% set blocked = report.thresholdBlocked %}
+    <div><dt>{{ t('bench.threshold_blocked') }}</dt><dd>{{ blocked.count if blocked else 0 }}</dd></div>
+  </dl>
+  {% endif %}
+  {% if report.decisionReasons %}
+    <dl class="source-summary">
+      <div><dt>{{ t('bench.reasons') }}</dt><dd>{% for reason, count in report.decisionReasons.items() %}{{ reason }}: {{ count }}{% if not loop.last %} · {% endif %}{% endfor %}</dd></div>
+    </dl>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-heading"><div><p class="eyebrow">{{ t('bench.settings_category') }}</p><h2>{{ t('bench.settings_title') }}</h2></div></div>
+  <div class="table-wrap">
+    <table>
+      <caption class="sr-only">{{ t('bench.settings_title') }}</caption>
+      <thead><tr><th scope="col">{{ t('spk.parameter') }}</th><th scope="col">{{ t('src_analysis.col.value') }}</th></tr></thead>
+      <tbody>
+        {% for item in settings_rows %}
+          <tr><th scope="row">{{ item.label }}</th><td>{{ item.value }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <details>
+    <summary>{{ t('bench.full_config') }}</summary>
+    <pre class="result-json">{{ configuration | tojson(indent=2) }}</pre>
+  </details>
+</section>
+
+<section class="card">
+  <div class="card-heading"><div><p class="eyebrow">{{ t('bench.scope_category') }}</p><h2>{{ t('bench.scope') }}</h2></div></div>
+  {% set test_dataset = scope.testDataset %}
+  {% set enrollment_dataset = scope.enrollmentDataset %}
+  <dl class="source-summary">
+    <div><dt>{{ t('bench.test_dataset') }}</dt><dd>{% if test_dataset %}{{ test_dataset.rows }} {{ t('adm.bench.rows') }} · <code>{{ test_dataset.path }}</code>{% else %}{{ t('common.none') }}{% endif %}</dd></div>
+    <div><dt>{{ t('bench.enrollment_dataset') }}</dt><dd>{% if enrollment_dataset %}{{ enrollment_dataset.rows }} {{ t('adm.bench.rows') }} · <code>{{ enrollment_dataset.path }}</code>{% else %}{{ t('bench.dataset_missing') }}{% endif %}</dd></div>
+    <div><dt>{{ t('bench.coverage') }}</dt><dd>{{ coverage.enrolledOverlap or 0 }}/{{ coverage.expectedCount or 0 }}</dd></div>
+    <div><dt>{{ t('bench.missing_count') }}</dt><dd>{{ coverage.missingFromCatalog | length if coverage.missingFromCatalog else 0 }}</dd></div>
+  </dl>
+</section>
+
+<section class="card">
+  <div class="card-heading">
+    <div><p class="eyebrow">{{ t('bench.per_speaker_category') }}</p><h2>{{ t('bench.per_speaker') }}</h2></div>
+    {% if per_speaker %}<span class="badge">{{ per_speaker | length }}</span>{% endif %}
+  </div>
+  {% if per_speaker %}
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">{{ t('bench.per_speaker') }}</caption>
+        <thead><tr><th scope="col">{{ t('result.col.speaker') }}</th><th scope="col">{{ t('bench.col.attempts') }}</th><th scope="col">{{ t('bench.col.correct') }}</th><th scope="col">{{ t('bench.col.unknown_returned') }}</th><th scope="col">{{ t('bench.col.avg_similarity') }}</th></tr></thead>
+        <tbody>
+          {% for row in per_speaker %}
+            <tr><th scope="row">{{ row.speakerId }}</th><td>{{ row.attempts }}</td><td>{{ row.correct }}</td><td>{{ row.unknownReturned }}</td><td>{% if row.avgSimilarity is not none %}{{ row.avgSimilarity | round(3) }}{% else %}—{% endif %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}<p class="muted catalog-note">{{ t('bench.no_per_speaker') }}</p>{% endif %}
+</section>
+
+{% if confusions %}
+<section class="card">
+  <div class="card-heading">
+    <div><p class="eyebrow">{{ t('bench.confusions_category') }}</p><h2>{{ t('bench.confusions') }}</h2></div>
+    <span class="badge">{{ confusions | length }}</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <caption class="sr-only">{{ t('bench.confusions') }}</caption>
+      <thead><tr><th scope="col">{{ t('bench.col.expected') }}</th><th scope="col">{{ t('bench.col.returned') }}</th><th scope="col">{{ t('bench.col.count') }}</th><th scope="col">{{ t('bench.col.avg_similarity') }}</th></tr></thead>
+      <tbody>
+        {% for row in confusions %}
+          <tr><th scope="row">{{ row.expected }}</th><td>{{ row.returned }}</td><td>{{ row.count }}</td><td>{{ row.avgSimilarity | round(3) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="card-heading">
+    <div><p class="eyebrow">{{ t('bench.failed_category') }}</p><h2>{{ t('bench.failed') }}</h2></div>
+    {% if failed_files %}<span class="badge warning-badge">{{ failed_files | length }}</span>{% endif %}
+  </div>
+  {% if failed_files %}
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">{{ t('bench.failed') }}</caption>
+        <thead><tr><th scope="col">{{ t('common.path') }}</th><th scope="col">{{ t('spk.reason') }}</th></tr></thead>
+        <tbody>
+          {% for row in failed_files %}
+            <tr><th scope="row"><code>{{ row.path }}</code></th><td>{{ row.error }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}<p class="muted catalog-note">{{ t('bench.no_failed') }}</p>{% endif %}
+</section>
+
+<details class="result-details">
+  <summary>{{ t('bench.raw_record') }}</summary>
+  <pre class="result-json">{{ report | tojson(indent=2) }}</pre>
+</details>
+{% endblock %}

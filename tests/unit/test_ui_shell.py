@@ -12,6 +12,7 @@ same defect as a dead link.
 """
 
 import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -31,6 +32,7 @@ EXPECTED_DESTINATIONS = (
     ("/ui/enroll", "shell.nav.enroll"),
     ("/ui/analyze", "shell.nav.analyze"),
     ("/ui/analyze?operation=transcribe", "shell.nav.stt"),
+    ("/ui/tts", "shell.nav.tts"),
     ("/ui/analyze?operation=emotion", "shell.nav.emotion"),
     ("/ui/source-analysis", "shell.nav.source_analysis"),
     ("/ui/jobs", "shell.nav.jobs"),
@@ -291,6 +293,25 @@ def test_the_metric_select_is_not_offered_to_operations_that_ignore_it(
     assert offered == {"verify", "process"}
 
 
+def test_the_metric_select_names_the_metric_instead_of_offering_automatic(
+    demo_config, source_id
+) -> None:
+    """The form must show the metric a run will really score with.
+
+    An "automatic" choice only resolves back to ``search.metric`` at submit time,
+    so it hides which metric the resulting score is on while offering a fifth
+    option that is not one. Every option is preselected from the configured
+    pipeline metric instead.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get(f"/ui/analyze?source={source_id}").text
+
+    _, body = _region_for(page, "analysis-metric")
+    values = re.findall(r'<option value="([^"]*)"', body)
+    assert values == ["cosine", "l2", "hamming", "hybrid"]
+    assert f'<option value="{demo_config.search.metric}" selected>' in body
+
+
 def test_verification_offers_enrolled_speakers_instead_of_a_free_text_id(
     demo_config, source_id
 ) -> None:
@@ -501,6 +522,147 @@ def test_the_speaker_heading_reports_the_catalog_size_behind_a_filter(
         assert re.search(r"1\s*/\s*2", filtered), (
             "a filtered table does not report the catalog size"
         )
+
+
+def _enroll_three(demo_config, client, root: Path) -> None:
+    """Enrol alice, bob and 5Forward so the index has letters and a digit bucket."""
+    sample_rate = 16000
+    time_axis = np.arange(sample_rate, dtype=np.float32) / sample_rate
+    tone = (0.2 * np.sin(2 * np.pi * 220 * time_axis)).astype(np.float32)
+    for name in ("alice", "bob", "5Forward"):
+        (root / name).mkdir(parents=True, exist_ok=True)
+        sf.write(root / name / "sample.wav", tone, sample_rate)
+    added = client.post(
+        "/v1/data-sources",
+        json={"name": "Index", "path": str(root), "sourceType": "folder"},
+    )
+    assert added.status_code == 200
+    source = added.json()["source"]["id"]
+    client.post("/ui/enroll", data={"source_id": source, "selection": "all"})
+
+
+def test_the_catalog_offers_an_a_to_z_index_over_its_speakers(demo_config, tmp_path) -> None:
+    """An index needs an alphabetical list to index, and links that carry the filter.
+
+    Digits have no letter, so they file under one bucket rather than becoming
+    unreachable from the bar.
+    """
+    root = tmp_path / "indexed"
+    with TestClient(create_app(demo_config)) as client:
+        _enroll_three(demo_config, client, root)
+        page = client.get("/ui/catalog").text
+
+    assert "letter-index" in page
+    assert "letter=0-9" in page, "a digit-leading id must still be reachable"
+    assert "letter=A" in page
+    assert "letter=B" in page
+    # Only letters that have speakers, so the bar is not 26 dead links.
+    assert "letter=Z" not in page
+
+
+def test_a_letter_filter_narrows_the_catalog_and_keeps_the_search(demo_config, tmp_path) -> None:
+    """A letter is a range over the sorted list, composable with the search box."""
+    root = tmp_path / "lettered"
+    with TestClient(create_app(demo_config)) as client:
+        _enroll_three(demo_config, client, root)
+        only_b = client.get("/ui/catalog?letter=B").text
+
+    assert "1 konuşmacı" in only_b
+    link = re.search(r'href="(/ui/catalog\?letter=[^"]+)"', only_b)
+    assert link, "a letter must be a link, not inert text"
+    assert "includeInactive" not in link.group(1)
+
+
+def test_an_unset_letter_shows_the_whole_catalog(demo_config, tmp_path) -> None:
+    """A bucket of "" would otherwise filter every speaker out of the list."""
+    root = tmp_path / "unfiltered"
+    with TestClient(create_app(demo_config)) as client:
+        _enroll_three(demo_config, client, root)
+        page = client.get("/ui/catalog").text
+
+    assert "3 konuşmacı" in page
+
+
+def test_an_unknown_letter_is_ignored_rather_than_emptying_the_catalog(
+    demo_config, tmp_path
+) -> None:
+    """A hand-edited URL must not look like an empty catalog."""
+    root = tmp_path / "bogus-letter"
+    with TestClient(create_app(demo_config)) as client:
+        _enroll_three(demo_config, client, root)
+        page = client.get("/ui/catalog?letter=%21%21").text
+
+    assert "3 konuşmacı" in page
+
+
+def _catalog_region(page: str) -> str:
+    """Just the speaker-table region.
+
+    Every page embeds the whole i18n catalogue as JSON, so an assertion about a
+    user-visible string has to be scoped to the markup that renders it.
+    """
+    start = page.index('id="catalog-speakers-region"')
+    return page[start : page.index("</section>", start)]
+
+
+def test_the_catalog_table_is_paged_and_the_toolbar_says_so(demo_config, tmp_path) -> None:
+    """Every row carries a checkbox, two links and an edit form, so the page is bounded.
+
+    The bulk action reaches the boxes on screen; once the table is paginated that is
+    no longer the whole catalog, and the toolbar has to say so rather than let an
+    operator delete page 1 believing they selected all 60.
+    """
+    root = tmp_path / "paged"
+    with TestClient(create_app(demo_config)) as client:
+        _enroll_three(demo_config, client, root)
+        region = _catalog_region(client.get("/ui/catalog").text)
+
+    # Fewer rows than the per-page bound is not a pager, so nothing is claimed.
+    assert 'class="pagination"' not in region
+    assert translate("cat.bulk_scope_page", "tr") not in region
+
+
+def test_bulk_selection_is_scoped_to_the_page_it_is_labelled_for(demo_config, tmp_path) -> None:
+    """The label and the rendered rows must agree about what the buttons reach."""
+    from sa_app.api.routers.ui import CATALOG_SPEAKERS_PER_PAGE
+
+    root = tmp_path / "many"
+    sample_rate = 16000
+    time_axis = np.arange(sample_rate, dtype=np.float32) / sample_rate
+    tone = (0.2 * np.sin(2 * np.pi * 220 * time_axis)).astype(np.float32)
+    for index in range(CATALOG_SPEAKERS_PER_PAGE + 3):
+        folder = root / f"spk{index:03d}"
+        folder.mkdir(parents=True)
+        sf.write(folder / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Many", "path": str(root), "sourceType": "folder"},
+        )
+        assert added.status_code == 200
+        client.post(
+            "/ui/enroll",
+            data={"source_id": added.json()["source"]["id"], "selection": "all"},
+        )
+        page = client.get("/ui/catalog").text
+        rows = page.count('name="speaker_ids"')
+        region = _catalog_region(page)
+
+    assert rows == CATALOG_SPEAKERS_PER_PAGE, "the table must be bounded, not the whole catalog"
+    assert translate("cat.bulk_scope_page", "tr") in region
+    assert translate("cat.page_of", "tr", page=1, pages=2) in region
+
+
+def test_an_out_of_range_page_clamps_to_a_real_one(demo_config, tmp_path) -> None:
+    """A stale bookmark must not render an empty table that reads as an empty catalog."""
+    root = tmp_path / "clamped"
+    with TestClient(create_app(demo_config)) as client:
+        _enroll_three(demo_config, client, root)
+        page = client.get("/ui/catalog?page=9999").text
+
+    assert "3 konuşmacı" in page
+    assert 'name="speaker_ids"' in page
 
 
 def test_the_swapped_table_is_the_same_markup_the_page_includes(demo_config, tmp_path) -> None:

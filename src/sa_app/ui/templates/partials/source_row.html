@@ -2,7 +2,9 @@
   <th scope="row">
     <strong>{{ source.name }}</strong>
     {% if source.get('managed', True) %}
-      <small class="path-text" title="{{ source.path }}">{{ source.path }}</small>
+      {# The path is shown inline already; a hover copy of the same text adds
+         nothing. #}
+      <small class="path-text">{{ source.path }}</small>
     {% else %}
       <small class="muted">{{ t('src.builtin') }}</small>
     {% endif %}

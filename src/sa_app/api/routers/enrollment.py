@@ -7,13 +7,10 @@ composition root, matching the other routers under ``sa_app/api/routers/``.
 from __future__ import annotations
 
 import tempfile
-from dataclasses import asdict
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
-import numpy as np
-import soundfile as sf
 from fastapi import APIRouter, Body, File, Form, HTTPException, Request, UploadFile
 from starlette.concurrency import run_in_threadpool
 
@@ -22,10 +19,22 @@ from sa_app.api.helpers import (
     ensure_allowed_data_path,
     temp_upload_file,
 )
+from sa_app.api.inference_executor import InferenceRequest
+from sa_app.api.job_configs import (
+    ApiDataSourceEnrollConfig,
+    ApiEnrollmentBatchConfig,
+    ApiEnrollmentRecordingConfig,
+    ApiGsmEnrollConfig,
+)
 from sa_app.api.jobs import JobHandle, JobManager
-from sa_app.api.runtime import current_services
+from sa_app.api.runtime import current_services, execute_request
 from sa_app.api.serializers import serialize
-from sa_app.api.workflows import enroll_data_source
+from sa_app.api.workflows import (
+    _checkpoint_advance,
+    _checkpoint_update,
+    enroll_data_source,
+    run_gsm_enroll,
+)
 from sa_app.application.source_resolution import (
     SourceExpiredError,
     SourceNotFoundError,
@@ -39,20 +48,15 @@ from sa_core.exceptions import (
     NoSpeechDetectedError,
     SpeakerRecognitionError,
 )
-from sa_core.utils.speaker_ids import generate_unique_speaker_id
 from sa_speaker.enrollment import (
-    analyze_gsm_folder,
-    analyze_named_gsm_folder,
+    BatchEnrollmentEntry,
+    EnrollmentService,
     enroll_batch,
     entries_from_directory,
     entries_from_external_mapping,
-    entries_from_gsm_directory,
     entries_from_manifest,
-    filter_entries_by_phones,
-    register_gsm_recordings_split,
-    serialize_gsm_report,
-    write_gsm_csv_report,
 )
+from sa_speaker.types import BatchEnrollmentResult, RecordingEnrollmentResult
 
 router = APIRouter()
 
@@ -60,14 +64,30 @@ if TYPE_CHECKING:
     from sa_app.api.app import ServiceState
 
 
-def _checkpoint_advance(handle: JobHandle, done: int, total: int, current: str) -> None:
-    handle.checkpoint()
-    handle.advance(current=current)
+def _run_enroll_batch(
+    handle: JobHandle,
+    service: EnrollmentService,
+    entries: list[BatchEnrollmentEntry],
+    source: str,
+) -> BatchEnrollmentResult:
+    handle.claim_ownership()
+    return enroll_batch(service, entries, source, progress_cb=partial(_checkpoint_advance, handle))
 
 
-def _checkpoint_update(handle: JobHandle, done: int, total: int, current: str) -> None:
-    handle.checkpoint()
-    handle.update(done=done, total=total, current=current)
+def _run_enroll_recording(
+    handle: JobHandle,
+    service: EnrollmentService,
+    recording_id: str,
+    path: Path,
+    display_name: str | None,
+) -> RecordingEnrollmentResult:
+    handle.claim_ownership()
+    return service.enroll_recording(
+        recording_id,
+        path,
+        display_name=display_name,
+        progress_cb=partial(_checkpoint_update, handle),
+    )
 
 
 def _resolve_process_source(request: Request, source: dict[str, Any]) -> Path:
@@ -119,26 +139,43 @@ async def enroll(
     mode: Annotated[Literal["existing", "newPerson"], Form()] = "existing",
 ):
     state = request.app.state.service_state
-    paths = [await save_upload(upload, state.config.api.max_upload_bytes) for upload in audio_files]
+    paths: list[Path] = []
     try:
-        effective_display = display_name
+        # Saved inside the try: an oversized or aborted Nth upload must not
+        # leak the temp files already written for uploads 1..N-1.
+        for upload in audio_files:
+            paths.append(await save_upload(upload, state.config.api.max_upload_bytes))
         if mode == "newPerson":
-            label = (display_name or speaker_id).strip()
+            label = (display_name or speaker_id or "").strip()
             if not label:
                 raise HTTPException(
                     status_code=422,
                     detail="A display name or speaker id is required in newPerson mode",
                 )
-            repository = current_services(state).repository
-            external_id = generate_unique_speaker_id(label, repository.has_speaker)
-            result = await run_in_threadpool(
-                current_services(state).enrollment.enroll, external_id, paths, label
-            )
-            return serialize({**asdict(result), "generatedId": True})
-        result = await run_in_threadpool(
-            current_services(state).enrollment.enroll, speaker_id, paths, effective_display
+            req_speaker_id: str | None = None
+            req_display: str | None = label
+            req_mode = "newPerson"
+        else:
+            req_speaker_id = speaker_id
+            req_display = display_name
+            req_mode = "existing"
+        payload = await run_in_threadpool(
+            execute_request,
+            state,
+            InferenceRequest(
+                operation="enroll",
+                paths=tuple(str(path) for path in paths),
+                speaker_id=req_speaker_id,
+                display_name=req_display,
+                mode=req_mode,
+            ),
         )
-        return serialize(result)
+        # The child owns the write in subprocess mode; reload so the parent's
+        # in-memory catalog reflects the new speaker. Inline mode already
+        # mutated the parent's index, so the reload is skipped there.
+        if state.config.api.inference_executor != "inline":
+            await run_in_threadpool(state.apply, state.config)
+        return payload
     finally:
         for path in paths:
             path.unlink(missing_ok=True)
@@ -166,6 +203,16 @@ async def enroll_batch_endpoint(
         "Yüklemeler hazırlanıyor…",
         phase="upload",
         controllable=True,
+        job_class="writer",
+    )
+    handle.set_config(
+        ApiEnrollmentBatchConfig.model_construct(
+            source_type=source_type,
+            relative_paths=relative_paths,
+            fixed_channel_index=fixed_channel_index,
+            manifest_name=manifest_file.filename if manifest_file is not None else None,
+            mapping_name=mapping_file.filename if mapping_file is not None else None,
+        ).stored()
     )
     try:
         return await _run_batch_enrollment(
@@ -182,7 +229,7 @@ async def enroll_batch_endpoint(
         handle.fail(str(exc))
         raise
     finally:
-        job_manager.finish()
+        job_manager.finish(handle.job_id)
 
 
 async def _run_batch_enrollment(
@@ -255,13 +302,13 @@ async def _run_batch_enrollment(
             source = manifest_file.filename or "manifest-upload"
 
         handle.update(done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll")
-        runtime = current_services(state)
         result = await run_in_threadpool(
-            enroll_batch,
-            runtime.enrollment,
-            entries,
-            source,
-            progress_cb=partial(_checkpoint_advance, handle),
+            lambda: _run_enroll_batch(
+                handle,
+                current_services(state).enrollment,
+                entries,
+                source,
+            )
         )
         return serialize(result)
 
@@ -281,63 +328,69 @@ async def enroll_recording_endpoint(
     """
     state = request.app.state.service_state
     job_manager: JobManager = request.app.state.job_manager
-    handle = job_manager.begin("enroll", 1, "Kayıt işleniyor…", phase="enroll", controllable=True)
+    handle = job_manager.begin(
+        "enroll",
+        1,
+        "Kayıt işleniyor…",
+        phase="enroll",
+        controllable=True,
+        job_class="writer",
+    )
+    handle.set_config(
+        ApiEnrollmentRecordingConfig.model_construct(
+            recording_id=recording_id,
+            display_name=display_name,
+            file_name=audio_file.filename,
+        ).stored()
+    )
     try:
         async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
             effective_id = (recording_id or "").strip() or Path(audio_file.filename or "").stem
             if not effective_id:
                 raise HTTPException(status_code=422, detail="recording_id is required")
             result = await run_in_threadpool(
-                current_services(state).enrollment.enroll_recording,
-                effective_id,
-                path,
-                display_name=display_name,
+                lambda: _run_enroll_recording(
+                    handle,
+                    current_services(state).enrollment,
+                    effective_id,
+                    path,
+                    display_name,
+                )
             )
             return serialize(result)
     except (EnrollmentValidationError, SpeakerRecognitionError) as exc:
         handle.fail(str(exc))
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:
-        job_manager.finish()
+        job_manager.finish(handle.job_id)
 
 
 @router.post("/v1/enrollment/gsm-analyze")
-def gsm_analyze_endpoint(request: Request, payload: Annotated[dict[str, Any], Body()]):
+async def gsm_analyze_endpoint(request: Request, payload: Annotated[dict[str, Any], Body()]):
     """Categorize GSM recordings (channel sides or filename direction terms)."""
     state = request.app.state.service_state
     try:
         directory = ensure_allowed_data_path(
             str(payload.get("directory", "")), state.config.api.allowed_data_roots
         )
-        enrollment_config = state.config.enrollment
-        if enrollment_config.gsm_use_channel_sides:
-            runtime = current_services(state)
-            report = analyze_gsm_folder(
-                directory,
-                preprocessor=runtime.enrollment.preprocessor,
-                vad=runtime.enrollment.vad,
-                max_correlation=enrollment_config.gsm_max_correlation,
-                min_energy=enrollment_config.gsm_min_channel_energy,
-            )
-        else:
-            report = analyze_named_gsm_folder(directory)
-        csv_output: Path | None = None
         raw_output = str(payload.get("csvOutput", "") or "").strip()
+        csv_output: str | None = None
         if raw_output:
-            csv_output = write_gsm_csv_report(
-                report,
-                ensure_allowed_data_path(raw_output, state.config.api.allowed_data_roots),
+            csv_output = str(
+                ensure_allowed_data_path(raw_output, state.config.api.allowed_data_roots)
             )
-        else:
-            default_csv = Path("reports/gsm-analysis.csv")
-            default_csv.parent.mkdir(parents=True, exist_ok=True)
-            csv_output = write_gsm_csv_report(report, default_csv)
-        return serialize(
-            {
-                "csv_output": str(csv_output),
-                **serialize_gsm_report(report),
-            }
+        payload_result = await run_in_threadpool(
+            execute_request,
+            state,
+            InferenceRequest(
+                operation="gsm_analyze",
+                directory=str(directory),
+                csv_output=csv_output,
+            ),
         )
+        if state.config.api.inference_executor != "inline":
+            await run_in_threadpool(state.apply, state.config)
+        return payload_result
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -348,52 +401,22 @@ def gsm_enroll_endpoint(request: Request, payload: Annotated[dict[str, Any], Bod
     state = request.app.state.service_state
     job_manager: JobManager = request.app.state.job_manager
     handle = job_manager.begin(
-        "enroll", 0, "GSM klasörü taranıyor…", phase="enroll", controllable=True
+        "enroll", 0, "GSM klasörü taranıyor…", phase="enroll", controllable=True, job_class="writer"
+    )
+    handle.set_config(
+        ApiGsmEnrollConfig.model_construct(
+            directory=str(payload.get("directory", "")),
+            split=bool(payload.get("split", False)),
+            phone_numbers=[str(item) for item in payload.get("phoneNumbers", []) if str(item)],
+        ).stored()
     )
     try:
-        directory = ensure_allowed_data_path(
-            str(payload.get("directory", "")), state.config.api.allowed_data_roots
-        )
-        enrollment_config = state.config.enrollment
-        runtime = current_services(state)
-        split = bool(payload.get("split", False))
-        selected_phones = {str(item) for item in payload.get("phoneNumbers", []) if str(item)}
-        if split:
-            reports = register_gsm_recordings_split(
-                directory,
-                runtime.enrollment,
-                selected_phones=selected_phones or None,
-                progress_cb=partial(_checkpoint_update, handle),
-            )
-            return serialize(reports)
-        entries = entries_from_gsm_directory(
-            directory,
-            preprocessor=runtime.enrollment.preprocessor,
-            vad=runtime.enrollment.vad,
-            use_channel_sides=enrollment_config.gsm_use_channel_sides,
-            extract_roles=enrollment_config.gsm_extract_roles,
-            max_correlation=enrollment_config.gsm_max_correlation,
-            min_energy=enrollment_config.gsm_min_channel_energy,
-            customer_label=enrollment_config.gsm_customer_label,
-            cc_label=enrollment_config.gsm_cc_label,
-        )
-        entries = filter_entries_by_phones(entries, selected_phones)
-        if not entries:
-            raise ValueError("No phone number selection matches enrollable speakers")
-        handle.update(done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll")
-        return serialize(
-            enroll_batch(
-                runtime.enrollment,
-                entries,
-                directory,
-                progress_cb=partial(_checkpoint_advance, handle),
-            )
-        )
+        return run_gsm_enroll(state.config, current_services(state), payload, handle)
     except (EnrollmentValidationError, OSError, ValueError) as exc:
         handle.fail(str(exc))
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:
-        job_manager.finish()
+        job_manager.finish(handle.job_id)
 
 
 @router.post("/v1/data-sources/{source_id}/enroll")
@@ -403,7 +426,10 @@ def enroll_from_data_source(
     state = request.app.state.service_state
     job_manager: JobManager = request.app.state.job_manager
     handle = job_manager.begin(
-        "enroll", 0, "Envanter taranıyor…", phase="enroll", controllable=True
+        "enroll", 0, "Envanter taranıyor…", phase="enroll", controllable=True, job_class="writer"
+    )
+    handle.set_config(
+        ApiDataSourceEnrollConfig.model_construct(source_id=source_id, payload=payload).stored()
     )
     try:
         return enroll_data_source(
@@ -414,8 +440,10 @@ def enroll_from_data_source(
             payload,
             handle,
         )
+    except KeyError as exc:
+        handle.fail(str(exc))
+        raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
     except (
-        KeyError,
         OSError,
         SpeakerRecognitionError,
         ValueError,
@@ -426,11 +454,11 @@ def enroll_from_data_source(
         handle.fail(str(exc))
         raise
     finally:
-        job_manager.finish()
+        job_manager.finish(handle.job_id)
 
 
 @router.post("/v1/process/enroll")
-def enroll_detected_speaker(request: Request, payload: Annotated[dict[str, Any], Body()]):
+async def enroll_detected_speaker(request: Request, payload: Annotated[dict[str, Any], Body()]):
     """Save one detected multi-speaker analysis speaker into the catalog.
 
     ``source`` points at the analyzed audio: a retained single-file upload
@@ -445,70 +473,40 @@ def enroll_detected_speaker(request: Request, payload: Annotated[dict[str, Any],
     state = request.app.state.service_state
     source = payload.get("source")
     if not isinstance(source, dict):
-        raise HTTPException(status_code=422, detail="source gerekli")
+        raise HTTPException(status_code=422, detail="source is required")
     speaker_label = str(payload.get("speakerLabel") or "").strip()
     if not speaker_label:
-        raise HTTPException(status_code=422, detail="speakerLabel gerekli")
+        raise HTTPException(status_code=422, detail="speakerLabel is required")
     mode = str(payload.get("mode") or "").strip()
     if mode not in ("newPerson", "existing"):
-        raise HTTPException(status_code=422, detail="mode, newPerson veya existing olmalı")
-    runtime = current_services(state)
-    path = _resolve_process_source(request, source)
-    try:
-        extracted = runtime.pipeline.detected_speaker_clips(path, speaker_label)
-    except KeyError:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Analizde '{speaker_label}' etiketli konuşmacı bulunamadı. "
-            "Sonuç eskiyse analizi yeniden çalıştırın.",
-        ) from None
-    except NoSpeechDetectedError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    clips = extracted["clips"]
-    if not clips:
-        raise HTTPException(status_code=422, detail="Seçili konuşmacı için ses segmenti yok")
-    sample_rate = extracted["sample_rate"]
+        raise HTTPException(status_code=422, detail="mode must be newPerson or existing")
     display_name = str(payload.get("displayName") or "").strip() or None
-    generated = False
-    speaker_id = ""
-    try:
-        with tempfile.TemporaryDirectory(prefix="sesatlas-enroll-") as temporary:
-            # Concatenate the speaker's segments into a single record so the
-            # enrollment VAD slices the whole utterance into proper
-            # multi-reference windows, and the standard per-record and total
-            # speech minimums produce clear validation messages.
-            clip_paths: list[Path] = [Path(temporary) / "speaker.wav"]
-            sf.write(
-                clip_paths[0],
-                np.concatenate([np.asarray(samples, dtype=np.float32) for samples in clips]),
-                sample_rate,
+    path = _resolve_process_source(request, source)
+    if mode == "existing":
+        speaker_id = str(payload.get("speakerId") or "").strip()
+        if not speaker_id:
+            raise HTTPException(status_code=422, detail="speakerId is required in existing mode")
+        if not current_services(state).repository.has_speaker(speaker_id):
+            raise HTTPException(
+                status_code=404, detail=f"Enrolled speaker was not found: {speaker_id}"
             )
-            if mode == "existing":
-                speaker_id = str(payload.get("speakerId") or "").strip()
-                if not speaker_id:
-                    raise HTTPException(
-                        status_code=422, detail="existing modunda speakerId gerekli"
-                    )
-                if not runtime.repository.has_speaker(speaker_id):
-                    raise HTTPException(
-                        status_code=404, detail=f"Kayıtlı konuşmacı bulunamadı: {speaker_id}"
-                    )
-                result = runtime.enrollment.enroll(
-                    speaker_id,
-                    clip_paths,
-                    display_name,
-                    apply_hard_filter=False,
-                )
-            else:
-                label = display_name or speaker_label
-                speaker_id = generate_unique_speaker_id(label, runtime.repository.has_speaker)
-                result = runtime.enrollment.enroll(
-                    speaker_id, clip_paths, label, apply_hard_filter=False
-                )
-                generated = True
-    except EnrollmentValidationError as exc:
+    else:
+        speaker_id = ""
+    try:
+        result_payload = await run_in_threadpool(
+            execute_request,
+            state,
+            InferenceRequest(
+                operation="enroll_detected",
+                path=str(path),
+                speaker_id=speaker_id if mode == "existing" else None,
+                display_name=display_name,
+                mode=mode,
+                speaker_label=speaker_label,
+            ),
+        )
+    except (EnrollmentValidationError, NoSpeechDetectedError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    response = serialize(asdict(result))
-    response["generatedId"] = generated
-    response["clipCount"] = len(clips)
-    return response
+    if state.config.api.inference_executor != "inline":
+        await run_in_threadpool(state.apply, state.config)
+    return result_payload

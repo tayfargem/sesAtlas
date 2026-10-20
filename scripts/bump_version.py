@@ -114,6 +114,27 @@ def _git(*arguments: str, capture_output: bool = False) -> subprocess.CompletedP
     )
 
 
+def _git_content(revision: str) -> str | None:
+    """Return a git blob's content, or None when the revision does not exist."""
+    result = subprocess.run(
+        ["git", "show", revision],
+        cwd=ROOT,
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    return result.stdout if result.returncode == 0 else None
+
+
+#: Git revisions of the version files in the index and at HEAD, used by the
+#: staged version check (`check --staged`) driven from the pre-commit hook.
+_PROJECT_RELATIVE = PROJECT_FILE.relative_to(ROOT).as_posix()
+_PACKAGE_RELATIVE = PACKAGE_VERSION_FILE.relative_to(ROOT).as_posix()
+INDEX_PROJECT_REF = f":{_PROJECT_RELATIVE}"
+INDEX_PACKAGE_REF = f":{_PACKAGE_RELATIVE}"
+HEAD_PROJECT_REF = f"HEAD:{_PROJECT_RELATIVE}"
+
+
 def _ensure_version_files_are_clean() -> None:
     result = _git(
         "status",
@@ -229,6 +250,41 @@ def check_version(greater_than: str | None = None) -> Version:
     return current
 
 
+def check_staged_version() -> Version:
+    """Validate that the staged (index) tree carries a new, synchronized version.
+
+    Every SesAtlas commit must carry a version unused on the branch, so a commit
+    whose staged tree reuses or lowers HEAD's version is refused. Merge commits
+    are skipped by the pre-commit hook before this runs; amend/fixup!/revert
+    commits bypass it with `git commit --no-verify`.
+    """
+    project_text = _git_content(INDEX_PROJECT_REF)
+    package_text = _git_content(INDEX_PACKAGE_REF)
+    if project_text is None or package_text is None:
+        raise VersioningError("Version files are missing from the git index")
+    staged_version = project_version(project_text)
+    if package_version(package_text) != staged_version:
+        raise VersioningError(
+            f"Staged package version does not match staged project version {staged_version}"
+        )
+    staged_files = _git("diff", "--cached", "--name-only", capture_output=True).stdout
+    if not staged_files.strip():
+        # Nothing staged (e.g. `git commit --allow-empty`): the commit carries
+        # no tree change, so there is no bump to require.
+        return staged_version
+    head_text = _git_content(HEAD_PROJECT_REF)
+    if head_text is None:
+        return staged_version  # Initial commit: no previous version to beat.
+    head_version = project_version(head_text)
+    if staged_version <= head_version:
+        raise VersioningError(
+            f"Staged version {staged_version} must be greater than HEAD version "
+            f"{head_version}; stage a version bump, or bypass with "
+            "`git commit --no-verify` for amend/fixup!/revert commits"
+        )
+    return staged_version
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Validate or bump the SesAtlas semantic version")
     subcommands = parser.add_subparsers(dest="command", required=True)
@@ -239,6 +295,11 @@ def build_parser() -> argparse.ArgumentParser:
     bump.add_argument("--details", required=True, help="Brief explanatory commit body")
     check = subcommands.add_parser("check", help="Validate the current semantic version")
     check.add_argument("--greater-than", metavar="GIT_REF")
+    check.add_argument(
+        "--staged",
+        action="store_true",
+        help="Validate the staged (index) version instead of the working tree",
+    )
     return parser
 
 
@@ -249,6 +310,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "bump":
             version = bump_and_commit(args.level, args.commit_type, args.description, args.details)
             print(f"Version bumped and committed: {version}")
+        elif args.staged:
+            version = check_staged_version()
+            print(f"Staged version is valid: {version}")
         else:
             version = check_version(args.greater_than)
             print(f"Version is valid: {version}")

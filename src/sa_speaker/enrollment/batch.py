@@ -1,19 +1,24 @@
 import csv
 import re
+import threading
 from collections import OrderedDict
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
+from sa_core.audio import iter_audio_files
 from sa_core.exceptions import EnrollmentValidationError, SpeakerRecognitionError
+from sa_core.utils.speaker_ids import speaker_id_from_folder
 from sa_speaker.types import (
     BatchEnrollmentItemResult,
     BatchEnrollmentResult,
+    EnrollmentSourceContext,
 )
 
+from .run_recorder import EnrollmentRunRecorder
 from .service import EnrollmentService
-
-AUDIO_EXTENSIONS = {".aif", ".aiff", ".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"}
 
 
 @dataclass(slots=True)
@@ -54,29 +59,21 @@ def entries_from_directory(
     speaker_pattern: re.Pattern[str] | None = None,
 ) -> list[BatchEnrollmentEntry]:
     source = _require_source(root, "directory")
+    if speaker_pattern is not None and speaker_pattern.groups < 1:
+        # Checked once up front rather than per folder: compile_speaker_pattern
+        # already enforces this for every caller, so this only catches a
+        # hand-built pattern passed straight to the batch scanner.
+        raise EnrollmentValidationError(
+            "speaker_pattern has no capture group; wrap the speaker id in (...)"
+        )
     grouped: OrderedDict[str, BatchEnrollmentEntry] = OrderedDict()
     matched_directories = 0
     for directory in sorted(item for item in source.iterdir() if item.is_dir()):
-        if speaker_pattern is None:
-            speaker_id = directory.name
-        else:
-            match = speaker_pattern.match(directory.name)
-            if match is None:
-                continue
-            if match.lastindex is None:
-                raise EnrollmentValidationError(
-                    f"speaker_pattern has no capture group (matched {directory.name!r}); "
-                    "wrap the speaker id in (...)"
-                )
-            speaker_id = (match.group(1) or "").strip()
-            if not speaker_id:
-                continue
+        speaker_id = speaker_id_from_folder(directory.name, speaker_pattern)
+        if speaker_id is None:
+            continue
         matched_directories += 1
-        files = sorted(
-            path.resolve()
-            for path in directory.rglob("*")
-            if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS
-        )
+        files = iter_audio_files(directory)
         entry = grouped.setdefault(
             speaker_id,
             BatchEnrollmentEntry(speaker_id=speaker_id, files=[], display_name=speaker_id),
@@ -206,15 +203,49 @@ def enroll_batch(
     entries: list[BatchEnrollmentEntry],
     source: str | Path,
     progress_cb: "Callable[[int, int, str], None] | None" = None,
+    *,
+    recorder: EnrollmentRunRecorder | None = None,
+    source_context: EnrollmentSourceContext | None = None,
+    run_settings: dict[str, Any] | None = None,
+    source_kind: str = "unknown",
+    max_workers: int | None = None,
 ) -> BatchEnrollmentResult:
+    """Enroll every entry, optionally recording the run's provenance.
+
+    ``recorder`` persists the run: the settings it used as resolved, each
+    speaker's outcome, and the per-file skip reasons that otherwise die with the
+    job. ``run_settings`` must be the configuration actually in force — the
+    record filters folded through the effective audio config — not the
+    configuration file's defaults, or the recorded settings would describe a run
+    that never happened. ``source_context`` tells each reference which registered
+    source its audio came from. None of the three changes what is enrolled.
+    """
     items: list[BatchEnrollmentItemResult] = []
     total = len(entries)
-    for index, entry in enumerate(entries, start=1):
-        if progress_cb is not None:
-            progress_cb(index - 1, total, entry.speaker_id)
-        # Asked before the enrollment, because a successful enroll always leaves
-        # a profile behind and would then look like an update of an existing one.
-        is_new = not service.has_profile(entry.speaker_id)
+    run_id = (
+        recorder.begin(
+            service,
+            source_kind=source_kind,
+            settings=run_settings or {},
+            data_source_id=source_context.data_source_id if source_context else None,
+            data_source_name=source_context.data_source_name if source_context else None,
+        )
+        if recorder is not None
+        else None
+    )
+    workers = (
+        max(1, int(max_workers))
+        if max_workers is not None
+        else max(1, int(getattr(getattr(service, "config", None), "workers", 1) or 1))
+    )
+    progress_lock = threading.Lock()
+    completed = 0
+
+    def _run_entry(entry: BatchEnrollmentEntry, is_new: bool) -> BatchEnrollmentItemResult:
+        nonlocal completed
+        with progress_lock:
+            if progress_cb is not None:
+                progress_cb(completed, total, entry.speaker_id)
         try:
             result = service.enroll(
                 entry.speaker_id,
@@ -223,34 +254,79 @@ def enroll_batch(
                 channel_indexes=entry.channel_indexes,
                 recording_ids=entry.recording_ids,
                 rebuild_index=False,
+                source_context=source_context,
             )
-            items.append(
-                BatchEnrollmentItemResult(
-                    speaker_id=entry.speaker_id,
-                    display_name=entry.display_name,
+            item = BatchEnrollmentItemResult(
+                speaker_id=entry.speaker_id,
+                display_name=entry.display_name,
+                status="ENROLLED",
+                file_count=result.reference_count,
+                speech_duration_seconds=result.speech_duration_seconds,
+                warnings=result.warnings,
+                is_new=is_new,
+            )
+            if recorder is not None and run_id is not None:
+                recorder.record_speaker(
+                    run_id,
+                    entry.speaker_id,
                     status="ENROLLED",
+                    is_new=is_new,
                     file_count=result.reference_count,
                     speech_duration_seconds=result.speech_duration_seconds,
-                    warnings=result.warnings,
-                    is_new=is_new,
-                )
-            )
-        except SpeakerRecognitionError as exc:
-            items.append(
-                BatchEnrollmentItemResult(
-                    speaker_id=entry.speaker_id,
                     display_name=entry.display_name,
-                    status="FAILED",
-                    file_count=len(entry.files),
-                    error=str(exc),
                 )
+                recorder.record_warnings(run_id, entry.speaker_id, result.warnings)
+            return item
+        except SpeakerRecognitionError as exc:
+            item = BatchEnrollmentItemResult(
+                speaker_id=entry.speaker_id,
+                display_name=entry.display_name,
+                status="FAILED",
+                file_count=len(entry.files),
+                error=str(exc),
             )
+            if recorder is not None and run_id is not None:
+                recorder.record_speaker(
+                    run_id,
+                    entry.speaker_id,
+                    status="FAILED",
+                    is_new=False,
+                    file_count=len(entry.files),
+                    speech_duration_seconds=None,
+                    display_name=entry.display_name,
+                )
+            return item
         finally:
-            if progress_cb is not None:
-                progress_cb(index, total, entry.speaker_id)
+            with progress_lock:
+                completed += 1
+                if progress_cb is not None:
+                    progress_cb(completed, total, entry.speaker_id)
+
+    if workers <= 1 or total <= 1:
+        for entry in entries:
+            # Asked before the enrollment, because a successful enroll always leaves
+            # a profile behind and would then look like an update of an existing one.
+            is_new = not service.has_profile(entry.speaker_id)
+            items.append(_run_entry(entry, is_new))
+    else:
+        is_new_flags = [not service.has_profile(entry.speaker_id) for entry in entries]
+        with ThreadPoolExecutor(max_workers=min(total, workers)) as executor:
+            futures = [
+                executor.submit(_run_entry, entry, is_new)
+                for entry, is_new in zip(entries, is_new_flags, strict=True)
+            ]
+            items = [fut.result() for fut in futures]
+
     enrolled_count = sum(item.status == "ENROLLED" for item in items)
     failed_count = len(items) - enrolled_count
     status = "COMPLETED" if not failed_count else "FAILED" if not enrolled_count else "PARTIAL"
+    if recorder is not None and run_id is not None:
+        recorder.finish(
+            run_id,
+            total_speakers=len(items),
+            enrolled_count=enrolled_count,
+            failed_count=failed_count,
+        )
     if enrolled_count and hasattr(service, "rebuild_search_index"):
         service.rebuild_search_index()
     return BatchEnrollmentResult(

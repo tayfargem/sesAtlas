@@ -1,20 +1,23 @@
-# Konuşmacı özellikleri ve embedding modelleri
+# Speaker features and embedding models
 
-## “Konuşmacı karakteri” nasıl çıkarılıyor?
+Status verified: 0.106.2 working tree (2026-10-16)
 
-Bu projede elle seçilmiş perde, formant, yaş veya cinsiyet alanları çıkarılmaz. Sinir ağı,
-eğitim sırasında aynı konuşmacı örneklerini yakın, farklı konuşmacıları uzak tutmayı öğrenir ve
-dalga biçimini sabit uzunlukta bir **speaker embedding** vektörüne dönüştürür. Vektörün tek bir
-bileşeni insan tarafından adlandırılabilir bir özelliğe karşılık gelmez; bilgi dağıtık ve
-öğrenilmiş bir latent temsildir.
+## How is the "speaker character" extracted?
 
-Embedding ağırlıklı olarak ses yolu/rezonans, perde davranışı, konuşma ritmi ve spektral-zamansal
-örüntülerden yararlanabilir. Buna rağmen mikrofon, oda, codec, gürültü, hastalık, duygu ve
-konuşulan dil de vektörü etkileyebilir. Bu nedenle sonuç “değişmez biyolojik parmak izi” değildir.
+This project does not extract hand-picked pitch, formant, age or gender fields. During
+training, the neural network learns to keep samples of the same speaker close and different
+speakers apart, and it turns the waveform into a fixed-length **speaker embedding** vector.
+No single component of the vector corresponds to a human-nameable property; the information
+is a distributed, learned latent representation.
 
-## Ortak adapter sözleşmesi
+The embedding can draw on vocal tract/resonance, pitch behaviour, speech rhythm and
+spectro-temporal patterns. Even so, microphone, room, codec, noise, illness, emotion and the
+language spoken also move the vector. The result is therefore not an "immutable biological
+fingerprint".
 
-Her model `SpeakerEmbedder` arayüzünü uygular:
+## Common adapter contract
+
+Every model implements the `SpeakerEmbedder` interface:
 
 ```python
 embed(audio: np.ndarray, sample_rate: int) -> np.ndarray
@@ -23,118 +26,102 @@ dimension: int
 model_key: str
 ```
 
-Pipeline 16 kHz mono segment verir. Çıktı `float32` yapılır, gerçek boyut model çıktısından
-okunur ve ortak `normalize_l2` yardımcısıyla birim norma çevrilir. Boyut kodda sabitlenmez.
+The pipeline supplies 16 kHz mono segments. The output is cast to `float32`, the real
+dimension is read from the model output, and the common `normalize_l2` helper maps it to unit
+norm. The dimension is never hard-coded.
 
 ## ReDimNet2-B2
 
-- Resmi yerel PyTorch `torch.hub` girişi kullanılır.
-- Bu projedeki checkpoint: `b2`, `train_type=lm`, VoxCeleb2 tabanlı ağırlık.
-- ReDimNet2, 1D ve 2D yollar arasında boyut yeniden şekillendirme yaklaşımını zaman ekseni
-  pooling ile genişletir; B2 doğruluk/hesap maliyeti dengesi için seçilmiştir.
-- Resmi kaynak: [PalabraAI/ReDimNet2](https://github.com/PalabraAI/redimnet2)
+- The official local PyTorch `torch.hub` entry is used.
+- Checkpoint used here: `b2`, `train_type=lm`, VoxCeleb2-based weights.
+- ReDimNet2 extends the dimension-reshaping approach between 1D and 2D paths with time-axis
+  pooling; B2 was chosen for the accuracy/compute balance.
+- Official source: [PalabraAI/ReDimNet2](https://github.com/PalabraAI/redimnet2)
 
 ## CAM++ / 3D-Speaker
 
-- ModelScope `speaker_verification` pipeline'ı `output_emb=True` ile çağrılır.
+- The ModelScope `speaker_verification` pipeline is called with `output_emb=True`.
 - Checkpoint: `iic/speech_campplus_sv_zh-cn_16k-common`.
-- CAM++ 3D-Speaker ekosistemindeki speaker verification modellerinden biridir. Resmi toolkit
-  CAM++, ERes2Net, ECAPA-TDNN, ResNet ve diarization tarifleri de sunar.
-- Resmi kaynak: [modelscope/3D-Speaker](https://github.com/modelscope/3D-Speaker)
+- CAM++ is one of the speaker verification models in the 3D-Speaker ecosystem. The official
+  toolkit also offers CAM++, ERes2Net, ECAPA-TDNN, ResNet and diarization recipes.
+- Official source: [modelscope/3D-Speaker](https://github.com/modelscope/3D-Speaker)
 
 ## ECAPA-TDNN / SpeechBrain
 
-- `EncoderClassifier.from_hparams` yalnız yerel cache ile ve ağ erişimi kapalı yüklenir.
+- `EncoderClassifier.from_hparams` loads only from the local cache with network access
+  disabled.
 - Checkpoint: `speechbrain/spkrec-ecapa-voxceleb`.
-- ECAPA-TDNN; kanal attention, çok ölçekli temporal özellikler ve attentive statistics pooling
-  ile TDNN speaker embedding yaklaşımını güçlendirir.
-- Model kartı: [SpeechBrain ECAPA VoxCeleb](https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb)
+- ECAPA-TDNN strengthens the TDNN speaker embedding approach with channel attention,
+  multi-scale temporal features and attentive statistics pooling.
+- Model card: [SpeechBrain ECAPA VoxCeleb](https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb)
 
-## Segmentlerden tek profil üretme
+## Producing one profile from segments
 
-1. VAD veya diarization konuşma segmentlerini belirler.
-2. `embedding.min_segment_seconds` altındaki segmentler atılır.
-3. Her kullanılabilir segment ayrı embed edilir ve L2 normalize edilir.
-4. `duration_weighted_centroid` seçiliyse uzun segment daha fazla ağırlık alır.
-5. Ortalama centroid yeniden L2 normalize edilir.
+1. VAD or diarization determines the speech segments.
+2. Segments below `embedding.min_segment_seconds` are dropped.
+3. Every usable segment is embedded separately and L2-normalized.
+4. With the default `embedding.segment_aggregation: duration_weighted_centroid`, longer
+   segments carry more weight (`centroid` is the unweighted alternative).
+5. The mean centroid is L2-normalized again.
 
-Enrollment sırasında iki seviyeli birleştirme uygulanır: bir referans içindeki segmentler
-süre-ağırlıklı, farklı referans dosyaları ise eşit ağırlıklı birleştirilir. Böylece tek uzun
-referans bütün profili kontrol etmez.
+Enrollment applies two-level aggregation: segments within one reference are merged with
+duration weighting, and the selected references are merged again with quality-score
+weights. The weighting details and their rationale are in
+[enrollment-and-persistence.md](enrollment-and-persistence.md#two-level-centroid).
 
-## Çoklu model durumu: bugün ne var?
+## Multi-model state: what exists today
 
-Mevcut uygulama ReDimNet2, CAM++ ve ECAPA'yı **aynı anda tek bir speaker vektörüne
-birleştirmez**. Her modelin `model_key`, embedding boyutu, SQLite profili ve arama indeksi
-ayrıdır. Benchmark aynı enrollment/test dosyalarını her model için izole geçici katalogda
-çalıştırır. Model değiştirildiğinde o model için yeniden enrollment gerekir.
+The current implementation does **not** merge ReDimNet2, CAM++ and ECAPA into one speaker
+vector. Each model has its own `model_key`, embedding dimension, SQLite profiles and search
+index. The benchmark runs the same enrollment/test files for every model in an isolated
+temporary catalog. Switching models requires enrolling again for that model.
 
-Bu ayrım önemlidir: CAM++ profiline ReDimNet2 sorgusu göndermek matematiksel ve anlamsal olarak
-geçersizdir; boyut eşit olsa bile embedding uzayları aynı değildir.
+The separation matters: sending a ReDimNet2 query against a CAM++ profile is mathematically
+and semantically invalid; even with equal dimensions, the embedding spaces are not the same.
 
-## Çoklu-model alternatifleri
+## Multi-model alternatives
 
-### 1. Skor düzeyinde fusion — önerilen ilk genişletme
+### 1. Score-level fusion — the recommended first extension
 
-Her model kendi profilinde cosine skoru üretir. Kalibrasyon setinde skorlar ortak ölçeğe
-dönüştürülür ve ağırlıklı ortalama/lojistik regresyon ile birleştirilir.
+Each model produces a cosine score against its own profile. On a calibration set the scores
+are mapped to a common scale and combined with a weighted average / logistic regression.
 
 ```text
 ReDimNet2 score ─┐
-CAM++ score ─────┼─> kalibrasyon + ağırlıklı fusion ─> nihai karar
+CAM++ score ─────┼─> calibration + weighted fusion ─> final decision
 ECAPA score ─────┘
 ```
 
-Avantajı, farklı embedding boyutlarını karıştırmaması ve model bazlı hatayı gözlemlemeye izin
-vermesidir. Dezavantajı, üç modelin de enrollment ve inference maliyetini gerektirmesidir.
+The advantage is that it never mixes different embedding dimensions and keeps per-model error
+observable. The disadvantage is that it requires the enrollment and inference cost of all
+three models.
 
 ### 2. Embedding concatenation
 
-Normalize vektörler birleştirilip tekrar normalize edilebilir. Ancak modellerin boyutları ve
-varyansları farklı olduğundan PCA/whitening ve model ağırlıklandırması gerekir. Aksi halde büyük
-boyutlu model skoru domine eder. Yeni birleşik profil türü ve baştan enrollment gerektirir.
+Normalized vectors can be concatenated and re-normalized. But the models differ in dimension
+and variance, so PCA/whitening and model weighting would be required; otherwise the
+high-dimensional model dominates the score. It needs a new combined profile type and
+enrollment from scratch.
 
-### 3. Öğrenilmiş fusion
+### 3. Learned fusion
 
-Same/different denemelerinden lojistik regresyon, küçük MLP veya PLDA-benzeri bir scorer
-öğrenilebilir. En yüksek potansiyeli taşır fakat ayrı train/calibration/test bölünmesi, yeterli
-konuşmacı çeşitliliği ve overfitting kontrolü gerekir.
+A logistic regression, small MLP or PLDA-like scorer can be learned from same/different
+trials. It carries the highest potential but requires a separate train/calibration/test
+split, enough speaker diversity and overfitting control.
 
 ### 4. Model routing
 
-Telefon sesi, uzak mikrofon veya belirli dil/domain için en iyi model kalite sinyaline göre
-seçilebilir. Hesabı azaltır; routing hatası yeni bir risk oluşturur.
+The best model per telephone audio, far microphone or language/domain can be chosen by a
+quality signal. It reduces compute; a routing error becomes a new risk.
 
-## Gizlilik
+## Privacy
 
-Embedding ham ses değildir ama kişiyi eşleştirmek için tasarlanmış biyometrik temsildir. Bu
-projede embedding, SQLite veritabanı, FAISS indeksi ve ham ses Git dışında tutulur. Üretimde
-erişim kontrolü, şifreleme, saklama süresi ve silme politikası ayrıca tasarlanmalıdır.
+The embedding is not raw audio, but it is a biometric representation designed to match a
+person. In this project the embeddings, the SQLite database, the FAISS index and raw audio are
+kept out of Git. Production needs access control, encryption, retention and deletion policy
+designed separately.
 
-## Paket sınırı ve `SpeakerEngine`
+## Package boundary
 
-Bu dokümandaki tüm parçalar `sa_speaker` paketindedir ve yalnızca `sa_core` üzerine
-kurulur; başka bir motoru veya host katmanını içe aktarmazlar. Motorun başsız (headless)
-giriş noktası `SpeakerEngine` cephe sınıfıdır:
-
-```python
-from sa_speaker import create_speaker_engine
-
-engine = create_speaker_engine(config)  # config: SpeakerSettings
-result = engine.process("call.wav")  # ProcessingResult
-engine.verify("call.wav", "SPK_001")  # VerificationResult
-engine.diarize("call.wav")  # list[DiarizedSegment]
-engine.enroll("SPK_002", ["a.wav", "b.wav"])  # EnrollmentResult
-engine.rebuild_index()  # katalog değişiminden sonra
-engine.close()
-```
-
-`create_speaker_engine` motorun kendi bileşim köküdür (depo, embedder, arama backend'i,
-enrollment servisi). Host katmanı (`sa_app`) aynı motorun üstüne emotion, konuşmadan metne ve
-API'yi ekler; hiçbirini yeniden uygulamaz. `SpeakerPipeline` adı `SpeakerEngine` için takma
-ad olarak korunur, böylece ayrıştırma öncesi içe aktarma yolları çözülmeye devam eder.
-
-Yapılandırma yüzeyi yapısal bir protokoldur (`sa_speaker.config.SpeakerSettings`): motor,
-bölümleri birleştiren `ApplicationConfig`'i içe aktarmak zorunda değildir.
-`tests/unit/test_architecture_boundaries.py` ve `tests/unit/test_engine_import_isolation.py`
-sınırı ve ağır backend'ler olmadan içe aktarılabilirliği doğrular.
+See [README.md](README.md#package-boundary-and-the-speakerengine-facade) for the
+`sa_speaker` package boundary and the `SpeakerEngine` facade.

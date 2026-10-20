@@ -1,4 +1,5 @@
 import json
+from typing import Any
 
 import pytest
 
@@ -14,6 +15,17 @@ from sa_speaker.calibration import (
     calibration_fingerprint,
     calibration_scope,
 )
+from sa_speaker.speaker_engine import create_speaker_engine
+
+
+def _updated(config: ApplicationConfig, **sections: dict[str, Any]) -> ApplicationConfig:
+    """Overlay section updates onto a frozen ``ApplicationConfig``, one level deep."""
+    return config.model_copy(
+        update={
+            name: getattr(config, name).model_copy(update=update)
+            for name, update in sections.items()
+        }
+    )
 
 
 def test_benchmark_metrics_cover_empty_and_populated_inputs():
@@ -28,27 +40,26 @@ def test_benchmark_metrics_cover_empty_and_populated_inputs():
 
 
 def test_calibration_missing_and_mismatched_artifact_policies(tmp_path):
-    config = ApplicationConfig()
-    config.paths.calibration = tmp_path / "missing.json"
-    assert apply_calibration(config, "model") is False
+    config = _updated(ApplicationConfig(), paths={"calibration": tmp_path / "missing.json"})
+    _, applied = apply_calibration(config, "model")
+    assert applied is False
 
-    config.search.require_calibration = True
+    strict = _updated(config, search={"require_calibration": True})
     with pytest.raises(SearchIndexMismatchError, match="missing"):
-        apply_calibration(config, "model")
+        apply_calibration(strict, "model")
 
-    config.paths.calibration.write_text('{"fingerprint":"wrong"}', encoding="utf-8")
+    (tmp_path / "missing.json").write_text('{"fingerprint":"wrong"}', encoding="utf-8")
     with pytest.raises(SearchIndexMismatchError, match="does not match"):
-        apply_calibration(config, "model")
+        apply_calibration(strict, "model")
 
-    config.search.require_calibration = False
-    assert apply_calibration(config, "model") is False
+    _, applied = apply_calibration(config, "model")
+    assert applied is False
 
 
 def test_valid_calibration_updates_supported_metric_thresholds(tmp_path):
-    config = ApplicationConfig()
-    config.paths.calibration = tmp_path / "matching.json"
+    config = _updated(ApplicationConfig(), paths={"calibration": tmp_path / "matching.json"})
     fingerprint = calibration_fingerprint(config, "model")
-    config.paths.calibration.write_text(
+    (tmp_path / "matching.json").write_text(
         json.dumps(
             {
                 "fingerprint": fingerprint,
@@ -61,18 +72,24 @@ def test_valid_calibration_updates_supported_metric_thresholds(tmp_path):
         encoding="utf-8",
     )
 
-    assert apply_calibration(config, "model") is True
-    assert config.identification.metric_profiles["hybrid"].similarity_threshold == 0.91
-    assert config.verification.metric_profiles["hybrid"].similarity_threshold == 0.91
+    yaml_threshold = config.identification.metric_profiles["hybrid"].similarity_threshold
+    calibrated, applied = apply_calibration(config, "model")
+    assert applied is True
+    assert calibrated.identification.metric_profiles["hybrid"].similarity_threshold == 0.91
+    assert calibrated.verification.metric_profiles["hybrid"].similarity_threshold == 0.91
+    # The submitted tree is untouched: calibration is adopted, never mutated in.
+    assert config.identification.metric_profiles["hybrid"].similarity_threshold == yaml_threshold
     assert calibration_scope(config, "model")["modelKey"] == "model"
 
 
 def test_valid_calibration_applies_cosine_threshold_to_compatibility_fields(tmp_path):
-    config = ApplicationConfig()
-    config.search.metric = "cosine"
-    config.paths.calibration = tmp_path / "matching.json"
+    config = _updated(
+        ApplicationConfig(),
+        paths={"calibration": tmp_path / "matching.json"},
+        search={"metric": "cosine"},
+    )
     fingerprint = calibration_fingerprint(config, "model")
-    config.paths.calibration.write_text(
+    (tmp_path / "matching.json").write_text(
         json.dumps(
             {
                 "fingerprint": fingerprint,
@@ -82,9 +99,120 @@ def test_valid_calibration_applies_cosine_threshold_to_compatibility_fields(tmp_
         encoding="utf-8",
     )
 
-    assert apply_calibration(config, "model") is True
+    calibrated, applied = apply_calibration(config, "model")
+    assert applied is True
     # Cosine thresholds are consumed from the top-level compatibility fields.
-    assert config.identification.similarity_threshold == 0.63
-    assert config.verification.similarity_threshold == 0.63
-    assert config.identification.profile_for("cosine").similarity_threshold == 0.63
-    assert config.verification.threshold_for("cosine") == 0.63
+    assert calibrated.identification.similarity_threshold == 0.63
+    assert calibrated.verification.similarity_threshold == 0.63
+    assert calibrated.identification.profile_for("cosine").similarity_threshold == 0.63
+    assert calibrated.verification.threshold_for("cosine") == 0.63
+
+
+def test_malformed_calibration_artifact_fails_with_actionable_error(tmp_path):
+    """m5 regression guard: a corrupt artifact is corruption, not staleness —
+    it must raise a typed, actionable error instead of a raw JSONDecodeError
+    or KeyError, regardless of require_calibration."""
+    artifact = tmp_path / "matching.json"
+    config = _updated(ApplicationConfig(), paths={"calibration": artifact})
+    fingerprint = calibration_fingerprint(config, "model")
+
+    artifact.write_text("{not json", encoding="utf-8")
+    with pytest.raises(SearchIndexMismatchError, match="malformed"):
+        apply_calibration(config, "model")
+
+    artifact.write_text('["a", "list"]', encoding="utf-8")
+    with pytest.raises(SearchIndexMismatchError, match="not a JSON object"):
+        apply_calibration(config, "model")
+
+    # A fresh fingerprint with a broken structure is still corruption.
+    artifact.write_text(json.dumps({"fingerprint": fingerprint}), encoding="utf-8")
+    with pytest.raises(SearchIndexMismatchError, match="'metrics' object"):
+        apply_calibration(config, "model")
+
+    artifact.write_text(
+        json.dumps({"fingerprint": fingerprint, "metrics": {"hybrid": {}}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(SearchIndexMismatchError, match="targetFarThreshold"):
+        apply_calibration(config, "model")
+
+
+def test_calibration_threshold_override_is_logged(tmp_path, caplog):
+    """m5 regression guard: the artifact overrides the YAML thresholds, so the
+    override must be visible in the log."""
+    import logging
+
+    artifact = tmp_path / "matching.json"
+    config = _updated(ApplicationConfig(), paths={"calibration": artifact})
+    fingerprint = calibration_fingerprint(config, "model")
+    artifact.write_text(
+        json.dumps(
+            {"fingerprint": fingerprint, "metrics": {"hybrid": {"targetFarThreshold": 0.91}}}
+        ),
+        encoding="utf-8",
+    )
+
+    with caplog.at_level(logging.INFO, logger="sa_speaker.calibration"):
+        _, applied = apply_calibration(config, "model")
+        assert applied is True
+
+    overrides = [record for record in caplog.records if "calibration_override" in record.message]
+    assert len(overrides) == 1
+    assert "metric=hybrid" in overrides[0].getMessage()
+    assert "calibrated_threshold=0.9100" in overrides[0].getMessage()
+
+
+def test_calibration_scope_tracks_score_scale_settings():
+    """Both score-scale settings must reach the fingerprint: an artifact
+    calibrated under one l2_transform or duration_saturation regime must not
+    survive a change of the other."""
+    config = ApplicationConfig()
+    baseline = calibration_fingerprint(config, "model")
+    assert calibration_scope(config, "model")["l2Transform"] == config.search.l2_transform
+    assert (
+        calibration_scope(config, "model")["durationSaturationSeconds"]
+        == config.search.duration_saturation_seconds
+    )
+
+    changed = _updated(
+        config, search={"l2_transform": "squared", "duration_saturation_seconds": 42.0}
+    )
+    assert calibration_fingerprint(changed, "model") != baseline
+
+
+def test_engine_checks_calibration_after_saturation_normalization(tmp_path):
+    """The engine derives search.duration_saturation_seconds from the
+    enrollment knob; the fingerprint check must see that effective value, not
+    the raw YAML one. The calibrated limits land on the engine's own tree —
+    the submitted config is never written to behind its back."""
+    config = _updated(
+        ApplicationConfig(),
+        embedding={"provider": "fake"},
+        search={"backend": "numpy", "duration_saturation_seconds": 10.0},
+        enrollment={"duration_saturation_seconds": 33.0},
+        paths={
+            "database": tmp_path / "speaker.db",
+            "calibration": tmp_path / "matching.json",
+        },
+    )
+    # Fingerprint computed on the effective (enrollment-derived) value, while
+    # `config` keeps the raw search value; the engine must normalize before
+    # checking.
+    effective = _updated(config, search={"duration_saturation_seconds": 33.0})
+    fingerprint = calibration_fingerprint(effective, "fake_deterministic")
+    (tmp_path / "matching.json").write_text(
+        json.dumps(
+            {"fingerprint": fingerprint, "metrics": {"hybrid": {"targetFarThreshold": 0.77}}}
+        ),
+        encoding="utf-8",
+    )
+    yaml_threshold = config.identification.metric_profiles["hybrid"].similarity_threshold
+
+    engine = create_speaker_engine(config)
+    try:
+        assert engine.config.identification.metric_profiles["hybrid"].similarity_threshold == 0.77
+        assert (
+            config.identification.metric_profiles["hybrid"].similarity_threshold == yaml_threshold
+        )
+    finally:
+        engine.close()

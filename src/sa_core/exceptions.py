@@ -75,3 +75,21 @@ class EmotionAnalysisError(SpeakerRecognitionError):
 
 class TranscriptionError(SpeakerRecognitionError):
     pass
+
+
+class SynthesisError(SpeakerRecognitionError):
+    pass
+
+
+class SynthesisBusyError(SpeakerRecognitionError):
+    """Another synthesis is already running (single-slot, non-blocking)."""
+
+
+class DatabaseCorruptionError(SpeakerRecognitionError):
+    """The persistent catalog storage is unreadable or corrupt and must be restored.
+
+    Raised when opening the SQLite catalog fails on a damaged file instead of
+    the raw ``sqlite3.DatabaseError``. The message carries the database path,
+    a best-effort ``PRAGMA integrity_check`` verdict and the restore guidance,
+    so an operator at 2 a.m. gets an action rather than a traceback.
+    """

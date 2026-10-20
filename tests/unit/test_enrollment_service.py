@@ -6,6 +6,7 @@ import pytest
 
 import sa_speaker.enrollment.service as service_module
 from sa_core.audio import AudioPreprocessor
+from sa_core.config.models import AudioConfig
 from sa_core.exceptions import (
     AudioSkippedError,
     EnrollmentValidationError,
@@ -23,6 +24,7 @@ from sa_speaker.config import (
     extract_extraction_config,
 )
 from sa_speaker.enrollment.service import EnrollmentService
+from sa_speaker.persistence import SpeakerRepository
 from sa_speaker.types import SpeakerProfile
 
 
@@ -46,7 +48,7 @@ def _profile() -> SpeakerProfile:
     )
 
 
-def _build_service(tmp_path, config, streams, segments):
+def _build_service(tmp_path, config, streams, segments, repository=None):
     preprocessor = MagicMock()
     preprocessor.preprocess.side_effect = lambda audio, **kwargs: audio
     preprocessor.streams.return_value = streams
@@ -55,7 +57,8 @@ def _build_service(tmp_path, config, streams, segments):
     embedder = MagicMock()
     embedder.model_key = "unit_test"
     embedder.embed.return_value = np.array([1.0, 0.0], dtype=np.float32)
-    repository = MagicMock()
+    if repository is None:
+        repository = MagicMock()
     repository.catalog_revision = 7
     repository.upsert_profile.return_value = _profile()
     search = MagicMock()
@@ -77,6 +80,7 @@ def _enrollment_config(
     minimum=0.1,
     maximum=10.0,
     spread_sampling=None,
+    aggregation=None,
 ):
     if "min_total_speech_seconds" in EnrollmentConfig.model_fields:
         kwargs = dict(
@@ -86,6 +90,8 @@ def _enrollment_config(
         )
         if spread_sampling is not None:
             kwargs["spread_sampling"] = spread_sampling
+        if aggregation is not None:
+            kwargs["aggregation"] = aggregation
         return EnrollmentConfig(**kwargs)
     return EnrollmentConfig(
         min_reference_count=1,
@@ -119,6 +125,8 @@ def test_enrollment_automatically_downmixes_multiple_channels(tmp_path, monkeypa
         streams,
         [SpeechSegment(0.0, 0.1)],
     )
+    mono = np.ascontiguousarray(np.mean(audio.samples, axis=0, dtype=np.float32))
+    service.preprocessor.merged_stream.return_value = AudioStream("SPEAKER_00", mono, 16000)
     source = tmp_path / "stereo.wav"
     source.write_bytes(b"stereo")
     monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
@@ -129,6 +137,65 @@ def test_enrollment_automatically_downmixes_multiple_channels(tmp_path, monkeypa
     processed_stream = service.vad.detect.call_args.args[0]
     assert processed_stream.label == "SPEAKER_00"
     assert processed_stream.samples.ndim == 1
+
+
+def test_enrollment_cache_separates_channels_of_the_same_file(tmp_path, monkeypatch):
+    audio = AudioData(np.zeros((2, 1600), dtype=np.float32), 16000)
+    streams = [
+        AudioStream("CHANNEL_0", audio.samples[0], 16000, 0),
+        AudioStream("CHANNEL_1", audio.samples[1], 16000, 1),
+    ]
+    service, _, _ = _build_service(
+        tmp_path,
+        _enrollment_config(),
+        streams,
+        [SpeechSegment(0.0, 0.1)],
+    )
+    source = tmp_path / "stereo.wav"
+    source.write_bytes(b"stereo")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll("CUSTOMER_001", [source, source], channel_indexes=[0, 1])
+
+    assert result.status == "ENROLLED"
+    detected = [call.args[0].label for call in service.vad.detect.call_args_list]
+    assert detected == ["CHANNEL_0", "CHANNEL_1"]
+
+
+def test_enrollment_fallback_honors_configured_mono_merge(tmp_path, monkeypatch):
+    sample_rate = 16_000
+    left = np.zeros((2, sample_rate), dtype=np.float32)
+    right = np.zeros((2, sample_rate), dtype=np.float32)
+    left[0] = 0.5  # first window louder on channel 0
+    right[1] = 0.9  # second window louder on channel 1
+    audio = AudioData(np.concatenate((left, right), axis=1), sample_rate, None)
+    # split_channels forces a multi-stream file; the fallback path must still
+    # apply the configured energy_select merge, not a plain mean.
+    preprocessor = AudioPreprocessor(
+        AudioConfig(
+            channel_mode="split_channels",
+            mono_merge="energy_select",
+            merge_window_seconds=1.0,
+        )
+    )
+    service, _, _ = _build_service(
+        tmp_path,
+        _enrollment_config(),
+        [],  # unused: the real preprocessor provides the streams
+        [SpeechSegment(0.0, 0.1)],
+    )
+    service.preprocessor = preprocessor
+    source = tmp_path / "stereo.wav"
+    source.write_bytes(b"stereo")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll("CUSTOMER_001", [source])
+
+    assert result.status == "ENROLLED"
+    processed_stream = service.vad.detect.call_args.args[0]
+    expected = np.concatenate((left[0], right[1]))
+    assert processed_stream.label == "SPEAKER_00"
+    assert np.allclose(processed_stream.samples, expected)
 
 
 def test_enrollment_rejects_speech_below_configured_minimum(tmp_path, monkeypatch):
@@ -185,18 +252,29 @@ def test_enrollment_truncates_speech_beyond_configured_upper_limit(tmp_path, mon
     search.add_or_update.assert_called_once()
 
 
-@pytest.mark.parametrize("store_reference_audio", [False, True])
-def test_successful_enrollment_updates_catalog_and_honors_audio_storage(
-    tmp_path, monkeypatch, store_reference_audio
-):
-    audio = AudioData(np.ones((1, 8000), dtype=np.float32), 16000)
+def test_successful_enrollment_updates_catalog_and_records_speech_segments(tmp_path, monkeypatch):
+    """Enrolment no longer copies audio; the reference row carries the speech
+    ranges (seconds) playback seeks to, so a real SpeakerRepository round-trips
+    them and nothing is ever written into the audio store."""
+    audio = AudioData(np.full((1, 8000), 0.1, dtype=np.float32), 16000)
     stream = AudioStream("mono", audio.samples[0], 16000)
-    config = _enrollment_config(store_reference_audio=store_reference_audio)
-    service, repository, search = _build_service(
-        tmp_path,
-        config,
-        [stream],
-        [SpeechSegment(0.0, 0.5)],
+    repository = SpeakerRepository(tmp_path / "speakers.db")
+    preprocessor = MagicMock()
+    preprocessor.preprocess.side_effect = lambda value, **kwargs: value
+    preprocessor.streams.return_value = [stream]
+    vad = MagicMock()
+    vad.detect.return_value = [SpeechSegment(0.25, 0.75)]
+    embedder = MagicMock()
+    embedder.model_key = "unit_test"
+    embedder.embed.return_value = np.array([1.0, 0.0], dtype=np.float32)
+    service = EnrollmentService(
+        config=_enrollment_config(store_reference_audio=True),
+        preprocessor=preprocessor,
+        vad=vad,
+        embedder=embedder,
+        repository=repository,
+        search=MagicMock(),
+        audio_store=tmp_path / "stored",
     )
     source = tmp_path / "reference.wav"
     source.write_bytes(b"reference-audio")
@@ -207,11 +285,96 @@ def test_successful_enrollment_updates_catalog_and_honors_audio_storage(
     assert result.reference_count == 1
     if hasattr(result, "speech_duration_seconds"):
         assert result.speech_duration_seconds == 0.5
-    repository.upsert_profile.assert_called_once()
-    search.add_or_update.assert_called_once_with(repository.upsert_profile.return_value)
-    search.save.assert_called_once()
-    stored_files = list((tmp_path / "stored").rglob("*.wav"))
-    assert len(stored_files) == int(store_reference_audio)
+    references = repository.list_references("unit_test", "CUSTOMER_001", active_only=False)
+    assert len(references) == 1
+    assert references[0].speech_segments == [[0.25, 0.75]]
+    assert not (tmp_path / "stored").exists() or not list((tmp_path / "stored").rglob("*"))
+
+
+def test_enrollment_maps_cropped_segments_back_to_file_positions(tmp_path, monkeypatch):
+    """A tail analysis window crops the head; stored ranges stay file-relative.
+
+    A 4 s file cropped to its last 1 s starts 3 s into the file, so speech the
+    VAD places at stream time [0.25, 0.75] is file time [3.25, 3.75] —
+    playback seeks the original file, so the crop offset must be folded into
+    the recorded segments.
+    """
+    audio = AudioData(np.full((1, 64000), 0.1, dtype=np.float32), 16000)
+    repository = SpeakerRepository(tmp_path / "speakers.db")
+    vad = MagicMock()
+    vad.detect.return_value = [SpeechSegment(0.25, 0.75)]
+    embedder = MagicMock()
+    embedder.model_key = "unit_test"
+    embedder.embed.return_value = np.array([1.0, 0.0], dtype=np.float32)
+    service = EnrollmentService(
+        config=_enrollment_config(),
+        preprocessor=AudioPreprocessor(
+            AudioConfig(analysis_window_origin="tail", analysis_window_seconds=1.0)
+        ),
+        vad=vad,
+        embedder=embedder,
+        repository=repository,
+        search=MagicMock(),
+        audio_store=tmp_path / "stored",
+    )
+    source = tmp_path / "reference.wav"
+    source.write_bytes(b"reference-audio")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll("CUSTOMER_001", [source])
+
+    assert result.reference_count == 1
+    references = repository.list_references("unit_test", "CUSTOMER_001", active_only=False)
+    assert references[0].speech_segments == [[3.25, 3.75]]
+
+
+def test_spread_windows_and_crops_map_back_to_file_positions(tmp_path, monkeypatch):
+    """Each spread window's ranges carry the head-crop offset plus the window offset.
+
+    A tail-cropped 4 s file (offset 3 s) sampled in 0.5 s windows: a blip in
+    window 0 keeps the round-robin advancing, and the real speech at stream
+    [0.6, 0.9) falls in window 1 [0.5, 1.0) — file time [3.5, 4.0) — so the
+    recorded range must be [3.6, 3.9): both offsets folded in, not just the
+    crop. The blip itself is below the per-record minimum and never enrolls.
+    """
+    sample_rate = 16000
+    audio = AudioData(np.full((1, int(sample_rate * 4.0)), 0.1, dtype=np.float32), sample_rate)
+    repository = SpeakerRepository(tmp_path / "speakers.db")
+    vad = MagicMock()
+    vad.detect.return_value = [SpeechSegment(0.1, 0.14), SpeechSegment(0.6, 0.9)]
+    embedder = MagicMock()
+    embedder.model_key = "unit_test"
+    embedder.embed.return_value = np.array([1.0, 0.0], dtype=np.float32)
+    service = EnrollmentService(
+        config=EnrollmentConfig(
+            min_total_speech_seconds=0.1,
+            max_total_speech_seconds=10.0,
+            spread_sampling=True,
+            spread_window_seconds=0.5,
+            spread_per_file_seconds=10.0,
+            aggregation="multi_reference",
+            min_reference_speech_seconds=0.05,
+        ),
+        preprocessor=AudioPreprocessor(
+            AudioConfig(analysis_window_origin="tail", analysis_window_seconds=1.0)
+        ),
+        vad=vad,
+        embedder=embedder,
+        repository=repository,
+        search=MagicMock(),
+        audio_store=tmp_path / "stored",
+    )
+    files = [tmp_path / "call-a.wav", tmp_path / "call-b.wav"]
+    files[0].write_bytes(b"audio-a")
+    files[1].write_bytes(b"audio-b")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll("CUSTOMER_001", files)
+
+    references = repository.list_references("unit_test", "CUSTOMER_001", active_only=False)
+    assert result.reference_count == len(references) == 2
+    for reference in references:
+        assert reference.speech_segments == [[3.6, 3.9]]
 
 
 def test_spread_sampling_round_robins_long_files_up_to_budget(tmp_path, monkeypatch):
@@ -420,7 +583,7 @@ def test_with_audio_config_rebuilds_registration_preprocessor_when_split_enabled
     audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
     stream = AudioStream("mono", audio.samples[0], 16000)
     config = _enrollment_config()
-    config.register_recordings_split = True
+    config = config.model_copy(update={"register_recordings_split": True})
     service, _, _ = _build_service(tmp_path, config, [stream], [SpeechSegment(0.0, 0.1)])
 
     clone = service.with_audio_config(demo_config.audio)
@@ -433,9 +596,13 @@ def test_with_audio_config_keeps_hard_filter_fold_precedence(demo_config, tmp_pa
     audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
     stream = AudioStream("mono", audio.samples[0], 16000)
     config = _enrollment_config()
-    config.hard_filtering = True
-    config.hard_filter_min_seconds = 9.0
-    config.hard_filter_tail_seconds = 4.0
+    config = config.model_copy(
+        update={
+            "hard_filtering": True,
+            "hard_filter_min_seconds": 9.0,
+            "hard_filter_tail_seconds": 4.0,
+        }
+    )
     service, _, _ = _build_service(tmp_path, config, [stream], [SpeechSegment(0.0, 0.1)])
 
     # A quick set below the global floor must not weaken the hard filter.
@@ -446,3 +613,76 @@ def test_with_audio_config_keeps_hard_filter_fold_precedence(demo_config, tmp_pa
     assert effective.min_file_duration_seconds == 9.0
     assert effective.analysis_window_origin == "tail"
     assert effective.analysis_window_seconds == 4.0
+
+
+def test_centroid_reenrollment_warns_and_honors_rebuild_flag(tmp_path, monkeypatch):
+    """Centroid aggregation replaces the stored voiceprint, so a re-enrollment
+    must say so in its warnings instead of dropping the previous evidence
+    silently, and ``rebuild_index=False`` must suppress the per-speaker index
+    rebuild (the batch caller rebuilds once at the end)."""
+    audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
+    stream = AudioStream("mono", audio.samples[0], 16000)
+    repository = MagicMock(spec=SpeakerRepository)
+    service, repository, _ = _build_service(
+        tmp_path,
+        _enrollment_config(aggregation="centroid"),
+        [stream],
+        [SpeechSegment(0.0, 0.5)],
+        repository=repository,
+    )
+    repository.get_profile.return_value = _profile()
+    rebuild = MagicMock()
+    monkeypatch.setattr(service, "rebuild_search_index", rebuild)
+    source = tmp_path / "reference.wav"
+    source.write_bytes(b"reference-audio")
+    monkeypatch.setattr(service_module, "load_audio", lambda path: audio)
+
+    result = service.enroll("CUSTOMER_001", [source], rebuild_index=False)
+
+    assert any("replaces the previous voiceprint" in item for item in result.warnings)
+    assert any("1 previously stored sample" in item for item in result.warnings)
+    rebuild.assert_not_called()
+    repository.delete_references.assert_called_once_with("CUSTOMER_001", "unit_test")
+
+    service.enroll("CUSTOMER_001", [source])
+
+    rebuild.assert_called_once()
+
+
+def test_purge_speaker_removes_rows_and_retained_audio(tmp_path, monkeypatch):
+    """The erasure workflow at the service level: repository rows are purged,
+    the speaker's retained reference-audio tree is deleted (the store layout
+    is one hashed folder per speaker), and the search index is rebuilt."""
+    from hashlib import sha256
+
+    audio = AudioData(np.zeros((1, 8000), dtype=np.float32), 16000)
+    stream = AudioStream("mono", audio.samples[0], 16000)
+    repository = MagicMock(spec=SpeakerRepository)
+    service, repository, _ = _build_service(
+        tmp_path,
+        _enrollment_config(),
+        [stream],
+        [SpeechSegment(0.0, 0.5)],
+        repository=repository,
+    )
+    repository.purge_speaker.return_value = {
+        "profileCount": 1,
+        "referenceCount": 2,
+        "sampleCount": 1,
+        "subCenterCount": 0,
+        "runRowCount": 1,
+        "warningCount": 0,
+    }
+    rebuild = MagicMock()
+    monkeypatch.setattr(service, "rebuild_search_index", rebuild)
+    folder = service.audio_store / sha256(b"CUSTOMER_001").hexdigest()[:24]
+    (folder / "unit_test").mkdir(parents=True)
+    (folder / "unit_test" / "a.wav").write_bytes(b"reference-audio")
+
+    summary = service.purge_speaker("CUSTOMER_001")
+
+    repository.purge_speaker.assert_called_once_with("CUSTOMER_001")
+    assert summary["audioStoreRemoved"] is True
+    assert summary["referenceCount"] == 2
+    assert not folder.exists()
+    rebuild.assert_called_once()

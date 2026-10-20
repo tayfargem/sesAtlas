@@ -1,0 +1,26 @@
+{# The pager nav shared by the catalog's speaker table and the source-analysis
+   folder list. A caller sets `pager` (one of the _pagination payloads) and
+   `pager_aria` (the translated region label) before including this partial;
+   the page-size guard around it stays with the caller, because each list
+   names its own pager variable. #}
+<nav class="pagination" aria-label="{{ pager_aria }}">
+  {% if pager.prevHref %}
+    <a class="pagination-link pagination-arrow" href="{{ pager.prevHref }}" hx-get="{{ pager.prevHref }}" rel="prev">{{ t('src_analysis.page_prev') }}</a>
+  {% else %}
+    <span class="pagination-link pagination-arrow is-disabled">{{ t('src_analysis.page_prev') }}</span>
+  {% endif %}
+  {% for item in pager.entries %}
+    {% if item.kind == 'ellipsis' %}
+      <span class="pagination-ellipsis" aria-hidden="true">…</span>
+    {% elif item.current %}
+      <span class="pagination-link is-current" aria-current="page">{{ item.label }}</span>
+    {% else %}
+      <a class="pagination-link" href="{{ item.href }}" hx-get="{{ item.href }}">{{ item.label }}</a>
+    {% endif %}
+  {% endfor %}
+  {% if pager.nextHref %}
+    <a class="pagination-link pagination-arrow" href="{{ pager.nextHref }}" hx-get="{{ pager.nextHref }}" rel="next">{{ t('src_analysis.page_next') }}</a>
+  {% else %}
+    <span class="pagination-link pagination-arrow is-disabled">{{ t('src_analysis.page_next') }}</span>
+  {% endif %}
+</nav>

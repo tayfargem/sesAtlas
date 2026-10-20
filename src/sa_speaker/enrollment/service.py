@@ -1,8 +1,13 @@
+from __future__ import annotations
+
 import logging
 import shutil
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from hashlib import sha256
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
 import numpy as np
@@ -22,6 +27,7 @@ from sa_core.types import (
     AudioStream,
     SpeechSegment,
 )
+from sa_core.utils import file_sha256, normalize_l2
 from sa_core.utils.speaker_ids import generate_unique_speaker_id, recording_persona_ids
 from sa_core.vad.base import VoiceActivityDetector
 from sa_speaker.config import (
@@ -37,6 +43,9 @@ from sa_speaker.persistence import SpeakerRepository
 from sa_speaker.search.base import SpeakerSearchBackend
 from sa_speaker.types import (
     EnrollmentResult,
+    EnrollmentSourceContext,
+    OwnerFolderReport,
+    OwnerPersonaSkip,
     PersonaEnrollmentItem,
     RecordingEnrollmentResult,
 )
@@ -75,6 +84,30 @@ def ensure_profile_sub_centers(
         repository.upsert_sub_centers(profile.speaker_id, model_key, sub_centers)
 
 
+def _file_sha256(path: Path) -> str:
+    """Digest of a reference's audio, which is half of its identity.
+
+    Two enrollments of the same bytes must produce the same key or the catalog would
+    treat one person as two; the shared helper is the single definition of how a file
+    is digested.
+    """
+    return file_sha256(path)
+
+
+def _segment_ranges(segments: Sequence[SpeechSegment], offset: float = 0.0) -> list[list[float]]:
+    """Speech ranges as ``[start, end]`` second pairs, shifted by ``offset``.
+
+    Playback seeks the original source file to these positions instead of the
+    service keeping a copy of the audio. ``offset`` is where the embedded
+    stream starts inside the file: the preprocessing head-crop plus, for
+    spread sampling, the window position.
+    """
+    return [
+        [round(item.start_seconds + offset, 3), round(item.end_seconds + offset, 3)]
+        for item in segments
+    ]
+
+
 class EnrollmentService:
     def __init__(
         self,
@@ -89,6 +122,7 @@ class EnrollmentService:
         app_config: SpeakerSettings | None = None,
         diarizer: SpeakerDiarizer | None = None,
         registration_preprocessor: AudioPreprocessor | None = None,
+        _lock: RLock | None = None,
     ):
         self.config = config
         self.embedding_config = embedding_config or EmbeddingConfig(provider="fake")
@@ -103,10 +137,11 @@ class EnrollmentService:
         self.app_config = app_config
         self.extraction_config = extract_extraction_config(app_config) if app_config else {}
         self.config_fingerprint = compute_fingerprint(self.extraction_config)
+        self._lock = _lock if _lock is not None else RLock()
 
     def with_audio_config(
         self, audio: AudioConfig, settings: SpeakerSettings | None = None
-    ) -> "EnrollmentService":
+    ) -> EnrollmentService:
         """Return a run-scoped clone whose preprocessors honor ``audio``.
 
         The clone shares this service's VAD, embedder, repository, search
@@ -134,6 +169,7 @@ class EnrollmentService:
                 if self.config.register_recordings_split
                 else None
             ),
+            _lock=self._lock,
         )
 
     def _stream(self, audio, channel_index: int | None) -> AudioStream:
@@ -147,12 +183,14 @@ class EnrollmentService:
                 np.ascontiguousarray(audio.samples[channel_index], dtype=np.float32),
                 audio.sample_rate,
                 channel_index,
+                origin_seconds=audio.origin_seconds,
             )
         streams = self.preprocessor.streams(audio)
         if len(streams) == 1:
             return streams[0]
-        mono = np.ascontiguousarray(np.mean(audio.samples, axis=0, dtype=np.float32))
-        return AudioStream("SPEAKER_00", mono, audio.sample_rate)
+        # No explicit channel: use the configured mono merge (energy-select
+        # when mono_merge says so), not a plain mean.
+        return self.preprocessor.merged_stream(audio)
 
     def _iter_enrollment_samples(
         self,
@@ -189,57 +227,84 @@ class EnrollmentService:
                 }
             )
             preprocessor = AudioPreprocessor(relaxed)
-        cache: dict[Path, tuple[AudioStream | None, list[SpeechSegment]]] = {}
+        cache: dict[
+            tuple[Path, int | None],
+            tuple[AudioStream | None, list[SpeechSegment], dict[str, Any] | None],
+        ] = {}
+        cache_lock = RLock()
 
         def load(
             path: Path, channel_index: int | None
         ) -> tuple[AudioStream | None, list[SpeechSegment], dict[str, Any] | None]:
-            cached = cache.get(path)
+            # Keyed by channel too: the same file listed twice with different
+            # channel_indexes is two different enrolment inputs, and a path-only
+            # cache would silently embed the first channel for both.
+            with cache_lock:
+                cached = cache.get((path, channel_index))
             if cached is not None:
-                return cached[0], cached[1], None
+                return cached[0], cached[1], cached[2]
             try:
                 audio = preprocessor.preprocess(
                     load_audio(path),
                     scope="enrollment",
                 )
             except (AudioSkippedError, InvalidAudioError) as exc:
-                cache[path] = (None, [])
                 skip: dict[str, Any] = {
                     "code": exc.code if isinstance(exc, AudioSkippedError) else "INVALID_AUDIO",
                     "reason": str(exc),
                 }
+                with cache_lock:
+                    cache[(path, channel_index)] = (None, [], skip)
                 return None, [], skip
             stream = self._stream(audio, channel_index)
             segments = self.vad.detect(stream)
-            cache[path] = (stream, segments)
+            with cache_lock:
+                cache[(path, channel_index)] = (stream, segments, None)
             return stream, segments, None
 
+        workers = max(1, int(getattr(self.config, "workers", 1) or 1))
         if not spread:
-            for index, path_like in enumerate(files):
-                path = Path(path_like)
-                channel_index = channel_indexes[index] if channel_indexes is not None else None
-                recording_id = recording_ids[index] if recording_ids is not None else None
-                stream, segments, skip = load(path, channel_index)
-                if skip is not None:
+            indexed_items = [
+                (
+                    Path(path_like),
+                    channel_indexes[index] if channel_indexes is not None else None,
+                    recording_ids[index] if recording_ids is not None else None,
+                )
+                for index, path_like in enumerate(files)
+            ]
+            chunk_size = workers if workers > 1 and len(indexed_items) > 1 else 1
+            for start_idx in range(0, len(indexed_items), chunk_size):
+                chunk = indexed_items[start_idx : start_idx + chunk_size]
+                if len(chunk) > 1:
+                    with ThreadPoolExecutor(max_workers=len(chunk)) as executor:
+                        loaded_chunk = list(
+                            executor.map(lambda item: load(item[0], item[1]), chunk)
+                        )
+                else:
+                    loaded_chunk = [load(chunk[0][0], chunk[0][1])]
+                for (path, channel_index, recording_id), (stream, segments, skip) in zip(
+                    chunk, loaded_chunk, strict=True
+                ):
+                    if skip is not None:
+                        yield {
+                            "skipped": True,
+                            "path": path,
+                            "code": skip["code"],
+                            "reason": skip["reason"],
+                            "channel_index": channel_index,
+                            "recording_id": recording_id,
+                        }
+                        continue
+                    if stream is None:
+                        continue
                     yield {
-                        "skipped": True,
                         "path": path,
-                        "code": skip["code"],
-                        "reason": skip["reason"],
+                        "stream": stream,
+                        "segments": segments,
+                        "speech_seconds": sum(item.duration_seconds for item in segments),
                         "channel_index": channel_index,
                         "recording_id": recording_id,
                     }
-                    continue
-                if stream is None:
-                    continue
-                yield {
-                    "path": path,
-                    "stream": stream,
-                    "segments": segments,
-                    "speech_seconds": sum(item.duration_seconds for item in segments),
-                    "channel_index": channel_index,
-                    "recording_id": recording_id,
-                }
             return
 
         window_seconds = self.config.spread_window_seconds
@@ -252,6 +317,11 @@ class EnrollmentService:
             )
             for i, item in enumerate(files)
         ]
+        if workers > 1 and len(pairs) > 1:
+            unique_keys = list(dict.fromkeys((p, ch) for p, ch, _ in pairs))
+            if len(unique_keys) > 1:
+                with ThreadPoolExecutor(max_workers=min(len(unique_keys), workers)) as executor:
+                    list(executor.map(lambda item: load(item[0], item[1]), unique_keys))
         reported_skips: set[Path] = set()
         window = 0
         while True:
@@ -303,6 +373,9 @@ class EnrollmentService:
                     stream.samples[limit0:limit1],
                     stream.sample_rate,
                     stream.source_channel,
+                    # The slice starts at w0 inside the (possibly head-cropped)
+                    # stream, so the window's file position is both offsets.
+                    origin_seconds=stream.origin_seconds + w0,
                 )
                 progress = True
                 yield {
@@ -341,16 +414,17 @@ class EnrollmentService:
         return True
 
     def rebuild_search_index(self) -> None:
-        if self.config.aggregation == "sub_center":
-            ensure_profile_sub_centers(
-                self.repository,
-                self.embedder.model_key,
-                max_sub_centers=self.config.max_sub_centers,
-                split_threshold=self.config.sub_center_split_threshold,
-            )
-        profiles = self.repository.list_profiles(self.embedder.model_key)
-        references = self.repository.list_references(self.embedder.model_key)
-        self.search.rebuild(profiles, self.repository.catalog_revision, references or None)
+        with self._lock:
+            if self.config.aggregation == "sub_center":
+                ensure_profile_sub_centers(
+                    self.repository,
+                    self.embedder.model_key,
+                    max_sub_centers=self.config.max_sub_centers,
+                    split_threshold=self.config.sub_center_split_threshold,
+                )
+            profiles = self.repository.list_profiles(self.embedder.model_key)
+            references = self.repository.list_references(self.embedder.model_key)
+            self.search.rebuild(profiles, self.repository.catalog_revision, references or None)
 
     def remove_reference(self, speaker_id: str, reference_internal_id: int) -> dict:
         """Delete one reference, re-select the active set and refresh the centroid profile."""
@@ -375,6 +449,25 @@ class EnrollmentService:
             "modelKey": model_key,
             "referenceCount": profile.reference_count,
         }
+
+    def purge_speaker(self, speaker_id: str) -> dict:
+        """Hard-delete a speaker and every stored trace of it.
+
+        The soft delete only flags rows; this operation removes them, so it
+        serves data-destruction requests (a "right to be forgotten") that
+        keeping embeddings, references, sample metadata or run history would
+        violate. It also deletes the speaker's retained reference audio
+        (the ``audio_store`` tree is keyed by a hash of the id) and rebuilds
+        the search index. Irreversible; the returned summary names what was
+        removed so the operator can record the erasure.
+        """
+        summary = self.repository.purge_speaker(speaker_id)
+        audio_folder = self.audio_store / sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
+        audio_removed = audio_folder.exists()
+        if audio_removed:
+            shutil.rmtree(audio_folder, ignore_errors=True)
+        self.rebuild_search_index()
+        return {**summary, "audioStoreRemoved": audio_removed}
 
     def _resolve_persona_id(self, candidate: str, recording_id: str, suffix: str) -> str:
         """Return ``candidate`` when free or owned by this recording; else a unique id.
@@ -401,6 +494,110 @@ class EnrollmentService:
             return candidate
         return generate_unique_speaker_id(candidate, self.repository.has_speaker)
 
+    def _persona_anchor_embeddings(
+        self, recording_id: str, suffix: str, limit: int
+    ) -> dict[str, np.ndarray]:
+        """Stored voice vectors of the personas this recording already owns.
+
+        Split-registration ids follow the ``{recording_id}`` /
+        ``{recording_id}{suffix}n`` pattern, so this recording's personas are
+        discovered by probing that pattern, bounded by ``limit`` (the persona
+        cap plus the new persona count — a rerun cannot have created more
+        without also growing past what the pattern here can reach).
+        Ownership follows the reference rows, or the pattern itself in
+        centroid mode, which stores no reference rows. The anchor vector is
+        the mean of this recording's reference embeddings, or the stored
+        profile centroid.
+        """
+        model_key = self.embedder.model_key
+        probe = [recording_id] if self.repository.has_speaker(recording_id) else []
+        index = 1
+        while len(probe) < limit and self.repository.has_speaker(f"{recording_id}{suffix}{index}"):
+            probe.append(f"{recording_id}{suffix}{index}")
+            index += 1
+        anchors: dict[str, np.ndarray] = {}
+        for speaker_id in probe:
+            references = self.repository.list_references(model_key, speaker_id, active_only=False)
+            if references:
+                owned = [item for item in references if item.recording_id == recording_id]
+                if owned:
+                    anchors[speaker_id] = normalize_l2(
+                        np.mean([item.embedding for item in owned], axis=0)
+                    )
+                continue
+            if speaker_id != recording_id and not speaker_id.startswith(f"{recording_id}{suffix}"):
+                continue
+            try:
+                profile = self.repository.get_profile(speaker_id, model_key)
+                embedding = np.asarray(profile.embedding, dtype=np.float32)
+            except (SpeakerNotFoundError, TypeError, ValueError):
+                continue
+            if embedding.size:
+                anchors[speaker_id] = normalize_l2(embedding)
+        return anchors
+
+    def _assign_persona_ids(self, recording_id: str, embedded: list[dict[str, Any]]) -> list[str]:
+        """Give every embedded persona an id, anchoring reruns to stored voices.
+
+        A rerun's duration-ranked candidates used to be reused purely by
+        pattern ownership, so a re-ranked clustering appended one person's
+        voice to another person's persona. Now each new cluster centroid is
+        matched against the stored voices of this recording's personas
+        (cosine, greedy one-to-one, best similarity first, deterministic
+        tie-break); a match reuses that persona's id — references still
+        append — and everything else registers under the next free pattern
+        id. Without stored personas the historical ``_resolve_persona_id``
+        behaviour is unchanged.
+        """
+        suffix = self.config.registration_id_suffix
+        anchors = self._persona_anchor_embeddings(
+            recording_id, suffix, self.config.registration_max_personas + len(embedded)
+        )
+        if not anchors:
+            return [
+                self._resolve_persona_id(payload["candidate"], recording_id, suffix)
+                for payload in embedded
+            ]
+        threshold = self.config.registration_rerun_match_threshold
+        pairs: list[tuple[float, int, str]] = []
+        for persona_index, payload in enumerate(embedded):
+            vector = normalize_l2(np.asarray(payload["embedding"], dtype=np.float32))
+            for speaker_id, stored in anchors.items():
+                similarity = float(np.dot(vector, stored))
+                if similarity >= threshold:
+                    pairs.append((similarity, persona_index, speaker_id))
+        pairs.sort(key=lambda item: (-item[0], item[1], item[2]))
+        assigned: dict[int, str] = {}
+        used: set[str] = set()
+        for _, persona_index, speaker_id in pairs:
+            if persona_index in assigned or speaker_id in used:
+                continue
+            assigned[persona_index] = speaker_id
+            used.add(speaker_id)
+        result: list[str] = []
+        next_index = 1
+        for persona_index in range(len(embedded)):
+            if persona_index in assigned:
+                result.append(assigned[persona_index])
+                continue
+            # An unmatched cluster never takes an existing persona's id (that
+            # is the mis-merge this anchors away); it takes the next pattern
+            # slot that no speaker owns yet, ownership-checked as a fallback
+            # for foreign collisions.
+            while True:
+                candidate = f"{recording_id}{suffix}{next_index}"
+                next_index += 1
+                if (
+                    candidate not in anchors
+                    and candidate not in used
+                    and not self.repository.has_speaker(candidate)
+                ):
+                    break
+            resolved = self._resolve_persona_id(candidate, recording_id, suffix)
+            used.add(resolved)
+            result.append(resolved)
+        return result
+
     def _split_allowed(self, stream: AudioStream) -> bool:
         if self.app_config is None:
             return True
@@ -418,6 +615,7 @@ class EnrollmentService:
         *,
         display_name: str | None = None,
         rebuild_index: bool = True,
+        progress_cb: Callable[[int, int, str], None] | None = None,
     ) -> RecordingEnrollmentResult:
         """Register every diarized speaker of one recording under derived ids.
 
@@ -429,6 +627,9 @@ class EnrollmentService:
         off, diarization fails, or the stream exceeds
         ``diarization.max_stream_seconds``, the whole recording registers as
         ``{recording_id}`` with a warning.
+
+        ``progress_cb(done, total, current)`` runs at every persona boundary
+        so a controllable job can checkpoint (pause/stop) between speakers.
         """
         source = Path(path)
         if not source.is_file():
@@ -496,8 +697,13 @@ class EnrollmentService:
         items: list[PersonaEnrollmentItem] = []
         embedded: list[dict[str, Any]] = []
         total_speech = 0.0
-        audio_hash = sha256(source.read_bytes()).hexdigest()
-        for index, (segments, candidate) in enumerate(zip(personas, candidates, strict=True)):
+        audio_hash = _file_sha256(source)
+        total_personas = len(personas)
+        for index, segments in enumerate(personas):
+            if progress_cb is not None:
+                # Persona boundary: a controllable job pauses or stops here
+                # instead of running to completion after being cancelled.
+                progress_cb(index, total_personas, f"{recording_id} - Konuşmacı {index + 1}")
             speech_seconds = sum(item.duration_seconds for item in segments)
             if speech_seconds < persona_minimum:
                 warning = (
@@ -557,18 +763,18 @@ class EnrollmentService:
                     )
                 )
                 continue
-            speaker_id = self._resolve_persona_id(
-                candidate, recording_id, self.config.registration_id_suffix
-            )
             single = len(personas) == 1 and not split_applied
             persona_display = (
                 display_name or recording_id
                 if single
                 else f"{display_name or recording_id} - Konuşmacı {index + 1}"
             )
+            # The speaker id is resolved after the loop: anchoring a rerun's
+            # clusters to stored voices needs every persona's embedding.
             embedded.append(
                 {
-                    "speaker_id": speaker_id,
+                    "persona_index": index + 1,
+                    "candidate": candidates[index],
                     "display_name": persona_display,
                     "embedding": query.centroid,
                     "speech_seconds": speech_seconds,
@@ -577,21 +783,27 @@ class EnrollmentService:
                     "snr_db": 0.0,
                     "clipping_ratio": clipping_ratio,
                     "audio_hash": audio_hash,
+                    "speech_segments": _segment_ranges(segments, stream.origin_seconds),
                 }
-            )
-            items.append(
-                PersonaEnrollmentItem(
-                    speaker_id=speaker_id,
-                    persona_index=index + 1,
-                    status="ENROLLED",
-                    speech_duration_seconds=speech_seconds,
-                    reference_count=1,
-                )
             )
             total_speech += speech_seconds
 
         if not embedded:
             raise EnrollmentValidationError("No usable speech for any speaker of the recording")
+
+        speaker_ids = self._assign_persona_ids(recording_id, embedded)
+        for payload, speaker_id in zip(embedded, speaker_ids, strict=True):
+            payload["speaker_id"] = speaker_id
+            items.append(
+                PersonaEnrollmentItem(
+                    speaker_id=speaker_id,
+                    persona_index=payload["persona_index"],
+                    status="ENROLLED",
+                    speech_duration_seconds=payload["speech_seconds"],
+                    reference_count=1,
+                )
+            )
+        items.sort(key=lambda item: item.persona_index)
 
         if isinstance(self.repository, SpeakerRepository) and self.config.aggregation in (
             "multi_reference",
@@ -615,6 +827,7 @@ class EnrollmentService:
                     quality_score=payload["quality"],
                     extraction_config=self.extraction_config,
                     config_fingerprint=self.config_fingerprint,
+                    speech_segments=payload["speech_segments"],
                 )
                 inserted_any = inserted_any or inserted
                 if inserted:
@@ -651,6 +864,295 @@ class EnrollmentService:
             warnings=warnings,
         )
 
+    def enroll_owner_recordings(
+        self,
+        owner_id: str,
+        recordings: Sequence[tuple[str, Path]],
+        *,
+        display_name: str | None = None,
+        rebuild_index: bool = True,
+        source_context: EnrollmentSourceContext | None = None,
+    ) -> OwnerFolderReport:
+        """Enroll one owner folder whose recordings may hold other parties.
+
+        Every recording is diarized into personas; the persona voiceprints are
+        clustered across the whole folder and the cluster present in the most
+        recordings is attributed to ``owner_id``. The owner's speech becomes the
+        references; every other cluster is reported in ``skipped_personas`` and
+        left out, so a mixed call cannot contaminate the owner's profile with the
+        other party. Without a diarizer the recording is one persona — the whole
+        file is enrolled as the owner and a warning says so, because the
+        separation could not be made.
+        """
+        from .owner import cluster_embeddings, select_owner_cluster
+
+        preprocessor = self.registration_preprocessor or self.preprocessor
+        persona_minimum = min(
+            self.config.registration_min_persona_speech_seconds,
+            self.config.min_reference_speech_seconds,
+        )
+        cap = self.config.registration_max_personas
+        warnings: list[str] = []
+        skipped: list[OwnerPersonaSkip] = []
+        personas: list[dict[str, Any]] = []
+        file_indexes: list[int] = []
+
+        for file_index, (recording_id, path) in enumerate(recordings):
+            try:
+                audio = preprocessor.preprocess(load_audio(path), scope="enrollment")
+            except (AudioSkippedError, InvalidAudioError) as exc:
+                warnings.append(f"{recording_id}: {exc}")
+                continue
+            stream = self._stream(audio, None)
+            groups: list[list[SpeechSegment]] = []
+            if self.diarizer is not None and self._split_allowed(stream):
+                try:
+                    diarized = self.diarizer.diarize(stream)
+                except SpeakerRecognitionError as exc:
+                    warnings.append(
+                        f"{recording_id}: diarization failed ({exc}); "
+                        "registering the whole recording"
+                    )
+                    diarized = []
+                if diarized:
+                    speech = self.vad.detect(stream)
+                    clipped = intersect_diarization(diarized, speech)
+                    if not self._overlap_detection_enabled:
+                        clipped = resolve_overlaps(clipped)
+                    grouped: dict[str, list[SpeechSegment]] = {}
+                    for item in clipped:
+                        grouped.setdefault(item.speaker_label, []).append(item)
+                    groups = sorted(
+                        grouped.values(),
+                        key=lambda segments: (
+                            -sum(segment.duration_seconds for segment in segments),
+                            segments[0].start_seconds,
+                        ),
+                    )
+            if not groups:
+                groups = [list(self.vad.detect(stream))]
+            if len(groups) > cap:
+                warnings.append(
+                    f"{recording_id}: {len(groups)} speakers detected; keeping the "
+                    f"{cap} with the most speech"
+                )
+                groups = groups[:cap]
+            audio_hash = _file_sha256(path)
+            for persona_index, segments in enumerate(groups, start=1):
+                speech_seconds = sum(segment.duration_seconds for segment in segments)
+                if speech_seconds < persona_minimum:
+                    skipped.append(
+                        OwnerPersonaSkip(
+                            recording_id,
+                            persona_index,
+                            speech_seconds,
+                            f"{speech_seconds:.3f}s speech is below the "
+                            f"{persona_minimum:.3f}s persona minimum — skipped",
+                        )
+                    )
+                    continue
+                try:
+                    query = embedding_windows(
+                        stream,
+                        segments,
+                        self.embedder,
+                        window_seconds=self.embedding_config.window_seconds,
+                        hop_seconds=self.embedding_config.window_hop_seconds,
+                        max_windows=self.embedding_config.max_query_windows,
+                        min_segment_seconds=min(
+                            self.embedding_config.min_segment_seconds, persona_minimum
+                        ),
+                    )
+                except ValueError as exc:
+                    skipped.append(
+                        OwnerPersonaSkip(
+                            recording_id,
+                            persona_index,
+                            speech_seconds,
+                            f"no usable speech for embedding — skipped ({exc})",
+                        )
+                    )
+                    continue
+                quality, activity_ratio, clipping_ratio = self._quality(stream, speech_seconds)
+                if (
+                    isinstance(self.repository, SpeakerRepository)
+                    and clipping_ratio > self.config.max_clipping_ratio
+                ):
+                    skipped.append(
+                        OwnerPersonaSkip(
+                            recording_id,
+                            persona_index,
+                            speech_seconds,
+                            f"clipping ratio {clipping_ratio:.4f} exceeds the limit — skipped",
+                        )
+                    )
+                    continue
+                personas.append(
+                    {
+                        "recording_id": recording_id,
+                        "persona_index": persona_index,
+                        "path": path,
+                        "embedding": query.centroid,
+                        "speech_seconds": speech_seconds,
+                        "quality": quality,
+                        "activity_ratio": activity_ratio,
+                        "clipping_ratio": clipping_ratio,
+                        "audio_hash": audio_hash,
+                        "speech_segments": _segment_ranges(segments, stream.origin_seconds),
+                    }
+                )
+                file_indexes.append(file_index)
+
+        if not personas:
+            return OwnerFolderReport(
+                owner_id=owner_id,
+                status="SKIPPED",
+                reference_count=0,
+                speech_duration_seconds=0.0,
+                skipped_personas=skipped,
+                warnings=[*warnings, "no usable speech in any recording of this folder"],
+            )
+
+        clusters = cluster_embeddings(
+            [persona["embedding"] for persona in personas],
+            similarity_threshold=self.config.owner_cluster_similarity,
+        )
+        owner_cluster = select_owner_cluster(
+            clusters,
+            file_indexes,
+            [persona["speech_seconds"] for persona in personas],
+        )
+        owner_members = sorted(clusters[owner_cluster])
+        for position, persona in enumerate(personas):
+            if position in owner_members:
+                continue
+            skipped.append(
+                OwnerPersonaSkip(
+                    persona["recording_id"],
+                    persona["persona_index"],
+                    persona["speech_seconds"],
+                    "speaker does not match the folder owner cluster — skipped",
+                )
+            )
+        owner_personas = [personas[position] for position in owner_members]
+        total_speech = sum(persona["speech_seconds"] for persona in owner_personas)
+        owner_cluster_recordings = len({file_indexes[position] for position in owner_members})
+        used_recordings: list[str] = []
+        for persona in owner_personas:
+            if persona["recording_id"] not in used_recordings:
+                used_recordings.append(persona["recording_id"])
+
+        if total_speech < self.config.min_total_speech_seconds:
+            warnings.append(
+                f"{total_speech:.3f}s owner speech is below the "
+                f"{self.config.min_total_speech_seconds:.3f}s minimum — skipped"
+            )
+            return OwnerFolderReport(
+                owner_id=owner_id,
+                status="SKIPPED",
+                reference_count=0,
+                speech_duration_seconds=total_speech,
+                used_recordings=used_recordings,
+                skipped_personas=skipped,
+                cluster_count=len(clusters),
+                owner_cluster_recordings=owner_cluster_recordings,
+                warnings=warnings,
+            )
+
+        name = display_name or owner_id
+        if isinstance(self.repository, SpeakerRepository) and self.config.aggregation in (
+            "multi_reference",
+            "sub_center",
+        ):
+            added = 0
+            for persona in owner_personas:
+                _, inserted = self.repository.add_reference(
+                    owner_id,
+                    name,
+                    self.embedder.model_key,
+                    persona["embedding"],
+                    audio_sha256=persona["audio_hash"],
+                    source_name=persona["path"].name,
+                    recording_id=persona["recording_id"],
+                    channel_index=0,
+                    speech_duration_seconds=persona["speech_seconds"],
+                    vad_activity_ratio=persona["activity_ratio"],
+                    snr_db=0.0,
+                    clipping_ratio=persona["clipping_ratio"],
+                    quality_score=persona["quality"],
+                    extraction_config=self.extraction_config,
+                    config_fingerprint=self.config_fingerprint,
+                    source_relative_path=(
+                        source_context.relative_path(persona["path"])
+                        if source_context is not None
+                        else None
+                    ),
+                    data_source_id=source_context.data_source_id if source_context else None,
+                    data_source_name=source_context.data_source_name if source_context else None,
+                    speech_segments=persona["speech_segments"],
+                )
+                added += int(inserted)
+            if added:
+                self.repository.select_active_references(
+                    owner_id,
+                    self.embedder.model_key,
+                    limit=self.config.max_active_references,
+                    quality_weight=self.config.quality_selection_weight,
+                    diversity_weight=self.config.diversity_selection_weight,
+                )
+            if rebuild_index and added:
+                self.rebuild_search_index()
+        else:
+            centroid = aggregate_embeddings(
+                [persona["embedding"] for persona in owner_personas],
+                [persona["speech_seconds"] for persona in owner_personas],
+            )
+            samples = [
+                (persona["path"].name, persona["audio_hash"], persona["speech_seconds"])
+                for persona in owner_personas
+            ]
+            if isinstance(self.repository, SpeakerRepository):
+                self.repository.upsert_profile(
+                    owner_id,
+                    name,
+                    self.embedder.model_key,
+                    centroid,
+                    len(owner_personas),
+                    samples,
+                    extraction_config=self.extraction_config,
+                    config_fingerprint=self.config_fingerprint,
+                )
+                self.repository.delete_references(owner_id, self.embedder.model_key)
+                if rebuild_index:
+                    self.rebuild_search_index()
+            else:
+                profile = self.repository.upsert_profile(
+                    owner_id,
+                    name,
+                    self.embedder.model_key,
+                    centroid,
+                    len(owner_personas),
+                    samples,
+                    extraction_config=self.extraction_config,
+                    config_fingerprint=self.config_fingerprint,
+                )
+                self.search.add_or_update(profile)
+                if hasattr(self.search, "revision"):
+                    self.search.revision = self.repository.catalog_revision
+                    self.search.save()
+
+        return OwnerFolderReport(
+            owner_id=owner_id,
+            status="ENROLLED",
+            reference_count=len(owner_personas),
+            speech_duration_seconds=total_speech,
+            used_recordings=used_recordings,
+            skipped_personas=skipped,
+            cluster_count=len(clusters),
+            owner_cluster_recordings=owner_cluster_recordings,
+            warnings=warnings,
+        )
+
     def enroll(
         self,
         speaker_id: str,
@@ -660,7 +1162,9 @@ class EnrollmentService:
         channel_indexes: Sequence[int | None] | None = None,
         recording_ids: Sequence[str | None] | None = None,
         rebuild_index: bool = True,
+        defer_index_rebuild: bool = False,
         apply_hard_filter: bool = True,
+        source_context: EnrollmentSourceContext | None = None,
     ) -> EnrollmentResult:
         if not files:
             raise EnrollmentValidationError("Enrollment requires at least one audio file")
@@ -714,6 +1218,8 @@ class EnrollmentService:
                     stream.samples[:limit_frames],
                     stream.sample_rate,
                     stream.source_channel,
+                    # A head slice: the stream still starts where it did.
+                    origin_seconds=stream.origin_seconds,
                 )
                 segments = self.vad.detect(stream)
                 speech_seconds = sum(item.duration_seconds for item in segments)
@@ -776,7 +1282,7 @@ class EnrollmentService:
                 if truncated:
                     break
                 continue
-            audio_hash = sha256(path.read_bytes()).hexdigest()
+            audio_hash = _file_sha256(path)
             processed.append(
                 {
                     "path": path,
@@ -789,6 +1295,10 @@ class EnrollmentService:
                     "audio_hash": audio_hash,
                     "channel_index": channel_index or 0,
                     "recording_id": recording_id,
+                    # File-relative speech ranges: the stream's origin carries
+                    # any preprocessing head-crop and the spread-sampling
+                    # window offset, keeping playback seek positions true.
+                    "speech_segments": _segment_ranges(segments, stream.origin_seconds),
                 }
             )
             total_speech_seconds += speech_seconds
@@ -811,81 +1321,94 @@ class EnrollmentService:
                 f"{self.config.max_total_speech_seconds:.3f}s"
             )
 
+        effective_rebuild = rebuild_index and not defer_index_rebuild
         added = duplicates = 0
-        if isinstance(self.repository, SpeakerRepository) and self.config.aggregation in (
-            "multi_reference",
-            "sub_center",
-        ):
-            for item in processed:
-                _, inserted = self.repository.add_reference(
+        with self._lock:
+            if isinstance(self.repository, SpeakerRepository) and self.config.aggregation in (
+                "multi_reference",
+                "sub_center",
+            ):
+                for item in processed:
+                    _, inserted = self.repository.add_reference(
+                        speaker_id,
+                        display_name,
+                        self.embedder.model_key,
+                        item["embedding"],
+                        audio_sha256=item["audio_hash"],
+                        source_name=item["path"].name,
+                        recording_id=item["recording_id"],
+                        channel_index=item["channel_index"],
+                        speech_duration_seconds=item["speech_seconds"],
+                        vad_activity_ratio=item["activity_ratio"],
+                        snr_db=item["snr_db"],
+                        clipping_ratio=item["clipping_ratio"],
+                        quality_score=item["quality"],
+                        extraction_config=self.extraction_config,
+                        config_fingerprint=self.config_fingerprint,
+                        source_relative_path=(
+                            source_context.relative_path(item["path"])
+                            if source_context is not None
+                            else None
+                        ),
+                        data_source_id=source_context.data_source_id if source_context else None,
+                        data_source_name=source_context.data_source_name
+                        if source_context
+                        else None,
+                        speech_segments=item["speech_segments"],
+                    )
+                    added += int(inserted)
+                    duplicates += int(not inserted)
+                if added:
+                    profile = self.repository.select_active_references(
+                        speaker_id,
+                        self.embedder.model_key,
+                        limit=self.config.max_active_references,
+                        quality_weight=self.config.quality_selection_weight,
+                        diversity_weight=self.config.diversity_selection_weight,
+                    )
+                else:
+                    profile = self.repository.get_profile(speaker_id, self.embedder.model_key)
+                if effective_rebuild and added:
+                    self.rebuild_search_index()
+            else:
+                embeddings = [item["embedding"] for item in processed]
+                weights = [item["speech_seconds"] for item in processed]
+                centroid = aggregate_embeddings(embeddings, weights)
+                samples = [
+                    (item["path"].name, item["audio_hash"], item["speech_seconds"])
+                    for item in processed
+                ]
+                if isinstance(self.repository, SpeakerRepository):
+                    # Centroid aggregation replaces the stored voiceprint: the new
+                    # profile is derived from this run's audio alone, so surface
+                    # the dropped evidence instead of replacing it silently.
+                    with suppress(SpeakerNotFoundError):
+                        previous = self.repository.get_profile(speaker_id, self.embedder.model_key)
+                        warnings.append(
+                            "centroid aggregation replaces the previous voiceprint: "
+                            f"{previous.reference_count} previously stored sample(s) "
+                            "no longer contribute to this speaker's profile"
+                        )
+                profile = self.repository.upsert_profile(
                     speaker_id,
                     display_name,
                     self.embedder.model_key,
-                    item["embedding"],
-                    audio_sha256=item["audio_hash"],
-                    source_name=item["path"].name,
-                    recording_id=item["recording_id"],
-                    channel_index=item["channel_index"],
-                    speech_duration_seconds=item["speech_seconds"],
-                    vad_activity_ratio=item["activity_ratio"],
-                    snr_db=item["snr_db"],
-                    clipping_ratio=item["clipping_ratio"],
-                    quality_score=item["quality"],
+                    centroid,
+                    len(processed),
+                    samples,
                     extraction_config=self.extraction_config,
                     config_fingerprint=self.config_fingerprint,
                 )
-                added += int(inserted)
-                duplicates += int(not inserted)
-            if added:
-                profile = self.repository.select_active_references(
-                    speaker_id,
-                    self.embedder.model_key,
-                    limit=self.config.max_active_references,
-                    quality_weight=self.config.quality_selection_weight,
-                    diversity_weight=self.config.diversity_selection_weight,
-                )
-            else:
-                profile = self.repository.get_profile(speaker_id, self.embedder.model_key)
-            if rebuild_index and added:
-                self.rebuild_search_index()
-        else:
-            embeddings = [item["embedding"] for item in processed]
-            weights = [item["speech_seconds"] for item in processed]
-            centroid = aggregate_embeddings(embeddings, weights)
-            samples = [
-                (item["path"].name, item["audio_hash"], item["speech_seconds"])
-                for item in processed
-            ]
-            profile = self.repository.upsert_profile(
-                speaker_id,
-                display_name,
-                self.embedder.model_key,
-                centroid,
-                len(processed),
-                samples,
-                extraction_config=self.extraction_config,
-                config_fingerprint=self.config_fingerprint,
-            )
-            if isinstance(self.repository, SpeakerRepository):
-                self.repository.delete_references(speaker_id, self.embedder.model_key)
-                self.rebuild_search_index()
-            else:
-                self.search.add_or_update(profile)
-                if hasattr(self.search, "revision"):
-                    self.search.revision = self.repository.catalog_revision
-                    self.search.save()
-            added = len(processed)
-
-        if self.config.store_reference_audio:
-            speaker_folder = sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
-            destination = self.audio_store / speaker_folder / self.embedder.model_key
-            destination.mkdir(parents=True, exist_ok=True)
-            for index, item in enumerate(processed, start=1):
-                source = item["path"]
-                shutil.copy2(
-                    source,
-                    destination / f"{index:03d}_{item['audio_hash']}{source.suffix.lower()}",
-                )
+                if isinstance(self.repository, SpeakerRepository):
+                    self.repository.delete_references(speaker_id, self.embedder.model_key)
+                    if effective_rebuild:
+                        self.rebuild_search_index()
+                elif not defer_index_rebuild:
+                    self.search.add_or_update(profile)
+                    if hasattr(self.search, "revision"):
+                        self.search.revision = self.repository.catalog_revision
+                        self.search.save()
+                added = len(processed)
 
         return EnrollmentResult(
             speaker_id=speaker_id,

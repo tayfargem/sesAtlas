@@ -39,6 +39,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "shell.nav.enroll": {"tr": "Kayıt", "en": "Enrolment"},
     "shell.nav.analyze": {"tr": "Analiz", "en": "Analysis"},
     "shell.nav.stt": {"tr": "Konuşmadan metne", "en": "Speech to text"},
+    "shell.nav.tts": {"tr": "Metinden konuşma", "en": "Text to speech"},
     "shell.nav.emotion": {"tr": "Duygu", "en": "Emotion"},
     "shell.nav.source_analysis": {"tr": "Kaynak analizi", "en": "Source analysis"},
     "shell.nav.jobs": {"tr": "İşler", "en": "Jobs"},
@@ -58,14 +59,13 @@ CATALOG: dict[str, dict[str, str]] = {
     "common.refreshing": {"tr": "Yenileniyor…", "en": "Refreshing…"},
     "common.save": {"tr": "Kaydet", "en": "Save"},
     "common.apply": {"tr": "Uygula", "en": "Apply"},
-    "common.cancel": {"tr": "Vazgeç", "en": "Cancel"},
     "common.delete": {"tr": "Sil", "en": "Delete"},
-    "common.back": {"tr": "Geri", "en": "Back"},
-    "common.name": {"tr": "Ad", "en": "Name"},
     "common.path": {"tr": "Yol", "en": "Path"},
     "common.type": {"tr": "Tür", "en": "Type"},
     "common.status": {"tr": "Durum", "en": "Status"},
     "common.actions": {"tr": "Eylemler", "en": "Actions"},
+    "common.select_all": {"tr": "Tümünü seç", "en": "Select all"},
+    "common.deselect_all": {"tr": "Seçimi kaldır", "en": "Deselect all"},
     "common.none": {"tr": "Kayıt yok.", "en": "No records."},
 
     # --- units -------------------------------------------------------------
@@ -174,6 +174,10 @@ CATALOG: dict[str, dict[str, str]] = {
     "src.form.layout": {"tr": "Klasör düzeni", "en": "Folder layout"},
     "src.form.layout_auto": {"tr": "Otomatik algıla", "en": "Detect automatically"},
     "src.form.layout_flat": {"tr": "Düz / konuşmacı klasörleri", "en": "Flat / speaker folders"},
+    "src.form.layout_owner": {
+        "tr": "Sahip klasörleri / karışık kayıtlar",
+        "en": "Owner folders / mixed recordings",
+    },
     "src.form.layout_gsm": {"tr": "GSM / iki taraf", "en": "GSM / two-party"},
     "src.form.pattern": {
         "tr": "Konuşmacı kimliği deseni (isteğe bağlı)",
@@ -230,7 +234,6 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Kayıt süresi dağılımı",
         "en": "Recording duration distribution",
     },
-    "src_analysis.size_eyebrow": {"tr": "Dağılım", "en": "Distribution"},
     "src_analysis.size_title": {"tr": "Kayıt boyutları", "en": "Recording sizes"},
     "src_analysis.size_chart_aria": {
         "tr": "Kayıt boyutu dağılımı",
@@ -356,8 +359,6 @@ CATALOG: dict[str, dict[str, str]] = {
     "jobs.col.progress": {"tr": "İlerleme", "en": "Progress"},
     "jobs.col.elapsed": {"tr": "Geçen süre", "en": "Elapsed"},
     "jobs.col.updated": {"tr": "Güncelleme", "en": "Updated"},
-    "jobs.open": {"tr": "Aç", "en": "Open"},
-    "jobs.view": {"tr": "Görüntüle", "en": "View"},
     "jobs.empty.title": {"tr": "Henüz iş yok", "en": "No jobs yet"},
     "jobs.empty.help": {
         "tr": "Kayıt ve analiz işlemleri başladığında burada listelenecek.",
@@ -514,8 +515,77 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Sesten metne döküm",
         "en": "Speech-to-text transcript",
     },
+    "imp.title": {"tr": "Dosya içe aktar", "en": "Import a file"},
+    "imp.lede": {
+        "tr": "Bilgisayarınızdaki bir sesi ya da bir bağlantıyı içe aktarın. Dosya "
+        "içe aktarılanlar klasörüne kaydedilir; kaynak seçtikten sonra listeden "
+        "seçilebilir.",
+        "en": "Bring in audio from your machine or from a link. The file is saved into "
+        "the imports folder, where you can pick it after choosing a source.",
+    },
+    "imp.file": {"tr": "Ses dosyası", "en": "Audio file"},
+    "imp.upload": {"tr": "Yükle", "en": "Upload"},
+    "imp.upload_hint": {
+        "tr": "En fazla {limit} MB. Okunamayan biçimler (m4a, webm) analiz için "
+        "ses.transcoder=ffmpeg ayarına ihtiyaç duyar.",
+        "en": "Up to {limit} MB. Containers the analysis path cannot read (m4a, webm) "
+        "need audio.transcoder=ffmpeg.",
+    },
+    "imp.url": {"tr": "Bağlantı", "en": "Link"},
+    "imp.fetch": {"tr": "Getir", "en": "Fetch"},
+    "imp.url_hint": {
+        "tr": "Tek bir kayıt bağlantısı yapıştırın (YouTube veya doğrudan ses adresi). "
+        "Oynatma listeleri kabul edilmez.",
+        "en": "Paste a link to a single recording (YouTube or a direct audio URL). "
+        "Playlists are not accepted.",
+    },
+    "imp.speaker": {"tr": "Konuşmacı kimliği", "en": "Speaker id"},
+    "imp.speaker_ph": {"tr": "ör. ayse-kaya", "en": "e.g. jane-doe"},
+    "imp.speaker_hint": {
+        "tr": "Dosya bu konuşmacının klasörüne kaydedilir ve Enroll ekranında "
+        "seçilebilir. Aynı kimliği yeniden kullanarak bir konuşmacıya birden çok "
+        "kayıt ekleyebilirsiniz.",
+        "en": "The file is saved under this speaker's folder and becomes selectable "
+        "on the Enrol screen. Reuse the same id to add several recordings to one "
+        "speaker.",
+    },
+    "imp.done": {
+        "tr": "Dosya içe aktarıldı; aşağıdan işlemi seçip analizi başlatabilirsiniz.",
+        "en": "The file was imported; pick an operation below to start the analysis.",
+    },
+    "error.import_disabled": {
+        "tr": "Dosya içe aktarma kapalı.",
+        "en": "File import is disabled.",
+    },
+    "error.import_no_file": {
+        "tr": "Bir ses dosyası seçilmedi.",
+        "en": "No audio file was chosen.",
+    },
+    "error.import_no_url": {
+        "tr": "Bir bağlantı girilmedi.",
+        "en": "No link was given.",
+    },
+    "error.import_no_speaker": {
+        "tr": "Enroll için içe aktarırken bir konuşmacı kimliği gerekir; dosya "
+        "konuşmacı klasörlerinden okunur.",
+        "en": "A speaker id is required to import for enrolment: the file is read "
+        "from speaker folders.",
+    },
+    "error.import_too_large": {
+        "tr": "Dosya api.max_upload_bytes sınırını aşıyor.",
+        "en": "The file exceeds the api.max_upload_bytes limit.",
+    },
+    "error.import_url_disabled": {
+        "tr": "Bağlantıdan içe aktarma kapalı; Ayarlar'da api.import_url_enabled "
+        "değerini açın.",
+        "en": "URL import is disabled; enable api.import_url_enabled in Settings.",
+    },
     "ana.metric": {"tr": "Benzetme ölçütü", "en": "Similarity metric"},
-    "ana.metric_auto": {"tr": "Otomatik", "en": "Automatic"},
+    "ana.metric_hint": {
+        "tr": "Puan ve karar eşiği bu ölçütün kendi ölçeğindedir; {metric} seçili.",
+        "en": "Scores and the decision threshold are on this metric's own scale; "
+        "{metric} is selected.",
+    },
     "ana.verify_speaker": {"tr": "Doğrulama konuşmacısı", "en": "Verification speaker"},
     "ana.verify_speaker_pick": {
         "tr": "Konuşmacı seçin",
@@ -584,6 +654,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "cat.suggested_action": {"tr": "Önerilen işlem:", "en": "Suggested action:"},
     "cat.check.duplicates": {"tr": "Yinelenen kayıtlar", "en": "Duplicate records"},
     "cat.dup.check": {"tr": "Yinelenenleri denetle", "en": "Check for duplicates"},
+    "cat.dup.category": {"tr": "Katalog bakımı", "en": "Catalog maintenance"},
     "cat.dup.title": {"tr": "Yinelenen kayıtlar", "en": "Possible duplicates"},
     "cat.dup.lede": {
         "tr": "Her konuşmacıyı imzasına göre katalogla karşılaştırır; benzer imzalı kayıtları "
@@ -650,7 +721,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Bu değerin üzerindeki eşleşmeler seçilir.",
         "en": "Matches scoring at or above this value are selected.",
     },
-    "cat.dup.min_score_auto": {"tr": "Otomatik", "en": "Auto"},
+    "cat.dup.min_score_reset": {
+        "tr": "Eşiğe dön",
+        "en": "Back to threshold",
+    },
     "cat.dup.select_all": {"tr": "Tümünü seç", "en": "Select all"},
     "cat.dup.deselect_all": {"tr": "Seçimi kaldır", "en": "Deselect all"},
     "cat.dup.selection_count": {
@@ -674,10 +748,9 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "cat.dup.listen": {"tr": "Kaydı dinle", "en": "Listen to the recording"},
     "cat.dup.recording": {"tr": "Kayıt", "en": "Recording"},
-    "cat.dup.audio_retained": {"tr": "dinlenebilir", "en": "playable"},
     "cat.dup.audio_missing": {
-        "tr": "ses kaydedilmemiş",
-        "en": "audio not retained",
+        "tr": "bağlı kayıt yok",
+        "en": "no linked recording",
     },
     "cat.dup.idle": {
         "tr": "Denetim henüz çalıştırılmadı.",
@@ -692,8 +765,29 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "The integrity report could not be computed; the catalog records are still listed.",
     },
     "cat.bulk_label": {"tr": "Seçili kayıtlar için işlem", "en": "Action for the selected records"},
+    "cat.bulk_scope_page": {"tr": "bu sayfadakilere", "en": "on this page"},
+    "cat.index_aria": {"tr": "Konuşmacı baş harfi", "en": "Speaker initial"},
+    "cat.index_all": {"tr": "Tümü", "en": "All"},
+    "cat.index_letter": {"tr": "{count} konuşmacı", "en": "{count} speakers"},
+    "cat.index_no_letter": {
+        "tr": "“{letter}” ile başlayan konuşmacı yok",
+        "en": "No speaker starts with “{letter}”",
+    },
+    "cat.page_of": {"tr": "sayfa {page} / {pages}", "en": "page {page} of {pages}"},
+    "cat.pagination_aria": {"tr": "Konuşmacı sayfaları", "en": "Speaker pages"},
     "cat.restore": {"tr": "Geri al", "en": "Restore"},
-    "cat.apply": {"tr": "Uygula", "en": "Apply"},
+    "cat.purge": {"tr": "Kalıcı olarak sil", "en": "Purge permanently"},
+    "cat.purge_confirm": {
+        "tr": (
+            "{speaker} konuşmacısının tüm verileri (profiller, referanslar, geçmiş ve "
+            "saklanan ses kayıtları) geri alınamaz şekilde silinecek. Devam etmek "
+            "istediğinize emin misiniz?"
+        ),
+        "en": (
+            "Every trace of {speaker} (profiles, references, run history and retained "
+            "recordings) will be deleted irreversibly. Are you sure you want to continue?"
+        ),
+    },
     "cat.table_caption": {"tr": "Konuşmacı kataloğu", "en": "Speaker catalog"},
     "cat.select": {"tr": "Seç", "en": "Select"},
     "cat.models": {"tr": "Modeller", "en": "Models"},
@@ -731,6 +825,92 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "There is no reference record for this speaker.",
     },
 
+    # --- speaker detail ----------------------------------------------------
+    "spk.eyebrow": {"tr": "Konuşmacı detayı", "en": "Speaker detail"},
+    "spk.back_catalog": {"tr": "Kataloğa dön", "en": "Back to catalog"},
+    "spk.open_detail": {"tr": "Detayı aç", "en": "Open detail"},
+    "spk.inactive": {
+        "tr": "Bu konuşmacı silinmiş olarak işaretli. Birleştirme veya geri alma "
+        "kararından önce kaydı inceleyebilirsiniz.",
+        "en": "This speaker is marked deleted. Inspect the record before a merge or "
+        "restore decision.",
+    },
+    "spk.identity_category": {"tr": "Temel bilgiler", "en": "General information"},
+    "spk.identity": {"tr": "Kimlik", "en": "Identity"},
+    "spk.created": {"tr": "Eklenme", "en": "Added"},
+    "spk.added": {"tr": "Eklenme", "en": "Added"},
+    "spk.profiles": {"tr": "Modeller", "en": "Models"},
+    "spk.dimension": {"tr": "Boyut", "en": "Dimension"},
+    "spk.active_model": {"tr": "Etkin model", "en": "Active model"},
+    "spk.other_model": {"tr": "Diğer model", "en": "Other model"},
+    "spk.no_profiles": {
+        "tr": "Bu konuşmacı için profil yok.",
+        "en": "There is no profile for this speaker.",
+    },
+    "spk.recordings_used": {
+        "tr": "Kullanılan kayıtlar",
+        "en": "Recordings used",
+    },
+    "spk.folder": {"tr": "Klasör", "en": "Folder"},
+    "spk.activity": {"tr": "Konuşma oranı", "en": "Activity"},
+    "spk.clipping": {"tr": "Kırpılma", "en": "Clipping"},
+    "spk.outside_source": {
+        "tr": "Kayıtlı bir kaynaktan değil (CLI veya yükleme).",
+        "en": "Not from a registered source (CLI or upload).",
+    },
+    "spk.path_missing": {
+        "tr": "(dosya artık yok)",
+        "en": "(file is no longer there)",
+    },
+    "spk.source_gone": {
+        "tr": "(kaynak kaldırılmış)",
+        "en": "(source has been removed)",
+    },
+    "spk.listen": {"tr": "Referans kayıtlarını dinle", "en": "Listen to reference recordings"},
+    "spk.settings_category": {"tr": "Yapılandırma geçmişi", "en": "Configuration history"},
+    "spk.settings": {"tr": "Kayıt ayarları", "en": "Enrollment settings"},
+    "spk.settings_hint": {
+        "tr": "Bu konuşmacının en son referansı hangi ayarlarla kaydedildi? Karşılaştırma "
+        "o referansın kendi değerleriyle, çalışan yapılandırmaya karşı yapılır.",
+        "en": "Which settings this speaker's newest reference was enrolled under. "
+        "The comparison is that reference's own values against the running "
+        "configuration.",
+    },
+    "spk.mismatch": {
+        "tr": "Yapılandırma farklı",
+        "en": "Configuration differs",
+    },
+    "spk.matches": {"tr": "Yapılandırma uyuşuyor", "en": "Configuration matches"},
+    "spk.parameter": {"tr": "Parametre", "en": "Parameter"},
+    "spk.enrolled_with": {"tr": "Kayıtta kullanılan", "en": "Enrolled with"},
+    "spk.current": {"tr": "Şu anki", "en": "Current"},
+    "spk.differs": {"tr": "farklı", "en": "differs"},
+    "spk.no_settings": {
+        "tr": "Bu konuşmacı için kayıtlı ayar yok.",
+        "en": "There is no stored setting for this speaker.",
+    },
+    "spk.runs_category": {"tr": "İşlem geçmişi", "en": "Operation history"},
+    "spk.runs": {"tr": "Kayıt koşuları", "en": "Enrollment runs"},
+    "spk.when": {"tr": "Zaman", "en": "When"},
+    "spk.source": {"tr": "Kaynak", "en": "Source"},
+    "spk.files": {"tr": "Dosya", "en": "Files"},
+    "spk.new": {"tr": "yeni", "en": "new"},
+    "spk.no_runs": {
+        "tr": "Bu konuşmacıyı etkileyen kayıtlı koşu yok.",
+        "en": "There is no recorded run that touched this speaker.",
+    },
+    "spk.run_settings": {
+        "tr": "Bu koşunun tam ayarları ({when})",
+        "en": "This run's full settings ({when})",
+    },
+    "spk.skipped_category": {"tr": "Kayıt istisnaları", "en": "Enrollment exceptions"},
+    "spk.skipped": {"tr": "Atlanan kayıtlar", "en": "Skipped recordings"},
+    "spk.reason": {"tr": "Gerekçe", "en": "Reason"},
+    "spk.no_skipped": {
+        "tr": "Bu konuşmacı için atlanan kayıt yok.",
+        "en": "There is no skipped recording for this speaker.",
+    },
+
     # --- administration ----------------------------------------------------
     "adm.settings": {"tr": "Ayarlar", "en": "Settings"},
     "adm.benchmarks": {"tr": "Benchmark geçmişi", "en": "Benchmark history"},
@@ -741,50 +921,83 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "adm.sections_label": {"tr": "Yönetim bölümleri", "en": "Administration sections"},
     "adm.runtime": {"tr": "Çalışma zamanı", "en": "Runtime"},
-    "adm.service_settings": {"tr": "Servis ayarları", "en": "Service settings"},
-    "adm.app_device": {"tr": "Uygulama cihazı", "en": "Application device"},
     "adm.embedding_provider": {"tr": "Embedding sağlayıcısı", "en": "Embedding provider"},
     "adm.embedding_model": {"tr": "Embedding modeli", "en": "Embedding model"},
     "adm.search_backend": {"tr": "Arama arka ucu", "en": "Search backend"},
     "adm.search_metric": {"tr": "Eşleşme ölçütü", "en": "Match metric"},
-    "adm.inference_executor": {"tr": "Inference yürütücüsü", "en": "Inference executor"},
-    "adm.executor_subprocess": {"tr": "Alt süreç", "en": "Subprocess"},
-    "adm.executor_inline": {"tr": "Satır içi", "en": "Inline"},
-    "adm.max_upload": {"tr": "Azami yükleme boyutu (bayt)", "en": "Maximum upload size (bytes)"},
-    "adm.allow_local_dialog": {
-        "tr": "Yerel dosya seçiciyi etkinleştir",
-        "en": "Enable the local file picker",
-    },
-    "adm.allowed_roots": {"tr": "İzinli veri kökleri", "en": "Allowed data roots"},
-    "adm.allowed_roots_help": {
-        "tr": "Her satır bir kök yol olmalı.",
-        "en": "Each line must be a root path.",
-    },
     "adm.apply_runtime": {"tr": "Çalışma zamanına uygula", "en": "Apply at runtime"},
-    "adm.rebuild_note": {
-        "tr": (
-            "Bu işlem etkin servisleri yeniden oluşturur; model değişiklikleri kayıt "
-            "uyumluluğunu etkileyebilir."
-        ),
-        "en": "This rebuilds the active services; model changes can affect record compatibility.",
-    },
     "adm.active_config": {"tr": "Etkin yapılandırma", "en": "Active configuration"},
-    "adm.advanced": {"tr": "Gelişmiş ayarlar", "en": "Advanced settings"},
-    "adm.settings_sections_label": {"tr": "Ayar bölümleri", "en": "Settings sections"},
-    "adm.advanced_title": {"tr": "Tüm yapılandırma", "en": "Complete configuration"},
-    "adm.advanced_hint": {
-        "tr": (
-            "Alan etiketleri yapılandırma anahtarlarının kendisidir; her alan "
-            "config/*.yaml, .gui-local.json ve --set anahtar=değer içindeki adıyla aynıdır."
-        ),
-        "en": (
-            "Field labels are the configuration keys themselves; each field is the "
-            "dotted path used in config/*.yaml, .gui-local.json and --set key=value."
-        ),
-    },
     "adm.advanced_list_hint": {"tr": "virgülle ayırın", "en": "comma-separated"},
     "adm.advanced_validate": {"tr": "Yalnızca doğrula", "en": "Validate only"},
     "adm.advanced_save": {"tr": "Kaydet ve uygula", "en": "Save and apply"},
+    "adm.settings_title": {"tr": "Tüm yapılandırma", "en": "Complete configuration"},
+    "adm.pinned_title": {"tr": "Sık kullanılan ayarlar", "en": "Frequently used settings"},
+    "adm.pinned_help": {
+        "tr": (
+            "Her gün değişebilen ayarlar en üstte açık durumda. Diğer her ayar kendi "
+            "bölümünde, aşağıdadır; burada listelenmek bir ayarı erişilebilir kılmaz, "
+            "sadece yerini değiştirir."
+        ),
+        "en": (
+            "The settings that change routinely are open at the top. Every other setting "
+            "is below in its own section; appearing here moves a setting, it never makes "
+            "one reachable only from here."
+        ),
+    },
+    "adm.sections_title": {"tr": "Bölümler", "en": "Sections"},
+    "adm.sections_help": {
+        "tr": (
+            "Her bölüm yapılandırmanın bir kısmıdır ve sayı, içindeki ayar sayısıdır. "
+            "Etiketler her zaman yapılandırma anahtarlarının kendisidir."
+        ),
+        "en": (
+            "Each section is one part of the configuration and the number is how many "
+            "settings it holds. Labels are always the configuration keys themselves."
+        ),
+    },
+    "adm.filter_label": {"tr": "Ayar ara", "en": "Find a setting"},
+    "adm.filter_help": {
+        "tr": "Anahtar adının bir parçası; sunucu sayfayı yeniden çizer.",
+        "en": "Part of a key name; the server re-renders the page.",
+    },
+    "adm.filter_placeholder": {"tr": "ör. faiss", "en": "e.g. faiss"},
+    "adm.filter_apply": {"tr": "Ara", "en": "Search"},
+    "adm.filter_clear": {"tr": "Filtreyi temizle", "en": "Clear filter"},
+    "adm.filter_result": {
+        "tr": "{shown}/{total} ayar gösteriliyor.",
+        "en": "Showing {shown} of {total} settings.",
+    },
+    "adm.filter_no_match": {
+        "tr": "Bu filtreye uyan ayar yok.",
+        "en": "No setting matches this filter.",
+    },
+    "adm.filter_partial_warning": {
+        "tr": (
+            "Filtre etkin: sayfada yalnızca eşleşen ayarlar var, bu yüzden tek başına "
+            "göndermek yalnızca onları değiştirir. Tümünü değiştirmek için filtreyi "
+            "temizleyin."
+        ),
+        "en": (
+            "A filter is active, so the page holds only the matching settings and "
+            "submitting on its own changes only those. Clear the filter to change "
+            "everything at once."
+        ),
+    },
+    "adm.withheld_title": {
+        "tr": "Burada sunulmayan ayarlar",
+        "en": "Settings not offered here",
+    },
+    "adm.withheld_help": {
+        "tr": (
+            "Bu anahtarlar yapılandırmada durur, böylece kaydedilmiş dosyalar yüklenmeye "
+            "devam eder; ancak hiçbir kod yolu onları okumadığı için denetim olarak "
+            "gösterilmezler."
+        ),
+        "en": (
+            "These keys stay in the configuration so saved files keep loading, but no "
+            "code path reads them, so they are not offered as controls."
+        ),
+    },
     "adm.advanced_note": {
         "tr": (
             "Uygulama etkin servisleri yeniden oluşturur; model değişiklikleri kayıt "
@@ -797,7 +1010,6 @@ CATALOG: dict[str, dict[str, str]] = {
             "instead of config/base.yaml."
         ),
     },
-    "adm.group.app": {"tr": "Uygulama", "en": "Application"},
     "adm.group.paths": {"tr": "Dosya yolları", "en": "File paths"},
     "adm.group.audio": {"tr": "Ses işleme", "en": "Audio processing"},
     "adm.group.vad": {"tr": "Konuşma algılama (VAD)", "en": "Voice activity detection (VAD)"},
@@ -805,6 +1017,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "adm.group.embedding": {"tr": "Konuşmacı gömümü", "en": "Speaker embedding"},
     "adm.group.emotion": {"tr": "Akustik duygu analizi", "en": "Acoustic emotion analysis"},
     "adm.group.stt": {"tr": "Konuşmayı metne çevirme", "en": "Speech to text"},
+    "adm.group.tts": {"tr": "Metinden konuşma üretme", "en": "Text to speech"},
     "adm.group.search": {"tr": "Arama ve eşleştirme", "en": "Search and matching"},
     "adm.group.identification": {"tr": "Kimlik tanıma kararı", "en": "Identification decision"},
     "adm.group.verification": {"tr": "Doğrulama kararı", "en": "Verification decision"},
@@ -812,7 +1025,6 @@ CATALOG: dict[str, dict[str, str]] = {
     "adm.group.speaker_management": {"tr": "Konuşmacı yönetimi", "en": "Speaker management"},
     "adm.group.benchmark": {"tr": "Benchmark", "en": "Benchmark"},
     "adm.group.api": {"tr": "API ve güvenlik", "en": "API and security"},
-    "adm.group.logging": {"tr": "Günlükleme", "en": "Logging"},
     "adm.summary": {"tr": "Özet", "en": "Summary"},
     "adm.database": {"tr": "Veritabanı", "en": "Database"},
     "adm.index": {"tr": "İndeks", "en": "Index"},
@@ -829,7 +1041,6 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Yeni bir benchmark koşumu başlatın.",
         "en": "Start a new benchmark run.",
     },
-    "adm.detail": {"tr": "Detay", "en": "Detail"},
     "adm.new_run": {"tr": "Yeni koşum", "en": "New run"},
     "adm.bench.start_title": {"tr": "Benchmark başlat", "en": "Start a benchmark"},
     "adm.bench.settings": {"tr": "Ayarlar", "en": "Settings"},
@@ -857,11 +1068,14 @@ CATALOG: dict[str, dict[str, str]] = {
     "adm.bench.min_duration": {"tr": "Asgari süre (sn)", "en": "Minimum duration (s)"},
     "adm.bench.max_duration": {"tr": "Azami süre (sn)", "en": "Maximum duration (s)"},
     "adm.bench.min_size": {"tr": "Asgari dosya boyutu (bayt)", "en": "Minimum file size (bytes)"},
-    "adm.bench.samples_per_speaker": {
-        "tr": "Konuşmacı başına örnek sayısı",
-        "en": "Samples per speaker",
+    "adm.bench.limit_kind": {"tr": "Sınır türü", "en": "Limit type"},
+    "adm.bench.limit_per_speaker": {"tr": "Konuşmacı başına dosya", "en": "Files per speaker"},
+    "adm.bench.limit_max_files": {"tr": "Toplam azami dosya", "en": "Max total files"},
+    "adm.bench.limit_max_duration": {
+        "tr": "Toplam azami süre (sn)",
+        "en": "Max total duration (s)",
     },
-    "adm.bench.all_remaining": {"tr": "Hepsi", "en": "All"},
+    "adm.bench.limit_value": {"tr": "Sınır değeri", "en": "Limit"},
     "adm.bench.strategy": {"tr": "Örnek seçimi", "en": "Sample selection"},
     "adm.bench.strategy_longest": {"tr": "En uzunlar", "en": "Longest"},
     "adm.bench.strategy_median": {"tr": "Ortanca uzunluklar", "en": "Median length"},
@@ -887,15 +1101,87 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Browser session comes in a later phase",
     },
 
+    # --- benchmark run detail ----------------------------------------------
+    "common.on": {"tr": "Açık", "en": "On"},
+    "common.off": {"tr": "Kapalı", "en": "Off"},
+    "bench.eyebrow": {"tr": "Benchmark koşum detayı", "en": "Benchmark run detail"},
+    "bench.title": {"tr": "Koşum detayı", "en": "Run detail"},
+    "bench.back": {"tr": "Benchmark geçmişine dön", "en": "Back to benchmark history"},
+    "bench.scores_category": {"tr": "Performans metrikleri", "en": "Performance metrics"},
+    "bench.scores": {"tr": "Sonuç skorları", "en": "Result scores"},
+    "bench.score": {"tr": "Başarı", "en": "Score"},
+    "bench.top1": {"tr": "Top-1 başarısı", "en": "Top-1 accuracy"},
+    "bench.recall": {"tr": "Bilinen hatırlama", "en": "Known recall"},
+    "bench.rejection": {"tr": "Bilinmeyen reddi", "en": "Unknown rejection"},
+    "bench.false_id": {"tr": "Yanlış tanıma oranı", "en": "False identification rate"},
+    "bench.rows": {"tr": "Kayıt satırı", "en": "Manifest rows"},
+    "bench.known_rows": {"tr": "bilinen", "en": "known"},
+    "bench.unknown_rows": {"tr": "bilinmeyen", "en": "unknown"},
+    "bench.errors": {"tr": "İşleme hataları", "en": "Processing errors"},
+    "bench.latency": {"tr": "Gecikme (p50/p95/p99)", "en": "Latency (p50/p95/p99)"},
+    "bench.rtf": {"tr": "Gerçek zaman çarpanı (RTF)", "en": "Real-time factor (RTF)"},
+    "bench.fps": {"tr": "Dosya/sn", "en": "Files per second"},
+    "bench.similarity": {"tr": "Benzerlik (min/ort/maks)", "en": "Similarity (min/mean/max)"},
+    "bench.threshold_blocked": {"tr": "Eşik altında kalan", "en": "Blocked by threshold"},
+    "bench.reasons": {"tr": "Karar gerekçeleri", "en": "Decision reasons"},
+    "bench.settings_category": {"tr": "Yapılandırma", "en": "Configuration"},
+    "bench.settings_title": {"tr": "Koşum ayarları", "en": "Run settings"},
+    "bench.set.sample_rate": {"tr": "Örnekleme hızı (Hz)", "en": "Sample rate (Hz)"},
+    "bench.set.warmup": {"tr": "Isınma koşusu", "en": "Warm-up runs"},
+    "bench.full_config": {
+        "tr": "Bu koşunun tam yapılandırması",
+        "en": "This run's full configuration",
+    },
+    "bench.scope_category": {"tr": "Değerlendirme kümesi", "en": "Evaluation set"},
+    "bench.scope": {"tr": "Veri kapsamı", "en": "Data scope"},
+    "bench.test_dataset": {"tr": "Sınama veri seti", "en": "Test dataset"},
+    "bench.enrollment_dataset": {"tr": "Kayıt veri seti", "en": "Enrollment dataset"},
+    "bench.dataset_missing": {
+        "tr": "(kayıt manifesti kullanılmadı)",
+        "en": "(no enrollment manifest)",
+    },
+    "bench.coverage": {"tr": "Katalog kapsamı", "en": "Catalog coverage"},
+    "bench.missing_count": {"tr": "Katalogda eksik", "en": "Missing from catalog"},
+    "bench.per_speaker_category": {"tr": "Detaylı döküm", "en": "Detailed breakdown"},
+    "bench.per_speaker": {"tr": "Konuşmacı bazlı sonuçlar", "en": "Per-speaker results"},
+    "bench.no_per_speaker": {
+        "tr": "Bu koşumda konuşmacı bazlı sonuç üretilmedi.",
+        "en": "No per-speaker result was produced in this run.",
+    },
+    "bench.confusions_category": {"tr": "Hata analizi", "en": "Error analysis"},
+    "bench.confusions": {"tr": "En sık karışanlar", "en": "Top confusions"},
+    "bench.failed_category": {"tr": "Ayrık durumlar", "en": "Diagnostics"},
+    "bench.failed": {"tr": "Okunamayan dosyalar", "en": "Failed files"},
+    "bench.no_failed": {"tr": "Okunamayan dosya yok.", "en": "No failed files."},
+    "bench.raw_record": {"tr": "Ham koşum raporu", "en": "Raw run report"},
+    "bench.col.model": {"tr": "Model", "en": "Model"},
+    "bench.col.scale": {"tr": "Ölçek (dosya)", "en": "Scale (files)"},
+    "bench.col.attempts": {"tr": "Deneme", "en": "Attempts"},
+    "bench.col.correct": {"tr": "Doğru", "en": "Correct"},
+    "bench.col.unknown_returned": {"tr": "Bilinmiyor dönen", "en": "Returned unknown"},
+    "bench.col.avg_similarity": {"tr": "Ort. benzerlik", "en": "Avg similarity"},
+    "bench.col.expected": {"tr": "Beklenen", "en": "Expected"},
+    "bench.col.returned": {"tr": "Dönen", "en": "Returned"},
+    "bench.col.count": {"tr": "Sayı", "en": "Count"},
+    "bench.col.p50": {"tr": "p50", "en": "p50"},
+
     # --- server-side notices and errors -------------------------------------
     # These are produced in the router, not a template, so they are looked up
     # with the same catalogue rather than left as Turkish literals.
     "notice.source_added": {"tr": "Veri kaynağı eklendi.", "en": "Data source added."},
     "notice.source_updated": {"tr": "Veri kaynağı güncellendi.", "en": "Data source updated."},
     "notice.source_deleted": {"tr": "Veri kaynağı kaldırıldı.", "en": "Data source removed."},
+    "notice.import_imported": {
+        "tr": "Dosya içe aktarıldı ve İçe aktarılan dosyalar kaynağına eklendi.",
+        "en": "The file was imported into the imports source.",
+    },
     "notice.speaker_updated": {"tr": "Konuşmacı güncellendi.", "en": "Speaker updated."},
     "notice.speaker_deleted": {"tr": "Konuşmacı silindi.", "en": "Speaker deleted."},
     "notice.speaker_restored": {"tr": "Konuşmacı geri alındı.", "en": "Speaker restored."},
+    "notice.speaker_purged": {
+        "tr": "Konuşmacı ve tüm verileri kalıcı olarak silindi.",
+        "en": "The speaker and every stored trace of it were purged.",
+    },
     "notice.speakers_merged": {"tr": "Konuşmacılar birleştirildi.", "en": "Speakers merged."},
     "notice.enroll_queued": {
         "tr": "Kayıt işi başlatıldı; ilerleme ve sonuç aşağıda görünür.",
@@ -917,21 +1203,29 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "İş başlatıldı; ilerleme aşağıda otomatik güncellenir.",
         "en": "The job has started; the progress below updates itself.",
     },
-    "notice.runtime_applied": {
-        "tr": "Çalışma zamanı ayarları uygulandı.",
-        "en": "Runtime settings applied.",
-    },
     "notice.advanced_validated": {
-        "tr": "Gelişmiş ayarlar geçerli; çalışma zamanı değiştirilmedi.",
-        "en": "The advanced settings are valid; the running service is unchanged.",
+        "tr": (
+            "Ayarlar geçerli; uygulansa {changed} anahtar değişirdi. "
+            "Çalışma zamanı değiştirilmedi."
+        ),
+        "en": (
+            "The settings are valid; applying them would change {changed} keys. "
+            "The running service is unchanged."
+        ),
     },
     "notice.advanced_applied": {
-        "tr": "Gelişmiş ayarlar çalışma zamanına uygulandı.",
-        "en": "The advanced settings were applied at runtime.",
+        "tr": "Ayarlar çalışma zamanına uygulandı; {changed} anahtar değişti.",
+        "en": "The settings were applied at runtime; {changed} keys changed.",
     },
     "notice.advanced_saved": {
-        "tr": "Ayarlar uygulandı ve .gui-local.json dosyasına kaydedildi.",
-        "en": "The settings were applied and saved to .gui-local.json.",
+        "tr": (
+            "Ayarlar uygulandı ve .gui-local.json dosyasına kaydedildi; "
+            "{changed} anahtar değişti."
+        ),
+        "en": (
+            "The settings were applied and saved to .gui-local.json; "
+            "{changed} keys changed."
+        ),
     },
     "notice.benchmark_deleted": {"tr": "Benchmark kaydı silindi.", "en": "Benchmark run deleted."},
     "notice.benchmark_queued": {
@@ -943,17 +1237,9 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Benchmark run restored.",
     },
 
-    "error.merge_same_speaker": {
-        "tr": "Bir konuşmacı kendisiyle birleştirilemez.",
-        "en": "A speaker cannot be merged into itself.",
-    },
     "error.pick_a_duplicate_match": {
         "tr": "Birleştirmek için en az bir eşleşme işaretleyin.",
         "en": "Tick at least one match to merge.",
-    },
-    "error.reference_audio_missing": {
-        "tr": "Bu konuşmacıya ait kayıtlı ses bulunamadı.",
-        "en": "No retained audio was found for this speaker.",
     },
     "error.duplicates_disabled": {
         "tr": "Yinelenen denetimi devre dışı; yinelenen denetimi yapılandırmada etkinleştirin.",
@@ -1009,10 +1295,14 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "The system is running another heavy job. Try again when it finishes.",
     },
     "error.job_busy_detail": {
-        "tr": "Tek ağır iş slotu şu anda dolu: {kind}{detail} çalışıyor. "
+        "tr": "Katalog yazıcı slotu şu anda dolu: {kind}{detail} çalışıyor. "
         "Bu iş tamamlanınca yeniden deneyin; ilerlemeyi İşler sayfasından izleyebilirsiniz.",
-        "en": "The single heavy job slot is busy: {kind}{detail} is running. "
+        "en": "The catalog-writer slot is busy: {kind}{detail} is running. "
         "Try again once it finishes; you can track it on the Jobs page.",
+    },
+    "error.job_limit_detail": {
+        "tr": "Eşzamanlı kısa iş sınırına ulaşıldı. Bir iş bitince yeniden deneyin.",
+        "en": "The concurrent one-shot job limit is reached. Try again once a job finishes.",
     },
     "jobkind.analyze": {"tr": "analiz", "en": "analysis"},
     "jobkind.enroll": {"tr": "toplu kayıt", "en": "bulk registration"},
@@ -1082,16 +1372,19 @@ CATALOG: dict[str, dict[str, str]] = {
     # --- job strip ---------------------------------------------------------
     "strip.idle": {"tr": "Hazır", "en": "Ready"},
     "strip.job_details": {"tr": "İş ayrıntıları", "en": "Job details"},
-    "strip.single_slot": {"tr": "tek slot", "en": "single slot"},
-    "strip.single_slot_hint": {
-        "tr": "Sistemde tek ağır iş slotu vardır; yeni bir iş bu bitene kadar başlatılamaz.",
-        "en": "The system has one heavy job slot; a new job cannot start until this one finishes.",
+    "strip.slot_note": {"tr": "eşzamanlı iş", "en": "concurrent jobs"},
+    "strip.slot_hint": {
+        "tr": "Aynı anda bir uzun iş (benchmark / toplu kayıt) ve sınırlı sayıda kısa iş "
+        "çalışabilir; ayrıntılar İşler sayfasında.",
+        "en": "One long job (benchmark / bulk enrollment) and a bounded number of one-shot "
+        "jobs may run at once; details on the Jobs page.",
     },
+    "strip.active_count": {"tr": "{count} iş", "en": "{count} jobs"},
     "strip.job": {"tr": "İş", "en": "Job"},
     "strip.running": {"tr": "Çalışıyor", "en": "Running"},
+    "strip.queued": {"tr": "Sırada", "en": "Queued"},
 
     # --- shared job card ---------------------------------------------------
-    "job.kind": {"tr": "İş", "en": "Job"},
     "job.progress": {"tr": "İş ilerlemesi", "en": "Job progress"},
     "job.pause": {"tr": "Duraklat", "en": "Pause"},
     "job.resume": {"tr": "Devam et", "en": "Resume"},
@@ -1105,12 +1398,26 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "The job runs in the background; this card updates itself.",
     },
     "job.refresh": {"tr": "Durumu yenile", "en": "Refresh status"},
-    "job.raw_result": {"tr": "İş sonucu", "en": "Job result"},
-    "job.csv": {"tr": "CSV indir", "en": "Download CSV"},
-    "job.results_soon": {
-        "tr": "Sonuç hazırlanıyor; iş bitince bu kart güncellenir.",
-        "en": "Preparing the result; this card updates when the job finishes.",
+    "job.listen_current": {
+        "tr": "İşlenen kaydı dinle:",
+        "en": "Listen to the recording being processed:",
     },
+    "job.raw_result": {"tr": "İş sonucu", "en": "Job result"},
+    "job.enrolled_speakers": {
+        "tr": "Kaydedilen konuşmacılar",
+        "en": "Enrolled speakers",
+    },
+    "job.enrolled_note": {"tr": "Not", "en": "Note"},
+    "job.skipped_count": {"tr": "kayıt atlandı", "en": "skipped"},
+    "job.csv": {"tr": "CSV indir", "en": "Download CSV"},
+    "job.config": {"tr": "Çalıştırma yapılandırması", "en": "Run configuration"},
+    "job.rerun": {"tr": "Yeniden çalıştır", "en": "Run again"},
+    "job.edit_run": {"tr": "Düzenle ve çalıştır", "en": "Edit and run"},
+    "edit.banner": {
+        "tr": "Form, şu işin kayıtlı yapılandırmasıyla önceden dolduruldu:",
+        "en": "This form is prefilled from the saved configuration of job:",
+    },
+    "edit.start_fresh": {"tr": "Boş form ile devam et", "en": "Start with a fresh form"},
 
     # --- result summary (below the progress bar) ---------------------------
     "result.summary": {"tr": "İş özeti", "en": "Job summary"},
@@ -1127,7 +1434,6 @@ CATALOG: dict[str, dict[str, str]] = {
     "result.summary.speakers": {"tr": "konuşmacı", "en": "speakers"},
     "result.summary.matched": {"tr": "eşleşti", "en": "matched"},
     "result.summary.unknown": {"tr": "bilinmiyor", "en": "unknown"},
-    "result.summary.processed": {"tr": "işlendi", "en": "processed"},
 
     # --- result card: media, speakers, match -------------------------------
     "result.waveform": {"tr": "Ses dalgası", "en": "Waveform"},
@@ -1145,12 +1451,16 @@ CATALOG: dict[str, dict[str, str]] = {
     "result.col.candidate": {"tr": "Aday", "en": "Candidate"},
     "result.col.duration": {"tr": "Süre", "en": "Duration"},
     "result.col.score": {"tr": "Skor", "en": "Score"},
-    "result.dash": {"tr": "—", "en": "—"},
+    "result.play_speaker": {"tr": "Konuşmacıyı dinle", "en": "Listen to speaker"},
+    "result.play_candidate": {"tr": "Adayı dinle", "en": "Listen to candidate"},
+    "result.play": {"tr": "Dinle", "en": "Listen"},
+    "result.pause": {"tr": "Duraklat", "en": "Pause"},
     "result.gauge.raw": {
         "tr": "ham benzerlik · olasılık değildir",
         "en": "raw similarity · not a probability",
     },
     "result.gauge.metric": {"tr": "metrik", "en": "metric"},
+    "result.gauge.threshold": {"tr": "eşik", "en": "threshold"},
 
     # --- result card: emotion ---------------------------------------------
     "result.emotion": {"tr": "Duygu analizi", "en": "Emotion analysis"},
@@ -1174,6 +1484,50 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "buraya git",
         "en": "jump here",
     },
+
+    # --- text to speech ---------------------------------------------------
+    "tts.eyebrow": {"tr": "Konuşma üretimi", "en": "Speech synthesis"},
+    "tts.title": {"tr": "Metinden konuşma", "en": "Text to speech"},
+    "tts.lede": {
+        "tr": (
+            "Türkçe metni Antalia-2 Mini ile yapay bir sese dönüştürün. "
+            "Üretilen ses insan kaydı değildir."
+        ),
+        "en": (
+            "Turn Turkish text into a synthetic voice with Antalia-2 Mini. "
+            "The output is not a human recording."
+        ),
+    },
+    "tts.disabled.title": {"tr": "Konuşma üretimi kapalı", "en": "Speech synthesis is off"},
+    "tts.disabled.help": {
+        "tr": "Etkinleştirmek için tts.enabled ayarını açın ve tts ekini kurun.",
+        "en": "Turn on tts.enabled and install the tts extra to use it.",
+    },
+    "tts.form.label": {"tr": "Seslendirilecek metin", "en": "Text to synthesize"},
+    "tts.form.help": {
+        "tr": "Yalnızca Türkçe; tek, yapay bir erkek ses. Kopyalama veya taklit yok.",
+        "en": "Turkish only; one synthetic male voice. No cloning or impersonation.",
+    },
+    "tts.form.submit": {"tr": "Seslendir", "en": "Synthesize"},
+    "tts.form.busy": {
+        "tr": "Üretiliyor… model ilk kullanımda yüklenir",
+        "en": "Synthesizing… the model loads on first use",
+    },
+    "tts.count": {"tr": "{count} / {max}", "en": "{count} / {max}"},
+    "tts.result.synthetic": {
+        "tr": "Yapay üretilmiş ses — insan kaydı değildir. Dinleyicilere açıklayın.",
+        "en": "Synthetic speech — not a human recording. Disclose it to listeners.",
+    },
+    "tts.result.model": {"tr": "Model", "en": "Model"},
+    "tts.result.duration": {"tr": "Süre", "en": "Duration"},
+    "tts.result.sample_rate": {"tr": "Örnekleme hızı", "en": "Sample rate"},
+    "tts.result.processing": {"tr": "İşlem süresi", "en": "Processing time"},
+    "tts.result.artifact": {"tr": "Çıktı dosyası", "en": "Artifact"},
+    "tts.result.attribution": {
+        "tr": "Ses: {name} · {author} · {source} · Apache-2.0",
+        "en": "Voice: {name} · {author} · {source} · Apache-2.0",
+    },
+    "tts.error.disabled": {"tr": "Konuşma üretimi kapalı.", "en": "Speech synthesis is disabled."},
 }
 # fmt: on
 

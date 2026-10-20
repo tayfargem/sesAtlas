@@ -1,18 +1,32 @@
-"""Field-level projection of the configuration schema for the advanced admin form.
+"""Field-level projection of the configuration schema for the admin settings form.
 
-The advanced settings page edits the very same ``ApplicationConfig`` the loader, the
-CLI ``--set`` overrides and the JSON settings endpoints use, so its fields are
-derived from the schema instead of a hand-maintained list: a configuration key is
-editable in the UI the moment it is declared, and a key cannot go missing from the
-page. An annotation this module cannot map raises ``TypeError`` on purpose, so a new
+The settings page edits the very same ``ApplicationConfig`` the loader, the CLI
+``--set`` overrides and the JSON settings endpoints use, so its fields are derived
+from the schema instead of a hand-maintained list: a configuration key is editable
+in the UI the moment it is declared, and a key cannot go missing from the page. An
+annotation this module cannot map raises ``TypeError`` on purpose, so a new
 configuration type shows up as a failing test rather than as a field an administrator
-cannot reach. A key the form must not offer is named in :data:`NOT_EDITABLE` with the
-reason, rather than removed from the schema.
+cannot reach.
+
+The page has two tiers over that one derivation, and both are curation lists rather
+than a second copy of the schema:
+
+- :data:`PINNED` is the short set an operator changes routinely. It is promoted out of
+  its section so it renders open at the top of the page, and it is removed from the
+  grouped tier below so no key renders twice. Deriving it instead (by promoting whole
+  sections, say) would make "the few settings that matter daily" a side effect of how
+  the schema happens to be shaped: ``search`` alone is 28 flat keys.
+- :data:`NOT_EDITABLE` is the set the form must *not* offer, each withheld for a stated
+  reason. The keys stay in the schema because shipped profiles and saved
+  ``.gui-local.json`` files set them and ``StrictModel`` forbids unknown keys, so
+  removing them would stop those files loading rather than silence a dead option.
 
 Field labels are the configuration keys themselves, dotted (``search.faiss.nprobe``).
 They stay English because ``docs/interface/ui-standard.md`` rule 10 keeps the
 machine-facing surface untranslated, and the dotted path is what an administrator
-recognises in ``config/*.yaml``, ``.gui-local.json`` and ``--set key=value``.
+recognises in ``config/*.yaml``, ``.gui-local.json`` and ``--set key=value``. Both
+tiers use that one vocabulary: a promoted key is not renamed or given an alias, it is
+only moved, so there is a single name per key on the whole page.
 """
 
 from __future__ import annotations
@@ -66,7 +80,60 @@ NOT_EDITABLE: frozenset[str] = frozenset(
         "app.mode",
         "logging.save_intermediate_results",
         "logging.save_embeddings",
+        # Deprecated no-op: enrolment plays references from their original
+        # source file instead of copying audio, so the switch would offer a
+        # control that changes nothing. It stays in the schema so saved
+        # configurations keep loading.
+        "enrollment.store_reference_audio",
+        # Deprecated no-op: the duplicate scan always scores with
+        # `search.metric`, because `duplicate_score_threshold` and
+        # `suggestion_score_threshold` are single values rather than per-metric
+        # profiles. A dropdown here would offer scores on a scale the thresholds
+        # were not tuned for. The key stays in the schema so saved
+        # configurations keep loading.
+        "speaker_management.dedup_metric",
     }
+)
+
+#: Keys promoted to the always-open tier at the top of the settings page.
+#:
+#: Order is the order an administrator reads them: what the machine runs on, then what
+#: identifies a voice, then what matches it, then how much work may run at once and
+#: which directories it may touch. Each entry is a decision with a consequence worth
+#: stating rather than a guess at "most important":
+#:
+#: - ``app.device`` -- CPU or CUDA, and the one choice that decides whether the rest
+#:   of the engine settings are reachable at all.
+#: - ``embedding.provider`` / ``embedding.model`` -- which voice model produces the
+#:   vectors. Changing the model invalidates the existing catalog, so it belongs where
+#:   an administrator sees the rebuild warning rather than three groups down.
+#: - ``search.backend`` / ``search.metric`` -- how vectors are indexed and compared.
+#:   The metric sets the scale that every threshold in the schema is tuned against, so
+#:   it is edited alongside them rather than inside them.
+#: - ``api.inference_executor`` -- whether heavy inference runs in the supervised child
+#:   process or inside the API worker. A one-line setting that decides process stability.
+#: - ``api.max_concurrent_jobs`` / ``api.max_writer_jobs`` / ``api.intra_job_workers``
+#:   -- the three limits that decide how much work the host takes on.
+#: - ``api.max_upload_bytes`` / ``api.allowed_data_roots`` -- the two limits that decide
+#:   what the install will accept and read.
+#: - ``api.allow_local_file_dialog`` -- whether the browser may offer a local file
+#:   picker, which is the one setting whose effect is visible in the UI itself.
+#:
+#: Everything not named here stays reachable in its section group; promoting a key is a
+#: presentation decision, never the only way to reach it.
+PINNED: tuple[str, ...] = (
+    "app.device",
+    "embedding.provider",
+    "embedding.model",
+    "search.backend",
+    "search.metric",
+    "api.inference_executor",
+    "api.max_concurrent_jobs",
+    "api.max_writer_jobs",
+    "api.intra_job_workers",
+    "api.max_upload_bytes",
+    "api.allow_local_file_dialog",
+    "api.allowed_data_roots",
 )
 
 
@@ -99,6 +166,27 @@ class AdvancedGroup:
 
     key: str
     fields: tuple[AdvancedField, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SettingsForm:
+    """The whole configuration as one page: a promoted tier, then section groups.
+
+    ``shown`` and ``total`` let the page say "12 of 210" while a filter is active, so
+    an administrator can tell a narrow result from an empty one.
+    """
+
+    pinned: tuple[AdvancedField, ...]
+    groups: tuple[AdvancedGroup, ...]
+    withheld: tuple[str, ...]
+    needle: str
+    shown: int
+    total: int
+
+    @property
+    def filtering(self) -> bool:
+        """Whether a filter is narrowing the page, as opposed to showing all of it."""
+        return bool(self.needle)
 
 
 def _optional(annotation: Any) -> tuple[Any, bool]:
@@ -295,17 +383,39 @@ def iter_advanced_fields(values: Mapping[str, Any]) -> Iterator[AdvancedField]:
     return iter(collected)
 
 
-def advanced_field_groups(values: Mapping[str, Any]) -> list[AdvancedGroup]:
-    """Group the editable fields by top-level configuration section.
+def settings_form(values: Mapping[str, Any], *, needle: str = "") -> SettingsForm:
+    """Build the whole settings page from a dumped configuration.
 
-    `values` is a configuration dumped with ``model_dump(mode="json")``. Taking the
-    dump rather than the model lets a rejected submission be re-rendered with the
-    values the administrator typed.
+    `values` is a configuration dumped with ``model_dump(mode="json")``. Taking the dump
+    rather than the model lets a rejected submission be re-rendered with the values the
+    administrator typed, which is the whole reason this takes a mapping.
+
+    `needle` filters on the dotted key, case-insensitively, and matches on a substring
+    so ``faiss`` finds ``search.faiss.nprobe`` without the operator typing the section.
+    A filtered page opens every group it still shows, because an administrator who
+    searched for a key wants to land on it rather than on another closed disclosure.
     """
+    term = needle.strip().lower()
+    fields = list(iter_advanced_fields(values))
+    matches = [entry for entry in fields if not term or term in entry.path.lower()]
+    by_path = {entry.path: entry for entry in matches}
+    # PINNED order, not schema order: the tier reads top to bottom as a checklist.
+    promoted = [by_path[path] for path in PINNED if path in by_path]
     grouped: dict[str, list[AdvancedField]] = {}
-    for entry in iter_advanced_fields(values):
+    for entry in matches:
+        if entry.path in PINNED:
+            continue
         grouped.setdefault(entry.path.split(".", 1)[0], []).append(entry)
-    return [AdvancedGroup(key=key, fields=tuple(entries)) for key, entries in grouped.items()]
+    return SettingsForm(
+        pinned=tuple(promoted),
+        groups=tuple(
+            AdvancedGroup(key=key, fields=tuple(entries)) for key, entries in grouped.items()
+        ),
+        withheld=tuple(sorted(NOT_EDITABLE)),
+        needle=term,
+        shown=len(matches),
+        total=len(fields),
+    )
 
 
 def _assign(target: dict[str, Any], path: str, value: Any) -> None:

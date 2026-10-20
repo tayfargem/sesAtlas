@@ -62,9 +62,9 @@ For a weight-free demo run of the operator UI (`config/demo.yaml`, fake provider
 Or run the CLI directly:
 
 ```bash
-speaker-recognition --config config/base.yaml identify sample.wav
-speaker-recognition --config config/base.yaml verify --speaker-id CUSTOMER_001 sample.wav
-speaker-recognition --config config/base.yaml enroll --speaker-id CUSTOMER_001 refs/voice.wav
+sesatlas --config config/base.yaml identify sample.wav
+sesatlas --config config/base.yaml verify --speaker-id CUSTOMER_001 sample.wav
+sesatlas --config config/base.yaml enroll --speaker-id CUSTOMER_001 refs/voice.wav
 ```
 
 ## Configuration

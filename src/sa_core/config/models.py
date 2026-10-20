@@ -17,7 +17,12 @@ from sa_core.utils.device import DevicePreference
 
 
 class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    # Frozen, so an assembled configuration is immutable in process: the only
+    # way to change the running app is `state.apply`, which validates a whole
+    # new tree and swaps it atomically under the service lock. Before this,
+    # immutability was a convention enforced by nothing — any holder of a
+    # config reference could assign into the shared tree mid-request.
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class AppMode(StrEnum):
@@ -42,18 +47,34 @@ class PathsConfig(StrictModel):
     enrollment: Path = Path("data/enrollment")
     calibration: Path = Path("data/calibration/matching.json")
     data_sources: Path = Path("data/data-sources.db")
+    # Generated report artifacts (GSM analysis CSVs, benchmark history).
+    reports: Path = Path("reports")
+    # Append-only JSONL trail of identity decisions (who matched whom, when,
+    # with which score and threshold); see sa_app/api/decision_audit.py.
+    decision_audit: Path = Path("data/audit/decisions.jsonl")
+    # Staging area for imported files (browser upload or fetched URL). Registered
+    # as a folder data source so imported audio is analysable through the ordinary
+    # source pipeline; see sa_app/audio_import.py.
+    imports: Path = Path("data/imports")
 
 
 class AudioConfig(StrictModel):
     target_sample_rate: int = Field(16000, gt=0)
     channel_mode: Literal["auto", "mono", "split_channels"] = "auto"
     prefer_channel_separation: bool = True
-    max_duration_seconds: float = Field(25.0, gt=0)
+    max_duration_seconds: float = Field(300.0, gt=0)
     over_duration_policy: Literal["reject", "truncate"] = "reject"
     analysis_window_origin: Literal["full", "head", "tail"] = "full"
     analysis_window_seconds: float | None = Field(None, ge=0)
     mono_merge: Literal["mean", "energy_select"] = "mean"
     merge_window_seconds: float = Field(1.0, gt=0)
+    # How an imported file the analysis path cannot read is normalised. libsndfile
+    # covers WAV/FLAC/MP3/OGG but not AAC-in-MP4 or WebM; "ffmpeg" transcodes those
+    # once at import time so the analysis path stays dependency-free.
+    transcoder: Literal["sndfile", "ffmpeg"] = "sndfile"
+    # Schema defaults stay permissive (no gates): operational policy lives in
+    # config/base.yaml (60s / 3MiB there). Pinned by
+    # test_audio_model_defaults_are_conservative.
     min_file_duration_seconds: float = Field(0.0, ge=0)
     min_file_size_bytes: int = Field(0, ge=0)
     skip_policy: Literal["skip", "error"] = "skip"
@@ -95,6 +116,9 @@ class DiarizationConfig(StrictModel):
     max_speakers: int = Field(4, ge=1)
     overlap_detection: bool = False
     clustering_threshold: float = Field(0.5, gt=0, lt=1)
+    min_duration_on: float = Field(0.3, ge=0.0)
+    min_duration_off: float = Field(0.5, ge=0.0)
+    min_cluster_duration: float = Field(0.5, ge=0.0)
     # 0 = unlimited. Streams longer than this bound fall back to VAD-only
     # segmentation (no diarization) so an unbounded full-file diarization pass
     # (the heaviest native step) can be capped.

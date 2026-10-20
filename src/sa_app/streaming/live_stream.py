@@ -5,8 +5,11 @@ from copy import copy
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
+
 from sa_core.audio.preprocessor import AudioPreprocessor
 from sa_core.exceptions import InvalidAudioError
+from sa_core.types import AudioData
 
 if TYPE_CHECKING:
     from sa_emotion import EmotionAnalysisService
@@ -87,10 +90,15 @@ class TelephonyLiveStreamHandler:
             output.writeframes(pcm)
         return path
 
-    def window_path(self, pcm: bytes) -> Path:
+    def window_audio(self, pcm: bytes) -> AudioData:
         if not pcm:
             raise InvalidAudioError("Emotion window is empty")
-        return self._write_wav(pcm)
+        raw = np.frombuffer(pcm, dtype=np.int16).reshape(-1, self.channels).T
+        samples = np.ascontiguousarray(
+            np.clip(raw.astype(np.float32) / 32768.0, -1.0, 1.0),
+            dtype=np.float32,
+        )
+        return AudioData(samples, self.sample_rate)
 
     def process(self, pipeline: "SpeakerEngine", metric: str | None = None):
         if not self._pcm:

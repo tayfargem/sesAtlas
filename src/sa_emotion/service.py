@@ -5,9 +5,10 @@ from typing import Literal
 
 import numpy as np
 
-from sa_core.audio import AudioPreprocessor, load_audio
+from sa_core.audio import AudioPreprocessor, load_audio, slice_samples
 from sa_core.diarization.base import SpeakerDiarizer
-from sa_core.types import AudioStream, SpeechSegment
+from sa_core.diarization.postprocess import intersect_diarization
+from sa_core.types import AudioData, AudioStream, SpeechSegment
 from sa_core.vad.base import VoiceActivityDetector
 
 from .base import EMOTION_LABELS, EmotionAnalyzer
@@ -77,12 +78,11 @@ def _intersections(segments: list[SpeechSegment], start: float, end: float) -> l
 
 
 def _waveform(stream: AudioStream, segments: list[SpeechSegment]) -> np.ndarray:
-    chunks = []
+    chunks: list[np.ndarray] = []
     for segment in segments:
-        start = max(0, round(segment.start_seconds * stream.sample_rate))
-        end = min(stream.samples.size, round(segment.end_seconds * stream.sample_rate))
-        if end > start:
-            chunks.append(stream.samples[start:end])
+        waveform = slice_samples(stream, segment.start_seconds, segment.end_seconds)
+        if waveform.size:
+            chunks.append(waveform)
     return (
         np.concatenate(chunks).astype(np.float32, copy=False) if chunks else np.empty(0, np.float32)
     )
@@ -132,12 +132,8 @@ class EmotionAnalysisService:
             diarizer = self.diarizer if self.diarization_enabled else None
             if diarizer is not None and len(streams) == 1 and speech:
                 grouped: dict[str, list[SpeechSegment]] = defaultdict(list)
-                for item in diarizer.diarize(stream):
-                    for active in speech:
-                        start = max(item.start_seconds, active.start_seconds)
-                        end = min(item.end_seconds, active.end_seconds)
-                        if end > start:
-                            grouped[item.speaker_label].append(SpeechSegment(start, end))
+                for item in intersect_diarization(diarizer.diarize(stream), speech):
+                    grouped[item.speaker_label].append(item)
                 tracks.extend((stream, label, items) for label, items in sorted(grouped.items()))
             else:
                 tracks.append((stream, stream.label, speech))
@@ -145,26 +141,63 @@ class EmotionAnalysisService:
 
     def analyze_audio(
         self,
-        path: str | Path,
+        path: str | Path | AudioData,
         *,
         channel_mode: Literal["auto", "mono", "split_channels"] | None = None,
+        precomputed_tracks: list[tuple[AudioStream, str, list[SpeechSegment]]] | None = None,
+        sample_rate: int | None = None,
     ) -> EmotionAnalysisResult:
         started = perf_counter()
-        preprocessor = self.preprocessor
-        if channel_mode is not None:
-            preprocessor = AudioPreprocessor(
-                self.preprocessor.config.model_copy(update={"channel_mode": channel_mode})
+        if precomputed_tracks is not None:
+            resolved_sample_rate = (
+                sample_rate
+                if sample_rate is not None
+                else (precomputed_tracks[0][0].sample_rate if precomputed_tracks else 16000)
             )
-        audio = preprocessor.preprocess(
-            load_audio(path),
-            scope="inference",
-        )
-        streams = preprocessor.streams(audio)
+            raw_tracks = precomputed_tracks
+            channels = (
+                len(
+                    {
+                        stream.source_channel
+                        for stream, _, _ in raw_tracks
+                        if stream.source_channel is not None
+                    }
+                )
+                or 1
+            )
+            resolved_channel_mode = "split_channels" if channels > 1 else "mono"
+            file_name = (
+                path.source.name
+                if isinstance(path, AudioData) and path.source
+                else ("live_window.wav" if isinstance(path, AudioData) else Path(path).name)
+            )
+        else:
+            preprocessor = self.preprocessor
+            if channel_mode is not None:
+                preprocessor = AudioPreprocessor(
+                    self.preprocessor.config.model_copy(update={"channel_mode": channel_mode})
+                )
+            if isinstance(path, AudioData):
+                raw_audio = path
+                file_name = path.source.name if path.source else "live_window.wav"
+            else:
+                raw_audio = load_audio(path)
+                file_name = Path(path).name
+            audio = preprocessor.preprocess(
+                raw_audio,
+                scope="inference",
+            )
+            streams = preprocessor.streams(audio)
+            raw_tracks = self._tracks(streams)
+            resolved_sample_rate = audio.sample_rate
+            resolved_channel_mode = "split_channels" if len(streams) > 1 else "mono"
         tracks = []
-        for stream, label, speech in self._tracks(streams):
-            windows = []
+        for stream, label, speech in raw_tracks:
+            windows: list[EmotionWindowResult] = []
             weighted = dict.fromkeys(EMOTION_LABELS, 0.0)
             total_speech = 0.0
+            pending_specs: list[tuple[float, float, float, np.ndarray | None]] = []
+            active_waveforms: list[np.ndarray] = []
             for start, end in window_bounds(
                 stream.duration_seconds,
                 self.config.window_seconds,
@@ -173,11 +206,28 @@ class EmotionAnalysisService:
                 active = _intersections(speech, start, end)
                 speech_seconds = sum(item.duration_seconds for item in active)
                 if speech_seconds < self.config.min_speech_seconds:
+                    pending_specs.append((start, end, speech_seconds, None))
+                else:
+                    wf = _waveform(stream, active)
+                    pending_specs.append((start, end, speech_seconds, wf))
+                    active_waveforms.append(wf)
+            batch_scores = (
+                self.analyzer.predict_batch(active_waveforms, stream.sample_rate)
+                if len(active_waveforms) > 1
+                else (
+                    [self.analyzer.predict(active_waveforms[0], stream.sample_rate)]
+                    if active_waveforms
+                    else []
+                )
+            )
+            score_iter = iter(batch_scores)
+            for start, end, speech_seconds, window_wf in pending_specs:
+                if window_wf is None:
                     windows.append(
                         EmotionWindowResult(start, end, speech_seconds, "insufficient_speech")
                     )
                     continue
-                scores = self.analyzer.predict(_waveform(stream, active), stream.sample_rate)
+                scores = next(score_iter)
                 summary = summarize_scores(scores)
                 windows.append(EmotionWindowResult(start, end, speech_seconds, "analyzed", summary))
                 for emotion, score in summary.emotion_scores.items():
@@ -192,9 +242,9 @@ class EmotionAnalysisService:
             )
             tracks.append(EmotionTrackResult(label, stream.source_channel, aggregate, windows))
         return EmotionAnalysisResult(
-            file=Path(path).name,
-            sample_rate=audio.sample_rate,
-            channel_mode="split_channels" if len(streams) > 1 else "mono",
+            file=file_name,
+            sample_rate=resolved_sample_rate,
+            channel_mode=resolved_channel_mode,
             emotion_model=self.model_key,
             window_seconds=self.config.window_seconds,
             hop_seconds=self.config.hop_seconds,

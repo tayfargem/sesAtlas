@@ -6,7 +6,6 @@ from sa_app.config.assembly import ApplicationConfig
 
 def test_benchmark_overrides_do_not_mutate_base_config():
     base = ApplicationConfig()
-    base.identification.metric_profiles["cosine"].similarity_threshold = 0.7
 
     result = apply_benchmark_overrides(
         base,
@@ -17,7 +16,6 @@ def test_benchmark_overrides_do_not_mutate_base_config():
     assert result.identification.metric_profiles["hamming"].similarity_threshold == 0.81
     assert result.identification.metric_profiles["hamming"].min_top1_top2_margin == 0.12
     assert base.search.metric == "hybrid"
-    assert base.identification.metric_profiles["cosine"].similarity_threshold == 0.7
     assert result.benchmark.warmup_runs == 0
 
 

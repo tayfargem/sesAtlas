@@ -11,14 +11,16 @@ enroll each side as its own speaker through the regular batch pipeline.
 
 import csv
 import logging
+import threading
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import soundfile as sf
 
-from sa_core.audio import AudioPreprocessor, load_audio
+from sa_core.audio import AudioPreprocessor, iter_audio_files, load_audio
 from sa_core.exceptions import (
     AudioSkippedError,
     EnrollmentValidationError,
@@ -33,7 +35,7 @@ from sa_speaker.types import (
     RecordingEnrollmentResult,
 )
 
-from .batch import AUDIO_EXTENSIONS, BatchEnrollmentEntry
+from .batch import BatchEnrollmentEntry
 from .service import EnrollmentService
 
 logger = logging.getLogger("sa_speaker.enrollment")
@@ -53,11 +55,15 @@ def _require_gsm_root(root: str | Path) -> Path:
 
 
 def _audio_files(directory: Path) -> list[Path]:
-    return sorted(
-        path.resolve()
-        for path in directory.iterdir()
-        if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS
-    )
+    """Every audio recording under one phone-number folder, however it is nested.
+
+    A call-recording export commonly keeps its files one level down — a
+    ``raw_wav_files``/``wav`` container under the phone number — so the walk is
+    recursive. Only the phone folder's own subtree is searched, so a recording
+    can never be attributed to the neighbouring number; the phone number is still
+    the first level, and the container directory is transparent.
+    """
+    return iter_audio_files(directory)
 
 
 def named_direction_channels(stem: str) -> tuple[int, int] | None:
@@ -164,6 +170,7 @@ def analyze_gsm_folder(
     vad: VoiceActivityDetector,
     max_correlation: float = 0.95,
     min_energy: float = 1e-8,
+    max_workers: int = 4,
 ) -> GsmFolderReport:
     """Analyze every stereo recording under each phone-number subdirectory.
 
@@ -176,31 +183,60 @@ def analyze_gsm_folder(
     channels.
     """
     source = _require_gsm_root(root)
-    phones: list[GsmPhoneReport] = []
+    phone_files: list[tuple[str, list[Path]]] = []
+    all_pairs: list[tuple[str, Path]] = []
     for directory in sorted(item for item in source.iterdir() if item.is_dir()):
         files = _audio_files(directory)
         if not files:
             continue
-        phone = GsmPhoneReport(phone_number=directory.name)
-        for path in files:
-            recording = _analyze_recording(
-                directory.name,
+        phone_files.append((directory.name, files))
+        all_pairs.extend((directory.name, path) for path in files)
+    if not phone_files:
+        raise EnrollmentValidationError(
+            f"GSM directory has no subdirectories containing audio files: {source}"
+        )
+
+    workers = max(1, int(max_workers))
+    if workers > 1 and len(all_pairs) > 1:
+        with ThreadPoolExecutor(max_workers=min(len(all_pairs), workers)) as executor:
+            analyzed = list(
+                executor.map(
+                    lambda pair: _analyze_recording(
+                        pair[0],
+                        pair[1],
+                        preprocessor=preprocessor,
+                        vad=vad,
+                        max_correlation=max_correlation,
+                        min_energy=min_energy,
+                    ),
+                    all_pairs,
+                )
+            )
+    else:
+        analyzed = [
+            _analyze_recording(
+                phone_name,
                 path,
                 preprocessor=preprocessor,
                 vad=vad,
                 max_correlation=max_correlation,
                 min_energy=min_energy,
             )
+            for phone_name, path in all_pairs
+        ]
+
+    analyzed_iter = iter(analyzed)
+    phones: list[GsmPhoneReport] = []
+    for phone_name, files in phone_files:
+        phone = GsmPhoneReport(phone_number=phone_name)
+        for _ in files:
+            recording = next(analyzed_iter)
             phone.recordings.append(recording)
             if recording.vote == "left":
                 phone.left_customer_votes += 1
             elif recording.vote == "right":
                 phone.right_customer_votes += 1
         phones.append(phone)
-    if not phones:
-        raise EnrollmentValidationError(
-            f"GSM directory has no subdirectories containing audio files: {source}"
-        )
     return GsmFolderReport(root=source, phones=phones)
 
 
@@ -666,6 +702,7 @@ def register_gsm_recordings_split(
     selected_phones: set[str] | None = None,
     rebuild_index: bool = True,
     progress_cb: "Callable[[int, int, str], None] | None" = None,
+    max_workers: int | None = None,
 ) -> list[RecordingEnrollmentResult]:
     """Register every diarized speaker of each GSM recording via multi-speaker registration.
 
@@ -686,17 +723,33 @@ def register_gsm_recordings_split(
         directories = [item for item in directories if item.name in selected_phones]
     if not directories:
         raise EnrollmentValidationError("No phone numbers selected for split registration")
-    files = [path for item in directories for path in _audio_files(item)]
-    if not files:
+    # Pair every file with its phone-number folder: `_audio_files` walks nested
+    # containers (`raw_wav_files/0001.wav`), so the immediate parent is not the
+    # phone and must never enter the id — per-folder counters collide across
+    # numbers, and a colliding recording_id merges two callers into one persona.
+    recordings = [(item.name, path) for item in directories for path in _audio_files(item)]
+    if not recordings:
         raise EnrollmentValidationError(f"GSM directory has no audio files: {source}")
 
-    reports: list[RecordingEnrollmentResult] = []
-    for index, path in enumerate(files):
-        if progress_cb is not None:
-            progress_cb(index, len(files), path.name)
-        recording_id = f"{path.parent.name}_{path.stem}"
+    workers = (
+        max(1, int(max_workers))
+        if max_workers is not None
+        else max(1, int(getattr(getattr(service, "config", None), "workers", 1) or 1))
+    )
+    total = len(recordings)
+    progress_lock = threading.Lock()
+    started = 0
+
+    def _run_recording(phone: str, path: Path) -> RecordingEnrollmentResult:
+        nonlocal started
+        with progress_lock:
+            idx = started
+            started += 1
+            if progress_cb is not None:
+                progress_cb(idx, total, path.name)
+        recording_id = f"{phone}_{path.stem}"
         try:
-            reports.append(service.enroll_recording(recording_id, path, rebuild_index=False))
+            return service.enroll_recording(recording_id, path, rebuild_index=False)
         except EnrollmentValidationError as exc:
             logger.warning(
                 "gsm_split_skip recording=%s file=%s reason=%s",
@@ -704,17 +757,23 @@ def register_gsm_recordings_split(
                 path.name,
                 exc,
             )
-            reports.append(
-                RecordingEnrollmentResult(
-                    recording_id=recording_id,
-                    source_path=str(path),
-                    detected_speaker_count=0,
-                    split_applied=False,
-                    personas=[],
-                    total_speech_seconds=0.0,
-                    warnings=[str(exc)],
-                )
+            return RecordingEnrollmentResult(
+                recording_id=recording_id,
+                source_path=str(path),
+                detected_speaker_count=0,
+                split_applied=False,
+                personas=[],
+                total_speech_seconds=0.0,
+                warnings=[str(exc)],
             )
+
+    if workers <= 1 or total <= 1:
+        reports = [_run_recording(phone, path) for phone, path in recordings]
+    else:
+        with ThreadPoolExecutor(max_workers=min(total, workers)) as executor:
+            futures = [executor.submit(_run_recording, phone, path) for phone, path in recordings]
+            reports = [fut.result() for fut in futures]
+
     if rebuild_index and reports:
         service.rebuild_search_index()
     return reports

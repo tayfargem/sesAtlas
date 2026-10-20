@@ -1,167 +1,180 @@
-# Benchmark, kalibrasyon ve veri setleri
+# Benchmark, calibration and datasets
 
-## Çok-model benchmark nasıl çalışır?
+## How the multi-model benchmark works
 
-`benchmark/comparison.py`, enrollment manifestini speaker ID'ye göre gruplar. Her model için:
+`benchmark/comparison.py` groups the enrollment manifest by speaker ID. For every model:
 
-1. Ana config'in derin kopyasını oluşturur.
-2. Model sağlayıcısını seçer.
-3. Geçici klasörde ayrı SQLite, FAISS ve enrollment yolu oluşturur.
-4. Aynı referans dosyalarıyla profilleri baştan üretir.
-5. Aynı test manifestini çalıştırır.
-6. Geçici servisi kapatır ve sonraki modele geçer.
+1. It deep-copies the main config.
+2. It selects the model provider.
+3. It creates a separate SQLite, FAISS and enrollment path in a temporary directory.
+4. It rebuilds the profiles from the same reference files.
+5. It runs the same test manifest.
+6. It closes the temporary service and moves on to the next model.
 
-Uygulamanın gerçek veritabanı değişmez. Modeller farklı embedding uzayları kullandığından bu
-izolasyon zorunludur.
+The application's real database is never touched. This isolation is mandatory because the
+models use different embedding spaces.
 
-## Raporlanan metrikler
+## Reported metrics
 
-- `top1Accuracy`: Bilinen testlerin doğru Top-1 oranı.
-- `knownRecall`: Bilinen konuşmacının MATCH olarak doğru kabul oranı.
-- `unknownRejectionRate`: Kayıt dışı örneklerin UNKNOWN olma oranı.
-- `falseIdentificationRate`: Kayıt dışı örneklerin yanlış bir kimliğe atanma oranı.
-- `processingErrors`: Kısa, sessiz veya geçersiz olduğu için sonuç üretmeyen dosya sayısı.
-- `processingErrorRate`: Dosya bazlı işleme hatalarının toplam satırlara oranı.
-- `p50/p95/p99`: Dosya başına gecikme yüzdelikleri.
-- `RTF`: İşleme süresi / ses süresi; 1'in altı gerçek zamandan hızlıdır.
-- `filesPerSecond`, `audioSecondsPerSecond`: Throughput.
-- FAR/FRR/EER: Same/different verification trial skorlarından.
+- `top1Accuracy`: the correct top-1 rate over the known tests.
+- `knownRecall`: the rate at which a known speaker is correctly accepted as MATCH.
+- `unknownRejectionRate`: the rate at which out-of-catalog examples come back UNKNOWN.
+- `falseIdentificationRate`: the rate at which out-of-catalog examples get assigned to a
+  wrong identity.
+- `processingErrors`: the number of files that produced no result because they were short,
+  silent or invalid.
+- `processingErrorRate`: the ratio of file-level processing errors to the total rows.
+- `p50/p95/p99`: per-file latency percentiles.
+- `RTF`: processing time / audio duration; below 1 is faster than real time.
+- `filesPerSecond`, `audioSecondsPerSecond`: throughput.
+- FAR/FRR/EER: from the same/different verification trial scores.
 
-Accuracy tek başına yeterli değildir. Unknown oranı, enrollment/test speaker ayrımı, dosya
-süresi ve threshold aynı raporda tutulmalıdır.
+Accuracy alone is not enough. The unknown rate, the enrollment/test speaker split, the file
+duration and the threshold must live in the same report.
 
-Her üst seviye benchmark çağrısı `benchmark.history_directory` altında tek bir atomik JSON kaydı
-oluşturur. Kayıt; başlangıç/bitiş zamanı, toplam süre, test ve enrollment manifestlerinin mutlak
-yolu/SHA-256 değeri/satır ve kolon kapsamı, kullanılan tam config ve ham raporu içerir.
-`/ui/admin/benchmarks` bu kayıtları `GET /v1/benchmarks` üzerinden okuyarak doğruluk,
-p95 gecikme, RTF, throughput ve hata oranlarını gösterir. Aynı ekran, veri seti seçimi ve
-metric/eşik/margin ayarlarıyla yeni bir benchmark koşumu başlatır; koşum arka plan iş kartı
-olarak canlı ilerler ve bittiğinde geçmiş listesine yeni kayıt eklenir. Geçmiş tablosundan
-kayıtlar silinebilir, çöp bölümüne taşınanlar geri alınabilir.
+Every top-level benchmark call creates a single atomic JSON record under
+`benchmark.history_directory`. The record contains the start/end times, the total duration,
+the absolute path/SHA-256/row and column scope of the test and enrollment manifests, the full
+config used and the raw report. `/ui/admin/benchmarks` reads these records through
+`GET /v1/benchmarks` to show the accuracy, p95 latency, RTF, throughput and error rates. The
+history table carries the model, the file count, the top-1 success and the unknown-rejection
+columns for every run; clicking a record opens the `/ui/admin/benchmarks/{id}` detail page
+(scores, run settings, data coverage, per-speaker results, confusions, unreadable files, raw
+report). The same screen starts a new benchmark run with the dataset selection and the
+metric/threshold/margin settings; the run moves forward live as a background job card and
+adds a new record to the history list when it finishes. Records can be deleted from the
+history table, and the ones moved to the trash section can be restored.
 
-Etkin bir klasör veri kaynağı ayrıca benchmark geçmişi ekranında sentetik bir manifest
-seçeneği olarak görünür.
-İlk klasör seviyesi speaker ID, altındaki desteklenen sesler test örneği kabul edilir. Bu hızlı
-akış yalnız `is_known=true` satırları üretir; dolayısıyla Top-1/known recall ve işleme sağlığını
-ölçer, unknown rejection/FAR ölçmez. Açık-küme değerlendirmesi için açıkça unknown kayıtlar içeren
-CSV manifest kullanılmalıdır.
+An active folder data source also appears on the benchmark history screen as a synthetic
+manifest option. The first folder level is the speaker ID, and the supported audios under it
+are treated as test examples. This quick flow produces only `is_known=true` rows; hence it
+measures top-1/known recall and processing health, not unknown rejection/FAR. For open-set
+evaluation a CSV manifest that explicitly contains unknown records must be used.
 
-Koşum kapsamını daraltmak için yeni "Kapsam" alanını kullanın: **Tam koşum** her kaydı
-çalıştırır (varsayılan), **Filtreli örneklem** ise önce süre/boyut filtrelerini uygular,
-sonra her konuşmacı için en fazla N kayıt seçer. Seçim stratejisi en uzun kayıtlar, ortanca
-(medyan) uzunluktaki kayıtlar ya da ada göre ilk N olabilir; filtre önce uygulandığı için
-strateji yalnızca filtreden geçen kayıtlar arasında seçer. Aynı seçenekler `configuration.scope`
-altında `POST /v1/benchmarks/run` ile de gönderilebilir.
+Use the new "Scope" field to narrow the run scope: **Full run** runs every record
+(default), **Filtered sample** first applies the duration/size filters and then picks from
+the rest. The limit type is selectable: at most N files per speaker, at most M files in
+total, or stop when the collected audio reaches N seconds in total. The selection strategy
+(longest, median length, first N by name) determines the order after filtering; the order is
+applied evenly across speakers per the limit type. The same options can be posted via
+`configuration.scope` under `POST /v1/benchmarks/run`.
 
-## Tam VoxForge-Turkish CPU koşusu
+## Full VoxForge-Turkish CPU run
 
-845 satırlık tam koşuda elde edilen sonuçlar yalnız bu veri bölünmesi, threshold ve cihaz için
-referanstır. 11 kısa/sessiz kayıt sonuç üretmedi; üç modelde de dosya hatası olarak sayıldı ve
-benchmark kalan kayıtlarla devam etti.
+The results of the full 845-row run are a reference only for this data split, threshold and
+device. 11 short/silent records produced no result; they were counted as file errors for all
+three models and the benchmark continued with the remaining records.
 
-| Model | Top-1 / known recall | Unknown rejection | False identification | İşleme hatası | Süre | p50 | Dosya/sn |
+| Model | Top-1 / known recall | Unknown rejection | False identification | Processing errors | Duration | p50 | Files/s |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| CAM++ | 0.9422 | 0.9412 | 0.0000 | 11 (%1.30) | 186.32 sn | 211.5 ms | 4.54 |
-| ReDimNet2-B2 | 0.9081 | 0.9412 | 0.0000 | 11 (%1.30) | 281.22 sn | 320.4 ms | 3.00 |
-| ECAPA | 0.7985 | 0.9412 | 0.0000 | 11 (%1.30) | 426.84 sn | 496.3 ms | 1.98 |
+| CAM++ | 0.9422 | 0.9412 | 0.0000 | 11 (1.30%) | 186.32 s | 211.5 ms | 4.54 |
+| ReDimNet2-B2 | 0.9081 | 0.9412 | 0.0000 | 11 (1.30%) | 281.22 s | 320.4 ms | 3.00 |
+| ECAPA | 0.7985 | 0.9412 | 0.0000 | 11 (1.30%) | 426.84 s | 496.3 ms | 1.98 |
 
-Bu koşuda CAM++ hem en yüksek bilinen konuşmacı doğruluğunu hem en yüksek throughput'u verdi.
-Üç modelde yanlış tanımlama oranı sıfırdı. Unknown rejection değerinin 1.0 olmaması ve işleme
-hataları ayrıca raporlandığı için başarı oranı tek başına okunmamalıdır. Sonuçlar genel model
-üstünlüğü kanıtlamaz; threshold, speaker seçimi, ses uzunluğu ve CPU modeli sonucu değiştirebilir.
+In this run CAM++ gave both the highest known-speaker accuracy and the highest throughput.
+The false identification rate was zero for all three models. The unknown-rejection value not
+being 1.0 and the processing errors being reported separately mean the success rate should
+not be read on its own. The results do not prove overall model superiority; threshold,
+speaker selection, audio length and CPU model change the outcome.
 
-`reports/benchmark.csv` ve `reports/benchmark.json` yeniden üretilebilir çalışma çıktılarıdır ve
-Git dışında kalır. Bu küçük özet ve artefakt üretme yöntemi kaynak dokümantasyonda tutulur.
+`reports/benchmark.csv` and `reports/benchmark.json` are reproducible work outputs and stay
+out of Git. This small summary and the artifact-producing method are kept in the source
+documentation.
 
-## Manifest biçimleri
+## Manifest formats
 
-Git deposunda makineye özel mutlak yollar içeren gerçek manifestler tutulmaz. Şablonlar:
+Real manifests containing machine-specific absolute paths are not kept in the Git
+repository. Templates:
 
 - `data/manifests/enrollment.example.csv`
 - `data/manifests/test.example.csv`
 - `data/manifests/trials.example.csv`
 
-Gerçek CSV'ler `data/manifests/*.csv` kuralıyla Git dışında kalır. Paylaşılabilir deney için
-manifest yolları repo köküne göre relative üretilmeli; ses dosyaları ayrıca yetkili depodan
-sağlanmalıdır.
+Real CSVs stay out of Git by the `data/manifests/*.csv` rule. For a shareable experiment,
+manifest paths must be generated relative to the repo root; the audio files must be sourced
+from an authorized repository.
 
-## Kullanılan veri setleri
+## Datasets in use
 
 ### LibriSpeech `train-clean-5`
 
-OpenSLR 31'deki küçük temiz İngilizce alt küme. Dizin yapısında speaker ID vardır ve speaker
-recognition smoke/benchmark manifesti üretmeye uygundur. Metin okuma verisi olduğu için gerçek
-telefon/çağrı merkezi koşullarını temsil etmez.
+A small clean English subset from OpenSLR 31. The directory layout has a speaker ID and is
+suitable for producing a speaker recognition smoke/benchmark manifest. Because it is
+read-aloud text data it does not represent real telephone/call-center conditions.
 
-Kaynak: [OpenSLR 31](https://www.openslr.org/31/)
+Source: [OpenSLR 31](https://www.openslr.org/31/)
 
 ### VoxForge Turkish
 
-Türkçe speaker klasörleri/oturum adları kullanılarak identification deneyi hazırlanmıştır.
-`scripts/download_voxforge_turkish.py` arşiv URL'lerini ve SHA-256 değerlerini yerel
-`download-manifest.json` dosyasına yazar. Konuşmacı adları kullanıcı takma adlarıdır; gerçek kimlik
-olduğu varsayılmamalıdır. Lisans ve her oturumun dağıtım koşulları yeniden kontrol edilmelidir.
+A Turkish identification experiment has been prepared using Turkish speaker
+folders/session names. `scripts/download_voxforge_turkish.py` writes the archive URLs and
+SHA-256 values into a local `download-manifest.json`. Speaker names are user handles; they
+must not be treated as real identities. The licence and every session's distribution terms
+must be rechecked.
 
 ### Google FLEURS `tr_tr`
 
-Türkçe ses, metin, örnek sayısı ve gender alanı sağlar; yayınlanan TSV şemasında doğrulanmış
-`speaker_id` yoktur. Satır başındaki ID örnek kaydı ID'sidir; `192960` gibi değer ses örneği
-sayısıdır, kişi kimliği değildir. Bu nedenle ASR/dil/audio robustness testi yapılabilir fakat
-ground-truth speaker identification veya verification metriği üretilemez.
+It provides Turkish audio, text, example counts and a gender field; the published TSV schema
+has no verified `speaker_id`. The ID on each row is the example-record ID; values like
+`192960` are the audio example count, not a person identity. So it can drive ASR/language/
+audio robustness tests but no ground-truth speaker identification or verification metric can
+be produced from it.
 
-Kaynak revision ve arşiv hashleri [artifacts.md](../operations/artifacts.md) dosyasındadır.
+The source revision and archive hashes are in [artifacts.md](../operations/artifacts.md).
 
-## Dış veri klasörlerini bağlama
+## Mounting external data folders
 
-Makineye özel mutlak yollar ve repo dışına taşan yollar Git'e yazılmaz. Büyük ses veri setleri
-repo içine girmez; her geliştirici kendi makinesinde aşağıdaki symlink'leri kurar (yol kendi
-makinesine göre ayarlanır):
+Machine-specific absolute paths and paths that escape the repo are not written to Git.
+Large audio datasets do not enter the repo; every developer sets up the symlinks below on
+their own machine (adjust the path to your machine):
 
 ```bash
-ln -s /kendi/yolu/ses_kayitlari data/ses_kayitlari
-ln -s /kendi/yolu/Voxforge\ Turkish/voxforge_a48 data/voxforge_a48
+ln -s /your/path/ses_kayitlari data/ses_kayitlari
+ln -s /your/path/Voxforge\ Turkish/voxforge_a48 data/voxforge_a48
 ```
 
-- `data/ses_kayitlari` → çağrı/GSM kayıtlarının bulunduğu dış kök. Bu isim uygulama kodunda
-  sabit bir yolda okunmaz; kullanıcı arayüzünde veri kaynağı olarak eklenir.
-- `data/voxforge_a48` → VoxForge Turkish `a48` arşiv açılımı. `scripts/generate_speaker_manifest.py`
-  varsayılan `--root data/voxforge_a48` ile çalışır.
+- `data/ses_kayitlari` → the external root that holds the call/GSM recordings. This name is
+  not read from a fixed path in the application code; it is added in the user interface as a
+  data source.
+- `data/voxforge_a48` → the extracted VoxForge Turkish `a48` archive.
+  `scripts/generate_speaker_manifest.py` runs with `--root data/voxforge_a48` by default.
 
-İki isim de `.gitignore` içindedir; yeni bir makinede repo açıldığında bu symlink'ler yoktur,
-eksik klasör kullanılmaya çalışıldığında anlaşılır biçimde bildirilir (örneğin manifest
-üretici `Root does not exist` ile çıkar).
+Both names are in `.gitignore`; when the repo is opened on a new machine these symlinks do
+not exist and a missing folder is reported in an understandable way when used (e.g. the
+manifest generator exits with `Root does not exist`).
 
-## Doğru veri bölünmesi
+## Correct data split
 
-- Aynı ses dosyası enrollment ve testte bulunmamalı.
-- Aynı konuşmacının farklı kayıtları kullanılmalı.
-- Unknown konuşmacılar enrollment kataloğunda hiç bulunmamalı.
-- Threshold calibration speaker'ları final test speaker'larından ayrılmalı.
-- Aynı kitabın/cümlenin tekrarı gibi içerik sızıntıları kontrol edilmeli.
-- Model kıyaslamasında dosya listesi ve karar parametreleri sabit tutulmalı.
+- The same audio file must not appear in both enrollment and test.
+- Different recordings of the same speaker must be used.
+- Unknown speakers must not appear in the enrollment catalog at all.
+- The threshold calibration speakers must be separated from the final test speakers.
+- Content leakages such as the repetition of the same book/sentence must be checked.
+- The file list and decision parameters must stay fixed in the model comparison.
 
-## Kalibrasyon ve doğrulama matrisi
+## Calibration and verification matrix
 
-Cosine/L2/Hamming/Hybrid eşikleri model ve veri domainine göre kalibre edilmelidir. Türkçe
-telefon, uzak mikrofon, codec ve gürültü için ayrı same/different trial kümeleri ve hedef FAR
-raporu gerekir. Önerilen en az kapsam:
+The cosine/L2/hamming/hybrid thresholds must be calibrated per model and per data domain.
+Separate same/different trial sets and a target-FAR report are needed for Turkish telephone,
+far microphone, codec and noise. The minimum recommended coverage:
 
-| Eksen | En az alt kümeler | Ana metrik |
+| Axis | Minimum subsets | Main metric |
 |---|---|---|
-| Kanal | mono, gerçek dual-channel, crosstalk | false split / identity accuracy |
+| Channel | mono, real dual-channel, crosstalk | false split / identity accuracy |
 | Codec | PCM16, G.711 A/μ-law, Opus | EER, target FAR threshold |
-| Gürültü | temiz, 10 dB, 0 dB | EER, no-speech rate |
-| Süre | 1, 3, 10, 30 sn konuşma | EER, latency/RTF |
-| Session | aynı cihaz, farklı cihaz/gün | EER |
-| Unknown | benzer cinsiyet/dil + farklı domain | FAR, unknown rejection |
-| SER | temiz/telefon/gürültü, overlap | macro-F1, calibration error |
+| Noise | clean, 10 dB, 0 dB | EER, no-speech rate |
+| Duration | 1, 3, 10, 30 s of speech | EER, latency/RTF |
+| Session | same device, different device/day | EER |
+| Unknown | similar gender/language + different domain | FAR, unknown rejection |
+| SER | clean/telephone/noise, overlap | macro-F1, calibration error |
 
-Matris speaker-disjoint calibration/test bölünmesiyle çalıştırılmalı; threshold final testten
-öğrenilmemelidir. Açık deney risklerinin tam listesi
-[known-limitations.md](../operations/known-limitations.md) dosyasındadır.
+The matrix must be run with a speaker-disjoint calibration/test split; the threshold must not
+be learned from the final test set. The full list of open experiment risks is in
+[known-limitations.md](../operations/known-limitations.md).
 
-## Dil ve domain
+## Language and domain
 
-Speaker embeddingler metinden bağımsız olmaya çalışsa da tamamen dil/domain bağımsız değildir.
-İngilizce VoxCeleb/LibriSpeech sonucunu Türkçe telefon sesine doğrudan genellememek gerekir.
-Türkçe temiz kayıt, Türkçe telefon codec'i, uzak mikrofon ve gürültü alt kümeleri ayrı raporlanmalı.
+Speaker embeddings aim to be text-independent, but they are not fully language/domain
+independent either. A model result on English VoxCeleb/LibriSpeech should not be generalized
+directly to Turkish telephone audio. Turkish clean recordings, the Turkish telephone codec,
+the far microphone and the noise subsets should be reported separately.

@@ -12,7 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
 from sa_app.api.runtime import current_services
-from sa_app.api.serializers import serialize, serialize_reference
+from sa_app.api.serializers import serialize, serialize_profile, serialize_reference
 from sa_core.exceptions import (
     EnrollmentValidationError,
     SpeakerNotFoundError,
@@ -25,6 +25,7 @@ from sa_speaker.enrollment.coherence import (
     ALL_CHECKS,
     build_coherence_report,
     current_extraction_fingerprint,
+    extraction_config_diff,
     mismatched_speaker_ids,
 )
 from sa_speaker.enrollment.dedup import (
@@ -130,13 +131,19 @@ def bulk_speakers(request: Request, payload: Annotated[dict[str, Any], Body()]):
     missing = [item for item in speaker_ids if item not in known]
     if missing:
         raise HTTPException(status_code=404, detail=f"Unknown speaker ids: {', '.join(missing)}")
-    changed = repository.set_speakers_active(speaker_ids, active=action == "restore")
-    runtime.enrollment.rebuild_search_index()
-    return {
-        "status": "DELETED" if action == "delete" else "RESTORED",
-        "changed": serialize(changed),
-        "unchanged": [item for item in speaker_ids if item not in changed],
-    }
+
+    def mutate() -> dict[str, Any]:
+        changed = repository.set_speakers_active(speaker_ids, active=action == "restore")
+        runtime.enrollment.rebuild_search_index()
+        return {
+            "status": "DELETED" if action == "delete" else "RESTORED",
+            "changed": serialize(changed),
+            "unchanged": [item for item in speaker_ids if item not in changed],
+        }
+
+    return request.app.state.catalog_gate.run(
+        mutate, accept_benchmark_risk=bool(payload.get("acceptBenchmarkRisk", False))
+    )
 
 
 @router.post("/v1/speakers/merge")
@@ -147,33 +154,39 @@ def merge_speakers(request: Request, payload: Annotated[dict[str, Any], Body()])
         raise HTTPException(status_code=422, detail="sourceId and targetId are required")
     runtime = current_services(request.app.state.service_state)
     repository = runtime.repository
-    try:
-        summary = repository.merge_speakers(source_id, target_id)
-    except SpeakerNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    try:
-        for model_key in summary["model_keys"]:
-            repository.select_active_references(
-                target_id,
-                model_key,
-                limit=runtime.enrollment.config.max_active_references,
-                quality_weight=(runtime.enrollment.config.quality_selection_weight),
-                diversity_weight=(runtime.enrollment.config.diversity_selection_weight),
-            )
-    except SpeakerNotFoundError:
-        pass
-    runtime.enrollment.rebuild_search_index()
-    profile = None
-    with suppress(SpeakerNotFoundError):
-        profile = repository.get_profile(target_id, runtime.embedder.model_key)
-    return {
-        "status": "MERGED",
-        "targetId": target_id,
-        "summary": serialize(summary),
-        "activeReferenceCount": profile.reference_count if profile else 0,
-    }
+
+    def mutate() -> dict[str, Any]:
+        try:
+            summary = repository.merge_speakers(source_id, target_id)
+        except SpeakerNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        try:
+            for model_key in summary["model_keys"]:
+                repository.select_active_references(
+                    target_id,
+                    model_key,
+                    limit=runtime.enrollment.config.max_active_references,
+                    quality_weight=(runtime.enrollment.config.quality_selection_weight),
+                    diversity_weight=(runtime.enrollment.config.diversity_selection_weight),
+                )
+        except SpeakerNotFoundError:
+            pass
+        runtime.enrollment.rebuild_search_index()
+        profile = None
+        with suppress(SpeakerNotFoundError):
+            profile = repository.get_profile(target_id, runtime.embedder.model_key)
+        return {
+            "status": "MERGED",
+            "targetId": target_id,
+            "summary": serialize(summary),
+            "activeReferenceCount": profile.reference_count if profile else 0,
+        }
+
+    return request.app.state.catalog_gate.run(
+        mutate, accept_benchmark_risk=bool(payload.get("acceptBenchmarkRisk", False))
+    )
 
 
 @router.get("/v1/speakers/duplicates")
@@ -215,30 +228,36 @@ def speaker_duplicates_auto_merge(request: Request, payload: Annotated[dict[str,
             "movedReferenceCount": 0,
             "mergedClusters": [],
         }
-    merged: list[dict] = []
-    total_moved = 0
-    for cluster in selected:
-        try:
-            summary = merge_cluster(
-                runtime.repository,
-                cluster,
-                max_active_references=runtime.enrollment.config.max_active_references,
-                quality_weight=runtime.enrollment.config.quality_selection_weight,
-                diversity_weight=runtime.enrollment.config.diversity_selection_weight,
-            )
-        except SpeakerNotFoundError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        merged.append(summary)
-        total_moved += summary["movedReferenceCount"]
-    runtime.enrollment.rebuild_search_index()
-    return {
-        "status": "MERGED",
-        "clusterCount": len(merged),
-        "movedReferenceCount": total_moved,
-        "mergedClusters": merged,
-    }
+
+    def mutate() -> dict[str, Any]:
+        merged: list[dict] = []
+        total_moved = 0
+        for cluster in selected:
+            try:
+                summary = merge_cluster(
+                    runtime.repository,
+                    cluster,
+                    max_active_references=runtime.enrollment.config.max_active_references,
+                    quality_weight=runtime.enrollment.config.quality_selection_weight,
+                    diversity_weight=runtime.enrollment.config.diversity_selection_weight,
+                )
+            except SpeakerNotFoundError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            merged.append(summary)
+            total_moved += summary["movedReferenceCount"]
+        runtime.enrollment.rebuild_search_index()
+        return {
+            "status": "MERGED",
+            "clusterCount": len(merged),
+            "movedReferenceCount": total_moved,
+            "mergedClusters": merged,
+        }
+
+    return request.app.state.catalog_gate.run(
+        mutate, accept_benchmark_risk=bool(payload.get("acceptBenchmarkRisk", False))
+    )
 
 
 @router.patch("/v1/speakers/{speaker_id}")
@@ -275,14 +294,124 @@ def tag_speaker(request: Request, speaker_id: str, payload: Annotated[dict[str, 
 
 
 @router.post("/v1/speakers/{speaker_id}/restore", status_code=204)
-def restore_speaker(request: Request, speaker_id: str):
+def restore_speaker(
+    request: Request,
+    speaker_id: str,
+    acceptBenchmarkRisk: Annotated[bool, Query()] = False,
+):
     runtime = current_services(request.app.state.service_state)
+
+    def mutate() -> None:
+        try:
+            runtime.repository.restore_speaker(speaker_id)
+        except SpeakerNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        runtime.enrollment.rebuild_search_index()
+        return None
+
+    request.app.state.catalog_gate.run(mutate, accept_benchmark_risk=acceptBenchmarkRisk)
+    return None
+
+
+@router.get("/v1/speakers/{speaker_id}")
+def get_speaker(request: Request, speaker_id: str, includeInactive: bool = False):
+    """One speaker: identity, per-model profiles, references and settings.
+
+    Reads the database only — no file access — so it costs what the repository
+    costs. An inactive speaker is returned when ``includeInactive`` is set,
+    because a soft-deleted speaker is worth inspecting before a merge or restore
+    decision.
+    """
+    runtime = current_services(request.app.state.service_state)
+    repository = runtime.repository
     try:
-        runtime.repository.restore_speaker(speaker_id)
+        record = repository.speaker_record(speaker_id)
     except SpeakerNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    runtime.enrollment.rebuild_search_index()
-    return None
+    if not includeInactive and not record.get("active"):
+        raise HTTPException(status_code=404, detail=f"Speaker '{speaker_id}' was not found")
+    model_key = runtime.embedder.model_key
+    references = repository.list_references(model_key, speaker_id, active_only=False)
+    profiles = [
+        serialize_profile(profile, model_key, include_updated_at=True)
+        for profile in repository.list_profiles(model_key)
+        if profile.speaker_id == speaker_id
+    ]
+    current_config = extract_extraction_config(runtime.config)
+    current_fingerprint = compute_fingerprint(current_config)
+    # The settings the newest reference was enrolled under are what the speaker
+    # actually holds; older references may differ, so each carries its own too.
+    newest = max(references, key=lambda item: item.internal_id, default=None)
+    stored_config = newest.extraction_config if newest is not None else None
+    diff = extraction_config_diff(stored_config, current_config)
+    return {
+        "speaker": {
+            "speakerId": record["external_id"],
+            "displayName": record["display_name"],
+            "speakerType": record["speaker_type"],
+            "active": bool(record["active"]),
+            "createdAt": record["created_at"],
+            "updatedAt": record["updated_at"],
+        },
+        "activeModelKey": model_key,
+        "profiles": profiles,
+        "references": [serialize_reference(item) for item in references],
+        "settings": {
+            "stored": stored_config,
+            "storedFingerprint": newest.config_fingerprint if newest is not None else None,
+            "current": current_config,
+            "currentFingerprint": current_fingerprint,
+            "mismatch": bool(diff) and any(not item["matches"] for item in diff),
+            "diff": diff,
+        },
+    }
+
+
+@router.get("/v1/speakers/{speaker_id}/runs")
+def list_speaker_runs(request: Request, speaker_id: str):
+    """Enrollment runs that touched a speaker, with their settings and skips.
+
+    The catalog records what a speaker is; this is the record of the runs that
+    built it, so "why is this profile thin" has an answer once the job that
+    produced it is gone.
+    """
+    runtime = current_services(request.app.state.service_state)
+    repository = runtime.repository
+    try:
+        repository.speaker_record(speaker_id)
+    except SpeakerNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    runs = []
+    for run in repository.list_runs_for_speaker(speaker_id):
+        outcome = repository.list_run_outcome(run.id, speaker_id)
+        runs.append(
+            {
+                "runId": run.id,
+                "createdAt": run.created_at,
+                "sourceKind": run.source_kind,
+                "dataSourceId": run.data_source_id,
+                "dataSourceName": run.data_source_name,
+                "modelKey": run.model_key,
+                "settings": run.settings,
+                "status": outcome.status if outcome else None,
+                "isNew": outcome.is_new if outcome else False,
+                "fileCount": outcome.file_count if outcome else 0,
+                "speechDurationSeconds": (outcome.speech_duration_seconds if outcome else None),
+            }
+        )
+    return {
+        "speakerId": speaker_id,
+        "runs": runs,
+        "warnings": [
+            {
+                "runId": warning.run_id,
+                "sourceName": warning.source_name,
+                "reason": warning.reason,
+                "createdAt": warning.created_at,
+            }
+            for warning in repository.list_run_warnings(speaker_id)
+        ],
+    }
 
 
 @router.get("/v1/speakers/{speaker_id}/references")
@@ -295,36 +424,84 @@ def list_speaker_references(request: Request, speaker_id: str):
 
 
 @router.delete("/v1/speakers/{speaker_id}/references/{reference_id}")
-def delete_speaker_reference(request: Request, speaker_id: str, reference_id: int):
-    try:
-        summary = current_services(request.app.state.service_state).enrollment.remove_reference(
-            speaker_id, reference_id
-        )
-    except EnrollmentValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except SpeakerNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return {"status": "DELETED", **summary}
+def delete_speaker_reference(
+    request: Request,
+    speaker_id: str,
+    reference_id: int,
+    acceptBenchmarkRisk: Annotated[bool, Query()] = False,
+):
+    def mutate() -> dict[str, Any]:
+        try:
+            summary = current_services(request.app.state.service_state).enrollment.remove_reference(
+                speaker_id, reference_id
+            )
+        except EnrollmentValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except SpeakerNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"status": "DELETED", **summary}
+
+    return request.app.state.catalog_gate.run(mutate, accept_benchmark_risk=acceptBenchmarkRisk)
 
 
 @router.delete("/v1/speakers/{speaker_id}", status_code=204)
-def delete_speaker(request: Request, speaker_id: str):
+def delete_speaker(
+    request: Request,
+    speaker_id: str,
+    acceptBenchmarkRisk: Annotated[bool, Query()] = False,
+):
     runtime = current_services(request.app.state.service_state)
-    runtime.repository.delete_speaker(speaker_id)
-    runtime.enrollment.rebuild_search_index()
+
+    def mutate() -> None:
+        runtime.repository.delete_speaker(speaker_id)
+        runtime.enrollment.rebuild_search_index()
+        return None
+
+    request.app.state.catalog_gate.run(mutate, accept_benchmark_risk=acceptBenchmarkRisk)
     return None
 
 
+@router.post("/v1/speakers/{speaker_id}/purge")
+def purge_speaker(
+    request: Request,
+    speaker_id: str,
+    acceptBenchmarkRisk: Annotated[bool, Query()] = False,
+):
+    """Hard-delete a speaker and every stored trace of it.
+
+    Unlike ``DELETE /v1/speakers/{speaker_id}`` (a soft delete that keeps the
+    rows for restore), this removes profiles, references, sample metadata, run
+    history and retained reference audio. Irreversible; intended for
+    data-destruction requests such as a "right to be forgotten". The response
+    summarizes what was removed so the erasure can be recorded.
+    """
+
+    def mutate() -> dict[str, Any]:
+        try:
+            summary = current_services(request.app.state.service_state).enrollment.purge_speaker(
+                speaker_id
+            )
+        except SpeakerNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"status": "PURGED", **summary}
+
+    return request.app.state.catalog_gate.run(mutate, accept_benchmark_risk=acceptBenchmarkRisk)
+
+
 @router.post("/v1/index/rebuild")
-def rebuild_index(request: Request):
+def rebuild_index(request: Request, acceptBenchmarkRisk: Annotated[bool, Query()] = False):
     runtime = current_services(request.app.state.service_state)
-    runtime.enrollment.rebuild_search_index()
-    profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
-    references = runtime.repository.list_references(runtime.embedder.model_key)
-    return {
-        "status": "REBUILT",
-        "modelKey": runtime.embedder.model_key,
-        "vectorCount": len(profiles),
-        "referenceVectorCount": len(references) if references else len(profiles),
-        "catalogRevision": runtime.repository.catalog_revision,
-    }
+
+    def mutate() -> dict[str, Any]:
+        runtime.enrollment.rebuild_search_index()
+        profiles = runtime.repository.list_profiles(runtime.embedder.model_key)
+        references = runtime.repository.list_references(runtime.embedder.model_key)
+        return {
+            "status": "REBUILT",
+            "modelKey": runtime.embedder.model_key,
+            "vectorCount": len(profiles),
+            "referenceVectorCount": len(references) if references else len(profiles),
+            "catalogRevision": runtime.repository.catalog_revision,
+        }
+
+    return request.app.state.catalog_gate.run(mutate, accept_benchmark_risk=acceptBenchmarkRisk)

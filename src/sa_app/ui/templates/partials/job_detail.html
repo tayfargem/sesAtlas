@@ -2,10 +2,10 @@
 {# Live progress arrives over SSE (see the job stream in app.js). The card is still
    rendered by the server; the enhancement only asks it to re-render on change, so
    server-rendered HTML stays the single source of truth (obey_UI rule 6). #}
-{# This partial is swapped on its own by HTMX, so it re-injects the string
-   catalogue; without it the progressive enhancements would fall back to
-   Turkish on an English page. #}
+{# When swapped on its own by HTMX, re-inject strings for progressive enhancement without duplicating the ID on full page renders #}
+{% if request and request.headers.get('HX-Request') %}
 <script type="application/json" id="ui-strings">{{ ui_strings | tojson }}</script>
+{% endif %}
 <article id="job-detail-{{ job.get('jobId', 'unknown') }}" class="card job-detail"{% if not is_terminal %} data-job-stream="{{ job.get('jobId', '') }}"{% endif %}>
   <div class="card-heading">
     <div>
@@ -16,8 +16,18 @@
   </div>
   <div class="job-detail-body">
     {% if job.get('total') %}
-      <progress value="{{ job.get('done', 0) }}" max="{{ job.get('total') }}">{{ job.get('done', 0) }} / {{ job.get('total') }}</progress>
+      {# The count is stated once, beside the percent; the progress element is
+         purely graphical and carries no fallback text of its own. #}
+      <progress value="{{ job.get('done', 0) }}" max="{{ job.get('total') }}"></progress>
       <p class="muted">{{ job.get('done', 0) }} / {{ job.get('total') }} · {{ job.get('percent', 0) }}%</p>
+    {% endif %}
+    {# The recording under processing, when the running operation can serve
+       it: the operator can listen along while the run moves through the
+       batch instead of waiting for the finished result. #}
+    {% if job.get('currentAudioUrl') and not is_terminal %}
+      <audio class="audio-preview job-current-player" controls preload="none"
+             aria-label="{{ t('job.listen_current') }} {{ job.get('currentFile', '') }}"
+             src="{{ job.get('currentAudioUrl') }}">{{ t('result.audio_unsupported') }}</audio>
     {% endif %}
     {# Outcome counters, under the progress bar and above the detail: a finished
        run otherwise only shows its raw JSON, so "what came of it" needs a scan
@@ -33,6 +43,22 @@
     {% endif %}
     {% if job.get('error') %}
       <div class="notice error" role="alert">{{ job.get('error') }}</div>
+    {% endif %}
+    {% if job.get('config') %}
+      {# The launch parameters the run was started with: what a re-run or an
+         edit round-trips. Keys are machine-facing identifiers (UI standard
+         rule 10), so only the enclosing label is localized. #}
+      <details class="result-details job-config">
+        <summary>{{ t('job.config') }}</summary>
+        <dl class="result-summary" aria-label="{{ t('job.config') }}">
+          {% for key, value in job.get('config').items() %}
+            <div>
+              <dt>{{ key }}</dt>
+              <dd>{% if value is string or value is number %}{{ value }}{% else %}{{ value | tojson }}{% endif %}</dd>
+            </div>
+          {% endfor %}
+        </dl>
+      </details>
     {% endif %}
     {% set result = job.get('result') %}
     {% if result is not none %}
@@ -56,6 +82,8 @@
         {# One normalised row list for every operation envelope, so identify
            (results[]), process (speakers[]) and bare candidates all render. #}
         {% set rows = result | speaker_results %}
+        {# The standalone `emotion` operation returns the emotion payload itself,
+           while `process` embeds it under an `emotion` key. Accept both. #}
         {% set emotion = result.get('emotion') or (result if result.get('tracks') else none) %}
         {% set transcript = result.get('transcript') %}
         {% if rows or emotion or transcript %}
@@ -82,6 +110,9 @@
               <strong>{{ top.get('similarity') | round(4) }}</strong>
               <span class="muted">{{ t('result.gauge.raw') }}</span>
               {% if top.get('metric') %}<span class="muted">· {{ t('result.gauge.metric') }} {{ top.get('metric') }}</span>{% endif %}
+              {# The threshold that produced the decision, so a score can be read
+                 against the bar it was judged by rather than guessed at. #}
+              {% if top.get('threshold') is not none %}<span class="muted">· {{ t('result.gauge.threshold') }} {{ top.get('threshold') | round(4) }}</span>{% endif %}
             </p>
             <p class="identity-decision identity-decision--{{ (top.get('decision') or '') | lower }}">
               {{ top.get('decision') or '—' }}
@@ -99,13 +130,82 @@
             <thead><tr><th scope="col">{{ t('result.col.speaker') }}</th><th scope="col">{{ t('result.col.metric') }}</th><th scope="col">{{ t('result.col.decision') }}</th><th scope="col">{{ t('result.col.similarity') }}</th><th scope="col">{{ t('result.col.duration') }}</th><th scope="col">{{ t('result.col.candidate') }}</th><th scope="col">{{ t('result.col.score') }}</th></tr></thead>
             <tbody>
               {% for speaker in rows %}
-                {% if speaker.get('candidates') %}
-                  {% for candidate in speaker.get('candidates') %}
-                    <tr><td>{{ speaker.get('identity') or speaker.get('speakerLabel', '—') }}</td><td>{{ speaker.get('metric', '—') }}</td><td>{{ speaker.get('decision', '—') }}</td><td>{{ speaker.get('similarity', '—') }}</td><td>{{ speaker.get('speechDurationSeconds') | record_duration }}</td><td>{{ candidate.get('speakerId', '—') }}</td><td>{{ candidate.get('similarity', '—') }}</td></tr>
-                  {% endfor %}
-                {% else %}
-                  <tr><td>{{ speaker.get('identity') or speaker.get('speakerLabel', '—') }}</td><td>{{ speaker.get('metric', '—') }}</td><td>{{ speaker.get('decision', '—') }}</td><td>{{ speaker.get('similarity', '—') }}</td><td>{{ speaker.get('speechDurationSeconds') | record_duration }}</td><td>—</td><td>—</td></tr>
-                {% endif %}
+                {% set segs = speaker.get('segments') or [] %}
+                {% set first_seg = segs[0] if segs else none %}
+                {% set start_sec = (first_seg.get('startSeconds') if first_seg and first_seg.get('startSeconds') is not none else (first_seg.get('start_seconds') if first_seg else 0.0)) | float %}
+                {% set end_sec = (first_seg.get('endSeconds') if first_seg and first_seg.get('endSeconds') is not none else (first_seg.get('end_seconds') if first_seg else none)) %}
+                {% set spk_label = (speaker.get('speakerLabel') | speaker_label_display) if speaker.get('speakerLabel') else (speaker.get('identity') or '—') %}
+                {# One row per candidate. A speaker that carried no candidate
+                   list is its own single candidate — its identity — so the
+                   multi-candidate and the identity-only shapes render through
+                   the same row markup instead of a duplicated pair of blocks. #}
+                {% set candidates = speaker.get('candidates') or [
+                     {'speakerId': speaker.get('identity'), 'similarity': speaker.get('similarity')}
+                   ] %}
+                {% for candidate in candidates %}
+                  {% set candidate_id = candidate.get('speakerId') %}
+                  {% set candidate_refs = (candidate_id | speaker_playback) if candidate_id else [] %}
+                  <tr>
+                    <td>
+                      <div class="match-speaker-cell">
+                        {% if result.get('audioUrl') %}
+                          <button type="button" class="match-play-btn" data-speaker-play
+                                  data-audio-src="{{ result.get('audioUrl') }}"
+                                  data-seek="{{ start_sec }}"
+                                  {% if end_sec is not none %}data-end="{{ end_sec }}"{% endif %}
+                                  title="{{ t('result.play_speaker') }}: {{ spk_label }}"
+                                  aria-label="{{ t('result.play_speaker') }} {{ spk_label }}">
+                            <span class="play-icon" aria-hidden="true">▶</span>
+                            <span class="play-label sr-only">{{ t('result.play') }}</span>
+                          </button>
+                        {% endif %}
+                        <span class="match-speaker-label">{{ spk_label }}</span>
+                      </div>
+                    </td>
+                    <td>{{ speaker.get('metric', '—') }}</td>
+                    <td><span class="identity-decision identity-decision--{{ (speaker.get('decision') or '') | lower }}">{{ speaker.get('decision', '—') }}</span></td>
+                    <td>{{ speaker.get('similarity') | round(4) if speaker.get('similarity') is number else (speaker.get('similarity', '—')) }}</td>
+                    <td>{{ speaker.get('speechDurationSeconds') | record_duration }}</td>
+                    <td>
+                      {% if candidate_id and candidate_id != '—' %}
+                        <div class="match-candidate-cell">
+                          {% if candidate_refs %}
+                            <button type="button" class="match-play-btn" data-candidate-play
+                                    data-audio-src="{{ candidate_refs[0].url }}"
+                                    data-seek="{{ candidate_refs[0].seek }}"
+                                    {% if candidate_refs[0].end is not none %}data-end="{{ candidate_refs[0].end }}"{% endif %}
+                                    title="{{ t('result.play_candidate') }}: {{ candidate_id }}"
+                                    aria-label="{{ t('result.play_candidate') }} {{ candidate_id }}">
+                              <span class="play-icon" aria-hidden="true">▶</span>
+                              <span class="play-label sr-only">{{ t('result.play') }}</span>
+                            </button>
+                            <a href="/ui/speakers/{{ candidate_id | urlencode }}">{{ candidate.get('displayName') or candidate_id }}</a>
+                            {% if candidate_refs | length > 1 %}
+                              <label class="sr-only" for="match-rec-{{ loop.index }}-{{ candidate_id | urlencode }}">{{ t('cat.dup.recording') }}</label>
+                              <select id="match-rec-{{ loop.index }}-{{ candidate_id | urlencode }}" class="match-recording-select duplicate-recording-select"
+                                      data-candidate-select
+                                      aria-label="{{ t('cat.dup.recording') }} {{ candidate_id }}">
+                                {% for entry in candidate_refs %}
+                                  <option value="{{ loop.index0 }}" data-url="{{ entry.url }}" data-seek="{{ entry.seek }}"{% if entry.end is not none %} data-end="{{ entry.end }}"{% endif %}{% if loop.first %} selected{% endif %}>{{ entry.label }}</option>
+                                {% endfor %}
+                              </select>
+                            {% endif %}
+                            <noscript>
+                              <audio class="audio-preview duplicate-player" controls preload="none"
+                                     src="{{ candidate_refs[0].url }}">{{ t('result.audio_unsupported') }}</audio>
+                            </noscript>
+                          {% else %}
+                            <a href="/ui/speakers/{{ candidate_id | urlencode }}">{{ candidate.get('displayName') or candidate_id }}</a>
+                            <small class="muted">({{ t('cat.dup.audio_missing') }})</small>
+                          {% endif %}
+                        </div>
+                      {% else %}
+                        —
+                      {% endif %}
+                    </td>
+                    <td>{{ candidate.get('similarity') | round(4) if candidate.get('similarity') is number else (candidate.get('similarity', '—')) }}</td>
+                  </tr>
+                {% endfor %}
               {% endfor %}
             </tbody>
           </table>
@@ -113,7 +213,6 @@
         {% endif %}
         {# The standalone `emotion` operation returns the emotion payload itself,
            while `process` embeds it under an `emotion` key. Accept both. #}
-        {% set emotion = result.get('emotion') or (result if result.get('tracks') else none) %}
         {% if emotion %}
         {% set overall = emotion | emotion_overall %}
         {% set windows = emotion | emotion_windows %}
@@ -173,12 +272,77 @@
           <p class="muted">{{ t('result.transcript.none') }}</p>
           {% endif %}
         </section>
-        {% endif %}
         </div>
+        {% endif %}
         </div>
         {% endif %}
         </div>
       {% endif %}
+      {# An enrollment run's per-speaker outcome. The batch result carries these rows,
+   but until now they were only visible in the raw JSON below; a finished run is
+   also the natural way into each speaker's record. `result.get('items')`, not
+   `result.items`: on a mapping the latter resolves to the dict method, so the
+   table would never render. #}
+{% set enrolled_items = result.get('items') if result is mapping else [] %}
+{% if enrolled_items and enrolled_items is iterable and enrolled_items|length %}
+  <div class="table-wrap result-table">
+    <table>
+      <caption class="sr-only">{{ t('job.enrolled_speakers') }}</caption>
+      <thead><tr><th scope="col">{{ t('result.col.speaker') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('spk.files') }}</th><th scope="col">{{ t('cat.ref.duration') }}</th><th scope="col">{{ t('job.enrolled_note') }}</th><th scope="col">{{ t('cat.dup.listen') }}</th></tr></thead>
+      <tbody>
+        {% for item in enrolled_items %}
+          <tr>
+            <th scope="row">
+              {% if item.status == 'ENROLLED' %}
+                <a href="/ui/speakers/{{ item.speakerId | urlencode }}">{{ item.displayName or item.speakerId }}</a>
+              {% else %}
+                {{ item.displayName or item.speakerId }}
+              {% endif %}
+            </th>
+            <td>{{ item.status }}{% if item.isNew %} <small class="muted">({{ t('spk.new') }})</small>{% endif %}</td>
+            <td>{{ item.fileCount }}</td>
+            <td>{{ item.speechDurationSeconds | record_duration }}</td>
+            <td>{% if item.error %}<span class="issue issue-crit">{{ item.error }}</span>{% elif item.warnings %}<small class="muted">{{ item.warnings | length }} {{ t('job.skipped_count') }}</small>{% else %}—{% endif %}</td>
+            {# The same listen-and-judge control the duplicate report has: play
+               the enrolled speaker's references from their original library
+               files, seeking to each reference's speech range. #}
+            <td>
+              {% set item_refs = (item.speakerId | speaker_playback) if item.status == 'ENROLLED' and item.speakerId else [] %}
+              {% if item_refs %}
+                <button type="button" class="match-play-btn" data-speaker-play
+                        data-audio-src="{{ item_refs[0].url }}"
+                        data-seek="{{ item_refs[0].seek }}"
+                        {% if item_refs[0].end is not none %}data-end="{{ item_refs[0].end }}"{% endif %}
+                        title="{{ t('cat.dup.listen') }}: {{ item.displayName or item.speakerId }}"
+                        aria-label="{{ t('cat.dup.listen') }} {{ item.displayName or item.speakerId }}">
+                  <span class="play-icon" aria-hidden="true">▶</span>
+                  <span class="play-label sr-only">{{ t('result.play') }}</span>
+                </button>
+                {% if item_refs | length > 1 %}
+                  <label class="sr-only" for="job-recording-{{ item.speakerId | urlencode }}">{{ t('cat.dup.recording') }}</label>
+                  <select id="job-recording-{{ item.speakerId | urlencode }}" class="duplicate-recording-select"
+                          data-candidate-select
+                          aria-label="{{ t('cat.dup.recording') }} {{ item.displayName or item.speakerId }}">
+                    {% for entry in item_refs %}
+                      <option value="{{ loop.index0 }}" data-url="{{ entry.url }}" data-seek="{{ entry.seek }}"{% if entry.end is not none %} data-end="{{ entry.end }}"{% endif %}{% if loop.first %} selected{% endif %}>{{ entry.label }}</option>
+                    {% endfor %}
+                  </select>
+                {% endif %}
+                <noscript>
+                  <audio class="audio-preview duplicate-player" controls preload="none"
+                         aria-label="{{ t('cat.dup.listen') }} {{ item.displayName or item.speakerId }}"
+                         src="{{ item_refs[0].url }}">{{ t('result.audio_unsupported') }}</audio>
+                </noscript>
+              {% else %}
+                <small class="muted">{{ t('cat.dup.audio_missing') }}</small>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
       <details class="result-details">
         <summary>{{ t('job.raw_result') }}</summary>
         <pre class="result-json">{{ result | tojson(indent=2) }}</pre>
@@ -192,14 +356,28 @@
       <p class="muted"><a href="/ui/jobs?job={{ job.get('jobId') }}#job-panel">{{ t('job.refresh') }}</a></p>
     {% endif %}
   </div>
-  {% if job.get('controllable') and job.get('state') in ['running', 'paused'] %}
+  {% if job.get('controllable') and job.get('state') in ['queued', 'running', 'paused'] %}
     <div class="button-row">
       {% if job.get('state') == 'running' %}
         <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/pause"><button class="button secondary" type="submit">{{ t('job.pause') }}</button></form>
-      {% else %}
+      {% elif job.get('state') == 'paused' %}
         <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/resume"><button class="button secondary" type="submit">{{ t('job.resume') }}</button></form>
       {% endif %}
       <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/stop"><button class="button danger" type="submit">{{ t('job.stop') }}</button></form>
+    </div>
+  {% endif %}
+  {# A finished run whose stored configuration this surface can act on can be
+     relaunched as-is or (where a form matches) taken back into the form that
+     started it; running and paused jobs show the configuration above
+     read-only because their worker is still live. #}
+  {% if is_terminal and (job.get('cardRerun') or job.get('cardEditRoute')) %}
+    <div class="button-row">
+      {% if job.get('cardRerun') %}
+      <form method="post" action="/ui/jobs/{{ job.get('jobId') }}/rerun"><button class="button primary" type="submit">{{ t('job.rerun') }}</button></form>
+      {% endif %}
+      {% if job.get('cardEditRoute') %}
+      <a class="button secondary" href="{{ job.get('cardEditRoute') }}?edit={{ job.get('jobId') }}">{{ t('job.edit_run') }}</a>
+      {% endif %}
     </div>
   {% endif %}
 </article>

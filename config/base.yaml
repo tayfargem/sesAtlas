@@ -1,6 +1,6 @@
 # Complete shared schema. Profile files override only intentional differences.
 app: {mode: identify, device: auto}
-paths: {database: data/database/speakers.db, index: data/indexes/speakers.faiss, models: models, enrollment: data/enrollment, calibration: data/calibration/matching.json, data_sources: data/data-sources.db}
+paths: {database: data/database/speakers.db, index: data/indexes/speakers.faiss, models: models, enrollment: data/enrollment, calibration: data/calibration/matching.json, data_sources: data/data-sources.db, decision_audit: data/audit/decisions.jsonl, imports: data/imports}
 audio:
   target_sample_rate: 16000
   # mono + prefer_channel_separation=true is contradictory; auto lets the loader
@@ -15,6 +15,11 @@ audio:
   analysis_window_seconds: null
   mono_merge: mean
   merge_window_seconds: 1.0
+  # How an imported file the analysis path cannot read is normalised. libsndfile
+  # covers WAV/FLAC/MP3/OGG but not AAC-in-M4A or WebM, which is what a phone
+  # recording and a YouTube stream arrive as; "ffmpeg" transcodes those once at
+  # import time so the analysis path stays dependency-free.
+  transcoder: sndfile
   min_file_duration_seconds: 60.0
   min_file_size_bytes: 3145728
   skip_policy: skip
@@ -36,9 +41,10 @@ diarization:
   overlap_detection: false
   clustering_threshold: 0.5
   max_stream_seconds: 0
-embedding: {provider: campplus, model: campplus_cn_common, device: auto, l2_normalize: true, batch_size: 8, min_segment_seconds: 1.0, segment_aggregation: duration_weighted_centroid, window_seconds: 3.0, window_hop_seconds: 1.5, max_query_windows: 6}
+embedding: {provider: campplus, model: campplus_cn_common, device: auto, batch_size: 32, min_segment_seconds: 1.0, segment_aggregation: duration_weighted_centroid, window_seconds: 3.0, window_hop_seconds: 1.5, max_query_windows: 6}
 emotion: {enabled: true, provider: emotion2vec, model: emotion2vec_plus_base, device: auto, window_seconds: 10, hop_seconds: 5, min_speech_seconds: 1}
-stt: {enabled: false, provider: faster_whisper, model: ogulcanakca/faster-whisper-small-tr, device: auto, compute_type: int8, output_directory: data/transcripts}
+stt: {enabled: true, provider: faster_whisper, model: ogulcanakca/faster-whisper-small-tr, device: auto, compute_type: int8, output_directory: data/transcripts, language: tr, beam_size: 5, condition_on_previous_text: true, retention_days: 30}
+tts: {enabled: true, provider: antalia_mini, model: cloud0day3/antalia-mini, model_revision: 8a79528770af2ed5cb6d3b9ac1248d370429f272, model_directory: null, variant: fp32, sample_rate: 48000, device: auto, output_directory: data/speech, max_characters: 2000, steps: 8, cfg: 2.0, speed: 0.95, seed: null, eq: true, retention_days: 30, timeout_seconds: 900}
 search:
   enabled: true
   backend: faiss
@@ -60,7 +66,7 @@ search:
   on_mismatch: fail
   faiss: {index_type: flat_ip, use_gpu: false, nlist: 64, nprobe: 4}
 identification: {enabled: true, open_set: true, similarity_threshold: 0.7, min_top1_top2_margin: 0.05}
-verification: {similarity_threshold: 0.7}
+verification: {similarity_threshold: 0.54}
 enrollment:
   aggregation: multi_reference
   max_sub_centers: 3
@@ -80,19 +86,40 @@ enrollment:
   store_reference_audio: false
   gsm_use_channel_sides: false
   gsm_extract_roles: [customer]
-benchmark: {enabled: false, warmup_runs: 5, test_runs: 100, models: [redimnet2_b2, campplus, ecapa], history_directory: reports/benchmark-history}
+  workers: 4
+benchmark: {enabled: true, warmup_runs: 5, test_runs: 100, models: [redimnet2_b2, campplus, ecapa], history_directory: reports/benchmark-history}
 api:
   max_upload_bytes: 52428800
   expose_embeddings: false
   allow_local_file_dialog: true
   allowed_data_roots: [data]
+  # Import: stage a browser upload -- or, when import_url_enabled is on, a fetched
+  # URL -- into paths.imports, which is registered as a folder data source so the
+  # file is analysable through the ordinary pipeline.
+  import_enabled: true
+  # Fetching a user-supplied URL is a server-side request. It is on by default, and
+  # the host must still resolve to a public address (SSRF screen); turn it off to
+  # refuse those requests entirely. See sa_app/audio_import.py.
+  import_url_enabled: true
+  import_url_max_duration_seconds: 900.0
+  import_url_timeout_seconds: 120.0
+  import_retention_hours: 72.0
   playback_ttl_seconds: 1800
+  playback_max_entries: 64
   cors_origins: []
   rate_limit_requests: 0
   rate_limit_window_seconds: 60.0
+  rate_limit_max_clients: 10000
   auth_required: false
   auth_token_env: SESATLAS_API_TOKEN
+  decision_audit: true
   inference_executor: subprocess
   inference_timeout_seconds: 600
+  inference_worker_idle_seconds: 900
+  inference_workers: 4
+  max_concurrent_jobs: 8
+  max_writer_jobs: 4
+  intra_job_workers: 4
+  catalog_maintenance_timeout_seconds: 30
   thread_budget: null
 logging: {}  # deprecated and inert; kept only so saved configurations still load

@@ -1,0 +1,11 @@
+{# A form opened with ?edit={jobId} carries that job's stored run
+   configuration; the banner keeps a prefilled form from reading as a fresh
+   one and links back to the job and out to an empty form (the fresh link
+   drops the whole query string). #}
+{% if edit_job_id %}
+  <div class="notice edit-context" role="status">
+    {{ t('edit.banner') }}
+    <a href="/ui/jobs?job={{ edit_job_id | urlencode }}#job-panel">{{ edit_job_id }}</a>
+    · <a href="{{ request.url.path }}">{{ t('edit.start_fresh') }}</a>
+  </div>
+{% endif %}

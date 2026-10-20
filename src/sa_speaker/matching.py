@@ -25,31 +25,61 @@ def _projection(dimension: int, bits: int, seed: int) -> np.ndarray:
     return normalize_l2_batch(matrix)
 
 
-_simhash_cache: dict[tuple[bytes, int, int, tuple[int, ...]], np.ndarray] = {}
-_simhash_cache_lock = RLock()
-_SIMHASH_CACHE_MAX = 256
-
-
 def simhash_codes(vectors: np.ndarray, bits: int = 256, seed: int = 1701) -> np.ndarray:
+    """Compute simhash codes directly, with no caching between calls."""
     value = np.asarray(vectors, dtype=np.float32)
     if value.ndim == 1:
         value = value.reshape(1, -1)
-    cache_key = (value.tobytes(), bits, seed, value.shape)
-    with _simhash_cache_lock:
-        cached = _simhash_cache.get(cache_key)
-        if cached is not None:
-            return cached
     normalized = normalize_l2_batch(value)
     binary = normalized @ _projection(normalized.shape[1], bits, seed).T >= 0
-    result = np.ascontiguousarray(np.packbits(binary, axis=1, bitorder="little"))
-    with _simhash_cache_lock:
-        if cache_key not in _simhash_cache and len(_simhash_cache) < _SIMHASH_CACHE_MAX:
-            _simhash_cache[cache_key] = result
-    return result
+    return np.ascontiguousarray(np.packbits(binary, axis=1, bitorder="little"))
+
+
+class SimhashCoder:
+    """Simhash coder with an instance-scoped result cache.
+
+    A process-wide cache let concurrent index instances and tests observe each
+    other's entries; a backend owns its coder instead, so the cache lifetime
+    follows the index it serves. ``bits`` and ``seed`` are fixed per instance,
+    so the cache key is only the vector bytes and shape.
+    """
+
+    def __init__(self, bits: int = 256, seed: int = 1701, *, max_cached: int = 256) -> None:
+        self._bits = int(bits)
+        self._seed = int(seed)
+        self._max_cached = max_cached
+        self._cache: dict[tuple[bytes, tuple[int, ...]], np.ndarray] = {}
+        self._lock = RLock()
+
+    @property
+    def bits(self) -> int:
+        return self._bits
+
+    @property
+    def seed(self) -> int:
+        return self._seed
+
+    def codes(self, vectors: np.ndarray) -> np.ndarray:
+        value = np.asarray(vectors, dtype=np.float32)
+        if value.ndim == 1:
+            value = value.reshape(1, -1)
+        cache_key = (value.tobytes(), value.shape)
+        with self._lock:
+            cached = self._cache.get(cache_key)
+            if cached is not None:
+                return cached
+        result = simhash_codes(value, self._bits, self._seed)
+        with self._lock:
+            if cache_key not in self._cache and len(self._cache) < self._max_cached:
+                self._cache[cache_key] = result
+        return result
 
 
 def cosine_scores(queries: np.ndarray, references: np.ndarray) -> np.ndarray:
     return normalize_l2_batch(queries) @ normalize_l2_batch(references).T
+
+
+_POPCOUNT_8 = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
 
 
 def metric_scores(
@@ -57,13 +87,21 @@ def metric_scores(
     references: np.ndarray,
     metric: str,
     config: SearchConfig,
+    coder: SimhashCoder | None = None,
+    reference_codes: np.ndarray | None = None,
 ) -> tuple[np.ndarray, dict[str, np.ndarray]]:
     components: dict[str, np.ndarray] = {}
+
+    def codes(vectors: np.ndarray) -> np.ndarray:
+        if coder is not None:
+            return coder.codes(vectors)
+        return simhash_codes(vectors, config.simhash_bits, config.simhash_seed)
+
     if metric == "hamming":
-        query_codes = simhash_codes(queries, config.simhash_bits, config.simhash_seed)
-        reference_codes = simhash_codes(references, config.simhash_bits, config.simhash_seed)
-        xor = np.bitwise_xor(query_codes[:, None, :], reference_codes[None, :, :])
-        distances = np.unpackbits(xor, axis=2, bitorder="little").sum(axis=2)
+        query_codes = codes(queries)
+        ref_codes = reference_codes if reference_codes is not None else codes(references)
+        xor = np.bitwise_xor(query_codes[:, None, :], ref_codes[None, :, :])
+        distances = _POPCOUNT_8[xor].sum(axis=2)
         hamming = 1.0 - distances.astype(np.float32) / float(config.simhash_bits)
         components["hamming"] = hamming
         return hamming, components
@@ -84,10 +122,10 @@ def metric_scores(
         components.update({"l2_distance": l2_distance, "l2": l2_similarity})
         return l2_similarity, components
 
-    query_codes = simhash_codes(queries, config.simhash_bits, config.simhash_seed)
-    reference_codes = simhash_codes(references, config.simhash_bits, config.simhash_seed)
-    xor = np.bitwise_xor(query_codes[:, None, :], reference_codes[None, :, :])
-    distances = np.unpackbits(xor, axis=2, bitorder="little").sum(axis=2)
+    query_codes = codes(queries)
+    ref_codes = reference_codes if reference_codes is not None else codes(references)
+    xor = np.bitwise_xor(query_codes[:, None, :], ref_codes[None, :, :])
+    distances = _POPCOUNT_8[xor].sum(axis=2)
     hamming = 1.0 - distances.astype(np.float32) / float(config.simhash_bits)
     components["hamming"] = hamming
 
@@ -138,6 +176,9 @@ def score_speaker(
     config: SearchConfig,
     duration_saturation_seconds: float | None = None,
     sub_centers: Sequence[np.ndarray] | None = None,
+    coder: SimhashCoder | None = None,
+    reference_matrix: np.ndarray | None = None,
+    reference_codes: np.ndarray | None = None,
 ) -> SpeakerScore:
     if not references:
         raise ValueError("Speaker scoring requires at least one active reference")
@@ -146,16 +187,26 @@ def score_speaker(
         if duration_saturation_seconds is not None
         else config.duration_saturation_seconds
     )
-    reference_matrix = np.stack([item.embedding for item in references])
-    _, matrices = metric_scores(query.windows, reference_matrix, metric, config)
+    if reference_matrix is None:
+        reference_matrix = np.stack([item.embedding for item in references])
+    _, matrices = metric_scores(
+        query.windows,
+        reference_matrix,
+        metric,
+        config,
+        coder,
+        reference_codes=reference_codes,
+    )
     _, centroid_matrices = metric_scores(
-        query.centroid.reshape(1, -1), profile_centroid.reshape(1, -1), metric, config
+        query.centroid.reshape(1, -1), profile_centroid.reshape(1, -1), metric, config, coder
     )
     if sub_centers:
         sub_matrix = np.stack(
             [np.asarray(vector, dtype=np.float32).reshape(-1) for vector in sub_centers]
         )
-        _, sub_matrices = metric_scores(query.centroid.reshape(1, -1), sub_matrix, metric, config)
+        _, sub_matrices = metric_scores(
+            query.centroid.reshape(1, -1), sub_matrix, metric, config, coder
+        )
         centroid_values = {name: float(np.max(sub_matrices[name])) for name in sub_matrices}
     else:
         centroid_values = {name: float(centroid_matrices[name][0, 0]) for name in centroid_matrices}

@@ -156,6 +156,66 @@ def test_numpy_multi_reference_search_supports_every_metric(metric):
     assert candidates[0].candidate_pool_size == 2
 
 
+def test_search_rerank_is_atomic_with_a_concurrent_rebuild(monkeypatch):
+    """A rebuild landing mid-rerank must not drop an enrolled speaker.
+
+    The rerank loop used to read the profile/reference maps after the
+    candidate-selection lock was released; a concurrent rebuild (an enrollment
+    write) could swap the maps underneath it, so a speaker whose references
+    were momentarily empty vanished from the results. The paused scorer below
+    reproduces that interleaving deterministically.
+    """
+    import threading
+
+    import sa_speaker.search.base as base_module
+
+    config = SearchConfig(metric="cosine", top_k=2, rerank_top_m=2, max_candidate_speakers=10)
+    backend = NumPySearchBackend("model", 2, config)
+    profiles = [
+        SpeakerProfile(1, "A", None, np.array([1, 0], dtype=np.float32), "model", 2, 2, True),
+        SpeakerProfile(2, "B", None, np.array([0, 1], dtype=np.float32), "model", 2, 2, True),
+    ]
+    references = [
+        reference(11, "A", [1.0, 0.0]),
+        reference(21, "B", [0.0, 1.0]),
+    ]
+    backend.rebuild(profiles, 1, references)
+
+    entered_rerank = threading.Event()
+    release_rerank = threading.Event()
+    rebuild_started = threading.Event()
+    real_score_speaker = base_module.score_speaker
+
+    def pausing_score(*args, **kwargs):
+        entered_rerank.set()
+        release_rerank.wait(timeout=10)
+        return real_score_speaker(*args, **kwargs)
+
+    monkeypatch.setattr(base_module, "score_speaker", pausing_score)
+
+    outcome: dict[str, list] = {}
+    searcher = threading.Thread(
+        target=lambda: outcome.__setitem__(
+            "candidates", backend.search(np.array([1, 0], dtype=np.float32), 5)
+        )
+    )
+    searcher.start()
+    assert entered_rerank.wait(timeout=10)
+
+    def run_rebuild() -> None:
+        rebuild_started.set()
+        backend.rebuild([], 2, [])
+
+    rebuilder = threading.Thread(target=run_rebuild)
+    rebuilder.start()
+    assert rebuild_started.wait(timeout=10)
+    release_rerank.set()
+    searcher.join(timeout=10)
+    rebuilder.join(timeout=10)
+
+    assert {item.speaker_id for item in outcome["candidates"]} == {"A", "B"}
+
+
 def test_hybrid_candidate_uses_combined_score():
     config = SearchConfig(
         metric="hybrid",
@@ -279,24 +339,35 @@ def test_l2_exponential_provides_stronger_separation():
     assert float(score_exp[0, 0]) < float(score_linear[0, 0])
 
 
-def test_simhash_cache_returns_identical_results():
-    from sa_speaker.matching import simhash_codes
+def test_simhash_coder_instances_return_identical_results():
+    from sa_speaker.matching import SimhashCoder
 
     vectors = np.random.default_rng(42).standard_normal((5, 128)).astype(np.float32)
-    first = simhash_codes(vectors, 256, 1701)
-    second = simhash_codes(vectors, 256, 1701)
+    first = SimhashCoder(256, 1701).codes(vectors)
+    second = SimhashCoder(256, 1701).codes(vectors)
+    assert first.shape == (5, 32)
     np.testing.assert_array_equal(first, second)
 
 
-def test_simhash_cache_is_thread_safe():
+def test_simhash_coder_reuses_cached_codes():
+    from sa_speaker.matching import SimhashCoder
+
+    coder = SimhashCoder(256, 1701)
+    vectors = np.random.default_rng(3).standard_normal((4, 64)).astype(np.float32)
+
+    assert coder.codes(vectors) is coder.codes(vectors)
+
+
+def test_simhash_coder_is_thread_safe():
     from concurrent.futures import ThreadPoolExecutor
 
-    from sa_speaker.matching import simhash_codes
+    from sa_speaker.matching import SimhashCoder
 
+    coder = SimhashCoder(256, 1701)
     vectors = np.random.default_rng(7).standard_normal((4, 64)).astype(np.float32)
-    expected = simhash_codes(vectors, 256, 1701)
+    expected = coder.codes(vectors)
     with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(lambda _: simhash_codes(vectors, 256, 1701), range(32)))
+        results = list(pool.map(lambda _: coder.codes(vectors), range(32)))
     for result in results:
         np.testing.assert_array_equal(result, expected)
 

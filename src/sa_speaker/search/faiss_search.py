@@ -1,8 +1,8 @@
 import json
+import logging
 import os
 from collections.abc import Sequence
 from pathlib import Path
-from threading import RLock
 from typing import Any
 
 import numpy as np
@@ -14,11 +14,7 @@ from sa_core.exceptions import (
 )
 from sa_core.utils.normalization import normalize_l2_batch
 from sa_speaker.config import SearchConfig
-from sa_speaker.matching import (
-    hybrid_retrieval_score,
-    merge_candidate_terms,
-    simhash_codes,
-)
+from sa_speaker.matching import hybrid_retrieval_score
 from sa_speaker.types import (
     QueryEmbeddingSet,
     SpeakerProfile,
@@ -26,6 +22,26 @@ from sa_speaker.types import (
 )
 
 from .base import CandidateSearchBackend
+
+
+def _import_faiss():
+    """Import faiss without its loader's fallback chatter in the server log.
+
+    ``faiss.loader`` logs every instruction-set fallback it tries (AVX512,
+    AVX2, SVE) at INFO — including ``ModuleNotFoundError`` reprs when an
+    optimized extension is missing from the installed wheel. That is an
+    expected fallback, not a fault, so the backend keeps it out of the log.
+    """
+    logger = logging.getLogger("faiss.loader")
+    prior_disabled = logger.disabled
+    logger.disabled = True
+    try:
+        import faiss
+    except ImportError as exc:
+        raise ModelUnavailableError("FAISS is selected but faiss-cpu is not installed") from exc
+    finally:
+        logger.disabled = prior_disabled
+    return faiss
 
 
 class FaissSearchBackend(CandidateSearchBackend):
@@ -39,10 +55,7 @@ class FaissSearchBackend(CandidateSearchBackend):
         config: SearchConfig | None = None,
         profile_mode: str = "multi_reference",
     ):
-        try:
-            import faiss
-        except ImportError as exc:
-            raise ModelUnavailableError("FAISS is selected but faiss-cpu is not installed") from exc
+        faiss = _import_faiss()
         super().__init__(model_key, dimension, config)
         self.faiss = faiss
         self.path = path
@@ -56,8 +69,30 @@ class FaissSearchBackend(CandidateSearchBackend):
         self._centroid_binary_index = self._new_binary_index()
         self.profile_mode = profile_mode
         self._sub_center_by_id: dict[int, str] = {}
-        self.revision = 0
-        self._lock = RLock()
+        self._gpu_resources: Any = None
+
+    def _maybe_to_gpu(self, index: Any) -> Any:
+        if not self.config.faiss.use_gpu:
+            return index
+        res_cls = getattr(self.faiss, "StandardGpuResources", None)
+        to_gpu = getattr(self.faiss, "index_cpu_to_gpu", None)
+        if res_cls is None or to_gpu is None:
+            return index
+        try:
+            if self._gpu_resources is None:
+                self._gpu_resources = res_cls()
+            return to_gpu(self._gpu_resources, 0, index)
+        except Exception:
+            return index
+
+    def _maybe_to_cpu(self, index: Any) -> Any:
+        to_cpu = getattr(self.faiss, "index_gpu_to_cpu", None)
+        if to_cpu is None or self._gpu_resources is None:
+            return index
+        try:
+            return to_cpu(index)
+        except Exception:
+            return index
 
     def _new_float_index(self, training: np.ndarray | None = None):
         index_type = self.config.faiss.index_type
@@ -151,7 +186,7 @@ class FaissSearchBackend(CandidateSearchBackend):
     ) -> None:
         if index.ntotal == 0:
             return
-        codes = simhash_codes(queries, self.config.simhash_bits, self.config.simhash_seed)
+        codes = self._coder.codes(queries)
         distances, identifiers = index.search(codes, min(count, index.ntotal))
         for row_idx, (row_distances, row_ids) in enumerate(
             zip(distances, identifiers, strict=True)
@@ -195,9 +230,7 @@ class FaissSearchBackend(CandidateSearchBackend):
     ) -> None:
         if index.ntotal == 0:
             return
-        codes = simhash_codes(
-            query.reshape(1, -1), self.config.simhash_bits, self.config.simhash_seed
-        )
+        codes = self._coder.codes(query.reshape(1, -1))
         distances, identifiers = index.search(codes, min(index.ntotal, self.config.centroid_top_k))
         for distance, identifier in zip(distances[0], identifiers[0], strict=True):
             speaker_id = self._speaker_id_for(int(identifier))
@@ -304,23 +337,7 @@ class FaissSearchBackend(CandidateSearchBackend):
                     )
                 return means.get(metric)
 
-            speakers = set(self._profiles_by_speaker) | set(self._references_by_speaker)
-            scored: dict[str, float] = {}
-            for speaker_id in speakers:
-                merged = merge_candidate_terms(
-                    reference_term(speaker_id),
-                    centroid_term(speaker_id),
-                    self.config.reference_evidence_weight,
-                    self.config.centroid_evidence_weight,
-                )
-                if merged is not None:
-                    scored[speaker_id] = merged
-            return [
-                speaker_id
-                for speaker_id, _ in sorted(scored.items(), key=lambda item: (-item[1], item[0]))[
-                    : self.config.max_candidate_speakers
-                ]
-            ]
+            return self._rank_speakers(reference_term, centroid_term)
 
     def rebuild(
         self,
@@ -357,7 +374,7 @@ class FaissSearchBackend(CandidateSearchBackend):
                     np.stack([item.embedding for item in selected_references])
                 )
                 ids = np.asarray([item.internal_id for item in selected_references], dtype=np.int64)
-                codes = simhash_codes(vectors, self.config.simhash_bits, self.config.simhash_seed)
+                codes = self._coder.codes(vectors)
                 self._index = self._new_float_index(vectors)
                 self._binary_index = self._new_binary_index(codes)
                 self._index.add_with_ids(vectors, ids)
@@ -393,9 +410,7 @@ class FaissSearchBackend(CandidateSearchBackend):
                     if not sub_ids
                     else np.concatenate([profile_ids, np.asarray(sub_ids, dtype=np.int64)])
                 )
-                codes = simhash_codes(
-                    profile_vectors, self.config.simhash_bits, self.config.simhash_seed
-                )
+                codes = self._coder.codes(profile_vectors)
                 self._centroid_index = self._new_float_index(profile_vectors)
                 self._centroid_binary_index = self._new_binary_index(codes)
                 self._centroid_index.add_with_ids(profile_vectors, centroid_ids)
@@ -406,33 +421,8 @@ class FaissSearchBackend(CandidateSearchBackend):
                 self._centroid_binary_index = self._new_binary_index()
             self.revision = revision
             self.save()
-
-    def add_or_update(self, profile: SpeakerProfile) -> None:
-        profiles = [
-            item
-            for item in self._profiles_by_speaker.values()
-            if item.internal_id != profile.internal_id
-        ]
-        profiles.append(profile)
-        profiles.sort(key=lambda item: item.internal_id)
-        references = [
-            item
-            for item in self._references_by_id.values()
-            if item.speaker_internal_id != profile.internal_id
-        ]
-        references.extend(self._synthetic_references([profile]))
-        self.rebuild(profiles, self.revision, references)
-
-    def remove(self, internal_id: int) -> None:
-        profiles = [
-            item for item in self._profiles_by_speaker.values() if item.internal_id != internal_id
-        ]
-        references = [
-            item
-            for item in self._references_by_id.values()
-            if item.speaker_internal_id != internal_id
-        ]
-        self.rebuild(profiles, self.revision, references)
+            self._index = self._maybe_to_gpu(self._index)
+            self._centroid_index = self._maybe_to_gpu(self._centroid_index)
 
     def index_counts(self) -> dict[str, int]:
         """Return the currently loaded index counts for consistency checks.
@@ -498,8 +488,8 @@ class FaissSearchBackend(CandidateSearchBackend):
         targets = [self.path, self.centroid_path, self.binary_path, self.centroid_binary_path]
         temporaries = [path.with_suffix(path.suffix + ".tmp") for path in targets]
         metadata_tmp = self.metadata_path.with_suffix(self.metadata_path.suffix + ".tmp")
-        self.faiss.write_index(self._index, str(temporaries[0]))
-        self.faiss.write_index(self._centroid_index, str(temporaries[1]))
+        self.faiss.write_index(self._maybe_to_cpu(self._index), str(temporaries[0]))
+        self.faiss.write_index(self._maybe_to_cpu(self._centroid_index), str(temporaries[1]))
         self.faiss.write_index_binary(self._binary_index, str(temporaries[2]))
         self.faiss.write_index_binary(self._centroid_binary_index, str(temporaries[3]))
         metadata_tmp.write_text(json.dumps(self._metadata(), indent=2), encoding="utf-8")
@@ -617,4 +607,6 @@ class FaissSearchBackend(CandidateSearchBackend):
                     )
                 )
             self.set_catalog(profiles, references)
+            self._index = self._maybe_to_gpu(self._index)
+            self._centroid_index = self._maybe_to_gpu(self._centroid_index)
             self.revision = int(metadata.get("catalog_revision", 0))

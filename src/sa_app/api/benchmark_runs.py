@@ -9,12 +9,12 @@ from __future__ import annotations
 import csv
 import tempfile
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, cast, get_args
 
 import numpy as np
 import soundfile as sf
 
-from sa_app.application.benchmark_config import apply_benchmark_overrides
+from sa_app.application.benchmark_config import apply_benchmark_overrides, override_metric_profile
 from sa_app.application.benchmark_sampling import filter_rows, sample_rows, validate_scope
 from sa_app.application.benchmark_sources import write_benchmark_manifest
 from sa_app.benchmark.runner import run_benchmark
@@ -113,10 +113,23 @@ def _apply_scope_to_rows(
     )
     per_speaker_raw = scope.get("samplesPerSpeaker")
     per_speaker = int(str(per_speaker_raw)) if per_speaker_raw not in (None, "") else None
+    limit_kind = str(scope.get("limitKind") or "per_speaker")
+    limit_raw = scope.get("limitValue")
+    limit_value = (
+        float(str(limit_raw))
+        if limit_raw not in (None, "")
+        else (float(per_speaker) if per_speaker is not None else None)
+    )
     strategy = str(scope.get("strategy") or "alphabetical")
     if strategy not in ("longest", "median", "alphabetical"):
         raise ValueError(f"Unknown sample strategy: {strategy}")
-    return sample_rows(filtered, per_speaker=per_speaker, strategy=strategy)  # type: ignore[arg-type]
+    return sample_rows(
+        filtered,
+        per_speaker=per_speaker,
+        strategy=strategy,  # type: ignore[arg-type]
+        limit_kind=limit_kind,
+        limit_value=limit_value,
+    )
 
 
 def _optional_float(value: Any) -> float | None:
@@ -193,6 +206,29 @@ def resolve_benchmark_manifest(
     return manifest, None, warnings
 
 
+def begin_benchmark_job(job_manager: JobManager, *, builtin_smoke: bool) -> JobHandle:
+    """Begin a benchmark job with the parameters both entry points share.
+
+    The built-in smoke check announces its fixed four runs; a dataset run
+    starts at zero because the manifest decides the length later.
+    """
+    if builtin_smoke:
+        return job_manager.begin(
+            "benchmark",
+            4,
+            "Hazır doğrulama hazırlanıyor…",
+            controllable=True,
+            job_class="writer",
+        )
+    return job_manager.begin(
+        "benchmark",
+        0,
+        "Yapılandırma hazırlanıyor…",
+        controllable=True,
+        job_class="writer",
+    )
+
+
 def execute_benchmark(
     config: ApplicationConfig,
     job_manager: JobManager | None,
@@ -200,12 +236,17 @@ def execute_benchmark(
     options: dict[str, Any],
     *,
     handle: JobHandle | None = None,
+    job_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     own_handle = handle is None
     if own_handle:
         if job_manager is None:
             raise ValueError("job_manager is required when handle is not provided")
-        handle = job_manager.begin("benchmark", 0, "Yapılandırma hazırlanıyor…")
+        handle = begin_benchmark_job(job_manager, builtin_smoke=False)
+        # The REST endpoint stores the request values it launched with right
+        # after its own begin; a caller that passes a handle owns that already.
+        if job_config is not None:
+            handle.set_config(job_config)
     assert handle is not None
     try:
         try:
@@ -234,7 +275,7 @@ def execute_benchmark(
             runtime.close()
     finally:
         if own_handle and job_manager is not None:
-            job_manager.finish()
+            job_manager.finish(handle.job_id)
 
 
 def run_builtin_smoke_benchmark(
@@ -243,52 +284,85 @@ def run_builtin_smoke_benchmark(
     options: dict[str, Any],
     *,
     handle: JobHandle | None = None,
+    job_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run a deterministic, isolated end-to-end baseline without user data."""
     own_handle = handle is None
     if own_handle:
         if job_manager is None:
             raise ValueError("job_manager is required when handle is not provided")
-        handle = job_manager.begin("benchmark", 4, "Hazır doğrulama hazırlanıyor…")
+        handle = begin_benchmark_job(job_manager, builtin_smoke=True)
+        if job_config is not None:
+            handle.set_config(job_config)
     assert handle is not None
     try:
-        candidate = config.model_copy(deep=True)
-        candidate.embedding.provider = "fake"
-        candidate.embedding.model = "deterministic"
-        candidate.embedding.window_seconds = 0.5
-        candidate.embedding.window_hop_seconds = 0.25
-        candidate.embedding.min_segment_seconds = 0.1
-        candidate.vad.enabled = False
-        candidate.diarization.enabled = False
-        candidate.emotion.enabled = False
-        candidate.search.backend = "numpy"
-        candidate.search.metric = cast(MatchingMetric, str(options.get("metric", "cosine")))
-        candidate.search.on_mismatch = "rebuild"
-        profile = candidate.identification.profile_for(candidate.search.metric)
-        profile.similarity_threshold = float(options.get("similarityThreshold", 0.7))
-        profile.min_top1_top2_margin = float(options.get("margin", 0.0))
-        if candidate.search.metric == "cosine":
-            candidate.identification.similarity_threshold = profile.similarity_threshold
-            candidate.identification.min_top1_top2_margin = profile.min_top1_top2_margin
-        else:
-            candidate.identification.metric_profiles[candidate.search.metric] = profile
-        candidate.enrollment.min_total_speech_seconds = 0.1
-        candidate.enrollment.min_reference_speech_seconds = 0.1
-        candidate.enrollment.max_total_speech_seconds = 10.0
-        # The synthetic 1 s clips would be rejected by the production duration/size
-        # floors (60 s in config/base.yaml); the smoke run only proves the pipeline
-        # is wired end to end, not that real audio meets registration policy.
-        candidate.audio.min_file_duration_seconds = 0.0
-        candidate.audio.min_file_size_bytes = 0
-        candidate.benchmark.warmup_runs = int(options.get("warmupRuns", 0))
-        candidate.benchmark.test_runs = int(options.get("testRuns", 4))
+        metric_value = str(options.get("metric", "cosine"))
+        if metric_value not in get_args(MatchingMetric):
+            # profile_for would raise a bare KeyError on an unknown metric;
+            # surface it as a validation error and fail the job cleanly.
+            raise ValueError(f"Unsupported metric: {metric_value!r}")
+        # The trees are frozen, so the isolated smoke configuration is one
+        # immutable derivation instead of twenty assignments into a copy.
+        candidate = config.model_copy(
+            update={
+                "embedding": config.embedding.model_copy(
+                    update={
+                        "provider": "fake",
+                        "model": "deterministic",
+                        "window_seconds": 0.5,
+                        "window_hop_seconds": 0.25,
+                        "min_segment_seconds": 0.1,
+                    }
+                ),
+                "vad": config.vad.model_copy(update={"enabled": False}),
+                "diarization": config.diarization.model_copy(update={"enabled": False}),
+                "emotion": config.emotion.model_copy(update={"enabled": False}),
+                "search": config.search.model_copy(
+                    update={
+                        "backend": "numpy",
+                        "metric": cast(MatchingMetric, metric_value),
+                        "on_mismatch": "rebuild",
+                    }
+                ),
+                "identification": override_metric_profile(
+                    config.identification,
+                    metric_value,
+                    {
+                        "similarity_threshold": float(options.get("similarityThreshold", 0.7)),
+                        "min_top1_top2_margin": float(options.get("margin", 0.0)),
+                    },
+                ),
+                "enrollment": config.enrollment.model_copy(
+                    update={
+                        "min_total_speech_seconds": 0.1,
+                        "min_reference_speech_seconds": 0.1,
+                        "max_total_speech_seconds": 10.0,
+                    }
+                ),
+                # The synthetic 1 s clips would be rejected by the production duration/size
+                # floors (60 s in config/base.yaml); the smoke run only proves the pipeline
+                # is wired end to end, not that real audio meets registration policy.
+                "audio": config.audio.model_copy(
+                    update={"min_file_duration_seconds": 0.0, "min_file_size_bytes": 0}
+                ),
+                "benchmark": config.benchmark.model_copy(
+                    update={
+                        "warmup_runs": int(options.get("warmupRuns", 0)),
+                        "test_runs": int(options.get("testRuns", 4)),
+                    }
+                ),
+            }
+        )
         return _builtin_smoke_body(candidate, options, handle)
+    except (KeyError, TypeError, ValueError) as exc:
+        handle.fail(str(exc))
+        raise ValueError(str(exc)) from exc
     except Exception as exc:
         handle.fail(str(exc))
         raise
     finally:
         if own_handle and job_manager is not None:
-            job_manager.finish()
+            job_manager.finish(handle.job_id)
 
 
 def _builtin_smoke_body(
@@ -296,9 +370,17 @@ def _builtin_smoke_body(
 ) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="speaker-smoke-") as directory:
         root = Path(directory)
-        candidate.paths.database = root / "baseline.db"
-        candidate.paths.index = root / "baseline.index"
-        candidate.paths.enrollment = root / "enrollment"
+        candidate = candidate.model_copy(
+            update={
+                "paths": candidate.paths.model_copy(
+                    update={
+                        "database": root / "baseline.db",
+                        "index": root / "baseline.index",
+                        "enrollment": root / "enrollment",
+                    }
+                )
+            }
+        )
         candidate = ApplicationConfig.model_validate(candidate.model_dump())
         sample_rate = 16_000
         timeline = np.arange(sample_rate, dtype=np.float32) / sample_rate

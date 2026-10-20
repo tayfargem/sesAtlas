@@ -9,13 +9,15 @@ from __future__ import annotations
 import asyncio
 import json
 import tempfile
+import time
 from contextlib import suppress
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Body,
     File,
     Form,
@@ -26,29 +28,41 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
+from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from sa_app.api.analysis import (
     ANALYSIS_METRICS,
+    AnalysisMetric,
     batch_worker_operation,
     resolve_batch_entries,
     validate_json_batch,
 )
+from sa_app.api.auth import bearer_authorized, bearer_from_authorization
+from sa_app.api.decision_audit import record_decision
 from sa_app.api.helpers import (
     batch_upload_destination,
     ensure_allowed_data_path,
     temp_upload_file,
 )
 from sa_app.api.inference_executor import (
-    InferenceCrashError,
     InferenceRequest,
-    InferenceTimeoutError,
 )
-from sa_app.api.jobs import JobHandle, JobManager
-from sa_app.api.runtime import current_services, execute_request, run_inference, with_playback
+from sa_app.api.job_configs import (
+    ApiAnalysisBatchConfig,
+    ApiAnalysisUploadConfig,
+    ApiProcessFileConfig,
+    parse_api_job_config,
+)
+from sa_app.api.reruns import prepare_api_rerun
+from sa_app.api.runtime import current_services, run_inference, with_playback
 from sa_app.api.serializers import processing_payload, serialize
-from sa_app.api.workflows import analyze_data_source_file
+from sa_app.api.workflows import (
+    analyze_data_source_file,
+    begin_analysis_batch,
+    run_analysis_batch,
+)
 from sa_app.streaming.live_stream import TelephonyLiveStreamHandler, parse_stream_command
 from sa_core.exceptions import (
     EnrollmentValidationError,
@@ -64,69 +78,6 @@ router = APIRouter()
 
 def _allowed_path(state: ServiceState, raw: str | Path) -> Path:
     return ensure_allowed_data_path(raw, state.config.api.allowed_data_roots)
-
-
-def _run_analysis_batch(
-    state: ServiceState,
-    handle: JobHandle,
-    entries: list[tuple[str, Path]],
-    operation: str,
-    *,
-    speaker_id: str | None = None,
-    metric: str | None = None,
-) -> dict[str, Any]:
-    """Run one operation over many audio files under a shared job handle.
-
-    Entries are ``(label, path)`` pairs; the label is the file name/relative
-    path shown in the UI. A per-file failure (invalid audio, worker crash or
-    timeout, missing model) becomes an ``ERROR`` row instead of aborting the
-    batch. A user stop surfaces as ``409 JOB_CANCELLED`` at the next
-    :meth:`JobHandle.checkpoint`. The batch loop runs the executor directly
-    so it can checkpoint between files instead of claiming the analysis slot
-    once per file like :func:`run_inference`.
-    """
-    results: list[dict[str, Any]] = []
-    for label, path in entries:
-        handle.checkpoint()
-        item: dict[str, Any] = {"file": label, "path": str(path), "sourcePath": label}
-        try:
-            payload = execute_request(
-                state,
-                InferenceRequest(
-                    operation=operation,
-                    path=str(path),
-                    metric=metric,
-                    speaker_id=speaker_id,
-                    filename=path.name,
-                ),
-            )
-            item.update({"status": "COMPLETED", **payload})
-        except (
-            SpeakerRecognitionError,
-            InferenceCrashError,
-            InferenceTimeoutError,
-            ValueError,
-            OSError,
-        ) as exc:
-            handle.advance(current=label, error=True)
-            item["status"] = "ERROR"
-            item["error"] = str(exc)
-        else:
-            handle.advance(current=label)
-        results.append(item)
-    completed = sum(1 for item in results if item["status"] == "COMPLETED")
-    return {
-        "total": len(results),
-        "completed": completed,
-        "failed": len(results) - completed,
-        "results": results,
-    }
-
-
-def _begin_analysis_batch(job_manager: JobManager, entries: list[tuple[str, Path]]) -> JobHandle:
-    return job_manager.begin(
-        "analysis", len(entries), "Sesler analiz ediliyor…", phase="analyze", controllable=True
-    )
 
 
 def _run_json_batch(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
@@ -146,18 +97,26 @@ def _run_json_batch(request: Request, payload: dict[str, Any]) -> dict[str, Any]
         ensure_allowed_data_path=partial(_allowed_path, state),
         store_root=state.config.paths.enrollment.resolve(),
     )
-    handle = _begin_analysis_batch(request.app.state.job_manager, entries)
+    handle = begin_analysis_batch(request.app.state.job_manager, entries)
+    handle.set_config(ApiAnalysisBatchConfig.model_construct(payload=payload).stored())
+    # A data-source batch can serve its own files, so the progress card gets a
+    # listen control for the file under processing; uploaded and library
+    # batches have no such URL (uploads are deleted with the request).
+    audio_url_prefix = None
+    if str(source.get("type", "")) == "data-source" and str(source.get("id", "")).strip():
+        audio_url_prefix = f"/v1/data-sources/{str(source['id']).strip()}/audio?path="
     try:
-        return _run_analysis_batch(
+        return run_analysis_batch(
             state,
             handle,
             entries,
             batch_worker_operation(operation, all_metrics),
             speaker_id=speaker_id,
             metric=metric,
+            audio_url_prefix=audio_url_prefix,
         )
     finally:
-        request.app.state.job_manager.finish()
+        request.app.state.job_manager.finish(handle.job_id)
 
 
 @router.post("/v1/data-sources/{source_id}/process")
@@ -167,7 +126,21 @@ def process_data_source_audio(
     state = request.app.state.service_state
     job_manager = request.app.state.job_manager
     handle = job_manager.begin(
-        "analysis", 1, "Ses analizi çalışıyor…", phase="analyze", controllable=False
+        "analysis",
+        1,
+        "Ses analizi çalışıyor…",
+        phase="analyze",
+        controllable=True,
+        job_class="shared",
+    )
+    handle.set_config(
+        ApiProcessFileConfig.model_construct(
+            source_id=source_id,
+            relative_path=str(payload.get("relativePath", "")),
+            operation=str(payload.get("operation", "identify")),
+            metric=str(payload.get("metric") or "") or None,
+            speaker_id=str(payload.get("speakerId") or "").strip() or None,
+        ).stored()
     )
     try:
         return analyze_data_source_file(
@@ -181,14 +154,17 @@ def process_data_source_audio(
             speaker_id=str(payload.get("speakerId") or "").strip() or None,
             handle=handle,
         )
-    except (KeyError, OSError, SpeakerRecognitionError, ValueError) as exc:
+    except KeyError as exc:
+        handle.fail(str(exc))
+        raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
+    except (OSError, SpeakerRecognitionError, ValueError) as exc:
         handle.fail(str(exc))
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         handle.fail(str(exc))
         raise
     finally:
-        job_manager.finish()
+        job_manager.finish(handle.job_id)
 
 
 @router.post("/v1/data-sources/{source_id}/process-batch")
@@ -251,6 +227,16 @@ async def batch_analysis(request: Request):
         "Yüklemeler hazırlanıyor…",
         phase="upload",
         controllable=True,
+        job_class="shared",
+    )
+    handle.set_config(
+        ApiAnalysisUploadConfig.model_construct(
+            operation=operation,
+            metric=metric,
+            speaker_id=speaker_id,
+            all_metrics=all_metrics,
+            relative_paths=relative_paths,
+        ).stored()
     )
     try:
         with tempfile.TemporaryDirectory(prefix="speaker-batch-analysis-") as temporary:
@@ -272,7 +258,7 @@ async def batch_analysis(request: Request):
             handle.update(done=len(audio_files), current="", phase="analyze")
             worker_operation = batch_worker_operation(operation, all_metrics)
             response = await run_in_threadpool(
-                _run_analysis_batch,
+                run_analysis_batch,
                 state,
                 handle,
                 entries,
@@ -286,7 +272,7 @@ async def batch_analysis(request: Request):
                 response["retentionToken"] = request.app.state.playback.retain_tree(upload_root)
             return response
     finally:
-        job_manager.finish()
+        job_manager.finish(handle.job_id)
 
 
 @router.get("/v1/jobs")
@@ -300,44 +286,82 @@ def active_job(request: Request):
     return snapshot if snapshot is not None else {"active": False}
 
 
-@router.post("/v1/jobs/pause")
-def pause_job(request: Request):
+def _control_primary_job(request: Request, action: str) -> dict[str, Any]:
+    """Pause, resume, or stop whatever job is currently primary.
+
+    The legacy no-id endpoints address the primary job rather than one the
+    caller named, so their failure text says "No active job to <action>" and
+    their response is the post-action primary snapshot -- kept byte-for-byte
+    by this helper rather than folded into :func:`_control_job_by_id`, whose
+    by-id surface phrases failures and results differently.
+    """
     job_manager = request.app.state.job_manager
     snapshot = job_manager.snapshot()
     if snapshot is None:
-        raise HTTPException(status_code=409, detail="No active job to pause")
+        raise HTTPException(status_code=409, detail=f"No active job to {action}")
     if not snapshot["controllable"]:
         raise HTTPException(status_code=409, detail="This job does not support controls")
-    if snapshot["state"] != "running":
+    if action == "pause" and snapshot["state"] != "running":
         raise HTTPException(status_code=409, detail=f"Cannot pause a {snapshot['state']} job")
-    job_manager.pause()
+    if action == "resume" and snapshot["state"] != "paused":
+        raise HTTPException(status_code=409, detail=f"Cannot resume a {snapshot['state']} job")
+    if not getattr(job_manager, action)(snapshot["jobId"]):
+        raise HTTPException(status_code=409, detail=f"No active job to {action}")
     return job_manager.snapshot()
+
+
+@router.post("/v1/jobs/pause")
+def pause_job(request: Request):
+    return _control_primary_job(request, "pause")
 
 
 @router.post("/v1/jobs/resume")
 def resume_job(request: Request):
-    job_manager = request.app.state.job_manager
-    snapshot = job_manager.snapshot()
-    if snapshot is None:
-        raise HTTPException(status_code=409, detail="No active job to resume")
-    if not snapshot["controllable"]:
-        raise HTTPException(status_code=409, detail="This job does not support controls")
-    if snapshot["state"] != "paused":
-        raise HTTPException(status_code=409, detail=f"Cannot resume a {snapshot['state']} job")
-    job_manager.resume()
-    return job_manager.snapshot()
+    return _control_primary_job(request, "resume")
 
 
 @router.post("/v1/jobs/stop")
 def stop_job(request: Request):
+    return _control_primary_job(request, "stop")
+
+
+@router.get("/v1/jobs/active/all")
+def all_active_jobs(request: Request):
+    """Every running job (writer first is not guaranteed; order is start order)."""
+    jobs = request.app.state.job_manager.snapshots()
+    return {"active": bool(jobs), "jobs": jobs}
+
+
+def _control_job_by_id(request: Request, job_id: str, action: str) -> dict[str, Any]:
     job_manager = request.app.state.job_manager
-    snapshot = job_manager.snapshot()
+    snapshot = job_manager.get(job_id)
     if snapshot is None:
-        raise HTTPException(status_code=409, detail="No active job to stop")
+        raise HTTPException(status_code=404, detail="Job is not active")
     if not snapshot["controllable"]:
         raise HTTPException(status_code=409, detail="This job does not support controls")
-    job_manager.stop()
-    return job_manager.snapshot()
+    if action == "pause" and snapshot["state"] != "running":
+        raise HTTPException(status_code=409, detail=f"Cannot pause a {snapshot['state']} job")
+    if action == "resume" and snapshot["state"] != "paused":
+        raise HTTPException(status_code=409, detail=f"Cannot resume a {snapshot['state']} job")
+    if not getattr(job_manager, action)(job_id):
+        raise HTTPException(status_code=409, detail="Job is not active")
+    updated = job_manager.get(job_id)
+    return updated if updated is not None else snapshot
+
+
+@router.post("/v1/jobs/{job_id}/pause")
+def pause_job_by_id(request: Request, job_id: str):
+    return _control_job_by_id(request, job_id, "pause")
+
+
+@router.post("/v1/jobs/{job_id}/resume")
+def resume_job_by_id(request: Request, job_id: str):
+    return _control_job_by_id(request, job_id, "resume")
+
+
+@router.post("/v1/jobs/{job_id}/stop")
+def stop_job_by_id(request: Request, job_id: str):
+    return _control_job_by_id(request, job_id, "stop")
 
 
 @router.get("/v1/jobs/{job_id}")
@@ -346,6 +370,38 @@ def job_detail(request: Request, job_id: str):
     if snapshot is None:
         raise HTTPException(status_code=404, detail="Job not found")
     return snapshot
+
+
+@router.post("/v1/jobs/{job_id}/rerun", status_code=202)
+def rerun_api_job(
+    request: Request, job_id: str, background_tasks: BackgroundTasks
+) -> dict[str, Any]:
+    """Re-run a finished JSON-API job from its stored launch configuration.
+
+    The stored payload is untrusted input: this endpoint re-parses it through
+    the typed models and delegates the boundary checks and the background
+    replay to :func:`sa_app.api.reruns.prepare_api_rerun`, shared with the
+    operator UI. It answers 202 with the fresh job's snapshot; the run
+    reports its outcome through the new job's durable result. UI-launched
+    jobs are refused here — the UI re-runs its own launches.
+    """
+    job_manager = request.app.state.job_manager
+    store = request.app.state.job_store
+    job = store.get(job_id) or job_manager.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job was not found")
+    if job.get("state") not in {"completed", "failed", "cancelled"}:
+        raise HTTPException(status_code=409, detail="Only finished jobs can be re-run")
+    try:
+        config = parse_api_job_config(str(job.get("kind")), job.get("config"))
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail=f"Stored run configuration is invalid: {exc}"
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    handle = prepare_api_rerun(config, app=request.app, background_tasks=background_tasks)
+    return handle.snapshot()
 
 
 @router.post("/v1/embed")
@@ -377,7 +433,7 @@ async def verify(
     request: Request,
     speaker_id: Annotated[str, Form()],
     audio_file: Annotated[UploadFile, File()],
-    metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
+    metric: Annotated[AnalysisMetric | None, Form()] = None,
 ):
     state = request.app.state.service_state
     async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
@@ -392,6 +448,17 @@ async def verify(
                 metric=metric,
             ),
         )
+        if state.config.api.decision_audit:
+            record_decision(
+                request.app.state.decision_audit,
+                operation="verify",
+                subject=audio_file.filename,
+                speaker_id=payload.get("speakerId"),
+                decision=payload.get("decision"),
+                score=payload.get("similarity"),
+                threshold=payload.get("threshold"),
+                metric=payload.get("metric"),
+            )
         return with_playback(request.app.state.playback, payload, path)
 
 
@@ -399,7 +466,7 @@ async def verify(
 async def identify(
     request: Request,
     audio_file: Annotated[UploadFile, File()],
-    metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
+    metric: Annotated[AnalysisMetric | None, Form()] = None,
     all_metrics: Annotated[bool, Form()] = False,
 ):
     state = request.app.state.service_state
@@ -414,6 +481,16 @@ async def identify(
                 metric=metric,
             ),
         )
+        if state.config.api.decision_audit and not all_metrics:
+            record_decision(
+                request.app.state.decision_audit,
+                operation="identify",
+                subject=audio_file.filename,
+                speaker_id=payload.get("identity"),
+                decision=payload.get("decision"),
+                score=payload.get("similarity"),
+                metric=payload.get("metric"),
+            )
         return with_playback(request.app.state.playback, payload, path)
 
 
@@ -434,7 +511,7 @@ async def diarize(request: Request, audio_file: Annotated[UploadFile, File()]):
 async def process(
     request: Request,
     audio_file: Annotated[UploadFile, File()],
-    metric: Annotated[Literal["cosine", "l2", "hamming", "hybrid"] | None, Form()] = None,
+    metric: Annotated[AnalysisMetric | None, Form()] = None,
 ):
     state = request.app.state.service_state
     async with temp_upload_file(audio_file, state.config.api.max_upload_bytes) as path:
@@ -442,8 +519,26 @@ async def process(
             run_inference,
             state,
             request.app.state.job_manager,
-            InferenceRequest(operation="process", path=str(path), metric=metric),
+            InferenceRequest(
+                operation="process",
+                path=str(path),
+                metric=metric,
+                filename=audio_file.filename,
+            ),
         )
+        if state.config.api.decision_audit:
+            model_key = (payload.get("processing") or {}).get("embeddingModel")
+            for speaker in payload.get("speakers") or []:
+                record_decision(
+                    request.app.state.decision_audit,
+                    operation="process",
+                    subject=audio_file.filename,
+                    speaker_id=speaker.get("identity"),
+                    decision=speaker.get("decision"),
+                    score=speaker.get("similarity"),
+                    metric=speaker.get("metric"),
+                    model_key=model_key,
+                )
         return with_playback(request.app.state.playback, payload, path)
 
 
@@ -455,7 +550,7 @@ async def analyze_emotion(request: Request, audio_file: Annotated[UploadFile, Fi
             run_inference,
             state,
             request.app.state.job_manager,
-            InferenceRequest(operation="emotion", path=str(path)),
+            InferenceRequest(operation="emotion", path=str(path), filename=audio_file.filename),
         )
         return with_playback(request.app.state.playback, payload, path)
 
@@ -463,6 +558,45 @@ async def analyze_emotion(request: Request, audio_file: Annotated[UploadFile, Fi
 @router.websocket("/v1/stream")
 async def live_stream(websocket: WebSocket, emotion: bool = False):
     state = websocket.app.state.service_state
+    # HTTP middleware never runs for websockets, so the stream has to apply
+    # the auth and rate-limit policy itself; without this an `auth_required`
+    # deployment would keep full inference open over the socket.
+    settings = state.config.api
+    if settings.auth_required:
+        supplied = bearer_from_authorization(websocket.headers.get("Authorization"))
+        if supplied is None:
+            # Browsers cannot set headers on a WebSocket handshake, so the
+            # token may also arrive as a query parameter.
+            supplied = websocket.query_params.get("token")
+        if not bearer_authorized(supplied, settings):
+            await websocket.accept()
+            await websocket.send_json(
+                {"type": "error", "error": "UNAUTHORIZED", "detail": "A valid token is required"}
+            )
+            await websocket.close(code=4401)
+            return
+    if settings.rate_limit_requests > 0:
+        limiter = websocket.app.state.rate_limiter
+        client = websocket.client.host if websocket.client else "unknown"
+        retry_after = limiter.check(
+            client,
+            time.monotonic(),
+            limit=settings.rate_limit_requests,
+            window_seconds=settings.rate_limit_window_seconds,
+            max_clients=settings.rate_limit_max_clients,
+        )
+        if retry_after is not None:
+            await websocket.accept()
+            await websocket.send_json(
+                {
+                    "type": "error",
+                    "error": "RATE_LIMITED",
+                    "detail": "Too many connections",
+                    "retryAfterSeconds": retry_after,
+                }
+            )
+            await websocket.close(code=4429)
+            return
     await websocket.accept()
     handler = TelephonyLiveStreamHandler(state.config.audio.max_duration_seconds)
     emotion_active = emotion and state.config.emotion.enabled
@@ -486,11 +620,11 @@ async def live_stream(websocket: WebSocket, emotion: bool = False):
                 with state.lease() as runtime:
                     if runtime.emotion is None:
                         continue
-                    path = handler.window_path(pcm)
+                    audio_window = handler.window_audio(pcm)
                     result = await run_in_threadpool(
                         partial(
                             runtime.emotion.analyze_audio,
-                            path,
+                            audio_window,
                             channel_mode="split_channels",
                         )
                     )
@@ -508,7 +642,12 @@ async def live_stream(websocket: WebSocket, emotion: bool = False):
                         "tracks": serialize(result.tracks),
                     }
                 )
-            except (SpeakerRecognitionError, ValueError) as exc:
+            except Exception as exc:  # noqa: BLE001 - the worker must survive
+                # Domain errors are expected per window; anything else (an
+                # OSError writing the temp window, a backend RuntimeError)
+                # used to kill the worker, so the windows it took never got
+                # task_done() and the next `process` command blocked forever
+                # on emotion_queue.join(). Report the failure and keep serving.
                 if generation == handler.generation:
                     await send_json(
                         {"type": "error", "error": type(exc).__name__, "detail": str(exc)}
@@ -564,7 +703,7 @@ async def live_stream(websocket: WebSocket, emotion: bool = False):
                 command = parse_stream_command(message["text"])
                 control = json.loads(message["text"])
                 metric = control.get("metric") if isinstance(control, dict) else None
-                if metric not in {None, "cosine", "l2", "hamming", "hybrid"}:
+                if metric not in ANALYSIS_METRICS:
                     raise InvalidAudioError("Unsupported stream matching metric")
                 if command == "process":
                     await emotion_queue.join()

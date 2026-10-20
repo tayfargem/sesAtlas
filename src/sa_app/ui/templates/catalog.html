@@ -17,10 +17,12 @@
      the checkbox. `input delay` would fire on every keystroke and re-query per
      character, which is the frozen-screen case; only the table region comes back,
      so a large catalog never re-renders the integrity card or the duplicate
-     cross-check while searching. #}
+     cross-check while searching. Each `from:` clause is scoped to its own
+     control: a bare `find input` resolves to one (first) element — the search
+     box — which left the checkbox dead. #}
   <form method="get" action="/ui/catalog" class="catalog-toolbar"
         hx-get="/ui/catalog" hx-target="#catalog-speakers-region" hx-swap="outerHTML"
-        hx-trigger="input delay:300ms from:find input, change from:find input, search from:find input"
+        hx-trigger="input delay:300ms from:#catalog-query, change from:find input[type=checkbox], search from:#catalog-query"
         hx-vals='{"speakersOnly": "1"}'
         hx-indicator="#catalog-search-progress">
     <div>
@@ -34,7 +36,7 @@
       {{ t('cat.show_inactive') }}
     </label>
     <button class="button secondary" type="submit">{{ t('cat.filter') }}</button>
-    {% if catalog_query or include_inactive %}<a class="button secondary" href="/ui/catalog">{{ t('cat.clear') }}</a>{% endif %}
+    {% if catalog_query or catalog_letter or include_inactive %}<a class="button secondary" href="/ui/catalog">{{ t('cat.clear') }}</a>{% endif %}
     <span id="catalog-search-progress" class="htmx-indicator muted">{{ t('cat.searching') }}</span>
   </form>
 </section>
@@ -70,29 +72,41 @@
   The duplicate cross-check queries every speaker against the whole catalog, so it
   runs only when asked. One compact row per similarity edge, whatever threshold
   produced it, because the operator judges a match the same way either way: tick
-  it, or listen to both sides first. The player is the retained enrolment audio;
-  when it was not stored the row says so instead of offering a dead control.
+  it, or listen to both sides first. The player streams the reference's original
+  library file, seeking to its recorded speech range; a speaker whose references
+  no longer resolve to a registered file says so instead of offering a dead
+  control.
 #}
-{% macro match_speaker(speaker_id, speaker_name, reference_count, audio_names) -%}
+{% macro match_speaker(speaker_id, speaker_name, reference_count, playback) -%}
   <div class="duplicate-speaker">
     <span class="duplicate-speaker-name">{{ speaker_name }}</span>
     <small>{{ speaker_id }} · {{ reference_count }} {{ t('cat.dup.refs') }}</small>
-    {% if audio_names %}
-      {% set speaker_url = '/ui/catalog/speakers/' ~ speaker_id | urlencode ~ '/reference-audio/' %}
-      <audio class="audio-preview duplicate-player" controls preload="none"
-             aria-label="{{ t('cat.dup.listen') }} {{ speaker_name }}"
-             src="{{ speaker_url }}{{ audio_names[0] | urlencode }}">{{ t('result.audio_unsupported') }}</audio>
-      {% if audio_names | length > 1 %}
+    {% if playback %}
+      {% set first = playback[0] %}
+      <button type="button" class="match-play-btn" data-speaker-play
+              data-audio-src="{{ first.url }}"
+              data-seek="{{ first.seek }}"
+              {% if first.end is not none %}data-end="{{ first.end }}"{% endif %}
+              title="{{ t('cat.dup.listen') }}: {{ speaker_name }}"
+              aria-label="{{ t('cat.dup.listen') }} {{ speaker_name }}">
+        <span class="play-icon" aria-hidden="true">▶</span>
+        <span class="play-label sr-only">{{ t('result.play') }}</span>
+      </button>
+      {% if playback | length > 1 %}
         <label class="sr-only" for="recording-{{ speaker_id | urlencode }}">{{ t('cat.dup.recording') }}</label>
         <select id="recording-{{ speaker_id | urlencode }}" class="duplicate-recording-select"
-                data-reference-player
-                data-url-template="{{ speaker_url }}{{ '%s' }}"
+                data-candidate-select
                 aria-label="{{ t('cat.dup.recording') }} {{ speaker_name }}">
-          {% for name in audio_names %}
-            <option value="{{ name | urlencode }}"{% if loop.first %} selected{% endif %}>{{ name }}</option>
+          {% for entry in playback %}
+            <option value="{{ loop.index0 }}" data-url="{{ entry.url }}" data-seek="{{ entry.seek }}"{% if entry.end is not none %} data-end="{{ entry.end }}"{% endif %}{% if loop.first %} selected{% endif %}>{{ entry.label }}</option>
           {% endfor %}
         </select>
       {% endif %}
+      <noscript>
+        <audio class="audio-preview duplicate-player" controls preload="none"
+               aria-label="{{ t('cat.dup.listen') }} {{ speaker_name }}"
+               src="{{ first.url }}">{{ t('result.audio_unsupported') }}</audio>
+      </noscript>
     {% else %}
       <small class="muted">{{ t('cat.dup.audio_missing') }}</small>
     {% endif %}
@@ -100,12 +114,13 @@
 {%- endmacro %}
 <section id="duplicates" class="card">
   <div class="card-heading">
-    <div><p class="eyebrow">{{ t('cat.dup.title') }}</p><h2>{{ t('cat.dup.title') }}</h2><p class="lede">{{ t('cat.dup.lede') }}</p></div>
+    <div><p class="eyebrow">{{ t('cat.dup.category') }}</p><h2>{{ t('cat.dup.title') }}</h2><p class="lede">{{ t('cat.dup.lede') }}</p></div>
     {% if duplicates_checked and duplicates and duplicates.get('enabled') and duplicates.get('autoMergeCandidates') %}
       {# Both merge paths absorb speakers and move their audio, so neither is
          reversible from the UI; confirm before either fires. #}
       <form method="post" action="/ui/catalog/duplicates/auto-merge"
-            hx-confirm="{{ t('cat.dup.auto_merge_all_confirm') }}">
+            hx-confirm="{{ t('cat.dup.auto_merge_all_confirm') }}"
+            onsubmit="return confirm({{ t('cat.dup.auto_merge_all_confirm') | tojson }});">
         <button class="button danger" type="submit">{{ t('cat.dup.auto_merge_all') }}</button>
       </form>
     {% else %}
@@ -117,14 +132,16 @@
   {% elif not duplicates.get('enabled') %}
     <p class="muted catalog-note">{{ t('cat.dup.disabled') }}</p>
   {% else %}
-    {% set audio = duplicates.get('audio', {}) %}
-    <p class="muted catalog-note">{{ t('cat.check.duplicates') }} · {{ duplicates.get('catalogSize', 0) }}</p>
+    {% set playback = duplicates.get('playback', {}) %}
+    {# The integrity card above already reports the catalog size for this model;
+       this note carries only what the cross-check itself added. #}
+    <p class="muted catalog-note">{{ t('cat.check.duplicates') }}</p>
     {#
       The score filter really removes rows rather than merely unticking them, which is
       what lets select-all and deselect-all mean "within what I am looking at". It is a
       GET form so it never submits a merge, and it sits outside the merge form because
-      HTML forbids nesting one form in another. "auto" is the duplicate threshold: the
-      matches the detector itself would auto-merge, with the weaker suggestions one
+      HTML forbids nesting one form in another. The reset link returns to the
+      duplicate threshold: the matches the detector itself would auto-merge, with the weaker suggestions one
       click away rather than pre-ticked into an irreversible bulk merge.
     #}
     <div class="duplicate-filter">
@@ -135,7 +152,7 @@
                value="{{ min_score | round(2) }}"
                aria-describedby="duplicate-min-score-hint">
         <button class="button secondary compact-button" type="submit">{{ t('common.apply') }}</button>
-        <a class="button secondary compact-button" href="/ui/catalog?duplicates=1">{{ t('cat.dup.min_score_auto') }}</a>
+        <a class="button secondary compact-button" href="/ui/catalog?duplicates=1">{{ t('cat.dup.min_score_reset') }}</a>
         <small id="duplicate-min-score-hint" class="muted">{{ t('cat.dup.min_score_hint') }}</small>
       </form>
       {% if matches %}
@@ -152,7 +169,8 @@
     </div>
     {% if matches %}
       <form id="duplicate-merge-form" method="post" action="/ui/catalog/duplicates/merge-selected"
-            hx-confirm="{{ t('cat.dup.merge_selected_confirm') }}">
+            hx-confirm="{{ t('cat.dup.merge_selected_confirm') }}"
+            onsubmit="return confirm({{ t('cat.dup.merge_selected_confirm') | tojson }});">
         <div class="table-wrap">
           <table class="duplicate-matches">
             <caption class="sr-only">{{ t('cat.dup.matches') }}</caption>
@@ -171,9 +189,9 @@
                            aria-label="{{ t('cat.dup.select_match') }} {{ match.sourceName }} ↔ {{ match.targetName }}">
                   </td>
                   <td class="duplicate-pair">
-                    {{ match_speaker(match.sourceId, match.sourceName, match.sourceRefs, audio.get(match.sourceId)) }}
+                    {{ match_speaker(match.sourceId, match.sourceName, match.sourceRefs, playback.get(match.sourceId)) }}
                     <span aria-hidden="true">↔</span>
-                    {{ match_speaker(match.targetId, match.targetName, match.targetRefs, audio.get(match.targetId)) }}
+                    {{ match_speaker(match.targetId, match.targetName, match.targetRefs, playback.get(match.targetId)) }}
                   </td>
                   <td>{{ match.score | round(3) }}</td>
                   <td><span class="badge {{ 'warning-badge' if match.kind == 'cluster' else '' }}">{{ t('cat.dup.kind.cluster') if match.kind == 'cluster' else t('cat.dup.kind.suggestion') }}</span></td>
@@ -191,7 +209,7 @@
       {# The report found matches but the filter is above all of them: say so and
          offer the way back, rather than claiming the catalog is clean. #}
       <p class="muted catalog-note">{{ t('cat.dup.no_matches_above') }}</p>
-      <p class="muted catalog-note"><a href="/ui/catalog?duplicates=1">{{ t('cat.dup.min_score_auto') }}</a></p>
+      <p class="muted catalog-note"><a href="/ui/catalog?duplicates=1">{{ t('cat.dup.min_score_reset') }}</a></p>
     {% else %}
       <p class="muted catalog-note">{{ t('cat.dup.no_duplicates') }}</p>
     {% endif %}
@@ -206,7 +224,13 @@
   <section class="card speaker-detail-card">
     <div class="card-heading">
       <div><p class="eyebrow">{{ t('cat.references') }}</p><h2>{{ selected_speaker.displayName }}</h2><small>{{ selected_speaker.speakerId }}</small></div>
-      <a class="button secondary" href="/ui/catalog">{{ t('cat.close') }}</a>
+      <div class="button-row">
+        {# The quick view stays here; the full record — which folder each
+           recording came from, the settings the run used, the recordings it
+           skipped — is one click away rather than widening this card. #}
+        <a class="button secondary" href="/ui/speakers/{{ selected_speaker.speakerId | urlencode }}">{{ t('spk.open_detail') }}</a>
+        <a class="button secondary" href="/ui/catalog">{{ t('cat.close') }}</a>
+      </div>
     </div>
     {% if references %}
       <div class="table-wrap">
@@ -215,7 +239,7 @@
           <thead><tr><th scope="col">{{ t('cat.ref.source') }}</th><th scope="col">{{ t('cat.ref.channel') }}</th><th scope="col">{{ t('cat.ref.duration') }}</th><th scope="col">{{ t('cat.ref.quality') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col"></th></tr></thead>
           <tbody>
             {% for reference in references %}
-              <tr><td>{{ reference.sourceName or '—' }}{% if reference.recordingId %} <small class="muted">({{ reference.recordingId }})</small>{% endif %}</td><td>{{ reference.channelIndex }}</td><td>{{ reference.speechDurationSeconds | duration }}</td><td>{{ reference.qualityScore }}</td><td>{{ t('cat.active') if reference.active else t('cat.inactive') }}</td><td><form method="post" action="/ui/catalog/speakers/{{ selected_speaker.speakerId | urlencode }}/references/{{ reference.id }}/delete" hx-confirm="{{ t('cat.delete_reference_confirm') }}"><button class="button danger compact-button" type="submit">{{ t('common.delete') }}</button></form></td></tr>
+              <tr><td>{{ reference.sourceName or '—' }}{% if reference.recordingId %} <small class="muted">({{ reference.recordingId }})</small>{% endif %}</td><td>{{ reference.channelIndex }}</td><td>{{ reference.speechDurationSeconds | duration }}</td><td>{{ reference.qualityScore }}</td><td>{{ t('cat.active') if reference.active else t('cat.inactive') }}</td><td>{% set speaker_id = selected_speaker.speakerId %}{% set reference_id = reference.id %}{% include "partials/reference_delete_button.html" %}</td></tr>
             {% endfor %}
           </tbody>
         </table>

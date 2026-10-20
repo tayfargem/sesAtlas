@@ -1,0 +1,11 @@
+{# The active-configuration summary shared by the admin settings page and the
+   advanced settings form, so the two screens cannot drift apart. #}
+<section class="card config-summary-card">
+  <div class="card-heading"><div><p class="eyebrow">{{ t('adm.active_config') }}</p><h2>{{ t('adm.summary') }}</h2></div></div>
+  <dl class="source-summary">
+    <div><dt>{{ t('adm.database') }}</dt><dd>{{ config.paths.database }}</dd></div>
+    <div><dt>{{ t('adm.index') }}</dt><dd>{{ config.paths.index }}</dd></div>
+    <div><dt>{{ t('adm.data_sources') }}</dt><dd>{{ config.paths.data_sources }}</dd></div>
+    <div><dt>{{ t('adm.models_dir') }}</dt><dd>{{ config.paths.models }}</dd></div>
+  </dl>
+</section>

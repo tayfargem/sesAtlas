@@ -1,11 +1,11 @@
-from pathlib import Path
-
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
+from sa_app.config.assembly import overlay_config
 from sa_stt import STTResult, TranscriptionService, TranscriptSegment
+from sa_tts import SynthesisResult, SynthesisService, TurkishTTSEngine
 
 
 class StubSTTEngine:
@@ -17,6 +17,25 @@ class StubSTTEngine:
             segments=[TranscriptSegment(0.0, 0.5, "Deneme metni.")],
             processing_time_seconds=0.01,
             model_name="stub-tr",
+        )
+
+
+class StubTTSEngine(TurkishTTSEngine):
+    def synthesize(self, text, destination):
+        destination.write_bytes(b"RIFFstub")
+        return SynthesisResult(
+            text=text,
+            normalized_text=text.lower(),
+            model_name="cloud0day3/antalia-mini",
+            model_revision="stub-rev",
+            variant="fp32",
+            sample_rate=48000,
+            duration_seconds=0.5,
+            processing_time_seconds=0.01,
+            seed=1,
+            steps=8,
+            cfg=2.0,
+            speed=0.95,
         )
 
 
@@ -67,9 +86,14 @@ def test_health_ready_and_routes(demo_config, tone_factory):
 
 
 def test_enrollment_hard_filtering_skips_short_records_with_warnings(demo_config, tone_factory):
-    demo_config.enrollment.hard_filtering = True
-    demo_config.enrollment.hard_filter_min_seconds = 1.0
-    demo_config.enrollment.hard_filter_tail_seconds = 1.0
+    demo_config = overlay_config(
+        demo_config,
+        enrollment={
+            "hard_filtering": True,
+            "hard_filter_min_seconds": 1.0,
+            "hard_filter_tail_seconds": 1.0,
+        },
+    )
     app = create_app(demo_config)
     with TestClient(app) as client:
         short = tone_factory("short.wav", 300, duration=0.5)
@@ -90,12 +114,16 @@ def test_enrollment_hard_filtering_skips_short_records_with_warnings(demo_config
 
 
 def test_enrollment_recording_registers_diarized_personas(demo_config, tone_factory):
-    demo_config.diarization.enabled = True
-    demo_config.diarization.provider = "fake"
-    demo_config.enrollment.register_recordings_split = True
-    demo_config.enrollment.registration_split_analysis = "full"
-    demo_config.enrollment.registration_min_persona_speech_seconds = 0.1
-    demo_config.enrollment.min_reference_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config,
+        diarization={"enabled": True, "provider": "fake"},
+        enrollment={
+            "register_recordings_split": True,
+            "registration_split_analysis": "full",
+            "registration_min_persona_speech_seconds": 0.1,
+            "min_reference_speech_seconds": 0.1,
+        },
+    )
     app = create_app(demo_config)
     with TestClient(app) as client:
         recording = tone_factory("544111.wav", 300, duration=6.0)
@@ -130,11 +158,15 @@ def test_enrollment_recording_registers_diarized_personas(demo_config, tone_fact
 
 
 def test_enrollment_recording_without_split_uses_plain_id(demo_config, tone_factory):
-    demo_config.diarization.enabled = True
-    demo_config.diarization.provider = "fake"
-    demo_config.enrollment.register_recordings_split = False
-    demo_config.enrollment.registration_min_persona_speech_seconds = 0.1
-    demo_config.enrollment.min_reference_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config,
+        diarization={"enabled": True, "provider": "fake"},
+        enrollment={
+            "register_recordings_split": False,
+            "registration_min_persona_speech_seconds": 0.1,
+            "min_reference_speech_seconds": 0.1,
+        },
+    )
     app = create_app(demo_config)
     with TestClient(app) as client:
         recording = tone_factory("plain.wav", 300, duration=6.0)
@@ -150,8 +182,9 @@ def test_enrollment_recording_without_split_uses_plain_id(demo_config, tone_fact
 
 
 def test_speaker_duplicates_detect_and_auto_merge(demo_config, tone_factory):
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     app = create_app(demo_config)
 
     def enroll(speaker_id: str, wav) -> None:
@@ -208,7 +241,7 @@ def test_speaker_duplicates_detect_and_auto_merge(demo_config, tone_factory):
 
 
 def test_speaker_duplicates_disabled_when_dedup_toggled_off(demo_config, tone_factory):
-    demo_config.speaker_management.dedup_enabled = False
+    demo_config = overlay_config(demo_config, speaker_management={"dedup_enabled": False})
     app = create_app(demo_config)
     with TestClient(app) as client:
         payload = client.get("/v1/speakers/duplicates").json()
@@ -219,8 +252,9 @@ def test_speaker_duplicates_disabled_when_dedup_toggled_off(demo_config, tone_fa
 
 
 def test_coherence_report_is_shared_across_checks(demo_config, tone_factory):
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     app = create_app(demo_config)
     with TestClient(app) as client:
         same = tone_factory("coh-a.wav", 300, duration=1.0)
@@ -265,8 +299,9 @@ def test_coherence_report_is_shared_across_checks(demo_config, tone_factory):
 
 
 def test_coherence_duplicates_issue_after_merge_action(demo_config, tone_factory):
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     app = create_app(demo_config)
     with TestClient(app) as client:
         same_a = tone_factory("coh-dup-a.wav", 300, duration=1.0)
@@ -288,7 +323,7 @@ def test_coherence_duplicates_issue_after_merge_action(demo_config, tone_factory
 
 
 def test_speaker_catalog_rename_delete_restore_and_references(demo_config, tone_factory):
-    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config = overlay_config(demo_config, enrollment={"aggregation": "multi_reference"})
     first = tone_factory("cat-a1.wav", 300)
     second = tone_factory("cat-a2.wav", 420)
     app = create_app(demo_config)
@@ -415,6 +450,37 @@ def test_transcription_endpoint_returns_and_persists_result(demo_config, tone_fa
     assert transcripts[0].read_text(encoding="utf-8") == "Deneme metni.\n"
 
 
+def test_synthesis_endpoint_returns_audio_and_retains_playback(demo_config, tmp_path):
+    demo_config = overlay_config(demo_config, tts={"output_directory": tmp_path / "speech"})
+    app = create_app(demo_config)
+    app.state.service_state.get().synthesis = SynthesisService(StubTTSEngine(), tmp_path / "speech")
+
+    with TestClient(app) as client:
+        response = client.post("/v1/synthesize", json={"text": "Merhaba dünya"})
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["synthesis"]["text"] == "Merhaba dünya"
+    assert payload["synthesis"]["modelName"] == "cloud0day3/antalia-mini"
+    assert payload["synthesis"]["synthetic"] is True
+    assert payload["artifacts"]["audioPath"].endswith("/speech.wav")
+    assert "playbackToken" in payload
+
+    wavs = list((tmp_path / "speech").glob("*/*/speech.wav"))
+    assert len(wavs) == 1
+    metadata = list((tmp_path / "speech").glob("*/*/result.json"))
+    assert len(metadata) == 1
+    assert '"synthetic": true' in metadata[0].read_text(encoding="utf-8")
+
+
+def test_synthesis_endpoint_is_unavailable_when_disabled(demo_config):
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        response = client.post("/v1/synthesize", json={"text": "Merhaba"})
+
+    assert response.status_code == 503
+
+
 def test_save_configuration_applies_to_session_and_persists(monkeypatch, tmp_path, demo_config):
     monkeypatch.chdir(tmp_path)
     app = create_app(demo_config)
@@ -430,21 +496,22 @@ def test_save_configuration_applies_to_session_and_persists(monkeypatch, tmp_pat
 
 
 def test_benchmark_reports_job_during_slow_model_load(demo_config, monkeypatch):
-    import sys
     import threading
     import time
 
-    from sa_app.api import app as fastapi_instance  # noqa: F401
+    from sa_app.api import benchmark_runs
 
-    api_app_module = sys.modules["sa_app.api.app"]
-
-    real_create_services = api_app_module.create_services
+    real_create_services = benchmark_runs.create_services
 
     def slow_create_services(*args, **kwargs):
         time.sleep(0.5)
         return real_create_services(*args, **kwargs)
 
-    monkeypatch.setattr(api_app_module, "create_services", slow_create_services)
+    # Both execute_benchmark and the builtin smoke body resolve create_services
+    # in the benchmark_runs namespace; patching sa_app.api.app instead would
+    # leave the real (fast) loader in place and the job visible for only a few
+    # milliseconds, which the 50 ms progress poll can miss entirely.
+    monkeypatch.setattr(benchmark_runs, "create_services", slow_create_services)
     app = create_app(demo_config)
     seen: list[dict] = []
     stop = threading.Event()
@@ -487,6 +554,7 @@ def test_job_pause_resume_stop_controls(demo_config):
     app = create_app(demo_config)
     with TestClient(app) as client:
         manager = app.state.job_manager
+        manager.set_limits(max_writer_jobs=1)
         handle = manager.begin("enroll", 20, "hazırlanıyor", phase="enroll", controllable=True)
         assert client.get("/v1/jobs/active").json()["state"] == "running"
 
@@ -617,6 +685,7 @@ def test_batch_enrollment_rejects_second_job_while_active(demo_config, tone_fact
     audio = tone_factory("audio.wav", 300)
     app = create_app(demo_config)
     with TestClient(app) as client:
+        app.state.job_manager.set_limits(max_writer_jobs=1)
         app.state.job_manager.begin("enroll", 2, "meşgul")
         response = client.post(
             "/v1/enrollment/batch",
@@ -625,6 +694,32 @@ def test_batch_enrollment_rejects_second_job_while_active(demo_config, tone_fact
         )
         assert response.status_code == 409
         assert response.json()["error"] == "JOB_BUSY"
+
+
+def test_error_responses_share_one_json_shape(demo_config):
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        unknown_route = client.get("/v1/does-not-exist")
+        assert unknown_route.status_code == 404
+        assert unknown_route.json() == {"error": "NOT_FOUND", "detail": "Not Found"}
+
+        method = client.delete("/health")
+        assert method.status_code == 405
+        assert method.json()["error"] == "METHOD_NOT_ALLOWED"
+        assert method.headers["allow"]
+
+        playback = client.get("/v1/playback/no-such-token")
+        assert playback.status_code == 404
+        assert playback.json() == {"error": "NOT_FOUND", "detail": "Playback is expired or missing"}
+
+        missing_upload = client.post("/v1/enrollment", json={})
+        assert missing_upload.status_code == 422
+        assert missing_upload.json()["error"] == "VALIDATION_ERROR"
+        assert isinstance(missing_upload.json()["detail"], list)
+
+        enroll = client.post("/v1/process/enroll", json={"mode": "newPerson"})
+        assert enroll.status_code == 422
+        assert enroll.json() == {"error": "VALIDATION_ERROR", "detail": "source is required"}
 
 
 def test_builtin_smoke_endpoint_works_but_is_not_listed(demo_config):
@@ -820,6 +915,52 @@ def test_emotion_endpoint_and_opt_in_stream_events(demo_config, tone_factory):
                 "CHANNEL_0",
                 "CHANNEL_1",
             ]
+
+
+def test_stream_survives_an_emotion_worker_failure(demo_config, monkeypatch):
+    """A non-domain error in the emotion worker must not wedge the socket.
+
+    The worker used to catch only SpeakerRecognitionError/ValueError; any other
+    exception killed the worker task, the windows it had taken never received
+    task_done(), and the next `process` command blocked forever on
+    emotion_queue.join() with no error frame and no close.
+    """
+    app = create_app(demo_config)
+    sample_rate = 8_000
+    timeline = np.arange(80_000, dtype=np.float32) / sample_rate
+    left = (10_000 * np.sin(2 * np.pi * 300 * timeline)).astype("<i2")
+    right = (10_000 * np.sin(2 * np.pi * 600 * timeline)).astype("<i2")
+    samples = np.column_stack((left, right)).astype("<i2").tobytes()
+    with TestClient(app) as client:
+        state = app.state.service_state
+        with state.lease() as runtime:
+            engine = runtime.emotion
+            assert engine is not None
+            original = engine.analyze_audio
+            calls = {"count": 0}
+
+            def flaky_analyze(path, *args, **kwargs):
+                calls["count"] += 1
+                if calls["count"] == 1:
+                    raise OSError("transient window failure")
+                return original(path, *args, **kwargs)
+
+            monkeypatch.setattr(engine, "analyze_audio", flaky_analyze)
+
+        with client.websocket_connect("/v1/stream?emotion=true") as socket:
+            ready = socket.receive_json()
+            assert ready["emotion"]["enabled"] is True
+            socket.send_bytes(samples)
+            assert socket.receive_json()["type"] == "ack"
+            failure = socket.receive_json()
+            assert failure["type"] == "error"
+            assert failure["error"] == "OSError"
+            # The command channel must still answer after the worker failure.
+            socket.send_json({"type": "process"})
+            result = socket.receive_json()
+
+    assert result["type"] == "result"
+    assert calls["count"] >= 2, "the follow-up process never scored the stream"
 
 
 def test_batch_enrollment_api_accepts_directory_and_manifest_uploads(demo_config, tone_factory):
@@ -1148,13 +1289,18 @@ def test_data_source_process_batch(monkeypatch, tmp_path, demo_config, tone_fact
         assert traversal.status_code == 422
 
 
-def test_library_recordings_list_retained_references_and_process_them(
+def test_library_process_resolves_store_paths_and_rejects_outside(
     tmp_path, demo_config, tone_factory
 ):
+    """Legacy retained audio still processes through the library source.
+
+    Enrolment no longer copies audio into the store, but files written by
+    older versions (and purge cleanup) still live there, so the library
+    source keeps resolving paths inside the store root and only there.
+    """
     from hashlib import sha256
 
     config = demo_config.model_copy(deep=True)
-    config.enrollment.store_reference_audio = True
     audio = tone_factory("lib-ref.wav", 510)
     app = create_app(config)
 
@@ -1166,20 +1312,15 @@ def test_library_recordings_list_retained_references_and_process_them(
         )
         assert enrolled.status_code == 200, enrolled.text
 
-        listing = client.get("/v1/library/recordings")
-        assert listing.status_code == 200, listing.text
-        body = listing.json()
-        assert body["storeReferenceAudio"] is True
-        assert [item["speakerId"] for item in body["speakers"]] == ["LIBA"]
-        assert body["speakers"][0]["recordings"]
-        recording = body["speakers"][0]["recordings"][0]
-        expected_folder = config.paths.enrollment / sha256(b"LIBA").hexdigest()[:24]
-        assert Path(recording["path"]).is_file()
-        assert Path(recording["path"]).is_relative_to(config.paths.enrollment)
+        # A retained file from before the copy mechanism was removed.
+        store_folder = config.paths.enrollment / sha256(b"LIBA").hexdigest()[:24]
+        store_folder.mkdir(parents=True, exist_ok=True)
+        recording = store_folder / "001_legacy.wav"
+        recording.write_bytes(audio.read_bytes())
 
         processed = client.post(
             "/v1/library/process",
-            json={"operation": "identify", "paths": [recording["path"]]},
+            json={"operation": "identify", "paths": [str(recording)]},
         )
         assert processed.status_code == 200, processed.text
         assert processed.json()["completed"] == 1
@@ -1190,7 +1331,6 @@ def test_library_recordings_list_retained_references_and_process_them(
             json={"operation": "identify", "paths": [str(tmp_path / "other.wav")]},
         )
         assert outside.status_code == 422
-        assert expected_folder.is_dir()
 
 
 def test_analysis_batch_json_data_source_kind(monkeypatch, tmp_path, demo_config, tone_factory):
@@ -1281,8 +1421,9 @@ def test_analysis_batch_json_data_source_kind(monkeypatch, tmp_path, demo_config
 
 def test_analysis_batch_json_library_kind(tmp_path, demo_config, tone_factory):
     """JSON batch bodies on /v1/analysis/batch resolve enrollment store paths."""
+    from hashlib import sha256
+
     config = demo_config.model_copy(deep=True)
-    config.enrollment.store_reference_audio = True
     audio = tone_factory("lib-json.wav", 510)
     app = create_app(config)
 
@@ -1293,15 +1434,18 @@ def test_analysis_batch_json_library_kind(tmp_path, demo_config, tone_factory):
             files=[("audio_files", ("lib-json.wav", audio.read_bytes(), "audio/wav"))],
         )
         assert enrolled.status_code == 200, enrolled.text
-        listing = client.get("/v1/library/recordings").json()
-        recording = listing["speakers"][0]["recordings"][0]["path"]
+        # A retained file from before the copy mechanism was removed.
+        store_folder = config.paths.enrollment / sha256(b"LIBB").hexdigest()[:24]
+        store_folder.mkdir(parents=True, exist_ok=True)
+        recording = store_folder / "001_legacy.wav"
+        recording.write_bytes(audio.read_bytes())
 
         processed = client.post(
             "/v1/analysis/batch",
             json={
                 "operation": "identify",
                 "source": {"type": "library"},
-                "paths": [recording],
+                "paths": [str(recording)],
             },
         )
         assert processed.status_code == 200, processed.text
@@ -1328,7 +1472,9 @@ def test_data_sources_list_reports_library_store(demo_config):
         store = next(item for item in sources if item["id"] == "library-store")
         assert store["sourceType"] == "library"
         assert store["managed"] is False
-        assert store["enabled"] is demo_config.enrollment.store_reference_audio
+        # No enrolment path writes to the store anymore; the folder only holds
+        # audio retained by older versions.
+        assert store["enabled"] is False
         assert store["path"] == str(demo_config.paths.enrollment.resolve())
         # The listing contract (and the Kaynaklar panel) expects every item to
         # carry the stats shape; the store is informational and unprobed.
@@ -1339,14 +1485,6 @@ def test_data_sources_list_reports_library_store(demo_config):
             "totalDurationSeconds",
         }
         assert all(isinstance(store["stats"][key], int | float) for key in store["stats"])
-
-
-def test_library_recordings_empty_when_store_disabled(demo_config):
-    app = create_app(demo_config)
-    with TestClient(app) as client:
-        body = client.get("/v1/library/recordings").json()
-        assert body["storeReferenceAudio"] is False
-        assert body["speakers"] == []
 
 
 def test_upload_playback_retain_serve_and_expiry(tmp_path, demo_config, tone_factory):
@@ -1368,6 +1506,30 @@ def test_upload_playback_retain_serve_and_expiry(tmp_path, demo_config, tone_fac
 
         unknown = client.get("/v1/playback/does-not-exist")
         assert unknown.status_code == 404
+
+
+def test_upload_payloads_report_client_filename_not_temp_name(demo_config, tone_factory):
+    """S1-7 regression guard: uploaded analysis results must name the client's
+    file, not the server-side temp file the upload landed in."""
+    path = tone_factory("kayit.wav", 440)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        processed = client.post(
+            "/v1/process",
+            files={"audio_file": ("kayit.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert processed.status_code == 200, processed.text
+        assert processed.json()["file"] == "kayit.wav"
+        if "emotion" in processed.json():
+            assert processed.json()["emotion"]["file"] == "kayit.wav"
+
+        emotion = client.post(
+            "/v1/emotion",
+            files={"audio_file": ("kayit.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert emotion.status_code == 200, emotion.text
+        assert emotion.json()["file"] == "kayit.wav"
 
 
 def test_identify_and_process_return_playback_token(demo_config, tone_factory):
@@ -1430,8 +1592,10 @@ def test_data_source_picker_and_moved_path_update(monkeypatch, tmp_path, demo_co
 
 
 def test_data_source_paths_are_guarded_by_configuration(tmp_path, demo_config):
-    demo_config.api.allow_local_file_dialog = False
-    demo_config.api.allowed_data_roots = [tmp_path / "allowed"]
+    demo_config = overlay_config(
+        demo_config,
+        api={"allow_local_file_dialog": False, "allowed_data_roots": [tmp_path / "allowed"]},
+    )
     app = create_app(demo_config)
 
     with TestClient(app) as client:
@@ -1529,7 +1693,7 @@ def test_data_source_speaker_pattern_merges_sessions_end_to_end(
 
 
 def test_data_source_browser_lists_all_entries_within_allowed_roots(tmp_path, demo_config):
-    demo_config.api.allowed_data_roots = [tmp_path / "kayitlar"]
+    demo_config = overlay_config(demo_config, api={"allowed_data_roots": [tmp_path / "kayitlar"]})
     root = tmp_path / "kayitlar"
     (root / "muzik" / "derin").mkdir(parents=True)
     (root / ".gizli").mkdir()
@@ -1591,9 +1755,10 @@ def test_registered_database_profiles_can_be_imported_into_active_catalog(
 ):
     monkeypatch.chdir(tmp_path)
     audio = tone_factory("database-source.wav", 640)
-    source_config = demo_config.model_copy(deep=True)
-    source_config.paths.database = tmp_path / "source.db"
-    source_config.paths.index = tmp_path / "source.faiss"
+    source_config = overlay_config(
+        demo_config,
+        paths={"database": tmp_path / "source.db", "index": tmp_path / "source.faiss"},
+    )
     with TestClient(create_app(source_config)) as source_client:
         enrolled = source_client.post(
             "/v1/enrollment",
@@ -1602,9 +1767,10 @@ def test_registered_database_profiles_can_be_imported_into_active_catalog(
         )
         assert enrolled.status_code == 200, enrolled.text
 
-    active_config = demo_config.model_copy(deep=True)
-    active_config.paths.database = tmp_path / "active.db"
-    active_config.paths.index = tmp_path / "active.faiss"
+    active_config = overlay_config(
+        demo_config,
+        paths={"database": tmp_path / "active.db", "index": tmp_path / "active.faiss"},
+    )
     with TestClient(create_app(active_config)) as client:
         added = client.post(
             "/v1/data-sources",
@@ -1636,7 +1802,7 @@ def test_registered_database_profiles_can_be_imported_into_active_catalog(
 
 def test_centroid_enrollment_does_not_persist_reference_evidence(demo_config, tone_factory):
     config = demo_config.model_copy(deep=True)
-    config.enrollment.aggregation = "centroid"
+    config = overlay_config(config, enrollment={"aggregation": "centroid"})
     path = tone_factory("centroid.wav", 720)
     app = create_app(config)
     with TestClient(app) as client:
@@ -1652,7 +1818,7 @@ def test_centroid_enrollment_does_not_persist_reference_evidence(demo_config, to
 
 
 def test_speaker_list_includes_model_provenance_aggregates(demo_config, tone_factory):
-    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config = overlay_config(demo_config, enrollment={"aggregation": "multi_reference"})
     path = tone_factory("prov.wav", 300)
     app = create_app(demo_config)
     with TestClient(app) as client:
@@ -1750,7 +1916,7 @@ def test_bulk_delete_and_restore_speakers(demo_config, tone_factory):
 
 
 def test_merge_speakers_moves_references_and_recomputes_centroid(demo_config, tone_factory):
-    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config = overlay_config(demo_config, enrollment={"aggregation": "multi_reference"})
     source_tones = [tone_factory("mrg-s1.wav", 300), tone_factory("mrg-s2.wav", 330)]
     target_tone = tone_factory("mrg-t1.wav", 620)
     app = create_app(demo_config)
@@ -1809,7 +1975,7 @@ def test_merge_speakers_moves_references_and_recomputes_centroid(demo_config, to
 def test_sub_center_enrollment_persists_and_migrates(demo_config, tone_factory):
     import sqlite3
 
-    demo_config.enrollment.aggregation = "sub_center"
+    demo_config = overlay_config(demo_config, enrollment={"aggregation": "sub_center"})
     first = tone_factory("sub-a1.wav", 300)
     second = tone_factory("sub-a2.wav", 420)
     app = create_app(demo_config)
@@ -1850,7 +2016,7 @@ def test_sub_center_enrollment_persists_and_migrates(demo_config, tone_factory):
 
 
 def test_switching_to_centroid_clears_persisted_sub_centers(demo_config, tone_factory):
-    demo_config.enrollment.aggregation = "sub_center"
+    demo_config = overlay_config(demo_config, enrollment={"aggregation": "sub_center"})
     tone = tone_factory("clear-a1.wav", 300)
     app = create_app(demo_config)
 
@@ -1862,7 +2028,7 @@ def test_switching_to_centroid_clears_persisted_sub_centers(demo_config, tone_fa
         )
         assert enrolled.status_code == 200, enrolled.text
 
-    demo_config.enrollment.aggregation = "centroid"
+    demo_config = overlay_config(demo_config, enrollment={"aggregation": "centroid"})
     app = create_app(demo_config)
     with TestClient(app) as client:
         assert client.get("/v1/config").json()["config"]["enrollment"]["aggregation"] == "centroid"
@@ -1977,7 +2143,7 @@ def test_process_enroll_bypasses_registration_hard_filter(demo_config, tone_fact
     # The 120s registration floor normally rejects short recordings; the
     # detected-speaker save feeds already-vetted speech slices, so the hard
     # filter must not apply to it.
-    demo_config.enrollment.hard_filtering = True
+    demo_config = overlay_config(demo_config, enrollment={"hard_filtering": True})
     path = tone_factory("short-detect.wav", 300)
     app = create_app(demo_config)
 
@@ -2041,8 +2207,9 @@ def test_folder_batch_process_retains_tree_for_detected_speaker_enroll(demo_conf
 
 
 def test_process_enroll_accepts_library_store_path_reference(tmp_path, demo_config, tone_factory):
+    from hashlib import sha256
+
     config = demo_config.model_copy(deep=True)
-    config.enrollment.store_reference_audio = True
     audio = tone_factory("lib-detected.wav", 300)
     app = create_app(config)
 
@@ -2062,11 +2229,16 @@ def test_process_enroll_accepts_library_store_path_reference(tmp_path, demo_conf
         assert processed.json()["playbackToken"]
         label = processed.json()["speakers"][0]["speakerLabel"]
 
-        stored = client.get("/v1/library/recordings").json()["speakers"][0]["recordings"][0]["path"]
+        # A retained file from before the copy mechanism was removed.
+        store_folder = config.paths.enrollment / sha256(b"LIBSAVE").hexdigest()[:24]
+        store_folder.mkdir(parents=True, exist_ok=True)
+        stored = store_folder / "001_legacy.wav"
+        stored.write_bytes(audio.read_bytes())
+
         saved = client.post(
             "/v1/process/enroll",
             json={
-                "source": {"path": stored},
+                "source": {"path": str(stored)},
                 "speakerLabel": label,
                 "mode": "newPerson",
                 "displayName": "Lib Path Save",
@@ -2084,3 +2256,117 @@ def test_process_enroll_accepts_library_store_path_reference(tmp_path, demo_conf
             },
         )
         assert outside.status_code == 422
+
+
+def test_purge_speaker_erases_speaker_end_to_end(demo_config, tone_factory):
+    """The erasure workflow over the API: soft delete keeps the row for the
+    review page, then purge removes it for good — the speaker, its references
+    and every trace disappear, and a second purge is a 404."""
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "ERASE_ME", "display_name": "Erase Me"},
+            files=[
+                ("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))
+                for wav in [tone_factory("erase-a.wav", 300, duration=1.0)]
+            ],
+        )
+        assert response.status_code == 200, response.text
+
+        deleted = client.delete("/v1/speakers/ERASE_ME")
+        assert deleted.status_code == 204
+        assert any(
+            item["externalId"] == "ERASE_ME"
+            for item in client.get("/v1/speakers?includeInactive=true").json()["speakers"]
+        )
+
+        purged = client.post("/v1/speakers/ERASE_ME/purge")
+        assert purged.status_code == 200, purged.text
+        summary = purged.json()
+        assert summary["status"] == "PURGED"
+        assert summary["referenceCount"] >= 1
+        assert summary["profileCount"] == 1
+
+        assert all(
+            item["externalId"] != "ERASE_ME"
+            for item in client.get("/v1/speakers?includeInactive=true").json()["speakers"]
+        )
+        assert client.get("/v1/speakers/ERASE_ME").status_code == 404
+        assert client.post("/v1/speakers/ERASE_ME/purge").status_code == 404
+
+
+def test_decision_audit_records_verify_identify_and_process(demo_config, tone_factory):
+    """Identity decisions leave a durable trail: who matched whom, when, with
+    which score and threshold, readable back through /v1/audit/decisions."""
+    path = tone_factory("audit.wav", 300)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "AUDIT_A"},
+            files=[("audio_files", ("audit.wav", path.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+        verified = client.post(
+            "/v1/verify",
+            data={"speaker_id": "AUDIT_A"},
+            files={"audio_file": ("audit.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert verified.status_code == 200, verified.text
+
+        identified = client.post(
+            "/v1/identify",
+            files={"audio_file": ("audit.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert identified.status_code == 200, identified.text
+
+        processed = client.post(
+            "/v1/process",
+            files={"audio_file": ("audit.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert processed.status_code == 200, processed.text
+
+        trail = client.get("/v1/audit/decisions").json()["decisions"]
+        by_operation = {item["operation"]: item for item in trail}
+        verify_record = by_operation["verify"]
+        assert verify_record["speakerId"] == "AUDIT_A"
+        assert verify_record["decision"] == "ACCEPT"
+        assert verify_record["score"] is not None
+        assert verify_record["threshold"] is not None
+        assert verify_record["subject"] == "audit.wav"
+        assert verify_record["timestamp"]
+        assert verify_record["requestId"]
+        identify_record = by_operation["identify"]
+        assert identify_record["speakerId"] == "AUDIT_A"
+        assert identify_record["decision"] == "MATCH"
+        process_record = by_operation["process"]
+        assert process_record["modelKey"] == "fake_deterministic"
+        # Newest first.
+        assert trail[0]["timestamp"] >= trail[-1]["timestamp"]
+
+
+def test_decision_audit_is_configurable_off(demo_config, tone_factory):
+    demo_config = overlay_config(demo_config, api={"decision_audit": False})
+    path = tone_factory("audit-off.wav", 300)
+    app = create_app(demo_config)
+
+    with TestClient(app) as client:
+        enrolled = client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "AUDIT_B"},
+            files=[("audio_files", ("audit-off.wav", path.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+        verified = client.post(
+            "/v1/verify",
+            data={"speaker_id": "AUDIT_B"},
+            files={"audio_file": ("audit-off.wav", path.read_bytes(), "audio/wav")},
+        )
+        assert verified.status_code == 200, verified.text
+        assert client.get("/v1/audit/decisions").json()["decisions"] == []

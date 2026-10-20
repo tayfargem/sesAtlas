@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 import uvicorn
+from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
 from sa_app.ui.i18n import translate
@@ -22,6 +23,8 @@ from sa_app.ui.i18n import translate
 pytest.importorskip("playwright.sync_api")
 
 from playwright.sync_api import sync_playwright  # noqa: E402
+
+from sa_app.config.assembly import overlay_config
 
 
 def _free_port() -> int:
@@ -86,7 +89,7 @@ def live_server_with_stt(demo_config, tmp_path) -> Iterator[str]:
     """A server whose transcription service returns a deterministic stub result."""
     from sa_stt import TranscriptionService
 
-    demo_config.stt.enabled = True
+    demo_config = overlay_config(demo_config, stt={"enabled": True})
 
     def configure(app: Any) -> None:
         app.state.service_state.get().transcription = TranscriptionService(
@@ -99,8 +102,39 @@ def live_server_with_stt(demo_config, tmp_path) -> Iterator[str]:
 @pytest.fixture
 def live_server_emotion(demo_config) -> Iterator[str]:
     """A server with the deterministic fake emotion provider enabled."""
-    demo_config.emotion.enabled = True
-    demo_config.emotion.provider = "fake"
+    demo_config = overlay_config(demo_config, emotion={"enabled": True, "provider": "fake"})
+    yield from _serve(demo_config)
+
+
+@pytest.fixture
+def live_server_duplicates(monkeypatch, tmp_path, demo_config, tone_factory) -> Iterator[str]:
+    """A server whose catalog holds two near-identical speakers, so the merge
+    list offers a playable reference on both sides of a match."""
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "duplicates-dataset"
+    for speaker_id in ("A", "B"):
+        (dataset / speaker_id).mkdir(parents=True)
+        tone_factory(f"{speaker_id}.wav", 300, duration=1.0).replace(
+            dataset / speaker_id / "call.wav"
+        )
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
+
+    # Enroll against the same configuration the server will serve, so the
+    # catalog it renders is the one seeded here.
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Duplicates", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
+        for speaker_id in ("A", "B"):
+            enrolled = client.post(
+                f"/v1/data-sources/{added['id']}/enroll",
+                json={"selection": "selected", "speakerIds": [speaker_id]},
+            )
+            assert enrolled.status_code == 200, enrolled.text
+
     yield from _serve(demo_config)
 
 
@@ -148,6 +182,48 @@ def test_new_workspace_is_responsive_and_navigation_works(live_server: str) -> N
             assert page.locator("h1").inner_text() == "Konuşmacı kaydı"
         finally:
             context.close()
+            browser.close()
+
+
+def test_the_merge_list_play_button_plays_the_referenced_recording(
+    live_server_duplicates: str,
+) -> None:
+    """Clicking a duplicate-row play button must actually start playback.
+
+    Every binder in `app.js` shares one `dataset.bound` marker, so the first
+    binder to see an element owns it. The match play buttons carry a `data-seek`
+    like the transcript controls do, and the transcript binder ran first, so the
+    button was left with a handler that needs a `[data-result]` audio ancestor
+    the merge list does not have: the control rendered, its URL served audio,
+    and clicking it did nothing. Only a browser can catch that, which is why
+    this sits next to the server-side tests rather than replacing them.
+    """
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(
+                args=["--autoplay-policy=no-user-gesture-required"]
+            )
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            page.goto(live_server_duplicates + "/ui/catalog?duplicates=1", wait_until="load")
+            page.wait_for_selector("[data-speaker-play]")
+            assert page.locator("[data-speaker-play]").count() >= 2, (
+                "both sides of a match must offer a player"
+            )
+            button = page.locator("[data-speaker-play]").first
+            button.click()
+            # The playing state is set before playback resolves, so it is the
+            # signal that the button's own handler ran at all.
+            page.wait_for_selector("[data-speaker-play].is-playing", timeout=5000)
+            # Clicking again is the stop toggle.
+            button.click()
+            page.wait_for_function(
+                "() => !document.querySelector('[data-speaker-play].is-playing')", timeout=5000
+            )
+        finally:
+            page.close()
             browser.close()
 
 
@@ -815,17 +891,37 @@ def test_job_progress_falls_back_to_polling_when_sse_is_unavailable(
             browser.close()
 
 
-def test_second_job_is_refused_with_a_message_naming_the_holder(
-    live_server: str, tone_factory, tmp_path
+def test_job_progress_polling_fallback_keeps_updating_a_slow_job(
+    live_server: str, tone_factory, tmp_path, monkeypatch
 ) -> None:
-    """The single slot refuses a second job and says what is holding it.
+    """A dropped stream polls for the whole run, not once.
 
-    `docs/interface/ui-standard.md` §5: the slot is single and a second job is rejected, not
-    queued. The operator must be told plainly, in Turkish, what occupies it.
+    The fallback used to arm ``load delay:1s``, a trigger htmx fires only for
+    nodes it has never initialized. The card swapped in by the first poll is
+    initialized by that very swap, so no further poll ever fired and a run
+    longer than one poll froze the card at its last state until the operator
+    reloaded. A slow enrollment (several poll cycles) pins the interval
+    fallback: the card must advance in place and reach its terminal state
+    without any reload.
     """
-    source_root = tmp_path / "busy"
-    (source_root / "alice").mkdir(parents=True)
-    tone_factory("busy/alice/one.wav", 330, duration=1.0)
+    import sa_app.api.workflows as workflows_module
+
+    real_enroll_batch = workflows_module.enroll_batch
+
+    def slow_enroll_batch(service, entries, source, progress_cb=None, **kwargs):
+        def slow_progress(done, total, current):
+            if progress_cb is not None:
+                progress_cb(done, total, current)
+            time.sleep(0.8)
+
+        return real_enroll_batch(service, entries, source, progress_cb=slow_progress, **kwargs)
+
+    monkeypatch.setattr(workflows_module, "enroll_batch", slow_enroll_batch)
+
+    source_root = tmp_path / "slowpoll"
+    for name in ("ada", "bob", "cyd", "dan"):
+        (source_root / name).mkdir(parents=True)
+        tone_factory(f"slowpoll/{name}/one.wav", 330, duration=1.0)
 
     with sync_playwright() as playwright:
         try:
@@ -834,11 +930,12 @@ def test_second_job_is_refused_with_a_message_naming_the_holder(
             pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
         page = browser.new_page()
         try:
+            page.route("**/ui/jobs/*/events", lambda route: route.abort())
             created = page.request.post(
                 f"{live_server}/v1/data-sources",
                 data=json.dumps(
                     {
-                        "name": "Busy",
+                        "name": "Slow poll",
                         "path": str(source_root),
                         "sourceType": "folder",
                         "folderLayout": "flat",
@@ -849,41 +946,72 @@ def test_second_job_is_refused_with_a_message_naming_the_holder(
             assert created.ok, created.text()
             source_id = created.json()["source"]["id"]
 
-            # Occupy the single slot from the test, then try the UI route.
+            page.goto(f"{live_server}/ui/enroll?source={source_id}", wait_until="load")
+            page.get_by_role("button", name="Kaydı başlat").click()
+
+            # Sample the progress line until the card reports a terminal state;
+            # the run spans several poll cycles, so the polling fallback has to
+            # keep re-rendering the card for this loop to end at all.
+            progress_states: set[str] = set()
+            deadline = time.time() + 60
+            while time.time() < deadline:
+                status = page.locator(".job-detail .status").first.inner_text(timeout=2000).strip()
+                if status in {"completed", "failed", "cancelled"}:
+                    break
+                muted = page.locator(".job-detail-body > p.muted").first
+                progress_states.add(muted.inner_text(timeout=2000).strip())
+                time.sleep(0.3)
+            else:
+                raise AssertionError("the slow job never reached a terminal state in place")
+
+            assert status == "completed", status
+            assert len(progress_states) >= 2, (
+                f"the card did not advance between polls: {sorted(progress_states)}"
+            )
+        finally:
+            browser.close()
+
+
+def test_second_writer_job_is_refused_with_a_message_naming_the_holder(live_server: str) -> None:
+    """The writer slot refuses a second benchmark and says what is holding it.
+
+    One catalog writer (a benchmark or an enrollment) runs at a time; a second
+    one is rejected, not queued. The operator must be told plainly, in Turkish,
+    what occupies the slot. One-shot analysis jobs are no longer refused here —
+    they run alongside the writer (multi-job scheduling).
+    """
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Exception as exc:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium browser not installed for Playwright: {exc}")
+        page = browser.new_page()
+        try:
+            form = {"dataset_path": "__builtin_smoke__"}
+            # The first benchmark occupies the writer slot (the job begins
+            # while the request is handled, before the response is sent).
+            first = page.request.post(
+                f"{live_server}/ui/admin/benchmarks/run", form=form, max_redirects=0
+            )
+            assert first.status in (200, 303), first.text()
+            # A second benchmark while the first runs must be a clear 409 with
+            # a Turkish explanation, or a fresh run if the slot freed up first.
+            second = None
             for _ in range(50):
-                response = page.request.post(
-                    f"{live_server}/ui/analyze",
-                    form={
-                        "source_id": source_id,
-                        "relative_path": "alice/one.wav",
-                        "operation": "process",
-                    },
-                    max_redirects=0,
+                second = page.request.post(
+                    f"{live_server}/ui/admin/benchmarks/run", form=form, max_redirects=0
                 )
-                if response.status in (303, 409):
+                if second.status in (303, 409):
                     break
                 time.sleep(0.1)
-            # Whatever happened, a second attempt must be a clear 409 with a
-            # Turkish explanation, or a fresh job if the slot freed up first.
-            second = page.request.post(
-                f"{live_server}/ui/analyze",
-                form={
-                    "source_id": source_id,
-                    "relative_path": "alice/one.wav",
-                    "operation": "process",
-                },
-                max_redirects=0,
-            )
+            assert second is not None
             if second.status == 409:
-                assert "tek ağır iş slotu" in second.text()
+                assert "yazıcı slotu" in second.text()
                 assert "yeniden deneyin" in second.text()
                 # Machine-facing error text stays English on the API contract.
                 assert "already running" not in second.text()
-                # The strip tells the operator the slot is single.
-                jobs_page = page.request.get(f"{live_server}/ui/jobs")
-                assert "tek slot" in jobs_page.text()
             else:
-                pytest.skip("the job slot freed before a second job could be refused")
+                pytest.skip("the benchmark finished before a second job could be refused")
         finally:
             browser.close()
 

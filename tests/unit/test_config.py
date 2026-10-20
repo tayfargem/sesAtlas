@@ -1,12 +1,21 @@
 import json
+import warnings
 from pathlib import Path
 
 import pytest
+from config_factory import updated
 from pydantic import ValidationError
 
 from sa_app.cli.main import build_parser
 from sa_app.config import load_config
 from sa_app.config.assembly import ApplicationConfig
+from sa_speaker.config import (
+    IdentificationConfig,
+    IdentificationMetricProfile,
+    VerificationConfig,
+    VerificationMetricProfile,
+    _identification_profiles,
+)
 
 
 def test_all_shipped_configs_validate():
@@ -39,7 +48,7 @@ def test_thread_budget_defaults_to_auto_detection():
     assert ApplicationConfig().api.thread_budget is None
     config = load_config("config/base.yaml")
     assert config.api.thread_budget is None
-    config.api.thread_budget = 4
+    config = updated(config, api={"thread_budget": 4})
     assert config.api.thread_budget == 4
     with pytest.raises(ValidationError):
         ApplicationConfig(api={"thread_budget": 0})
@@ -75,7 +84,7 @@ def test_default_configuration_uses_campplus_with_automatic_device_selection():
     assert config.embedding.provider == "campplus"
     assert config.embedding.model == "campplus_cn_common"
     assert config.embedding.device == "auto"
-    assert config.stt.enabled is False
+    assert config.stt.enabled is True
     assert config.stt.provider == "faster_whisper"
     assert config.stt.output_directory.as_posix() == "data/transcripts"
     assert config.api.allow_local_file_dialog is True
@@ -367,3 +376,81 @@ def test_gui_json_configuration_is_preferred_on_restart(monkeypatch, tmp_path):
         json.dumps({"audio": {"max_duration_seconds": 900}}), encoding="utf-8"
     )
     assert load_config().audio.max_duration_seconds == 900
+
+
+def test_default_config_falls_back_to_the_source_checkout(monkeypatch, tmp_path):
+    """Run from an arbitrary directory with no config/: the default resolves
+    against the checkout root instead of failing to load."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SPEAKER_CONFIG", raising=False)
+    config = load_config()
+    assert config.audio.max_duration_seconds > 0
+
+
+def test_cwd_config_wins_over_the_source_checkout_default(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SPEAKER_CONFIG", raising=False)
+    Path("config").mkdir(parents=True, exist_ok=True)
+    Path("config/base.yaml").write_text("audio: {max_duration_seconds: 301}\n", encoding="utf-8")
+    assert load_config().audio.max_duration_seconds == 301
+
+
+def test_tuned_cosine_profile_warns_it_is_shadowed_by_top_level_fields():
+    """m1 regression guard: an explicitly tuned metric_profiles.cosine entry is
+    ignored (cosine reads the top-level fields), so the load must say so
+    instead of silently dropping the operator's tuning."""
+    profiles = _identification_profiles()
+    profiles["cosine"] = IdentificationMetricProfile(similarity_threshold=0.9)
+    with pytest.warns(UserWarning, match="metric_profiles.cosine is ignored"):
+        IdentificationConfig(metric_profiles=profiles)
+
+    # An explicitly provided entry that agrees with the top-level fields, and
+    # the untouched default (base.yaml does not set metric_profiles), stay
+    # silent even though the default cosine entry diverges from base.yaml's
+    # calibrated top-level threshold.
+    agreeing = dict(profiles, cosine=IdentificationMetricProfile(similarity_threshold=0.70))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        IdentificationConfig(metric_profiles=agreeing)
+        IdentificationConfig()
+
+
+def test_tuned_cosine_verification_profile_warns_it_is_shadowed():
+    profiles = {
+        "cosine": VerificationMetricProfile(similarity_threshold=0.8),
+        "l2": VerificationMetricProfile(similarity_threshold=0.52),
+        "hamming": VerificationMetricProfile(similarity_threshold=0.685),
+        "hybrid": VerificationMetricProfile(similarity_threshold=0.73),
+    }
+    with pytest.warns(UserWarning, match="verification.metric_profiles.cosine is ignored"):
+        VerificationConfig(metric_profiles=profiles)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        VerificationConfig()
+
+
+def test_assembled_config_trees_are_frozen():
+    """The mutation debt is closed: an assembled tree cannot be written to.
+
+    `state.apply` swaps whole trees atomically; nothing — not the engine
+    factory, not calibration, not a test — may write into a tree someone else
+    holds. Frozen models turn any attempted write into a loud ValidationError
+    instead of a silently shared mutation.
+    """
+    import pytest as _pytest
+    from pydantic import ValidationError
+
+    from sa_app.config.assembly import ApplicationConfig
+
+    config = ApplicationConfig()
+    with _pytest.raises(ValidationError, match="frozen_instance"):
+        config.search.metric = "cosine"
+    with _pytest.raises(ValidationError, match="frozen_instance"):
+        config.identification.similarity_threshold = 0.99
+    # Derivation is the supported path: model_copy builds a new tree and the
+    # original is untouched.
+    derived = config.model_copy(
+        update={"search": config.search.model_copy(update={"metric": "cosine"})}
+    )
+    assert derived.search.metric == "cosine"
+    assert config.search.metric != "cosine"

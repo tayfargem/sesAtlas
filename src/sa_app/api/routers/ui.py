@@ -1,9 +1,10 @@
 """Server-rendered operator UI routes.
 
-The original UI modules remain available only for the specialist pages that
-have not yet received their replacement. The primary workspace and source
-workflow are rendered from packaged Jinja templates and use the existing
-application services through ``app.state``.
+Every screen the operator sees is rendered here from packaged Jinja templates,
+against the same application services the v1 JSON routers reach through
+``app.state``. The templates are the single source of truth for markup: each
+page renders fully without JavaScript, and the enhancements in
+``static/app.js`` only re-render or extend what the server already sent.
 """
 
 from __future__ import annotations
@@ -12,13 +13,14 @@ import asyncio
 import csv
 import io
 import json
+import re
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass
-from hashlib import sha256
 from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Any
-from urllib.parse import urlencode
+from urllib.parse import quote, quote_plus, urlencode, urlsplit
 
 from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Query, Request
 from fastapi.responses import (
@@ -32,6 +34,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from sa_app import __version__
 from sa_app.api.analysis import ANALYSIS_OPERATIONS, operation_reads_field
@@ -42,9 +45,25 @@ from sa_app.api.benchmark_runs import (
     run_builtin_smoke_benchmark,
 )
 from sa_app.api.helpers import ensure_allowed_data_path
-from sa_app.api.jobs import JobBusyError
-from sa_app.api.playback import audio_media_type
-from sa_app.api.serializers import serialize, serialize_reference
+from sa_app.api.inference_executor import InferenceRequest
+from sa_app.api.job_configs import (
+    RERUNNABLE_KINDS,
+    AnalyzeJobConfig,
+    ApiBenchmarkConfig,
+    ApiDataSourceEnrollConfig,
+    ApiJobConfig,
+    ApiProcessFileConfig,
+    BenchmarkJobConfig,
+    EnrollJobConfig,
+    parse_api_job_config,
+    parse_job_config,
+    ui_card_actions,
+    ui_form_config,
+)
+from sa_app.api.jobs import JobBusyError, JobLimitError
+from sa_app.api.reruns import prepare_api_rerun
+from sa_app.api.runtime import run_inference, with_playback
+from sa_app.api.serializers import serialize, serialize_profile, serialize_reference
 from sa_app.api.source_inventory import available_data_sources, directory_entries
 from sa_app.api.workflows import (
     analyze_data_source_file,
@@ -54,6 +73,7 @@ from sa_app.api.workflows import (
 )
 from sa_app.application.benchmark_sampling import validate_scope
 from sa_app.audio_duration import DurationProbe
+from sa_app.audio_import import ImportRejectedError, fetch_url, import_item_name, stage_upload
 from sa_app.benchmark import (
     list_benchmark_runs,
     list_deleted_benchmark_runs,
@@ -69,9 +89,9 @@ from sa_app.data_source_analysis import (
     normalize_subpath,
     summarize_recording_distributions,
 )
-from sa_app.data_sources import AUDIO_SUFFIXES, database_inventory
+from sa_app.data_sources import database_inventory
 from sa_app.record_filters import RecordFilters, filters_from_record
-from sa_app.ui.advanced_settings import advanced_field_groups, merge_advanced_form
+from sa_app.ui.advanced_settings import merge_advanced_form, settings_form
 from sa_app.ui.i18n import (
     LOCALE_COOKIE,
     LOCALE_LABELS,
@@ -82,8 +102,18 @@ from sa_app.ui.i18n import (
     translate,
     translator,
 )
-from sa_core.exceptions import EnrollmentValidationError, SpeakerNotFoundError
-from sa_speaker.enrollment.coherence import build_coherence_report
+from sa_core.audio import create_transcoder
+from sa_core.exceptions import (
+    EnrollmentValidationError,
+    InvalidAudioError,
+    ModelUnavailableError,
+    SpeakerNotFoundError,
+    SpeakerRecognitionError,
+    SynthesisBusyError,
+)
+from sa_core.media.download import DownloadRejectedError
+from sa_speaker.config import compute_fingerprint, extract_extraction_config
+from sa_speaker.enrollment.coherence import build_coherence_report, extraction_config_diff
 from sa_speaker.enrollment.dedup import DuplicateCluster, detect_duplicates, merge_cluster
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
@@ -136,6 +166,7 @@ _NAV_ITEMS = (
     NavItem("enroll", "/ui/enroll", "shell.nav.enroll", "person"),
     NavItem("analyze", "/ui/analyze", "shell.nav.analyze", "waveform"),
     NavItem("stt", "/ui/analyze?operation=transcribe", "shell.nav.stt", "captions"),
+    NavItem("tts", "/ui/tts", "shell.nav.tts", "sound"),
     NavItem("emotion", "/ui/analyze?operation=emotion", "shell.nav.emotion", "smiley"),
     NavItem("source-analysis", "/ui/source-analysis", "shell.nav.source_analysis", "chart"),
     NavItem("jobs", "/ui/jobs", "shell.nav.jobs", "queue"),
@@ -469,6 +500,21 @@ def _record_duration(context: Any, value: Any) -> str:
     return _duration(context, value)
 
 
+@pass_context
+def _speaker_label_display(context: Any, label: Any) -> str:
+    """Format an internal speaker handle like SPEAKER_00 to Konuşmacı 1 (SPEAKER_00)."""
+    if not label:
+        return "—"
+    text = str(label).strip()
+    match = re.match(r"^SPEAKER_?(\d+)$", text, re.IGNORECASE)
+    if match:
+        spk_idx = int(match.group(1)) + 1
+        t = context.get("t")
+        prefix = t("result.col.speaker") if callable(t) else "Konuşmacı"
+        return f"{prefix or 'Konuşmacı'} {spk_idx} ({text})"
+    return text
+
+
 templates.env.filters["duration"] = _duration
 templates.env.filters["record_duration"] = _record_duration
 templates.env.filters["bytes"] = _bytes
@@ -478,6 +524,7 @@ templates.env.filters["emotion_windows"] = _emotion_windows
 templates.env.filters["emotion_overall"] = _emotion_overall
 templates.env.filters["similarity_pct"] = _similarity_pct
 templates.env.filters["speaker_results"] = _speaker_results
+templates.env.filters["speaker_label_display"] = _speaker_label_display
 templates.env.filters["result_summary"] = _result_summary
 
 
@@ -486,17 +533,67 @@ def _selected_source(request: Request, sources: list[dict[str, Any]]) -> dict[st
     return next((source for source in sources if source.get("id") == source_id), None)
 
 
+def _find_source(
+    request: Request,
+    source_id: str | None,
+    *,
+    require_managed: bool = False,
+    require_enabled: bool = False,
+) -> dict[str, Any] | None:
+    """Look up a data source by id, optionally restricted to usable ones.
+
+    Workflow mutations only run on sources the inventory can walk
+    (``require_managed``) and the operator has not disabled
+    (``require_enabled``); for them a source failing either check is
+    indistinguishable from a missing one.
+    """
+    sources = available_data_sources(
+        request.app.state.data_sources, request.app.state.service_state.config
+    )
+    source = next((item for item in sources if str(item.get("id")) == str(source_id or "")), None)
+    if source is None:
+        return None
+    if require_managed and not source.get("managed", True):
+        return None
+    if require_enabled and not source.get("enabled", True):
+        return None
+    return source
+
+
+def _page_source(
+    request: Request, sources: list[dict[str, Any]], source_id: str | None = None
+) -> dict[str, Any] | None:
+    """The source a workflow page shows: its stored choice or the query param.
+
+    Disabled sources read as absent; unmanaged ones pass through so the page
+    can explain why the workflow cannot run on them.
+    """
+    source = next((item for item in sources if str(item.get("id")) == str(source_id or "")), None)
+    if source is None:
+        source = _selected_source(request, sources)
+    if source is not None and not source.get("enabled", True):
+        source = None
+    return source
+
+
+def _request_locale(request: Request) -> str:
+    """The request's negotiated UI locale, from the cookie or Accept-Language."""
+    return resolve_locale(
+        request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
+    )
+
+
 def _context(request: Request, active_page: str) -> dict[str, Any]:
     state = request.app.state.service_state
     config = state.config
     sources = available_data_sources(request.app.state.data_sources, config)
     try:
+        active_jobs = request.app.state.job_manager.snapshots()
         active_job = request.app.state.job_manager.snapshot()
     except RuntimeError:
+        active_jobs = []
         active_job = None
-    locale = resolve_locale(
-        request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
-    )
+    locale = _request_locale(request)
     return {
         "request": request,
         "active_page": active_page,
@@ -506,6 +603,7 @@ def _context(request: Request, active_page: str) -> dict[str, Any]:
         "sources": sources,
         "selected_source": _selected_source(request, sources),
         "active_job": active_job,
+        "active_jobs": active_jobs,
         "source_warning": request.app.state.data_sources.warning,
         "locale": locale,
         "t": translator(locale),
@@ -525,7 +623,6 @@ _JOB_KIND_LABEL_KEYS = {
     "benchmark": "jobkind.benchmark",
 }
 _ADMIN_NOTICES = {
-    "applied": "notice.runtime_applied",
     "advanced_validated": "notice.advanced_validated",
     "advanced_applied": "notice.advanced_applied",
     "advanced_saved": "notice.advanced_saved",
@@ -539,6 +636,7 @@ _ENROLL_NOTICES = {
     "queued": "notice.enroll_queued",
     "filters_saved": "notice.filters_saved",
     "filters_reset": "notice.filters_reset",
+    "imported": "notice.import_imported",
 }
 
 #: What the advanced settings form can be asked to do, mapped to the notice its
@@ -560,17 +658,24 @@ def _msg(request: Request, key: str, **params: Any) -> str:
     """
     return translate(
         key,
-        resolve_locale(
-            request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
-        ),
+        _request_locale(request),
         **params,
     )
 
 
 def _admin_notice(request: Request) -> str:
-    """Localized notice of an admin screen, read from the redirect's query."""
+    """Localized notice of an admin screen, read from the redirect's query.
+
+    The settings notices carry the number of keys an apply changed; it travels
+    as the redirect's ``changed`` query parameter because a redirect cannot
+    carry a rendered message.
+    """
     notice = request.query_params.get("notice", "")
-    return _msg(request, _ADMIN_NOTICES[notice]) if notice in _ADMIN_NOTICES else ""
+    if notice not in _ADMIN_NOTICES:
+        return ""
+    raw = request.query_params.get("changed", "0")
+    changed = int(raw) if raw.isdigit() else 0
+    return _msg(request, _ADMIN_NOTICES[notice], changed=changed)
 
 
 def _enroll_notice(request: Request) -> str:
@@ -621,12 +726,12 @@ def _unusable_source_notice(
 
 
 def _busy_message(request: Request) -> str:
-    """Operator-facing text for the single heavy job slot being occupied.
+    """Operator-facing text for the catalog-writer slot being occupied.
 
-    The slot is single by design and a second job is refused rather than queued
-    (`docs/interface/ui-standard.md` §5), so the message has to say plainly what holds the slot
-    and where to watch it. UI copy is Turkish while the machine-facing
-    `JobBusyError` text stays English.
+    Only one catalog writer (a benchmark or a bulk registration) may run at a
+    time, so a second one is refused rather than queued and the message has to
+    say plainly what holds the slot and where to watch it. UI copy is Turkish
+    while the machine-facing `JobBusyError` text stays English.
     """
     try:
         active = request.app.state.job_manager.snapshot()
@@ -639,6 +744,11 @@ def _busy_message(request: Request) -> str:
     current = str(active.get("currentFile") or "").strip()
     detail = f" · {current}" if current else ""
     return _msg(request, "error.job_busy_detail", kind=kind, detail=detail)
+
+
+def _limit_message(request: Request) -> str:
+    """Operator-facing text for the one-shot concurrency cap being reached."""
+    return _msg(request, "error.job_limit_detail")
 
 
 def _recent_result(request: Request) -> dict[str, Any] | None:
@@ -699,9 +809,7 @@ def _locale_context(request: Request) -> dict[str, Any]:
     `_context()`. It still needs the translator, or a translated partial would
     raise `t is undefined` on every job poll.
     """
-    locale = resolve_locale(
-        request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
-    )
+    locale = _request_locale(request)
     return {"locale": locale, "t": translator(locale), "ui_strings": js_strings(locale)}
 
 
@@ -751,12 +859,24 @@ def _sources_page(request: Request, *, error: str | None = None, status_code: in
         "added": "notice.source_added",
         "updated": "notice.source_updated",
         "deleted": "notice.source_deleted",
+        "imported": "notice.import_imported",
     }.get(request.query_params.get("notice", ""), "")
     notice = _msg(request, notice) if notice else ""
+    state = request.app.state.service_state
     return _render(
         request,
         "sources.html",
-        context={"notice": notice, "error": error},
+        context={
+            "notice": notice,
+            "error": error,
+            # The import panel is shared with the analyse screen, so this page must
+            # carry the same controls and limits the partial reads.
+            "import_enabled": state.config.api.import_enabled,
+            "import_url_enabled": (
+                state.config.api.import_enabled and state.config.api.import_url_enabled
+            ),
+            "import_max_mb": round(state.config.api.max_upload_bytes / (1024 * 1024), 1),
+        },
         status_code=status_code,
     )
 
@@ -775,8 +895,89 @@ def _source_inventory(
     return request.app.state.data_sources.inventory(str(source["id"]), probe=probe)
 
 
+def _truthy(raw: str) -> bool:
+    """Checkbox-style values arrive as absent-or-present form or query fields."""
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _query_flag(request: Request, name: str) -> bool:
-    return request.query_params.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+    return _truthy(request.query_params.get(name, ""))
+
+
+#: Rows in the catalog table. Every row carries a checkbox, two links and an inline
+#: edit form, so the page cost grows with the catalog; 50 keeps a page of them
+#: scannable and the DOM small enough that the integrity card stays responsive.
+CATALOG_SPEAKERS_PER_PAGE = 50
+
+#: Ids beginning with a digit have no letter to file under, so they share one bucket
+#: rather than being unreachable from the index.
+_CATALOG_DIGIT_BUCKET = "0-9"
+
+
+def _letter_index(speaker_id: str) -> str:
+    """The A-Z bucket a speaker id files under, or ``""`` when it has no letter.
+
+    Turkish names romanise to ASCII ids ("AhmetBSD-…"), so the first character is
+    what an operator scans for; anything that does not start with a letter or a digit
+    files under no bucket and stays reachable through the search box.
+    """
+    first = str(speaker_id)[:1].casefold()
+    if first.isdigit():
+        return _CATALOG_DIGIT_BUCKET
+    if first.isalpha() and first.isascii():
+        return first.upper()
+    return ""
+
+
+def _catalog_letter_buckets(speakers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The index bar: one entry per letter that actually has speakers.
+
+    A letter with no speakers is rendered as an inert span rather than a link that
+    would produce an empty page, so the bar shows the shape of the catalog instead
+    of 26 dead links.
+    """
+    counts: dict[str, int] = {}
+    for item in speakers:
+        bucket = _letter_index(item["speakerId"])
+        if bucket:
+            counts[bucket] = counts.get(bucket, 0) + 1
+    ordered = [_CATALOG_DIGIT_BUCKET] if _CATALOG_DIGIT_BUCKET in counts else []
+    ordered += [letter for letter in sorted(counts) if letter != _CATALOG_DIGIT_BUCKET]
+    return [{"key": letter, "count": counts[letter]} for letter in ordered]
+
+
+def _catalog_pagination(
+    request: Request, *, total_count: int, speakers_only: bool
+) -> dict[str, Any]:
+    """Pager state for the catalog table, scoped to the active filter.
+
+    The scope carries ``q``/``letter``/``includeInactive`` so paging never silently
+    widens the list the operator narrowed, and the links are plain URLs so paging
+    works without JavaScript; the live search supplies ``speakersOnly`` on top so the
+    table-only swap keeps its behaviour on every page.
+    """
+    scope: dict[str, Any] = {}
+    query = request.query_params.get("q", "").strip()
+    if query:
+        scope["q"] = query
+    letter = request.query_params.get("letter", "").strip()
+    if letter:
+        scope["letter"] = letter
+    if _query_flag(request, "includeInactive"):
+        scope["includeInactive"] = "1"
+    if speakers_only:
+        scope["speakersOnly"] = "1"
+    try:
+        page = int(request.query_params.get("page", "1"))
+    except ValueError:
+        page = 1
+    return _pagination(
+        path="/ui/catalog",
+        page=page,
+        total_count=total_count,
+        per_page=CATALOG_SPEAKERS_PER_PAGE,
+        scope=scope,
+    )
 
 
 def _catalog_page(
@@ -794,6 +995,14 @@ def _catalog_page(
     """
     state = request.app.state.service_state
     query = request.query_params.get("q", "").strip()
+    # One A-Z bucket, or none: an unknown key would silently filter to an empty
+    # catalog, so it is dropped rather than honoured.
+    letter = request.query_params.get("letter", "").strip().upper()
+    if letter != _CATALOG_DIGIT_BUCKET and not (
+        len(letter) == 1 and letter.isascii() and letter.isalpha()
+    ):
+        # Anything else would filter the catalog down to nothing.
+        letter = ""
     include_inactive = _query_flag(request, "includeInactive")
     selected_id = request.query_params.get("speaker", "").strip()
     # The duplicate cross-check queries every speaker against the whole catalog, so
@@ -819,8 +1028,6 @@ def _catalog_page(
                 models = [
                     {
                         "modelKey": str(item["model_key"]),
-                        "dimension": int(item["dimension"]),
-                        "profileCount": int(item["profile_count"]),
                         "referenceCount": int(item["reference_count"]),
                     }
                     for item in stats.get(external_id, [])
@@ -831,7 +1038,6 @@ def _catalog_page(
                         "displayName": row["display_name"] or external_id,
                         "speakerType": row["speaker_type"] or "UNSPECIFIED",
                         "active": bool(row["active"]),
-                        "profileCount": int(row["profile_count"] or 0),
                         "speechDurationSeconds": speech_seconds.get(external_id, 0.0),
                         "configMismatch": False,
                         "models": models,
@@ -855,13 +1061,7 @@ def _catalog_page(
                     model_key=runtime.embedder.model_key,
                     checks={"duplicates"},
                 )["checks"]["duplicates"]
-                # The table and the merge decision must count references the same
-                # way, so both read the current model's profiles rather than the
-                # per-model totals the speaker rows carry.
-                ref_counts = {
-                    profile.speaker_id: int(profile.reference_count)
-                    for profile in runtime.repository.list_profiles(runtime.embedder.model_key)
-                }
+                ref_counts = _reference_counts(runtime)
                 names = {item["speakerId"]: item["displayName"] for item in all_speakers}
 
                 def add_match(pair: dict[str, Any], kind: str) -> None:
@@ -888,14 +1088,15 @@ def _catalog_page(
                     add_match(pair, "suggestion")
                 matches.sort(key=lambda item: (-item["score"], item["sourceId"]))
                 duplicates["matches"] = matches
-                # Retained enrolment audio is what lets an operator judge a match by
-                # ear; it only exists when store_reference_audio was on at enrolment.
+                # Judging a match by ear plays the speakers' references from
+                # their original library files, so only references that still
+                # name a registered, present file offer a control.
                 involved = {
                     speaker_id
                     for match in matches
                     for speaker_id in (match["sourceId"], match["targetId"])
                 }
-                duplicates["audio"] = _retained_reference_audio(state.config, involved)
+                duplicates["playback"] = _speaker_playback_links(request, state.config, involved)
                 # The filter's "auto" value is the threshold at which the detector
                 # itself considers a merge safe, so the default view is the matches it
                 # would have auto-merged and the weaker suggestions stay out until the
@@ -938,8 +1139,25 @@ def _catalog_page(
                 ]
             else:
                 speakers = list(all_speakers)
+            if letter:
+                # Only filter when a bucket is actually chosen: an unset letter
+                # means "the whole index", not "the bucket named ''".
+                speakers = [item for item in speakers if _letter_index(item["speakerId"]) == letter]
+            # Sorted by id so the list is predictable and the A-Z bar means
+            # something: an index over an arbitrary order is not an index.
+            speakers.sort(key=lambda item: str(item["speakerId"]).casefold())
     except Exception as exc:
         page_error = page_error or str(exc)
+    # The catalog can hold thousands of speakers, and every row carries a checkbox,
+    # three links and an inline edit form. Rendering all of them made the page slow
+    # and unusable, so the table shows one page and the pager below it walks the rest.
+    speaker_total = len(speakers)
+    catalog_pager = _catalog_pagination(
+        request, total_count=speaker_total, speakers_only=speakers_only
+    )
+    offset = (catalog_pager["page"] - 1) * catalog_pager["perPage"]
+    speakers = speakers[offset : offset + catalog_pager["perPage"]]
+    letter_buckets = _catalog_letter_buckets(all_speakers)
     if speakers_only:
         # The live search re-renders the table alone; the integrity card, the
         # duplicate cross-check and the selected speaker's references are not part
@@ -950,10 +1168,13 @@ def _catalog_page(
             {
                 "speakers": speakers,
                 "catalog_query": query,
+                "catalog_letter": letter,
+                "catalog_letter_buckets": letter_buckets,
                 "include_inactive": include_inactive,
                 "speaker_count": len(all_speakers),
+                "catalog_total": speaker_total,
+                "catalog_pager": catalog_pager,
                 "speakers_only": True,
-                "error": page_error,
             },
             status_code=status_code,
         )
@@ -962,6 +1183,7 @@ def _catalog_page(
         "deleted": "notice.speaker_deleted",
         "restored": "notice.speaker_restored",
         "merged": "notice.speakers_merged",
+        "purged": "notice.speaker_purged",
     }
     return _render(
         request,
@@ -969,9 +1191,13 @@ def _catalog_page(
         context={
             "active_page": "catalog",
             "catalog_query": query,
+            "catalog_letter": letter,
+            "catalog_letter_buckets": letter_buckets,
             "include_inactive": include_inactive,
             "speakers": speakers,
             "speaker_count": len(all_speakers),
+            "catalog_total": speaker_total,
+            "catalog_pager": catalog_pager,
             "selected_speaker": selected_speaker,
             "references": references,
             "coherence": coherence,
@@ -1016,67 +1242,160 @@ def _system_snapshot(request: Request) -> tuple[dict[str, Any], str | None]:
         return {}, str(exc)
 
 
-def _runtime_settings_values(config: ApplicationConfig) -> dict[str, Any]:
-    """The runtime-settings form values for the currently active configuration."""
+def _config_diff_count(candidate: ApplicationConfig, active: ApplicationConfig) -> int:
+    """How many configuration values `candidate` would change relative to `active`.
+
+    The validate action reports this so an administrator learns the size of an edit
+    before committing to the rebuild that applying it triggers. Comparing the two dumps
+    counts a key set to its own default as unchanged, which is what "nothing changes
+    here" means to an administrator who opened a value, read it and closed it again.
+    """
+    before = active.model_dump(mode="json")
+    after = candidate.model_dump(mode="json")
+
+    def differences(left: Any, right: Any) -> int:
+        if isinstance(left, Mapping) and isinstance(right, Mapping):
+            return sum(differences(left.get(key), right.get(key)) for key in set(left) | set(right))
+        return 0 if left == right else 1
+
+    return differences(before, after)
+
+
+def _benchmark_run_row(run: dict[str, Any]) -> dict[str, Any]:
+    """A history-table row: run identity plus its headline scores.
+
+    A ``single`` record carries its scores at the top of the report; a
+    ``model-comparison`` or ``scaling`` record holds one report per model or
+    per scale, so the best sub-run stands in for the headline and the detail
+    page shows every sub-report.
+    """
+    report = run.get("report") or {}
+    rows = report.get("models") or report.get("scales") or []
+    source = report
+    if rows:
+        source = max(rows, key=lambda row: float(row.get("top1Accuracy") or 0.0))
     return {
-        "app_device": config.app.device,
-        "embedding_provider": config.embedding.provider,
-        "embedding_model": config.embedding.model,
-        "search_backend": config.search.backend,
-        "search_metric": config.search.metric,
-        "max_upload_bytes": config.api.max_upload_bytes,
-        "allow_local_file_dialog": config.api.allow_local_file_dialog,
-        "inference_executor": config.api.inference_executor,
-        "allowed_data_roots": "\n".join(str(item) for item in config.api.allowed_data_roots),
+        "id": run.get("id"),
+        "kind": run.get("kind"),
+        "startedAt": run.get("startedAt"),
+        "durationSeconds": run.get("durationSeconds"),
+        "model": source.get("model"),
+        "files": source.get("files"),
+        "top1Accuracy": source.get("top1Accuracy"),
+        "unknownRejectionRate": source.get("unknownRejectionRate"),
     }
 
 
-def _admin_settings_form_values(form: Any) -> dict[str, Any]:
-    """The runtime-settings form as submitted, to echo back after a rejection.
+def _benchmark_settings_rows(
+    request: Request, configuration: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """The configuration values that decide a run's outcome, as label/value rows.
 
-    A rejected apply re-renders the form with what the administrator typed, so a
-    typo in one field does not silently revert the other eight.
+    The stored scope holds the whole configuration dump; the detail page shows
+    the handful of keys an operator compares between runs up front, and the
+    full dump below it. Booleans are localised here so the template stays a
+    renderer.
     """
-    return {
-        "app_device": str(form.get("app_device", "")),
-        "embedding_provider": str(form.get("embedding_provider", "")),
-        "embedding_model": str(form.get("embedding_model", "")),
-        "search_backend": str(form.get("search_backend", "numpy")),
-        "search_metric": str(form.get("search_metric", "cosine")),
-        "max_upload_bytes": str(form.get("max_upload_bytes", "")),
-        "allow_local_file_dialog": str(form.get("allow_local_file_dialog", "")).lower()
-        in {"1", "true", "yes", "on"},
-        "inference_executor": str(form.get("inference_executor", "subprocess")),
-        "allowed_data_roots": str(form.get("allowed_data_roots", "")),
+    metric = str((configuration.get("search") or {}).get("metric") or "cosine")
+    profile = ((configuration.get("identification") or {}).get("metric_profiles") or {}).get(
+        metric
+    ) or {}
+    embedding = configuration.get("embedding") or {}
+    search = configuration.get("search") or {}
+    benchmark = configuration.get("benchmark") or {}
+    on_off = {
+        True: _msg(request, "common.on"),
+        False: _msg(request, "common.off"),
     }
 
+    def setting(label: str, value: Any) -> dict[str, Any]:
+        if value is None:
+            value = "—"
+        elif isinstance(value, bool):
+            value = on_off[value]
+        return {"label": label, "value": value}
 
-def _admin_settings_region(
-    request: Request,
-    *,
-    notice: str = "",
-    error: str | None = None,
-    values: dict[str, Any] | None = None,
-    status_code: int = 200,
-):
-    """Render the runtime-settings region for an HTMX swap.
+    return [
+        setting(_msg(request, "adm.embedding_provider"), embedding.get("provider")),
+        setting(_msg(request, "adm.embedding_model"), embedding.get("model")),
+        setting(_msg(request, "adm.search_backend"), search.get("backend")),
+        setting(_msg(request, "adm.search_metric"), metric),
+        setting(
+            _msg(request, "adm.bench.threshold"),
+            profile.get(
+                "similarity_threshold",
+                (configuration.get("identification") or {}).get("similarity_threshold"),
+            ),
+        ),
+        setting(
+            _msg(request, "adm.bench.margin"),
+            profile.get(
+                "min_top1_top2_margin",
+                (configuration.get("identification") or {}).get("min_top1_top2_margin"),
+            ),
+        ),
+        setting(_msg(request, "adm.group.vad"), (configuration.get("vad") or {}).get("enabled")),
+        setting(
+            _msg(request, "adm.group.diarization"),
+            (configuration.get("diarization") or {}).get("enabled"),
+        ),
+        setting(
+            _msg(request, "adm.group.emotion"),
+            (configuration.get("emotion") or {}).get("enabled"),
+        ),
+        setting(
+            _msg(request, "bench.set.sample_rate"),
+            (configuration.get("audio") or {}).get("target_sample_rate"),
+        ),
+        setting(_msg(request, "bench.set.warmup"), benchmark.get("warmup_runs")),
+    ]
 
-    Without ``values`` the form reflects the active configuration, so a swap
-    right after an apply shows what is actually live rather than what the form
-    sent (an empty roots field, for example, falls back to ``data``).
-    """
+
+def _benchmark_detail_page(request: Request, run_id: str) -> Any:
     state = request.app.state.service_state
-    return _partial(
+    record = load_benchmark_run(state.config.benchmark.history_directory, run_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Benchmark run was not found")
+    report = record.get("report") or {}
+    scope = record.get("scope") or {}
+    configuration = scope.get("configuration") or {}
+    sub_rows: list[dict[str, Any]] = []
+    if report.get("models"):
+        sub_rows = [{"label": row.get("model"), "report": row} for row in report["models"]]
+    elif report.get("scales"):
+        scales = scope.get("scales") or []
+        sub_rows = [
+            {
+                # The scale's file count is the label; it is also in the row, but
+                # the stored scope list is the authoritative order.
+                "label": scales[index] if index < len(scales) else row.get("files"),
+                "report": row,
+            }
+            for index, row in enumerate(report["scales"])
+        ]
+    coverage = (report.get("catalog") or {}).get("coverage") or {}
+    return _render(
         request,
-        "partials/admin_settings_form.html",
-        {
-            "settings_values": values
-            if values is not None
-            else _runtime_settings_values(state.config),
-            "form_notice": notice,
-            "form_error": error,
+        "benchmark_run.html",
+        context={
+            # The benchmarks screen is the panel entry this page opens from.
+            "active_page": "benchmark",
+            "run": {
+                "id": record.get("id"),
+                "kind": record.get("kind"),
+                "startedAt": record.get("startedAt"),
+                "durationSeconds": record.get("durationSeconds"),
+            },
+            "report": report,
+            "sub_rows": sub_rows,
+            "per_speaker": report.get("perSpeaker") or [],
+            "confusions": report.get("topConfusions") or [],
+            "failed_files": report.get("failedFiles") or [],
+            "coverage": coverage,
+            "scope": scope,
+            "settings_rows": _benchmark_settings_rows(request, configuration),
+            "configuration": configuration,
         },
-        status_code=status_code,
     )
 
 
@@ -1086,6 +1405,7 @@ def _admin_page(
     *,
     error: str | None = None,
     status_code: int = 200,
+    prefill: Any = None,
 ) -> Any:
     state = request.app.state.service_state
     context: dict[str, Any] = {
@@ -1098,104 +1418,34 @@ def _admin_page(
         "error": error,
     }
     if section == "benchmarks":
-        run_id = request.query_params.get("run", "").strip()
-        context["benchmark_runs"] = list_benchmark_runs(
-            state.config.benchmark.history_directory, limit=100
-        )
-        context["selected_run"] = (
-            load_benchmark_run(state.config.benchmark.history_directory, run_id) if run_id else None
-        )
+        context["benchmark_runs"] = [
+            _benchmark_run_row(run)
+            for run in list_benchmark_runs(state.config.benchmark.history_directory, limit=100)
+        ]
         job_id = request.query_params.get("job", "").strip()
         context["benchmark_job"] = _stored_job(request, job_id) if job_id else None
         context["benchmark_datasets"] = list_benchmark_datasets(request.app.state.data_sources)[
             "datasets"
         ]
-        context["trashed_runs"] = list_deleted_benchmark_runs(
-            state.config.benchmark.history_directory
-        )
+        context["trashed_runs"] = [
+            _benchmark_run_row(run)
+            for run in list_deleted_benchmark_runs(state.config.benchmark.history_directory)
+        ]
         profile = state.config.identification.profile_for(state.config.search.metric)
         context["benchmark_defaults"] = {
             "metric": state.config.search.metric,
             "similarityThreshold": profile.similarity_threshold,
             "margin": profile.min_top1_top2_margin,
         }
+        # The stored configuration of the job named by ``?edit=``, so the form
+        # opens with the dataset and settings the previous run used.
+        context["benchmark_prefill"] = prefill
+        context["edit_job_id"] = _edit_job_id(request, prefill)
     elif section == "system":
         system, system_error = _system_snapshot(request)
         context["system_status"] = system
         context["error"] = error or system_error
-    elif section == "settings":
-        context["settings_values"] = _runtime_settings_values(state.config)
     return _render(request, "admin.html", context=context, status_code=status_code)
-
-
-def _advanced_form_groups(request: Request, dumped: dict[str, Any]) -> list[dict[str, Any]]:
-    """Translate the whole-schema field groups for the advanced settings form."""
-    return [
-        {
-            "key": group.key,
-            "title": _msg(request, f"adm.group.{group.key}"),
-            "fields": group.fields,
-        }
-        for group in advanced_field_groups(dumped)
-    ]
-
-
-def _advanced_settings_page(
-    request: Request,
-    *,
-    error: str | None = None,
-    status_code: int = 200,
-    values: dict[str, Any] | None = None,
-) -> Any:
-    """Render the whole configuration schema as one form.
-
-    `values` overrides the active configuration, so a rejected submission can be
-    re-rendered with what the administrator typed instead of silently reverting
-    every field they had corrected.
-    """
-    state = request.app.state.service_state
-    dumped = state.config.model_dump(mode="json") if values is None else values
-    return _render(
-        request,
-        "admin.html",
-        context={
-            "active_page": "admin",
-            "admin_section": "advanced",
-            "admin_notice": _admin_notice(request),
-            "error": error,
-            "advanced_groups": _advanced_form_groups(request, dumped),
-        },
-        status_code=status_code,
-    )
-
-
-def _admin_advanced_region(
-    request: Request,
-    *,
-    notice: str = "",
-    error: str | None = None,
-    values: dict[str, Any] | None = None,
-    status_code: int = 200,
-):
-    """Render the advanced-settings region for an HTMX swap.
-
-    Same value contract as `_advanced_settings_page`: a rejection echoes the
-    typed values back, a success reflects the applied configuration. The paths
-    summary travels with the region because the advanced schema can change it.
-    """
-    state = request.app.state.service_state
-    dumped = state.config.model_dump(mode="json") if values is None else values
-    return _partial(
-        request,
-        "partials/admin_advanced_form.html",
-        {
-            "config": state.config,
-            "advanced_groups": _advanced_form_groups(request, dumped),
-            "form_notice": notice,
-            "form_error": error,
-        },
-        status_code=status_code,
-    )
 
 
 def _record_filter_values(
@@ -1261,8 +1511,7 @@ def _enroll_filters_region(
     reset reflects what is actually persisted rather than what the form sent.
     """
     state = request.app.state.service_state
-    sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = next((item for item in sources if str(item.get("id")) == source_id), None)
+    source = _find_source(request, source_id)
     return _partial(
         request,
         "partials/enroll_filter_form.html",
@@ -1276,6 +1525,82 @@ def _enroll_filters_region(
     )
 
 
+def _settings_form_context(request: Request, dumped: dict[str, Any]) -> dict[str, Any]:
+    """Translate the schema projection into template-ready settings-page data."""
+    form = settings_form(dumped, needle=request.query_params.get("filter", ""))
+    return {
+        "settings_form": form,
+        "settings_pinned": form.pinned,
+        "settings_groups": [
+            {
+                "key": group.key,
+                "title": _msg(request, f"adm.group.{group.key}"),
+                "count": len(group.fields),
+                "fields": group.fields,
+            }
+            for group in form.groups
+        ],
+    }
+
+
+def _settings_page(
+    request: Request,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+    values: dict[str, Any] | None = None,
+) -> Any:
+    """Render the whole configuration schema as one page, in two tiers.
+
+    `values` overrides the active configuration, so a rejected submission can be
+    re-rendered with what the administrator typed instead of silently reverting
+    every field they had corrected.
+    """
+    state = request.app.state.service_state
+    dumped = state.config.model_dump(mode="json") if values is None else values
+    return _render(
+        request,
+        "admin.html",
+        context={
+            "active_page": "admin",
+            "admin_section": "settings",
+            "admin_notice": _admin_notice(request),
+            "error": error,
+            **_settings_form_context(request, dumped),
+        },
+        status_code=status_code,
+    )
+
+
+def _settings_region(
+    request: Request,
+    *,
+    notice: str = "",
+    error: str | None = None,
+    values: dict[str, Any] | None = None,
+    status_code: int = 200,
+):
+    """Render the settings region for an HTMX swap.
+
+    Same value contract as `_settings_page`: a rejection echoes the typed values back,
+    a success reflects the applied configuration. The paths summary travels with the
+    region because the form includes the artifact paths an apply can change.
+    """
+    state = request.app.state.service_state
+    dumped = state.config.model_dump(mode="json") if values is None else values
+    return _partial(
+        request,
+        "partials/admin_settings_form.html",
+        {
+            "config": state.config,
+            **_settings_form_context(request, dumped),
+            "form_notice": notice,
+            "form_error": error,
+        },
+        status_code=status_code,
+    )
+
+
 def _enroll_page(
     request: Request,
     *,
@@ -1283,17 +1608,11 @@ def _enroll_page(
     job_id: str | None = None,
     error: str | None = None,
     status_code: int = 200,
+    prefill: Any = None,
 ) -> Any:
     state = request.app.state.service_state
     sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = next(
-        (item for item in sources if str(item.get("id")) == str(source_id or "")),
-        None,
-    )
-    if source is None:
-        source = _selected_source(request, sources)
-    if source is not None and not source.get("enabled", True):
-        source = None
+    source = _page_source(request, sources, source_id)
     inventory: list[dict[str, Any]] = []
     inventory_error: str | None = None
     if source is not None:
@@ -1301,6 +1620,7 @@ def _enroll_page(
             inventory = _source_inventory(request, source, probe=DurationProbe())
         except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
             inventory_error = str(exc)
+    primary_job = _stored_job(request, job_id) if job_id else None
     return _render(
         request,
         "enroll.html",
@@ -1315,9 +1635,21 @@ def _enroll_page(
             # form they used instead of sending them to /ui/jobs: enrollment is
             # one step in a series, and the card streams to its terminal result
             # here while they read what it enrolled.
-            "job": _stored_job(request, job_id) if job_id else None,
+            "job": primary_job,
+            "region_jobs": _region_jobs(request, "enroll", primary_job),
             "region_id": _ENROLL_JOB_REGION,
             "notice": _enroll_notice(request),
+            # The stored configuration of the job named by ``?edit=``, so the
+            # form opens with the scope the previous run used.
+            "enroll_prefill": prefill,
+            "edit_job_id": _edit_job_id(request, prefill),
+            # The import panel is shared with the analyse and sources screens, so
+            # this page carries the same controls and limits the partial reads.
+            "import_enabled": state.config.api.import_enabled,
+            "import_url_enabled": (
+                state.config.api.import_enabled and state.config.api.import_url_enabled
+            ),
+            "import_max_mb": round(state.config.api.max_upload_bytes / (1024 * 1024), 1),
         },
         status_code=status_code,
     )
@@ -1326,6 +1658,7 @@ def _enroll_page(
 def _run_ui_enrollment(app: Any, source_id: str, payload: dict[str, Any], handle: Any) -> None:
     """Run a source enrollment after the response and persist its result."""
 
+    handle.claim_ownership()
     state = app.state.service_state
     manager = app.state.job_manager
     try:
@@ -1338,18 +1671,17 @@ def _run_ui_enrollment(app: Any, source_id: str, payload: dict[str, Any], handle
                 payload,
                 handle,
             )
-        handle.set_result(
-            safe_ui_result(
-                serialize(result),
-                source_id=source_id,
-                relative_path="",
-                include_audio_url=False,
-            )
+        cleaned = safe_ui_result(
+            serialize(result),
+            source_id=source_id,
+            relative_path="",
+            include_audio_url=False,
         )
+        handle.set_result(cleaned)
     except Exception as exc:  # background failures are reported by JobHandle
         handle.fail(str(exc))
     finally:
-        manager.finish()
+        manager.finish(handle.job_id)
 
 
 def _run_ui_analysis(
@@ -1361,6 +1693,7 @@ def _run_ui_analysis(
 ) -> None:
     """Run one source-relative analysis operation after the response."""
 
+    handle.claim_ownership()
     state = app.state.service_state
     manager = app.state.job_manager
     try:
@@ -1376,13 +1709,14 @@ def _run_ui_analysis(
                 speaker_id=str(payload.get("speakerId") or "").strip() or None,
                 handle=handle,
             )
-        handle.set_result(
-            safe_ui_result(serialize(result), source_id=source_id, relative_path=relative_path)
+        cleaned = safe_ui_result(
+            serialize(result), source_id=source_id, relative_path=relative_path
         )
+        handle.set_result(cleaned)
     except Exception as exc:
         handle.fail(str(exc))
     finally:
-        manager.finish()
+        manager.finish(handle.job_id)
 
 
 def _queue_ui_job(
@@ -1393,16 +1727,123 @@ def _queue_ui_job(
     current: str,
     phase: str,
     controllable: bool,
+    job_class: str = "shared",
+    config: dict[str, Any] | None = None,
 ) -> Any:
-    """Reserve the single durable-job slot and return its mutable handle."""
+    """Register a durable job and return its mutable handle.
 
-    return request.app.state.job_manager.begin(
+    ``config`` is the job's normalized launch configuration: persisted with the
+    snapshot so a finished run can be re-run or taken back into its form.
+    """
+
+    handle = request.app.state.job_manager.begin(
         kind,
         total,
         current,
         phase=phase,
         controllable=controllable,
+        job_class=job_class,
     )
+    if config is not None:
+        handle.set_config(config)
+    return handle
+
+
+# The per-kind launchers keep the queue-and-arm pair — kind, phase, job class,
+# progress text and the background call — in one place per kind, so the form
+# that starts a run and the re-run of a stored configuration cannot drift apart.
+# Busy and limit errors propagate: each caller maps them to its own surface
+# (the forms to an inline error, the re-run endpoint to a status response).
+
+
+def _launch_analysis(
+    request: Request, background_tasks: BackgroundTasks, config: AnalyzeJobConfig
+) -> Any:
+    handle = _queue_ui_job(
+        request,
+        kind="analyze",
+        total=1,
+        current="Ses dosyası hazırlanıyor…",
+        phase="analyze",
+        controllable=True,
+        job_class="shared",
+        config=config.stored(),
+    )
+    background_tasks.add_task(
+        _run_ui_analysis,
+        request.app,
+        config.source_id,
+        config.relative_path,
+        config.payload(),
+        handle,
+    )
+    return handle
+
+
+def _launch_enroll(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    config: EnrollJobConfig,
+    *,
+    total: int,
+) -> Any:
+    handle = _queue_ui_job(
+        request,
+        kind="enroll",
+        total=total,
+        current="Envanter taranıyor…",
+        phase="enroll",
+        controllable=True,
+        job_class="writer",
+        config=config.stored(),
+    )
+    background_tasks.add_task(
+        _run_ui_enrollment, request.app, config.source_id, config.payload(), handle
+    )
+    return handle
+
+
+def _launch_benchmark(
+    request: Request, background_tasks: BackgroundTasks, config: BenchmarkJobConfig
+) -> Any:
+    handle = _queue_ui_job(
+        request,
+        kind="benchmark",
+        total=0,
+        current="Yapılandırma hazırlanıyor…",
+        phase="benchmark",
+        controllable=True,
+        job_class="writer",
+        config=config.stored(),
+    )
+    background_tasks.add_task(
+        _run_ui_benchmark, request.app, config.dataset_path, config.options, handle
+    )
+    return handle
+
+
+#: The originating form for each job kind the UI can take back into editing.
+_EDIT_ROUTES = {
+    "analyze": "/ui/analyze",
+    "enroll": "/ui/enroll",
+    "benchmark": "/ui/admin/benchmarks",
+}
+
+
+def _annotate_card_actions(job: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Add this surface's Re-run/Edit affordances to a stored job snapshot.
+
+    The buttons only render for a finished job whose stored configuration
+    this surface can act on (see :func:`ui_card_actions`), so a card never
+    offers an action that could only answer with a refusal — a JSON API
+    upload launch, for example, consumed its files with its request.
+    """
+
+    if job is not None:
+        rerun, editable = ui_card_actions(str(job.get("kind")), job.get("config"))
+        job["cardRerun"] = rerun
+        job["cardEditRoute"] = _EDIT_ROUTES.get(str(job.get("kind")), "") if editable else ""
+    return job
 
 
 def _stored_job(request: Request, job_id: str) -> dict[str, Any] | None:
@@ -1410,13 +1851,87 @@ def _stored_job(request: Request, job_id: str) -> dict[str, Any] | None:
 
     The store holds every job a run has written, but a job that was only just
     queued lives in the manager until it persists, so the active snapshot is
-    consulted before giving up.
+    consulted before giving up. The snapshot carries the card's Re-run/Edit
+    affordances (see :func:`_annotate_card_actions`), computed once per read.
     """
     job = request.app.state.job_store.get(job_id)
     if job is None:
-        active = request.app.state.job_manager.snapshot()
-        job = active if active and active.get("jobId") == job_id else None
-    return job
+        job = request.app.state.job_manager.get(job_id)
+    return _annotate_card_actions(job)
+
+
+def _region_jobs(
+    request: Request, kind: str | None, primary: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """Active jobs of ``kind`` plus the primary job card for a workflow region.
+
+    ``kind=None`` collects every active job, which is what the jobs screen
+    wants: unlike a workflow region it has no single kind to filter by.
+    """
+    cards: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    if primary is not None:
+        cards.append(primary)
+        pid = str(primary.get("jobId") or "")
+        if pid:
+            seen.add(pid)
+    try:
+        active = request.app.state.job_manager.snapshots()
+    except RuntimeError:
+        active = []
+    for snap in active:
+        if not snap.get("active", True):
+            continue
+        if kind is not None and snap.get("kind") != kind:
+            continue
+        jid = str(snap.get("jobId") or "")
+        if jid and jid in seen:
+            continue
+        resolved = _stored_job(request, jid) if jid else _annotate_card_actions(dict(snap))
+        if resolved is not None:
+            cards.append(resolved)
+            if jid:
+                seen.add(jid)
+    return cards
+
+
+def _job_prefill(request: Request, kind: str) -> Any:
+    """The parsed run configuration named by ``?edit=``, for form prefilling.
+
+    The edit link is only rendered for a finished job that has a stored
+    configuration, but the query parameter is still untrusted input: anything
+    that does not resolve to a matching, valid configuration is ignored and
+    the form renders fresh rather than half-filled.
+    """
+    job_id = request.query_params.get("edit", "").strip()
+    if not job_id:
+        return None
+    job = _stored_job(request, job_id)
+    if job is None or job.get("kind") != kind:
+        return None
+    if job.get("state") not in {"completed", "failed", "cancelled"}:
+        return None
+    try:
+        raw = job.get("config")
+        if isinstance(raw, dict) and raw.get("via") == "api":
+            # A JSON API launch maps back onto a form only where its stored
+            # values line up with the form's fields; anything else renders
+            # fresh, like any other unresolvable edit link.
+            return ui_form_config(kind, raw)
+        return parse_job_config(kind, raw)
+    except (ValueError, ValidationError):
+        return None
+
+
+def _edit_job_id(request: Request, prefill: Any) -> str:
+    """The id ``?edit=`` named, when it resolved into a prefill.
+
+    ``_job_prefill`` only returns a configuration for a finished job of the
+    matching kind, so a non-empty prefill means the raw parameter is that
+    job's id; without one the form renders no edit banner at all.
+    """
+
+    return request.query_params.get("edit", "").strip() if prefill else ""
 
 
 def _source_list_context(request: Request) -> dict[str, Any]:
@@ -1482,7 +1997,14 @@ def sources_ui(request: Request):
 
 @router.get("/ui/enroll", response_class=HTMLResponse, include_in_schema=False)
 def enroll_ui(request: Request):
-    return _enroll_page(request, job_id=request.query_params.get("job"))
+    prefill = _job_prefill(request, "enroll")
+    source_param = request.query_params.get("source", "").strip()
+    return _enroll_page(
+        request,
+        job_id=request.query_params.get("job"),
+        source_id=source_param or (prefill.source_id if prefill else None),
+        prefill=prefill,
+    )
 
 
 def _analyze_page(
@@ -1492,17 +2014,11 @@ def _analyze_page(
     job_id: str | None = None,
     error: str | None = None,
     status_code: int = 200,
+    prefill: Any = None,
 ) -> Any:
     state = request.app.state.service_state
     sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = next(
-        (item for item in sources if str(item.get("id")) == str(source_id or "")),
-        None,
-    )
-    if source is None:
-        source = _selected_source(request, sources)
-    if source is not None and not source.get("enabled", True):
-        source = None
+    source = _page_source(request, sources, source_id)
     files: list[dict[str, str]] = []
     file_total = 0
     inventory_error: str | None = None
@@ -1513,7 +2029,17 @@ def _analyze_page(
             )
         except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
             inventory_error = str(exc)
-    operation = _analysis_operation(request)
+    operation = _analysis_operation(request) or (prefill.operation if prefill else "")
+    primary_job = _stored_job(request, job_id) if job_id else None
+    # A redirect from the import panel names the file it just staged, so the picker
+    # opens on that file instead of the alphabetically first one in the source.
+    requested_file = request.query_params.get("file", "").strip()
+    if requested_file and prefill is None:
+        prefill = AnalyzeJobConfig(
+            source_id=str(source["id"]) if source else "",
+            relative_path=requested_file,
+            operation=operation or "identify",
+        )
     return _render(
         request,
         "analyze.html",
@@ -1525,15 +2051,36 @@ def _analyze_page(
             "analysis_operation": operation,
             "analysis_operations": _ANALYSIS_OPERATIONS,
             "analysis_speakers": _verifiable_speakers(request),
+            # The effective pipeline metric, so the form preselects the metric a
+            # run will actually score with instead of offering an opaque
+            # "Automatic" that resolves to this value at submit time.
+            "analysis_metric": state.config.search.metric,
+            # Import controls, and whether the URL form is offered at all. The
+            # panel is server-rendered from the live configuration, so an
+            # operator who has not enabled URL import never sees the field.
+            "import_enabled": state.config.api.import_enabled,
+            "import_url_enabled": (
+                state.config.api.import_enabled and state.config.api.import_url_enabled
+            ),
+            "import_max_mb": round(state.config.api.max_upload_bytes / (1024 * 1024), 1),
+            # The stored configuration of the job named by ``?edit=``, so the
+            # form opens with the file and parameters the previous run used.
+            "analysis_prefill": prefill,
+            "edit_job_id": _edit_job_id(request, prefill),
             # The job the operator last started, so the result renders on this
             # page instead of sending them to /ui/jobs: running one operation is
             # usually a step in a series on the same recording.
-            "job": _stored_job(request, job_id) if job_id else None,
+            "job": primary_job,
+            "region_jobs": _region_jobs(request, "analyze", primary_job),
             "region_id": _ANALYSIS_JOB_REGION,
             "error": error or inventory_error,
             "unusable_notice": _unusable_source_notice(request, sources, source_id, source),
+            # ``imported`` is the landing notice for a file just staged by the import
+            # panel, so the operator sees why the screen changed under them.
             "notice": _msg(request, "notice.analysis_queued")
             if request.query_params.get("notice") == "queued"
+            else _msg(request, "imp.done")
+            if request.query_params.get("notice") == "imported"
             else "",
         },
         status_code=status_code,
@@ -1542,7 +2089,14 @@ def _analyze_page(
 
 @router.get("/ui/analyze", response_class=HTMLResponse, include_in_schema=False)
 def analyze_ui(request: Request):
-    return _analyze_page(request, job_id=request.query_params.get("job"))
+    prefill = _job_prefill(request, "analyze")
+    source_param = request.query_params.get("source", "").strip()
+    return _analyze_page(
+        request,
+        job_id=request.query_params.get("job"),
+        source_id=source_param or (prefill.source_id if prefill else None),
+        prefill=prefill,
+    )
 
 
 def _seconds_label(value: float, t: Any) -> str:
@@ -1589,22 +2143,30 @@ def _histogram_chart_payload(
 ANALYSIS_FOLDERS_PER_PAGE = 36
 
 
-def _folder_pagination(source_id: str, subpath: str, page: int, total_count: int) -> dict[str, Any]:
-    """Pager state for the subfolder list: a clamped page plus page links.
+def _pagination(
+    *,
+    path: str,
+    page: int,
+    total_count: int,
+    per_page: int,
+    scope: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Pager state: a clamped page plus page links, for any filtered list.
 
-    Links carry the current ``source`` and ``path`` so paging never loses the
-    drill-down scope. The numbered window always keeps the first and last page
-    reachable and collapses a gap to an ellipsis, and an out-of-range request
+    Links carry the caller's ``scope`` (``source``/``path`` for the subfolder
+    drill-down, ``q``/``letter`` for the catalog) so paging never loses the filter
+    that produced the list. The numbered window always keeps the first and last
+    page reachable and collapses a gap to an ellipsis, and an out-of-range request
     clamps to the nearest real page instead of showing an empty list.
     """
-    total_pages = max(1, -(-total_count // ANALYSIS_FOLDERS_PER_PAGE))
+    total_pages = max(1, -(-total_count // per_page))
     page = min(max(1, page), total_pages)
 
     def href(target: int) -> str:
-        query: dict[str, Any] = {"source": source_id, "path": subpath}
+        query: dict[str, Any] = dict(scope or {})
         if target > 1:
             query["page"] = target
-        return f"/ui/source-analysis?{urlencode(query)}"
+        return f"{path}?{urlencode(query)}"
 
     window: list[int | None]
     if total_pages <= 7:
@@ -1633,12 +2195,24 @@ def _folder_pagination(source_id: str, subpath: str, page: int, total_count: int
         "page": page,
         "totalPages": total_pages,
         "totalCount": total_count,
+        "perPage": per_page,
         "prevHref": href(page - 1) if page > 1 else "",
         "nextHref": href(page + 1) if page < total_pages else "",
         # Named "entries", not "items": Jinja would resolve dict ``items`` to
         # the built-in method instead of the key.
         "entries": entries,
     }
+
+
+def _folder_pagination(source_id: str, subpath: str, page: int, total_count: int) -> dict[str, Any]:
+    """Pager state for the subfolder list, scoped to the current drill-down."""
+    return _pagination(
+        path="/ui/source-analysis",
+        page=page,
+        total_count=total_count,
+        per_page=ANALYSIS_FOLDERS_PER_PAGE,
+        scope={"source": source_id, "path": subpath},
+    )
 
 
 def _analysis_breadcrumbs(root_label: str, source_id: str, subpath: str) -> list[dict[str, str]]:
@@ -1665,9 +2239,7 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
     """
     state = request.app.state.service_state
     sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = _selected_source(request, sources)
-    if source is not None and not source.get("enabled", True):
-        source = None
+    source = _page_source(request, sources)
     summary: dict[str, Any] | None = None
     thresholds: dict[str, Any] | None = None
     folder_only_notice = False
@@ -1730,9 +2302,7 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
             )
         except (KeyError, OSError, ValueError, sqlite3.DatabaseError) as exc:
             analysis_error = str(exc)
-    locale = resolve_locale(
-        request.cookies.get(LOCALE_COOKIE), request.headers.get("accept-language", "")
-    )
+    locale = _request_locale(request)
     t = translator(locale)
     duration_chart = size_chart = combined_chart = None
     if summary is not None:
@@ -1772,8 +2342,6 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
         "folder_pager": folder_pager,
         "breadcrumbs": breadcrumbs,
         "folder_only_notice": folder_only_notice,
-        "error": analysis_error,
-        "unusable_notice": unusable_notice,
     }
     if request.headers.get("HX-Request"):
         # Drill-down navigation from a subfolder, breadcrumb, or pagination link:
@@ -1783,10 +2351,23 @@ def _source_analysis_page(request: Request, *, status_code: int = 200) -> Any:
         return _partial(
             request,
             "partials/source_analysis_content.html",
-            {**context, "region_error": analysis_error, "region_unusable_notice": unusable_notice},
+            {
+                **context,
+                "region_error": analysis_error,
+                "region_unusable_notice": unusable_notice,
+            },
             status_code=status_code,
         )
-    return _render(request, "source_analysis.html", context=context, status_code=status_code)
+    return _render(
+        request,
+        "source_analysis.html",
+        context={
+            **context,
+            "error": analysis_error,
+            "unusable_notice": unusable_notice,
+        },
+        status_code=status_code,
+    )
 
 
 @router.get("/ui/source-analysis", response_class=HTMLResponse, include_in_schema=False)
@@ -1794,12 +2375,103 @@ def source_analysis_ui(request: Request):
     return _source_analysis_page(request)
 
 
+def _tts_context(
+    request: Request,
+    *,
+    text: str = "",
+    error: str | None = None,
+    payload: dict[str, Any] | None = None,
+    audio_url: str | None = None,
+    artifact_path: str | None = None,
+) -> dict[str, Any]:
+    values = _context(request, "tts")
+    values.update(
+        tts_enabled=bool(request.app.state.service_state.config.tts.enabled),
+        tts_max_characters=request.app.state.service_state.config.tts.max_characters,
+        tts_text=text,
+        tts_error=error,
+        tts_result=(payload or {}).get("synthesis"),
+        tts_audio_url=audio_url,
+        tts_artifact_path=artifact_path,
+    )
+    return values
+
+
+def _tts_response(
+    request: Request,
+    *,
+    text: str = "",
+    error: str | None = None,
+    payload: dict[str, Any] | None = None,
+    audio_url: str | None = None,
+    artifact_path: str | None = None,
+    status_code: int = 200,
+):
+    """Render the synthesis page, or its result region alone for an HTMX form."""
+    context = _tts_context(
+        request,
+        text=text,
+        error=error,
+        payload=payload,
+        audio_url=audio_url,
+        artifact_path=artifact_path,
+    )
+    name = "partials/tts_result.html" if request.headers.get("HX-Request") else "tts.html"
+    return templates.TemplateResponse(
+        request=request, name=name, context=context, status_code=status_code
+    )
+
+
+@router.get("/ui/tts", response_class=HTMLResponse, include_in_schema=False)
+def tts_ui(request: Request):
+    """Standalone synthesis page: text in, labelled synthetic audio out."""
+    return _tts_response(request)
+
+
+@router.post("/ui/tts", response_class=HTMLResponse, include_in_schema=False)
+async def synthesize_ui(request: Request, text: Annotated[str, Form()] = ""):
+    state = request.app.state.service_state
+    if not state.config.tts.enabled:
+        return _tts_response(
+            request, text=text, error=_msg(request, "tts.error.disabled"), status_code=503
+        )
+    try:
+        payload = await run_in_threadpool(
+            run_inference,
+            state,
+            request.app.state.job_manager,
+            InferenceRequest(operation="synthesize", path="", text=text),
+        )
+    except SynthesisBusyError as exc:
+        return _tts_response(request, text=text, error=str(exc), status_code=409)
+    except ModelUnavailableError as exc:
+        return _tts_response(request, text=text, error=str(exc), status_code=503)
+    except SpeakerRecognitionError as exc:
+        return _tts_response(request, text=text, error=str(exc), status_code=422)
+    audio_file = state.config.tts.output_directory / payload["artifacts"]["audioPath"]
+    payload = with_playback(request.app.state.playback, payload, audio_file)
+    return _tts_response(
+        request,
+        text=text,
+        payload=payload,
+        audio_url=f"/v1/playback/{payload['playbackToken']}",
+        artifact_path=payload["artifacts"]["audioPath"],
+    )
+
+
 @router.get("/ui/jobs", response_class=HTMLResponse, include_in_schema=False)
 def jobs_ui(request: Request):
     store = request.app.state.job_store
     jobs = store.list(30)
     job_id = request.query_params.get("job", "").strip()
-    selected_job = store.get(job_id) if job_id else request.app.state.job_manager.snapshot()
+    selected_job = (
+        _annotate_card_actions(store.get(job_id) or request.app.state.job_manager.get(job_id))
+        if job_id
+        else request.app.state.job_manager.snapshot()
+    )
+    # The jobs screen lists every active job, so it is the one region without
+    # a kind filter; the selected job (or the live snapshot) leads the list.
+    display_jobs = _region_jobs(request, None, primary=selected_job)
     return _render(
         request,
         "jobs.html",
@@ -1807,7 +2479,7 @@ def jobs_ui(request: Request):
             "active_page": "jobs",
             "jobs": jobs,
             "selected_job": selected_job,
-            "job": selected_job,
+            "display_jobs": display_jobs,
             "notice": _msg(request, "notice.job_started")
             if request.query_params.get("notice") == "queued"
             else "",
@@ -1823,31 +2495,214 @@ def catalog_ui(request: Request):
     return _catalog_page(request, speakers_only=_query_flag(request, "speakersOnly"))
 
 
+def _speaker_detail_page(request: Request, speaker_id: str) -> Any:
+    """Render one enrolled speaker's provenance.
+
+    The catalog's inline card answers "which references does this speaker hold".
+    This page answers the rest: which recordings those references came from, the
+    settings the run applied, and which recordings the run rejected. The two are
+    separate surfaces because the catalog is a scan of the whole catalog and this
+    is a single speaker's record.
+
+    Everything here is a database read; the only filesystem touch is resolving
+    whether a reference's recorded path still sits inside its registered source,
+    which decides whether the path is a link or plain text.
+    """
+    state = request.app.state.service_state
+    speaker_id = speaker_id.strip()
+    try:
+        with state.lease() as runtime:
+            repository = runtime.repository
+            try:
+                record = repository.speaker_record(speaker_id)
+            except SpeakerNotFoundError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+            model_key = runtime.embedder.model_key
+            raw_references = repository.list_references(model_key, speaker_id, active_only=False)
+            references = [serialize_reference(item) for item in raw_references]
+            speaker_profiles = [
+                profile
+                for profile in repository.list_profiles(model_key)
+                if profile.speaker_id == speaker_id
+            ]
+            profiles = [serialize_profile(profile, model_key) for profile in speaker_profiles]
+            # A centroid-mode speaker keeps no reference rows, so its settings live
+            # on the profile instead; both are read here so the page can show
+            # whichever the speaker actually has. The settings come from the raw
+            # record — the serialized payload serves the page's tables and the
+            # v1 JSON, and does not carry the stored extraction config.
+            newest_reference = max(raw_references, key=lambda item: item.internal_id, default=None)
+            newest_reference_config = (
+                newest_reference.extraction_config if newest_reference is not None else None
+            )
+            active_profile = next(
+                (profile for profile in speaker_profiles if profile.model_key == model_key),
+                speaker_profiles[0] if speaker_profiles else None,
+            )
+            stored_profile_config = (
+                active_profile.extraction_config if active_profile is not None else None
+            )
+            runs = []
+            for run in repository.list_runs_for_speaker(speaker_id):
+                outcome = repository.list_run_outcome(run.id, speaker_id)
+                runs.append(
+                    {
+                        "createdAt": run.created_at,
+                        "sourceKind": run.source_kind,
+                        "dataSourceName": run.data_source_name,
+                        "modelKey": run.model_key,
+                        "settings": run.settings,
+                        "status": outcome.status if outcome else "",
+                        "isNew": bool(outcome and outcome.is_new),
+                        "fileCount": outcome.file_count if outcome else 0,
+                        "speechDurationSeconds": (
+                            outcome.speech_duration_seconds if outcome else None
+                        ),
+                    }
+                )
+            skipped = [
+                {
+                    "sourceName": warning.source_name,
+                    "reason": warning.reason,
+                    "createdAt": warning.created_at,
+                }
+                for warning in repository.list_run_warnings(speaker_id)
+            ]
+            current_config = extract_extraction_config(runtime.config)
+            current_fingerprint = compute_fingerprint(current_config)
+            # Held beyond the lease: the retained-audio probe and the source-root
+            # lookup below only read configuration and the filesystem, neither of
+            # which needs the runtime held open.
+            config = runtime.config
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    # The settings the speaker actually holds: its newest reference's, or — for a
+    # centroid-mode speaker that keeps no references — its profile's.
+    stored_config = newest_reference_config
+    if stored_config is None and stored_profile_config is not None:
+        stored_config = stored_profile_config
+    diff = extraction_config_diff(stored_config, current_config)
+    settings = {
+        "stored": stored_config,
+        "currentFingerprint": current_fingerprint,
+        "diff": diff,
+        "mismatch": any(not item["matches"] for item in diff),
+    }
+    known_sources = _registered_source_roots(request, config, references)
+    for reference in references:
+        reference["pathState"] = _reference_path_state(reference, known_sources)
+    playback = _reference_playback_links(references, known_sources)
+    return _render(
+        request,
+        "speaker.html",
+        context={
+            # Reached from the catalog and from the enroll screen, so the panel
+            # marks catalog as the entry the operator came through.
+            "active_page": "catalog",
+            "speaker": {
+                "speakerId": record["external_id"],
+                "displayName": record["display_name"] or record["external_id"],
+                "speakerType": record["speaker_type"],
+                "active": bool(record["active"]),
+                "createdAt": record["created_at"],
+            },
+            "active_model_key": model_key,
+            "profiles": profiles,
+            "references": references,
+            "runs": runs,
+            "skipped": skipped,
+            "settings": settings,
+            "reference_playback": playback,
+            "notice": _msg(request, "notice.speaker_restored")
+            if request.query_params.get("notice") == "restored"
+            else "",
+        },
+    )
+
+
+def _reference_path_state(reference: dict[str, Any], roots: dict[str, str]) -> str:
+    """Whether a reference's recorded path is still navigable: RESOLVED, MISSING,
+    SOURCE_GONE or ABSENT.
+
+    The path is a snapshot taken at enrolment, so the source may since have been
+    removed and the file may have moved. Resolving it once here keeps the
+    template a renderer and keeps the filesystem probe out of it.
+    """
+    relative = reference.get("sourceRelativePath")
+    if not relative:
+        return "ABSENT"
+    root = roots.get(str(reference.get("dataSourceId") or ""))
+    if not root:
+        return "SOURCE_GONE"
+    try:
+        target = (Path(root) / relative).resolve()
+        resolved_root = Path(root).resolve()
+    except OSError:
+        return "MISSING"
+    if not target.is_relative_to(resolved_root) or not target.is_file():
+        return "MISSING"
+    return "RESOLVED"
+
+
+def _registered_source_roots(
+    request: Request, config: Any, references: list[dict[str, Any]]
+) -> dict[str, str]:
+    """Registered source id to root path, for the references that name one.
+
+    A recorded path is only offered as a link when its source is still
+    registered *and* the file is still there: the path is a snapshot taken at
+    enrolment, so the tree may have moved or been deleted since. A dead link
+    would send an operator to a 404 for a file they can no longer judge.
+    """
+    wanted = {
+        str(reference["dataSourceId"]) for reference in references if reference.get("dataSourceId")
+    }
+    if not wanted:
+        return {}
+    try:
+        sources = available_data_sources(request.app.state.data_sources, config)
+    except (TypeError, ValueError, KeyError, OSError):
+        return {}
+    return {
+        str(source["id"]): str(source["path"])
+        for source in sources
+        if str(source.get("id")) in wanted
+    }
+
+
+@router.get("/ui/speakers/{speaker_id}", response_class=HTMLResponse, include_in_schema=False)
+def speaker_detail_ui(request: Request, speaker_id: str):
+    return _speaker_detail_page(request, speaker_id)
+
+
 @router.get("/ui/admin/settings", response_class=HTMLResponse, include_in_schema=False)
 def admin_settings_ui(request: Request):
-    return _admin_page(request, "settings")
+    return _settings_page(request)
 
 
 @router.get("/ui/admin/settings/advanced", response_class=HTMLResponse, include_in_schema=False)
 def admin_advanced_settings_ui(request: Request):
-    return _advanced_settings_page(request)
+    """The advanced tab is gone: the whole schema now lives on the settings page.
+
+    Kept as a redirect so bookmarks, the CHANGELOG and any saved `.gui-local.json`
+    era link keep working, the same treatment the retired `?tab=` links get.
+    """
+    needle = request.query_params.get("filter", "").strip()
+    target = f"/ui/admin/settings?filter={quote(needle)}" if needle else "/ui/admin/settings"
+    return RedirectResponse(target, status_code=307)
 
 
 @router.get("/ui/admin/benchmarks", response_class=HTMLResponse, include_in_schema=False)
 def admin_benchmarks_ui(request: Request):
-    return _admin_page(request, "benchmarks")
+    return _admin_page(request, "benchmarks", prefill=_job_prefill(request, "benchmark"))
 
 
 @router.get("/ui/admin/benchmarks/{run_id}", response_class=HTMLResponse, include_in_schema=False)
 def admin_benchmark_detail_ui(request: Request, run_id: str):
-    if (
-        load_benchmark_run(
-            request.app.state.service_state.config.benchmark.history_directory, run_id
-        )
-        is None
-    ):
-        raise HTTPException(status_code=404, detail="Benchmark run was not found")
-    return RedirectResponse(f"/ui/admin/benchmarks?{urlencode({'run': run_id})}", status_code=307)
+    return _benchmark_detail_page(request, run_id)
 
 
 @router.get("/ui/admin/system", response_class=HTMLResponse, include_in_schema=False)
@@ -1879,7 +2734,6 @@ def browse_sources_partial(
             request,
             "partials/source_browser.html",
             {
-                "request": request,
                 "source_type": source_type,
                 "current_path": None,
                 "parent_path": None,
@@ -1905,7 +2759,6 @@ def browse_sources_partial(
             request,
             "partials/source_browser.html",
             {
-                "request": request,
                 "source_type": source_type,
                 "current_path": str(path),
                 "parent_path": None,
@@ -1923,7 +2776,6 @@ def browse_sources_partial(
         request,
         "partials/source_browser.html",
         {
-            "request": request,
             "source_type": source_type,
             "current_path": str(target),
             "parent_path": parent,
@@ -1935,14 +2787,11 @@ def browse_sources_partial(
 @router.get("/ui/partials/sources/{source_id}/inventory", include_in_schema=False)
 def source_inventory_partial(request: Request, source_id: str):
     state = request.app.state.service_state
-    sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = next((item for item in sources if item.get("id") == source_id), None)
+    source = _find_source(request, source_id)
     if source is None:
         raise HTTPException(status_code=404, detail="Data source was not found")
     try:
         if source_id == "active-database":
-            from sa_app.data_sources import database_inventory
-
             items = database_inventory(state.config.paths.database.expanduser())
         elif source.get("managed", True):
             ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
@@ -1954,7 +2803,7 @@ def source_inventory_partial(request: Request, source_id: str):
     return _partial(
         request,
         "partials/source_inventory.html",
-        {"request": request, "source": source, "items": items},
+        {"items": items},
     )
 
 
@@ -2126,7 +2975,30 @@ def restore_catalog_speaker(request: Request, speaker_id: str):
             runtime.enrollment.rebuild_search_index()
     except SpeakerNotFoundError as exc:
         return _catalog_page(request, error=str(exc), status_code=404)
+    # The speaker detail page offers the same action, and returning an operator to
+    # the catalog after they read one record would throw away where they were.
+    if _query_flag(request, "from"):
+        return RedirectResponse(
+            f"/ui/speakers/{quote(speaker_id)}?notice=restored", status_code=303
+        )
     return RedirectResponse("/ui/catalog?includeInactive=1&notice=restored", status_code=303)
+
+
+@router.post("/ui/catalog/speakers/{speaker_id}/purge", include_in_schema=False)
+def purge_catalog_speaker(request: Request, speaker_id: str):
+    """Hard-delete a speaker and every stored trace of it (erasure workflow).
+
+    Offered only from a soft-deleted speaker's detail page, so the safe
+    sequence is delete → review → purge. The rows, run history and retained
+    reference audio are removed irreversibly; the catalog redirect reports
+    the erasure notice.
+    """
+    try:
+        with request.app.state.service_state.lease() as runtime:
+            runtime.enrollment.purge_speaker(speaker_id)
+    except SpeakerNotFoundError as exc:
+        return _catalog_page(request, error=str(exc), status_code=404)
+    return RedirectResponse("/ui/catalog?notice=purged", status_code=303)
 
 
 @router.post("/ui/catalog/speakers/bulk", include_in_schema=False)
@@ -2142,10 +3014,7 @@ async def bulk_catalog_speakers(request: Request):
         )
     try:
         with request.app.state.service_state.lease() as runtime:
-            known = {
-                str(row["external_id"])
-                for row in runtime.repository.list_speakers(include_inactive=True)
-            }
+            known = _known_speaker_ids(runtime)
             missing = [item for item in speaker_ids if item not in known]
             if missing:
                 return _catalog_page(
@@ -2161,56 +3030,103 @@ async def bulk_catalog_speakers(request: Request):
     return RedirectResponse(f"/ui/catalog?includeInactive=1&notice={notice}", status_code=303)
 
 
-def _reference_audio_folder(config: Any, speaker_id: str) -> Path:
-    """Where a speaker's retained enrolment audio lives.
+def _reference_playback_links(
+    references: list[dict[str, Any]], roots: dict[str, str]
+) -> list[dict[str, Any]]:
+    """Playable source links for a speaker's references, for listen-and-judge.
 
-    The layout is the enrolment service's: one folder per speaker, hashed so the
-    id cannot become a path, and one subfolder per embedding model.
+    A reference plays when it still names a registered source *and* its file is
+    still there — the recorded path is a snapshot from enrolment time. Each
+    entry carries the data-source audio URL and the reference's speech range
+    (seconds), so the control can seek the original file instead of playing a
+    copy of it. References without a resolvable path are left out, so the
+    template can say so rather than offering a dead control.
     """
-    digest = sha256(speaker_id.encode("utf-8")).hexdigest()[:24]
-    return config.paths.enrollment.expanduser().resolve() / digest
-
-
-def _retained_reference_audio(config: Any, speaker_ids: set[str]) -> dict[str, list[str]]:
-    """Retained recording file names per speaker, for the listen-and-judge control.
-
-    Only speakers whose folder actually holds audio appear, so the template can
-    say "not retained" rather than offering a player that cannot play.
-    """
-    found: dict[str, list[str]] = {}
-    for speaker_id in sorted(speaker_ids):
-        folder = _reference_audio_folder(config, speaker_id)
-        if not folder.is_dir():
+    links: list[dict[str, Any]] = []
+    for reference in references:
+        relative = reference.get("sourceRelativePath")
+        source_id = str(reference.get("dataSourceId") or "")
+        if not relative or not source_id:
             continue
-        names = sorted(
-            item.name
-            for item in folder.rglob("*")
-            if item.is_file() and item.suffix.lower() in AUDIO_SUFFIXES
+        root = roots.get(source_id)
+        if not root:
+            continue
+        try:
+            target = (Path(root) / relative).resolve()
+            resolved_root = Path(root).resolve()
+        except OSError:
+            continue
+        if not target.is_relative_to(resolved_root) or not target.is_file():
+            continue
+        segments = reference.get("speechSegments") or []
+        links.append(
+            {
+                "label": reference.get("sourceName") or relative,
+                "url": f"/v1/data-sources/{source_id}/audio?{urlencode({'path': relative})}",
+                "seek": float(segments[0][0]) if segments else 0.0,
+                "end": float(segments[-1][1]) if segments else None,
+            }
         )
-        if names:
-            found[speaker_id] = names
+    return links
+
+
+def _speaker_playback_links(
+    request: Request, config: Any, speaker_ids: set[str]
+) -> dict[str, list[dict[str, Any]]]:
+    """Playable source links per speaker, resolved live from the catalog.
+
+    Only speakers with at least one resolvable reference appear, so callers can
+    say "no linked recording" instead of rendering an empty player.
+    """
+    found: dict[str, list[dict[str, Any]]] = {}
+    wanted = {item.strip() for item in speaker_ids if item.strip() and item.strip() != "—"}
+    if not wanted:
+        return found
+    try:
+        with request.app.state.service_state.lease() as runtime:
+            model_key = runtime.embedder.model_key
+            references: list[dict[str, Any]] = []
+            for speaker_id in sorted(wanted):
+                references.extend(
+                    serialize_reference(item)
+                    for item in runtime.repository.list_references(model_key, speaker_id)
+                )
+    except Exception:  # noqa: BLE001 - a missing control must not fail the page
+        return found
+    roots = _registered_source_roots(request, config, references)
+    for speaker_id in sorted(wanted):
+        entries = _reference_playback_links(
+            [item for item in references if str(item.get("speakerId")) == speaker_id], roots
+        )
+        if entries:
+            found[speaker_id] = entries
     return found
 
 
-def _resolve_reference_audio(config: Any, speaker_id: str, filename: str) -> Path | None:
-    """Resolve one retained recording, or ``None`` when it is not one.
+@pass_context
+def _speaker_playback(context: Any, speaker_id: Any) -> list[dict[str, Any]]:
+    """Playable source links for a speaker, resolved at render time.
 
-    The file name is a single stored component, and the resolved path must stay
-    inside that speaker's own folder: a name may not reach another speaker's
-    audio or a parent directory.
+    Job results are stored once and rendered many times, so their playback
+    controls are resolved from the live catalog here rather than frozen into
+    the stored payload — a source registered after the job ran still plays.
     """
-    if not filename or "/" in filename or "\\" in filename or filename in {".", ".."}:
-        return None
-    folder = _reference_audio_folder(config, speaker_id)
-    if Path(filename).suffix.lower() not in AUDIO_SUFFIXES:
-        return None
-    matches = [item for item in folder.glob(f"*/{filename}") if item.is_file()]
-    if len(matches) != 1:
-        return None
-    resolved = matches[0].resolve()
-    if not resolved.is_relative_to(folder):
-        return None
-    return resolved
+    if not speaker_id:
+        return []
+    spk = str(speaker_id).strip()
+    if not spk or spk == "—":
+        return []
+    request = context.get("request")
+    if not request:
+        return []
+    try:
+        config = request.app.state.service_state.config
+        return _speaker_playback_links(request, config, {spk}).get(spk, [])
+    except Exception:  # noqa: BLE001 - a missing control must not fail the page
+        return []
+
+
+templates.env.filters["speaker_playback"] = _speaker_playback
 
 
 def _union_root(groups: dict[str, set[str]], speaker_id: str) -> str:
@@ -2220,6 +3136,30 @@ def _union_root(groups: dict[str, set[str]], speaker_id: str) -> str:
             return root
     groups[speaker_id] = {speaker_id}
     return speaker_id
+
+
+def _known_speaker_ids(runtime: Any) -> set[str]:
+    """Every speaker id in the catalog, including inactive ones.
+
+    Catalog mutations validate their target ids against this set so an
+    unknown or retired id fails fast instead of corrupting the profile store.
+    """
+    return {
+        str(row["external_id"]) for row in runtime.repository.list_speakers(include_inactive=True)
+    }
+
+
+def _reference_counts(runtime: Any) -> dict[str, int]:
+    """Reference counts keyed by speaker id for the current embedding model.
+
+    The tables and the merge decisions must count references the same way, so
+    both read the current model's profiles rather than the per-model totals
+    the speaker rows carry.
+    """
+    return {
+        profile.speaker_id: int(profile.reference_count)
+        for profile in runtime.repository.list_profiles(runtime.embedder.model_key)
+    }
 
 
 def _merge_selection_weights(runtime: Any) -> tuple[int, float, float]:
@@ -2235,36 +3175,6 @@ def _merge_selection_weights(runtime: Any) -> tuple[int, float, float]:
 def _merge_redirect() -> RedirectResponse:
     """Back to the duplicate report, which is where the merge was decided."""
     return RedirectResponse("/ui/catalog?duplicates=1&notice=merged", status_code=303)
-
-
-@router.get("/ui/catalog/speakers/{speaker_id}/reference-audio/{filename}")
-def catalog_reference_audio(request: Request, speaker_id: str, filename: str):
-    """Stream one retained enrolment recording for the catalog's listen control.
-
-    The speaker must still be in the catalog: a merge removes the row it absorbed,
-    and the orphaned audio left on disk is no longer that speaker's to play.
-    """
-    state = request.app.state.service_state
-    try:
-        with state.lease() as runtime:
-            known = {
-                str(row["external_id"])
-                for row in runtime.repository.list_speakers(include_inactive=True)
-            }
-    except Exception as exc:  # noqa: BLE001 - reported as a page-level failure
-        return HTMLResponse(str(exc), status_code=404)
-    if speaker_id not in known:
-        return HTMLResponse(
-            _msg(request, "error.unknown_speaker", names=speaker_id), status_code=404
-        )
-    resolved = _resolve_reference_audio(state.config, speaker_id, filename)
-    if resolved is None:
-        return HTMLResponse(_msg(request, "error.reference_audio_missing"), status_code=404)
-    return FileResponse(
-        resolved,
-        media_type=audio_media_type(resolved.suffix),
-        headers={"Accept-Ranges": "bytes"},
-    )
 
 
 @router.post("/ui/catalog/duplicates/merge-selected", include_in_schema=False)
@@ -2292,10 +3202,7 @@ async def merge_selected_duplicates(request: Request):
         )
     try:
         with state.lease() as runtime:
-            known = {
-                str(row["external_id"])
-                for row in runtime.repository.list_speakers(include_inactive=True)
-            }
+            known = _known_speaker_ids(runtime)
             missing = sorted(
                 {speaker for edge in edges for speaker in edge if speaker not in known}
             )
@@ -2305,10 +3212,7 @@ async def merge_selected_duplicates(request: Request):
                     error=_msg(request, "error.unknown_speaker", names=", ".join(missing)),
                     status_code=404,
                 )
-            reference_counts = {
-                profile.speaker_id: int(profile.reference_count)
-                for profile in runtime.repository.list_profiles(runtime.embedder.model_key)
-            }
+            reference_counts = _reference_counts(runtime)
             groups: dict[str, set[str]] = {}
             for first, second in edges:
                 root = _union_root(groups, first)
@@ -2397,80 +3301,26 @@ def delete_catalog_reference(request: Request, speaker_id: str, reference_id: in
             runtime.enrollment.remove_reference(speaker_id, reference_id)
     except (EnrollmentValidationError, SpeakerNotFoundError) as exc:
         return _catalog_page(request, error=str(exc), status_code=422)
-    return RedirectResponse(f"/ui/catalog?includeInactive=1&speaker={speaker_id}", status_code=303)
+    return RedirectResponse(
+        f"/ui/catalog?includeInactive=1&speaker={quote_plus(speaker_id)}", status_code=303
+    )
 
 
 @router.post("/ui/admin/settings", include_in_schema=False)
 async def apply_admin_settings(request: Request):
-    """Apply the runtime settings in place, without a full page reload when HTMX.
-
-    The settings region swaps back with the outcome notice and the values as they
-    are now; without JavaScript the redirect follows the PRG pattern.
-    """
-    form = await request.form()
-    hx_request = bool(request.headers.get("HX-Request"))
-    state = request.app.state.service_state
-
-    def fail(message: str, status_code: int = 422) -> Any:
-        if hx_request:
-            return _admin_settings_region(
-                request,
-                error=message,
-                values=_admin_settings_form_values(form),
-                status_code=status_code,
-            )
-        return _admin_page(request, "settings", error=message, status_code=status_code)
-
-    candidate = state.config.model_copy(deep=True)
-    try:
-        if "app_device" in form:
-            candidate.app.device = str(form.get("app_device", "auto"))
-        if "embedding_provider" in form:
-            candidate.embedding.provider = str(form.get("embedding_provider", "fake"))
-        if "embedding_model" in form:
-            candidate.embedding.model = str(form.get("embedding_model", "")).strip()
-        if "search_backend" in form:
-            candidate.search.backend = str(form.get("search_backend", "numpy"))
-        if "search_metric" in form:
-            candidate.search.metric = str(form.get("search_metric", "cosine"))
-        if "max_upload_bytes" in form:
-            candidate.api.max_upload_bytes = int(str(form.get("max_upload_bytes")))
-        if "allow_local_file_dialog" in form:
-            candidate.api.allow_local_file_dialog = str(
-                form.get("allow_local_file_dialog", "")
-            ).lower() in {"1", "true", "yes", "on"}
-        if "inference_executor" in form:
-            candidate.api.inference_executor = str(form.get("inference_executor", "subprocess"))
-        if "allowed_data_roots" in form:
-            roots = [
-                Path(line.strip()).expanduser()
-                for line in str(form.get("allowed_data_roots", "")).splitlines()
-                if line.strip()
-            ]
-            candidate.api.allowed_data_roots = roots or [Path("data")]
-        validated = ApplicationConfig.model_validate(candidate.model_dump(mode="json"))
-        # state.apply builds a whole new service tree (model reload); it must not
-        # run on the event loop or every request, health check and SSE stream
-        # stalls for the duration.
-        await run_in_threadpool(state.apply, validated)
-    except (TypeError, ValueError, ValidationError, OSError) as exc:
-        return fail(str(exc))
-    except Exception as exc:
-        return fail(str(exc), status_code=503)
-    if hx_request:
-        return _admin_settings_region(request, notice=_msg(request, "notice.runtime_applied"))
-    return RedirectResponse("/ui/admin/settings?notice=applied", status_code=303)
-
-
-@router.post("/ui/admin/settings/advanced", include_in_schema=False)
-async def apply_admin_advanced_settings(request: Request):
     """Validate, apply or save the whole configuration, as the button asked.
 
-    Validation always runs first and the typed values survive a rejection, so a
-    single wrong number in one section does not cost the rest of the form. Applying
-    rebuilds the service tree (models reload), which is why "validate" exists as a
-    separate action. With HTMX the region swaps back in place with the outcome
-    notice; without JavaScript the redirect follows the PRG pattern.
+    One endpoint serves both tiers, so an administrator can change a promoted key and a
+    grouped key in a single submission; the retired two-tab screen could not express
+    that, because only one tab's form was ever on the page.
+
+    Validation always runs first and the typed values survive a rejection, so a single
+    wrong number in one section does not cost the rest of the form. Applying rebuilds
+    the service tree (models reload), which is why "validate" exists as a separate
+    action; validate reports how many keys would change, so the administrator can size
+    the edit before choosing to trigger the rebuild the notice warns about. With HTMX
+    the region swaps back in place with the outcome notice; without JavaScript the
+    redirect follows the PRG pattern.
     """
     form = await request.form()
     state = request.app.state.service_state
@@ -2479,12 +3329,8 @@ async def apply_admin_advanced_settings(request: Request):
 
     def fail(message: str, *, status_code: int = 422, values: dict[str, Any] | None = None) -> Any:
         if hx_request:
-            return _admin_advanced_region(
-                request, error=message, values=values, status_code=status_code
-            )
-        return _advanced_settings_page(
-            request, error=message, values=values, status_code=status_code
-        )
+            return _settings_region(request, error=message, values=values, status_code=status_code)
+        return _settings_page(request, error=message, values=values, status_code=status_code)
 
     if action not in _ADVANCED_ACTIONS:
         return fail(_msg(request, "error.unknown_settings_action"))
@@ -2496,22 +3342,35 @@ async def apply_admin_advanced_settings(request: Request):
         candidate = ApplicationConfig.model_validate(merged)
     except ValidationError as exc:
         return fail(_config_error(exc), values=merged)
+    changed = _config_diff_count(candidate, state.config)
     if action != "validate":
         try:
-            # Same as the basic settings form: apply rebuilds the service tree
-            # and must run off the event loop.
+            # state.apply builds a whole new service tree (model reload); it must not
+            # run on the event loop or every request, health check and SSE stream
+            # stalls for the duration.
             await run_in_threadpool(state.apply, candidate)
+            request.app.state.job_manager.set_limits(
+                max_shared_jobs=candidate.api.max_concurrent_jobs,
+                max_writer_jobs=candidate.api.max_writer_jobs,
+            )
             if action == "save":
                 save_local_config(candidate)
         except Exception as exc:
             return fail(_config_error(exc), status_code=503, values=merged)
+    notice = _msg(request, f"notice.{_ADVANCED_ACTIONS[action]}", changed=changed)
     if hx_request:
-        return _admin_advanced_region(
-            request, notice=_msg(request, f"notice.{_ADVANCED_ACTIONS[action]}")
-        )
-    return RedirectResponse(
-        f"/ui/admin/settings/advanced?notice={_ADVANCED_ACTIONS[action]}", status_code=303
-    )
+        return _settings_region(request, notice=notice)
+    redirect = f"/ui/admin/settings?notice={_ADVANCED_ACTIONS[action]}&changed={changed}"
+    needle = request.query_params.get("filter", "").strip()
+    if needle:
+        redirect = f"{redirect}&filter={quote(needle)}"
+    return RedirectResponse(redirect, status_code=303)
+
+
+@router.post("/ui/admin/settings/advanced", include_in_schema=False)
+async def apply_admin_advanced_settings(request: Request):
+    """The retired advanced tab: the same handler as the page it merged into."""
+    return await apply_admin_settings(request)
 
 
 _BENCHMARK_JOB_REGION = "benchmark-job-region"
@@ -2520,6 +3379,7 @@ _BENCHMARK_JOB_REGION = "benchmark-job-region"
 def _run_ui_benchmark(app: Any, dataset_path: str, options: dict[str, Any], handle: Any) -> None:
     """Run one dashboard benchmark after the response and finish its job."""
 
+    handle.claim_ownership()
     state = app.state.service_state
     manager = app.state.job_manager
     try:
@@ -2550,7 +3410,7 @@ def _run_ui_benchmark(app: Any, dataset_path: str, options: dict[str, Any], hand
     except Exception as exc:  # background failures are reported by JobHandle
         handle.fail(str(exc))
     finally:
-        manager.finish()
+        manager.finish(handle.job_id)
 
 
 @router.post("/ui/admin/benchmarks/run", response_class=HTMLResponse, include_in_schema=False)
@@ -2587,11 +3447,16 @@ async def start_benchmark_ui(request: Request, background_tasks: BackgroundTasks
             ("min_duration_seconds", "minDurationSeconds"),
             ("max_duration_seconds", "maxDurationSeconds"),
             ("min_size_bytes", "minSizeBytes"),
-            ("samples_per_speaker", "samplesPerSpeaker"),
         ):
             value = str(form.get(field, "")).strip()
             if value:
                 scope[key] = value
+        limit_kind = str(form.get("limit_kind", "per_speaker")).strip()
+        if limit_kind:
+            scope["limitKind"] = limit_kind
+        limit_value = str(form.get("limit_value", "")).strip()
+        if limit_value:
+            scope["limitValue"] = limit_value
         strategy = str(form.get("sample_strategy", "alphabetical")).strip()
         if strategy:
             scope["strategy"] = strategy
@@ -2600,23 +3465,21 @@ async def start_benchmark_ui(request: Request, background_tasks: BackgroundTasks
         except (TypeError, ValueError) as exc:
             return fail(str(exc), 422)
         options["scope"] = scope
+    config = BenchmarkJobConfig(dataset_path=dataset_path, options=options)
     try:
-        handle = _queue_ui_job(
-            request,
-            kind="benchmark",
-            total=0,
-            current="Yapılandırma hazırlanıyor…",
-            phase="benchmark",
-            controllable=True,
-        )
+        handle = _launch_benchmark(request, background_tasks, config)
     except JobBusyError:
         return fail(_busy_message(request), 409)
-    background_tasks.add_task(_run_ui_benchmark, request.app, dataset_path, options, handle)
     if hx_request:
+        primary_snap = handle.snapshot()
         return _partial(
             request,
             "partials/job_region.html",
-            {"region_id": _BENCHMARK_JOB_REGION, "job": handle.snapshot()},
+            {
+                "region_id": _BENCHMARK_JOB_REGION,
+                "job": primary_snap,
+                "region_jobs": _region_jobs(request, "benchmark", primary_snap),
+            },
         )
     return RedirectResponse(
         f"/ui/admin/benchmarks?job={handle.job_id}&notice=benchmark_queued",
@@ -2667,7 +3530,11 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
             return _partial(
                 request,
                 "partials/job_region.html",
-                {"region_id": _ENROLL_JOB_REGION, "region_error": message},
+                {
+                    "region_id": _ENROLL_JOB_REGION,
+                    "region_error": message,
+                    "region_jobs": _region_jobs(request, "enroll"),
+                },
                 status_code=status_code,
             )
         return _enroll_page(request, source_id=source_id, error=message, status_code=status_code)
@@ -2675,10 +3542,8 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
     if not source_id:
         return fail(_msg(request, "error.pick_a_source"))
 
-    state = request.app.state.service_state
-    sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = next((item for item in sources if str(item.get("id")) == source_id), None)
-    if source is None or not source.get("managed", True) or not source.get("enabled", True):
+    source = _find_source(request, source_id, require_managed=True, require_enabled=True)
+    if source is None:
         return fail(_msg(request, "error.enroll_unsupported"))
     try:
         # The inventory walks the whole source tree and probes audio headers;
@@ -2721,25 +3586,30 @@ async def start_enrollment_ui(request: Request, background_tasks: BackgroundTask
     except (TypeError, ValueError, KeyError, OSError, sqlite3.DatabaseError) as exc:
         return fail(str(exc))
 
+    config = EnrollJobConfig(
+        source_id=source_id,
+        selection=selection,
+        speaker_ids=requested_ids,
+        limit=limit,
+        fixed_channel_index=payload["fixedChannelIndex"],
+        gsm_mode=gsm_mode,
+    )
     try:
-        handle = _queue_ui_job(
-            request,
-            kind="enroll",
-            total=total,
-            current="Envanter taranıyor…",
-            phase="enroll",
-            controllable=True,
-        )
+        handle = _launch_enroll(request, background_tasks, config, total=total)
     except JobBusyError:
         return fail(_busy_message(request), 409)
-    background_tasks.add_task(_run_ui_enrollment, request.app, source_id, payload, handle)
     if hx_request:
         # The card lands in the result region under the form and streams itself
         # to a terminal result there, so the screen stays put.
+        primary_snap = handle.snapshot()
         return _partial(
             request,
             "partials/job_region.html",
-            {"region_id": _ENROLL_JOB_REGION, "job": handle.snapshot()},
+            {
+                "region_id": _ENROLL_JOB_REGION,
+                "job": primary_snap,
+                "region_jobs": _region_jobs(request, "enroll", primary_snap),
+            },
         )
     # No JavaScript: fall back to the redirect, but to this page rather than
     # /ui/jobs. The job card renders inline here too, under the form that
@@ -2761,21 +3631,14 @@ async def save_enrollment_filters_ui(request: Request):
     form = await request.form()
     source_id = str(form.get("source_id", "")).strip()
     hx_request = bool(request.headers.get("HX-Request"))
-    state = request.app.state.service_state
-    sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = next((item for item in sources if str(item.get("id")) == source_id), None)
+    source = _find_source(request, source_id, require_managed=True, require_enabled=True)
 
     def fail(message: str) -> Any:
         if hx_request:
             return _enroll_filters_region(request, source_id, error=message, status_code=422)
         return _enroll_page(request, source_id=source_id, error=message, status_code=422)
 
-    if (
-        source is None
-        or source.get("sourceType") != "folder"
-        or not source.get("managed", True)
-        or not source.get("enabled", True)
-    ):
+    if source is None or source.get("sourceType") != "folder":
         return fail(_msg(request, "error.enroll_unsupported"))
     if str(form.get("reset", "")).strip() == "1":
         request.app.state.data_sources.set_record_filters(source_id, None)
@@ -2800,7 +3663,9 @@ async def save_enrollment_filters_ui(request: Request):
         return _enroll_filters_region(
             request, source_id, notice=_msg(request, "notice.filters_saved")
         )
-    return RedirectResponse(f"/ui/enroll?source={source_id}&notice=filters_saved", status_code=303)
+    return RedirectResponse(
+        f"/ui/enroll?source={quote_plus(source_id)}&notice=filters_saved", status_code=303
+    )
 
 
 @router.post("/ui/partials/enroll/filter-preview", include_in_schema=False)
@@ -2815,14 +3680,8 @@ async def enroll_filter_preview_partial(request: Request):
     source_id = str(form.get("source_id", "")).strip()
     state = request.app.state.service_state
     config = state.config
-    sources = available_data_sources(request.app.state.data_sources, config)
-    source = next((item for item in sources if str(item.get("id")) == source_id), None)
-    if (
-        source is None
-        or source.get("sourceType") != "folder"
-        or not source.get("managed", True)
-        or not source.get("enabled", True)
-    ):
+    source = _find_source(request, source_id, require_managed=True, require_enabled=True)
+    if source is None or source.get("sourceType") != "folder":
         return _partial(
             request,
             "partials/enroll_filter_preview.html",
@@ -2864,6 +3723,206 @@ async def enroll_filter_preview_partial(request: Request):
     )
 
 
+#: Pages an import form can be submitted from, and where each returns. Keeping the
+#: allowlist here means the hidden ``return_to`` field is advisory: an unrecognised
+#: value falls back to the analyse screen rather than letting a POST pick an
+#: arbitrary render target.
+_IMPORT_RETURN_TARGETS = frozenset({"analyze", "sources", "enroll"})
+
+
+def _import_return_to(value: Any) -> str:
+    """Normalise a form's ``return_to`` onto a known page, defaulting to analyse."""
+    text = str(value or "").strip()
+    return text if text in _IMPORT_RETURN_TARGETS else "analyze"
+
+
+def _import_item(form: Any) -> str | None:
+    """The validated speaker subfolder a form names, or ``None`` for a flat import.
+
+    The enrol screen requires one (its import panel sends a ``speaker`` field) so the
+    staged file becomes a speaker folder enrolment can read; the analyse and sources
+    panels omit it and keep the flat, root-level import.
+    """
+    speaker = str(form.get("speaker", "")).strip()
+    return import_item_name(speaker) if speaker else None
+
+
+def _import_redirect(
+    request: Request,
+    source_id: str,
+    relative_path: str,
+    *,
+    notice: str = "",
+    return_to: str = "analyze",
+) -> RedirectResponse:
+    """Send the operator back to where they imported from.
+
+    An import is *staged*, never analysed here: on the analyse screen the same form
+    launches the run, which keeps one code path into a job so the operation/metric/
+    speaker controls stay meaningful. From the sources screen the outcome is the
+    source list itself, so the file shows up as an added item there instead of
+    yanking the operator to a different screen. The enrol screen lands on the
+    imports source with the new speaker folder ready to enrol, so it carries only
+    the source (enrolment has no single-file control to preselect).
+    """
+    if return_to == "sources":
+        query = {"notice": notice or "imported"}
+        return RedirectResponse(f"/ui/sources?{urlencode(query)}", status_code=303)
+    if return_to == "enroll":
+        query = {"source": source_id}
+        if notice:
+            query["notice"] = notice
+        return RedirectResponse(f"/ui/enroll?{urlencode(query)}", status_code=303)
+    query = {"source": source_id, "file": relative_path}
+    if notice:
+        query["notice"] = notice
+    return RedirectResponse(f"/ui/analyze?{urlencode(query)}", status_code=303)
+
+
+def _import_reject(
+    request: Request, message: str, *, status_code: int = 422, return_to: str = "analyze"
+) -> HTMLResponse:
+    """Render an import failure on the screen the form was submitted from.
+
+    Re-rendering the whole page (rather than swapping a region) is the no-JS-correct
+    choice: the file that failed to import has no region of its own to swap into.
+    """
+    if return_to == "sources":
+        return _sources_page(request, error=message, status_code=status_code)
+    if return_to == "enroll":
+        return _enroll_page(request, error=message, status_code=status_code)
+    return _analyze_page(request, error=message, status_code=status_code)
+
+
+def _import_guard(
+    request: Request, *, return_to: str = "analyze"
+) -> tuple[Any, Path] | HTMLResponse:
+    """Resolve the runtime and staging root, or render the refusal.
+
+    ``paths.imports`` is checked against the data-root allowlist for the same reason
+    the analyse screen checks it: an import staged outside the allowlist would be
+    created and then refused by every run that tried to read it.
+    """
+    state = request.app.state.service_state
+    config = state.config
+    if not config.api.import_enabled:
+        return _import_reject(
+            request, _msg(request, "error.import_disabled"), status_code=409, return_to=return_to
+        )
+    root = Path(config.paths.imports)
+    if config.api.import_requires_allowed_root:
+        try:
+            ensure_allowed_data_path(root, config.api.allowed_data_roots)
+        except ValueError as exc:
+            return _import_reject(request, str(exc), status_code=422, return_to=return_to)
+    return state, root
+
+
+@router.post("/ui/imports/upload", response_class=HTMLResponse, include_in_schema=False)
+async def import_upload_ui(request: Request):
+    form = await request.form()
+    return_to = _import_return_to(form.get("return_to"))
+    # A multipart field arrives as an UploadFile; anything else (a plain-text part, or
+    # a string when the body was not multipart) is not a file at all.
+    upload = form.get("audio")
+    guard = _import_guard(request, return_to=return_to)
+    if isinstance(guard, HTMLResponse):
+        return guard
+    state, root = guard
+    # Starlette's UploadFile, not FastAPI's: the parser produces the Starlette base
+    # and FastAPI's is a subclass of it, so the narrower isinstance would never match.
+    if not isinstance(upload, StarletteUploadFile) or not upload.filename:
+        return _import_reject(request, _msg(request, "error.import_no_file"), return_to=return_to)
+    payload = await upload.read(state.config.api.max_upload_bytes + 1)
+    if len(payload) > state.config.api.max_upload_bytes:
+        return _import_reject(
+            request, _msg(request, "error.import_too_large"), status_code=413, return_to=return_to
+        )
+    try:
+        item = _import_item(form)
+    except ImportRejectedError as exc:
+        return _import_reject(request, str(exc), return_to=return_to)
+    if return_to == "enroll" and item is None:
+        return _import_reject(
+            request, _msg(request, "error.import_no_speaker"), return_to=return_to
+        )
+    try:
+        # The upload may be an unreadable container, and transcoding is blocking I/O:
+        # keep it off the event loop.
+        imported = await run_in_threadpool(
+            stage_upload,
+            request.app.state.data_sources,
+            root,
+            payload,
+            filename=upload.filename,
+            transcoder=create_transcoder(state.config.audio.transcoder),
+            item=item,
+        )
+    except ImportRejectedError as exc:
+        return _import_reject(request, str(exc), return_to=return_to)
+    except (ModelUnavailableError, InvalidAudioError, ValueError) as exc:
+        return _import_reject(request, str(exc), status_code=422, return_to=return_to)
+    return _import_redirect(
+        request,
+        imported.source_id,
+        imported.relative_path,
+        notice="imported",
+        return_to=return_to,
+    )
+
+
+@router.post("/ui/imports/url", response_class=HTMLResponse, include_in_schema=False)
+async def import_url_ui(request: Request):
+    form = await request.form()
+    url = str(form.get("url", "")).strip()
+    return_to = _import_return_to(form.get("return_to"))
+    guard = _import_guard(request, return_to=return_to)
+    if isinstance(guard, HTMLResponse):
+        return guard
+    state, root = guard
+    if not state.config.api.import_url_enabled:
+        return _import_reject(
+            request,
+            _msg(request, "error.import_url_disabled"),
+            status_code=403,
+            return_to=return_to,
+        )
+    if not url:
+        return _import_reject(request, _msg(request, "error.import_no_url"), return_to=return_to)
+    try:
+        item = _import_item(form)
+    except ImportRejectedError as exc:
+        return _import_reject(request, str(exc), return_to=return_to)
+    if return_to == "enroll" and item is None:
+        return _import_reject(
+            request, _msg(request, "error.import_no_speaker"), return_to=return_to
+        )
+    try:
+        imported = await run_in_threadpool(
+            fetch_url,
+            request.app.state.data_sources,
+            root,
+            url,
+            transcoder=create_transcoder(state.config.audio.transcoder),
+            audio=state.config.audio,
+            max_bytes=state.config.api.max_upload_bytes,
+            timeout_seconds=state.config.api.import_url_timeout_seconds,
+            max_duration_seconds=state.config.api.import_url_max_duration_seconds,
+            item=item,
+        )
+    except (ImportRejectedError, DownloadRejectedError, ValueError) as exc:
+        return _import_reject(request, str(exc), return_to=return_to)
+    except (ModelUnavailableError, InvalidAudioError) as exc:
+        return _import_reject(request, str(exc), status_code=422, return_to=return_to)
+    return _import_redirect(
+        request,
+        imported.source_id,
+        imported.relative_path,
+        notice="imported",
+        return_to=return_to,
+    )
+
+
 @router.post("/ui/analyze", response_class=HTMLResponse, include_in_schema=False)
 async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks):
     form = await request.form()
@@ -2892,7 +3951,11 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
             return _partial(
                 request,
                 "partials/job_region.html",
-                {"region_id": _ANALYSIS_JOB_REGION, "region_error": message},
+                {
+                    "region_id": _ANALYSIS_JOB_REGION,
+                    "region_error": message,
+                    "region_jobs": _region_jobs(request, "analyze"),
+                },
                 status_code=status_code,
             )
         return _analyze_page(request, source_id=source_id, error=message, status_code=status_code)
@@ -2900,9 +3963,8 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
     if not source_id or not relative_path:
         return fail(_msg(request, "error.pick_source_and_file"), 422)
     state = request.app.state.service_state
-    sources = available_data_sources(request.app.state.data_sources, state.config)
-    source = next((item for item in sources if str(item.get("id")) == source_id), None)
-    if source is None or not source.get("managed", True) or not source.get("enabled", True):
+    source = _find_source(request, source_id, require_managed=True, require_enabled=True)
+    if source is None:
         return fail(_msg(request, "error.analyze_unsupported"), 422)
     if operation not in ANALYSIS_OPERATIONS:
         return fail("Desteklenmeyen analiz işlemi.", 422)
@@ -2918,37 +3980,31 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
         request.app.state.data_sources.resolve_audio(source_id, relative_path)
     except (KeyError, OSError, ValueError) as exc:
         return fail(str(exc), 422)
+    config = AnalyzeJobConfig(
+        source_id=source_id,
+        relative_path=relative_path,
+        operation=operation,
+        metric=metric,
+        speaker_id=speaker_id,
+    )
     try:
-        handle = _queue_ui_job(
-            request,
-            kind="analyze",
-            total=1,
-            current="Ses dosyası hazırlanıyor…",
-            phase="analyze",
-            controllable=False,
-        )
+        handle = _launch_analysis(request, background_tasks, config)
     except JobBusyError:
         return fail(_busy_message(request), 409)
-    payload = {
-        "operation": operation,
-        "metric": metric,
-        "speakerId": speaker_id,
-    }
-    background_tasks.add_task(
-        _run_ui_analysis,
-        request.app,
-        source_id,
-        relative_path,
-        payload,
-        handle,
-    )
+    except JobLimitError:
+        return fail(_limit_message(request), 429)
     if hx_request:
         # The card lands in the result region under the form and streams itself
         # to a terminal result there, so the screen stays put.
+        primary_snap = handle.snapshot()
         return _partial(
             request,
             "partials/job_region.html",
-            {"region_id": _ANALYSIS_JOB_REGION, "job": handle.snapshot()},
+            {
+                "region_id": _ANALYSIS_JOB_REGION,
+                "job": primary_snap,
+                "region_jobs": _region_jobs(request, "analyze", primary_snap),
+            },
         )
     # No JavaScript: fall back to the redirect, but to this page rather than
     # /ui/jobs. The job card renders inline here too, and `operation` keeps the
@@ -2957,6 +4013,14 @@ async def start_analysis_ui(request: Request, background_tasks: BackgroundTasks)
         f"/ui/analyze?source={source_id}&operation={operation}&job={handle.job_id}&notice=queued",
         status_code=303,
     )
+
+
+def _sanitize_csv_cell(value: Any) -> Any:
+    if isinstance(value, str):
+        stripped = value.lstrip()
+        if stripped and stripped[0] in {"=", "+", "-", "@", "\t", "\r"}:
+            return f"'{value}"
+    return value
 
 
 @router.get("/ui/jobs/{job_id}/export.csv", include_in_schema=False)
@@ -2982,19 +4046,24 @@ def export_job_csv(request: Request, job_id: str):
                 candidate = candidate if isinstance(candidate, dict) else {}
                 writer.writerow(
                     [
-                        speaker.get("speakerLabel", ""),
-                        speaker.get("identity") or "",
-                        speaker.get("decision", ""),
-                        speaker.get("similarity", ""),
-                        candidate.get("speakerId", ""),
-                        candidate.get("similarity", ""),
+                        _sanitize_csv_cell(speaker.get("speakerLabel", "")),
+                        _sanitize_csv_cell(speaker.get("identity") or ""),
+                        _sanitize_csv_cell(speaker.get("decision", "")),
+                        _sanitize_csv_cell(speaker.get("similarity", "")),
+                        _sanitize_csv_cell(candidate.get("speakerId", "")),
+                        _sanitize_csv_cell(candidate.get("similarity", "")),
                     ]
                 )
     elif isinstance(candidates, list) and candidates:
         writer.writerow(["candidate", "similarity"])
         for candidate in candidates:
             if isinstance(candidate, dict):
-                writer.writerow([candidate.get("speakerId", ""), candidate.get("similarity", "")])
+                writer.writerow(
+                    [
+                        _sanitize_csv_cell(candidate.get("speakerId", "")),
+                        _sanitize_csv_cell(candidate.get("similarity", "")),
+                    ]
+                )
     else:
         if isinstance(result, list):
             writer.writerow(["index", "value"])
@@ -3007,7 +4076,7 @@ def export_job_csv(request: Request, job_id: str):
                 rendered_value = json.dumps(value, ensure_ascii=False)
             else:
                 rendered_value = value
-            writer.writerow([key, rendered_value])
+            writer.writerow([_sanitize_csv_cell(key), _sanitize_csv_cell(rendered_value)])
     return Response(
         output.getvalue(),
         media_type="text/csv; charset=utf-8",
@@ -3054,25 +4123,152 @@ async def job_events(request: Request, job_id: str):
     )
 
 
+def _api_rerun_target(config: ApiJobConfig, job_id: str) -> str:
+    """The screen that shows a re-queued JSON API launch, by endpoint.
+
+    Source-bound runs land back on their source's page like the UI's own
+    re-runs; batch and phone-folder runs have no source page, so they land
+    on the job history where the new job's card streams its result.
+    """
+
+    if isinstance(config, ApiProcessFileConfig):
+        return (
+            f"/ui/analyze?source={quote_plus(config.source_id)}"
+            f"&operation={config.operation}&job={job_id}&notice=queued"
+        )
+    if isinstance(config, ApiDataSourceEnrollConfig):
+        return f"/ui/enroll?source={quote_plus(config.source_id)}&job={job_id}&notice=queued"
+    if isinstance(config, ApiBenchmarkConfig):
+        return f"/ui/admin/benchmarks?job={job_id}&notice=benchmark_queued"
+    return f"/ui/jobs?job={quote_plus(job_id)}&notice=queued"
+
+
+@router.post("/ui/jobs/{job_id}/rerun", include_in_schema=False)
+def rerun_job(request: Request, job_id: str, background_tasks: BackgroundTasks):
+    """Re-run a finished job from its stored launch configuration.
+
+    The configuration is validated again at this boundary — the store is a
+    database, not a trusted memory of what a form once sent — and the same
+    per-kind checks the form handlers apply run before a new job is queued,
+    so a source deleted since the original run is refused here rather than
+    failing in the background. Errors surface like the control actions: a
+    plain status response, because a re-run that cannot start has no job to
+    stream. A JSON API launch replays through the API's own machinery (see
+    ``sa_app.api.reruns``) and lands back on the screen that shows it.
+    """
+    job = _stored_job(request, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job was not found")
+    if job.get("state") not in {"completed", "failed", "cancelled"}:
+        raise HTTPException(status_code=409, detail="Only finished jobs can be re-run")
+    raw_config = job.get("config")
+    if isinstance(raw_config, dict) and raw_config.get("via") == "api":
+        try:
+            api_config = parse_api_job_config(str(job.get("kind")), raw_config)
+        except ValidationError as exc:
+            raise HTTPException(
+                status_code=422, detail=f"Stored run configuration is invalid: {exc}"
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        try:
+            handle = prepare_api_rerun(
+                api_config, app=request.app, background_tasks=background_tasks
+            )
+        except JobBusyError:
+            raise HTTPException(status_code=409, detail=_busy_message(request)) from None
+        except JobLimitError:
+            raise HTTPException(status_code=429, detail=_limit_message(request)) from None
+        return RedirectResponse(_api_rerun_target(api_config, handle.job_id), status_code=303)
+    if job.get("kind") not in RERUNNABLE_KINDS:
+        raise HTTPException(status_code=409, detail="This job has no re-runnable configuration")
+    try:
+        config = parse_job_config(str(job.get("kind")), job.get("config"))
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail=f"Stored run configuration is invalid: {exc}"
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    state = request.app.state.service_state
+
+    def usable_source(source_id: str) -> dict[str, Any] | None:
+        return _find_source(request, source_id, require_managed=True, require_enabled=True)
+
+    try:
+        if isinstance(config, AnalyzeJobConfig):
+            source = usable_source(config.source_id)
+            if source is None:
+                raise HTTPException(
+                    status_code=409, detail="The source this job ran on is no longer available"
+                )
+            if config.operation == "verify" and (
+                not config.speaker_id
+                or config.speaker_id
+                not in {item["speakerId"] for item in _verifiable_speakers(request)}
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="The speaker this job verified is no longer verifiable",
+                )
+            try:
+                ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
+                request.app.state.data_sources.resolve_audio(config.source_id, config.relative_path)
+            except (KeyError, OSError, ValueError) as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            handle = _launch_analysis(request, background_tasks, config)
+            return RedirectResponse(
+                f"/ui/analyze?source={quote_plus(config.source_id)}"
+                f"&operation={config.operation}&job={handle.job_id}&notice=queued",
+                status_code=303,
+            )
+        if isinstance(config, EnrollJobConfig):
+            if usable_source(config.source_id) is None:
+                raise HTTPException(
+                    status_code=409, detail="The source this job ran on is no longer available"
+                )
+            # The total starts at zero like a benchmark's does: the original
+            # form computed it from a live inventory scan, and the enrollment
+            # workflow sets the real total itself once it has walked the source.
+            handle = _launch_enroll(request, background_tasks, config, total=0)
+            return RedirectResponse(
+                f"/ui/enroll?source={quote_plus(config.source_id)}"
+                f"&job={handle.job_id}&notice=queued",
+                status_code=303,
+            )
+        assert isinstance(config, BenchmarkJobConfig)
+        handle = _launch_benchmark(request, background_tasks, config)
+        return RedirectResponse(
+            f"/ui/admin/benchmarks?job={handle.job_id}&notice=benchmark_queued",
+            status_code=303,
+        )
+    except JobBusyError:
+        raise HTTPException(status_code=409, detail=_busy_message(request)) from None
+    except JobLimitError:
+        raise HTTPException(status_code=429, detail=_limit_message(request)) from None
+
+
 @router.post("/ui/jobs/{job_id}/{action}", include_in_schema=False)
 def control_job(request: Request, job_id: str, action: str):
     if action not in {"pause", "resume", "stop"}:
         raise HTTPException(status_code=404, detail="Job action was not found")
     manager = request.app.state.job_manager
-    active = manager.snapshot()
-    if active is None or active.get("jobId") != job_id:
+    active = manager.get(job_id)
+    if active is None:
         raise HTTPException(status_code=409, detail="Job is not active")
     if not active.get("controllable", False):
         raise HTTPException(status_code=409, detail="This job does not support controls")
-    getattr(manager, action)()
-    job = request.app.state.job_store.get(job_id) or manager.snapshot()
+    if not getattr(manager, action)(job_id):
+        raise HTTPException(status_code=409, detail="Job is not active")
+    job = request.app.state.job_store.get(job_id) or manager.get(job_id)
     if request.headers.get("HX-Request") and job is not None:
         return _partial(
             request,
             "partials/job_detail.html",
             {"request": request, "job": job},
         )
-    return RedirectResponse(f"/ui/jobs?job={job_id}", status_code=303)
+    return RedirectResponse(f"/ui/jobs?job={quote_plus(job_id)}", status_code=303)
 
 
 # point at the new path-based pages rather than preserving the old tab state.
@@ -3142,7 +4338,15 @@ def set_locale(request: Request, locale: str, next: str = "/ui/workspace"):
     selected = normalise_locale(locale)
     target = str(next or "/ui/workspace")
     # Only same-origin, absolute-path targets; never an external redirect.
-    if not target.startswith("/") or target.startswith("//"):
+    parsed = urlsplit(target)
+    if (
+        not target.startswith("/")
+        or target.startswith("//")
+        or target.startswith("/\\")
+        or "\\" in target
+        or parsed.netloc
+        or parsed.scheme
+    ):
         target = "/ui/workspace"
     response = RedirectResponse(target, status_code=303)
     response.set_cookie(

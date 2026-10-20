@@ -2,6 +2,798 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.118.5] - 2026-10-19
+
+- docs: Drop the retired refinement plan from the plans index. refinement-gui-dedup.md was deleted on delivery; the README table still linked to it. Moved it to the retired-plans sentence.
+
+## [0.118.4] - 2026-10-19
+
+- docs: Retire the closed Round-2 review record; tidy the plans TODO and index. Removed the delivered GUI/refinement item from TODO.md and added the two-speaker plan's C4 stage-cache item plus the default-embedding-model comparison, which the plan says are tracked in TODO but were missing; enumerated the still-in-process enrollment writer jobs. Deleted docs/plans/check, whose three residual findings were all fixed (Fix log in 0.118.2).
+
+## [0.118.3] - 2026-10-19
+
+- docs: Document the executor-routing and queued-state changes. api-and-ui.md, architecture.md and known-limitations.md now name exactly which enrollment surfaces still run in-process (the writer jobs plus streaming) and that /v1/enrollment, /v1/process/enroll and /v1/enrollment/gsm-analyze are isolated in the child; the /v1/jobs/active state set and job-strip description include the queued state (0.118.0); the Enrol screen's import panel is documented. Stamps refreshed.
+
+## [0.118.2] - 2026-10-19
+
+- docs: Close the residual Round-2 documentation review findings. Re-verified faiss-index-recovery.md against the 0.118.1 tree (content current: 4-file + .json sidecar, scoring_version=3) and bumped its stale 0.91.1 stamp. Corrected the api.max_concurrent_jobs default (5 -> 8) in the multi-job plan to match source and configuration.md. Documented embedding.segment_aggregation in configuration.md and corrected the concurrency-snippet range comments (max_concurrent_jobs and inference_workers have no upper bound; max_writer_jobs and intra_job_workers are 1-32 per source). Rewrote docs/plans/check to keep only the three now-closed residual items with a fix log.
+
+## [0.118.1] - 2026-10-18
+
+- docs: Record the queued-state implementation in the multi-job plan. The 'Not in scope' item 'Persistent queued job state' is now implemented (0.118.0). Moved to a 'Delivered since' note in the plan's Not-in-scope section.
+
+## [0.118.0] - 2026-10-18
+
+- feat: Show a queued state while a job waits for a warm worker. JobHandle gains mark_queued()/mark_running() and 'queued' becomes a first-class state. The warm-child pool flips a job to queued while it blocks on a saturated permit (checking for cancellation every 250 ms so a stop is not stranded), and back to running once a worker is acquired. run_inference passes its handle through execute_request so one-shot jobs report queued instead of 'running at 0 items'. pause()/resume()/stop() handle the queued state (a pause arriving while queued takes effect when the worker is acquired). UI: strip.queued i18n key and job_strip/job_detail templates render the queued state with a stop control. known-limitations.md updated.
+
+## [0.117.7] - 2026-10-18
+
+- docs: Track the gsm-analyze executor slice. /v1/enrollment/gsm-analyze is now routed through the executor (0.117.6); the TODO item lists the remaining surfaces.
+
+## [0.117.6] - 2026-10-18
+
+- fix: Route /v1/enrollment/gsm-analyze through the inference executor (Option B). GSM folder analysis (VAD/channel detection and CSV report) now runs in a supervised child. The parent validates the directory and CSV output paths first. Native crashes can no longer take down the API worker.
+
+## [0.117.5] - 2026-10-18
+
+- docs: Track the process-enroll executor slice. /v1/process/enroll is now routed through the executor (0.117.4); the TODO item lists the remaining surfaces.
+
+## [0.117.4] - 2026-10-18
+
+- fix: Route /v1/process/enroll through the inference executor (Option B). The detected-speaker enrollment endpoint now runs detected_speaker_clips and enroll in a supervised child; the parent resolves and validates the source and speaker existence first. Native crashes in the analysis or embedding stack can no longer take down the API worker.
+
+## [0.117.3] - 2026-10-18
+
+- docs: Refresh the coverage report after the Enrol import. Re-run make coverage so docs/operations/COVERAGE.{md,html} match the source: the Enrol import feature (0.117.0) and the intervening enrollment-executor slices added statements to api/routers/ui.py and api/inference_worker.py. Per-file guard clean, branch-aware total 85.6%, fail_under 72% met.
+
+## [0.117.2] - 2026-10-18
+
+- docs: Retire the refinement plan; move its decisions into proper docs. The plan file is deleted per the plans README convention. Its declined-extraction decisions (reference_player, source-context card, cutoff-effect rows, select-all pair, import staging core, _catalog_mutate, workflow skeleton, legacy job controls, truthy sets) and its when-to-extract pattern move to docs/operations/lessons-learned.md. The out-of-scope API decisions move to docs/operations/known-limitations.md. README.md and TODO.md are updated to reflect the retirement.
+
+## [0.117.1] - 2026-10-18
+
+- docs: Mark Phase 2.5 delivered; plan's open-task list is now empty. Phase 2.5 (import staging) shipped as 0.117.0. All remaining phases are delivered, declined with reasoning, or folded into the TODO item. No open checkboxes remain in the plan.
+
+## [0.117.0] - 2026-10-18
+
+- feat: Import a recording as a new speaker from the Enrol screen. The import panel now also lives on the Enrol screen, carrying a required speaker id so the staged file lands under a speaker subfolder that enrolment can read. audio_import gains import_item_name (a single safe path segment, Unicode-preserving, traversal-proof) and an item parameter on stage_upload/fetch_url/_commit/_unique_path; the UI validates the id before any bytes are written or fetched and renders the new speaker folder ready to enrol. i18n gains the speaker-id label/hint and the missing-speaker error. 147 import/UI tests pass; ruff and mypy clean.
+
+## [0.116.17] - 2026-10-18
+
+- docs: Track the remaining enrollment executor slices. /v1/enrollment is now routed through the executor (0.116.16); the TODO item lists the remaining surfaces and notes the channel-mode extension needed for the streaming ones.
+
+## [0.116.16] - 2026-10-18
+
+- fix: Route /v1/enrollment through the inference executor (Option B). The single-file enrollment endpoint now runs the whole enrollment in a supervised child: the child persists to the catalog and index, the parent reloads its service tree afterward. A native crash in VAD or the embedder can no longer take down the API worker. Inline mode keeps the historical in-process path. The upload-cleanup regression test was retargeted to the runtime module and forced to inline mode.
+
+## [0.116.15] - 2026-10-17
+
+- docs: Mark the declined template items as declined, not open. The reference-player, source-context-card, cutoff-effect-rows and select-all-pair items are converted from open checkboxes to declined bullets with reasoning; only Phase 2.5's five import-staging tasks remain open (in progress). compare_configs is folded into the existing TODO item.
+
+## [0.116.14] - 2026-10-17
+
+- maint: Extract the reference-delete form into a shared partial. partials/reference_delete_button.html for the reference-delete form shared by the catalog speaker table and the speaker detail page; both sites verified content-identical against the previous inline form (whitespace-normalised render diff). 116 template tests pass.
+
+## [0.116.13] - 2026-10-17
+
+- docs: Record the resolved decision and security backlog. Resolves the decision-gated and security items in docs/plans/TODO.md: the operator UI's auth model (bearer token applies to /v1/* only; the UI relies on the network boundary), the CWD-relative default config (checkout fallback, writable state and CLI outputs stay CWD-relative), re-enrollment in centroid mode (replace with warning vs append in multi-reference modes), and the deferrals for Netgsm ingestion, file-vs-file comparison, RBAC, retention scheduling and encryption-at-rest, now stated in known-limitations.md. TODO.md keeps only the genuinely open maintenance work and the data-gated matching/analysis items, each with an explicit gate.
+
+## [0.116.12] - 2026-10-17
+
+- fix: Resolve the default config against a source checkout. _resolve_default_config fell back to config/base.yaml relative to the current directory, so starting uvicorn from a directory other than the checkout root could not find the shipped default. It now falls back to the checkout root's config/base.yaml when the CWD has none; the CWD copy still wins, and the writable .gui-local.json stays CWD-relative.
+
+## [0.116.11] - 2026-10-17
+
+- fix: Exempt the browser UI from the API bearer token. With api.auth_required on, the bearer middleware covered /ui/*, so a browser session got 401 on every screen and the operator UI was unusable in the hardened profile. / and /ui/* (including the asset mount) are now public; the token still protects /v1/*. This is the documented trusted-network UI model, now enforced in code and pinned by a regression test.
+
+## [0.116.10] - 2026-10-17
+
+- docs: Expand the remaining phases with concrete feasibility and task lists. Phase 2.5 (import staging) gets a feasibility/value assessment, decline criterion, and a five-step task list. Phase 2's template items are split into 2a (reference_player, feasible), 2b (source-context card, feasible only with restructuring), 2c (reference-delete button, feasible), 2d (cutoff-effect rows, declined), 2e (select-all pair, declined) — each with reasoning and, where applicable, parameter inventories and render-equivalence checks. Phase 4 and 5 are recorded as fold-in / delivered. No code changes.
+
+## [0.116.9] - 2026-10-17
+
+- docs: Strip completed tasks from the refinement plan. Every item still carrying a checked box in the Remaining-phases section had already been delivered and recorded in the Already-delivered narrative (dead-code resolution, utility consolidation, source-field and pagination partials, app.js polish); the checked boxes are removed so the plan now lists only open work. The plan file's status stamp is unchanged.
+
+## [0.116.8] - 2026-10-17
+
+- maint: Freeze the configuration trees and adopt the effective tree immutably. Closes the "stop mutating the shared configuration at the composition root" debt: StrictModel is frozen, so an assembled tree can no longer be written to after validation, and a regression test asserts the ValidationError. The composition root used to derive calibrated thresholds and the search-stage saturation by writing into the shared config object (leaking into every holder, including operator saves); those derivations are now model_copy trees that create_speaker_engine builds, create_services carries, and state.apply/get adopt, keeping the shared view in sync with what the runtime runs with. apply_calibration returns the derived settings instead of mutating in place; benchmark model selection, benchmark overrides and the smoke-run configuration build their variants through overlays (new overlay_config helper in sa_app.config.assembly, shared with the tests). The config-surface Protocols (SpeakerSettings, EmotionSettings, _ApiAuthSettings) declare read-only members to match the frozen models. Full suite (1133 unit tests, integration), ruff, mypy and the coverage gate pass; the pre-existing Playwright strict-mode failure in tests/integration/test_ui_smoke.py::test_identity_gauge_is_server_rendered_without_javascript persists unchanged.
+
+## [0.116.7] - 2026-10-17
+
+- docs: Record the 0.116.x audit round in the refinement plan. The plan now carries the second audit's outcomes: the worker-knob behavior fix (0.116.1), the orphaned-member deletions (0.116.2), the pagination and source-field partials (0.116.3, with the Phase 2 item checked off), and the router dedup round (0.116.5) with its two declined candidates. The still-open import-staging split gets its own phase with the error-mapping constraint spelled out, and the js_strings payload-size question is recorded as out of scope.
+
+## [0.116.6] - 2026-10-17
+
+- docs: Regenerate the coverage report after the router dedup. Branch-aware total moves 85.5% to 85.6% against the 72% floor after 0.116.5 removed duplicated router code; the per-file completeness guard passes 3/3.
+
+## [0.116.5] - 2026-10-17
+
+- maint: Fold the duplicated router control paths into their shared helpers. Five router-layer copies from the audit: the GSM speaker-row naming that data_source_inventory and the preview endpoint each carried is now one _gsm_speakers helper; the jobs screen's active-job loop is _region_jobs with kind=None (its only difference from the region loops was having no kind filter); enrollment.py imports the _checkpoint helpers workflows.py already defines instead of re-declaring them; the legacy pause/resume/stop trio shares one _control_primary_job that keeps each endpoint's exact 409 wording and post-action snapshot response; and the four progress lambdas are partials like their run_gsm_enroll twins. The matching-metric vocabulary is now one AnalysisMetric Literal in api/analysis.py -- ANALYSIS_METRICS derives from it via get_args, the three batch Form annotations use it, and the stream-control check uses ANALYSIS_METRICS instead of a hand-rolled set. Scoped suites (149 job/UI/analysis tests plus the enrollment and analysis-contract sets), ruff and mypy pass.
+
+## [0.116.4] - 2026-10-17
+
+- maint: Finish the shared-utility consolidation across package boundaries. The recursive
+  audio-file walk existed as five hand-rolled `rglob` loops (the three enrollment folder
+  layouts, the data-source registry and the CLI), each with its own copy of the suffix set;
+  `sa_core.audio.iter_audio_files` and one `AUDIO_SUFFIXES` now serve all of them, so a
+  newly supported container reaches the enrollment scanner, the source registry and the
+  import staging together. The folder-name→speaker-id extraction existed as three drifted
+  copies (batch, owner and the data-source registry); `speaker_id_from_folder` defines it
+  once. The run-id/date-folder store creation shared by the transcript and synthesis stores
+  is `new_run_directory`, which also stamps both stores' metadata with the instant the
+  directory was named rather than a second `now()`. One deliberate behaviour change: a
+  `speaker_pattern` whose optional capture group does not participate now skips that
+  folder — the semantics owner and the registry already had — instead of aborting the whole
+  batch with a misleading "has no capture group" error; the genuine no-capture-group case
+  is still rejected, once up front instead of per folder. The CLI's `register-recording`
+  now resolves walked paths to absolute ones, matching every enrollment scanner.
+
+## [0.116.3] - 2026-10-17
+
+- maint: Extract the pager nav and the source field group into shared partials. The catalog's speaker table and the source-analysis folder list rendered the same 21-line pagination nav twice since 0.114.1 copied it; partials/pagination.html now owns it, parameterised by the pager payload and its translated aria label. The add-source form and the per-row edit form shared their whole five-field body; partials/source_fields.html renders it once, prefilled when the caller sets form_source. Both were verified content-identical against the previous templates (whitespace-normalised render diff over the add and edit shapes), and the shared fields drop the stray trailing spaces the old edit options emitted.
+
+## [0.116.2] - 2026-10-17
+
+- maint: Delete the functions and translation keys the recent series orphaned. writer_handle (superseded by writer_handles in the 0.107 multi-writer rework) and advanced_field_groups (its grouping loop lives inline in settings_form since the 0.113 one-page screen) had no callers left. Fifteen i18n keys orphaned by the settings merge or unreachable as group titles are gone, along with dead partial payload keys: the source-inventory fragment no longer receives request/source it never read, the source browser drops its redundant request entries, and the source-analysis swap no longer carries the full-page error/unusable_notice pair that duplicated its region_* keys. _top_indices was already gone. Scoped suites, ruff and mypy pass; the parallel backend consolidation work in the working tree is untouched.
+
+## [0.116.1] - 2026-10-17
+
+- fix: Make the intra-job worker setting reach enrollment runs. api.intra_job_workers, the knob the one-page settings screen edits, previously affected only analysis batches and benchmarks: the enrollment paths fell back to enrollment.workers because no app-layer caller passed max_workers. All six engine call sites in enroll_data_source and run_gsm_enroll now resolve their workers through one _intra_job_workers helper (which also replaces run_analysis_batch's inline resolution), so the setting controls every job kind. Regression test test_enrollment_runs_honor_the_intra_job_workers_knob fails on the pre-fix code.
+
+## [0.116.0] - 2026-10-17
+
+- feat: Enable the optional feature stages by default. Turn on the stages the owner asked to ship enabled: speech-to-text, speech synthesis, the benchmark and URL import (the shared base profile carried those edits in an earlier commit). The matching Pydantic defaults move with it, so ApplicationConfig() and config/base.yaml agree. Diarization stays off: it runs on every analysis and would make the core identify flow depend on the sherpa-onnx extra. Safety and privacy switches (api.auth_required, api.expose_embeddings, api.rate_limit_requests, enrollment.store_reference_audio, search.require_calibration, faiss.use_gpu) are untouched. Engine runtimes still load lazily, so boot and worker recycle pay nothing until a feature is first used.
+
+## [0.115.1] - 2026-10-17
+
+- maint: Resolve the dead-code decision: remove every verified-dead member, with the
+  owner's sanction. Removed: `sa_stt/types.py` (a pure re-export module with no
+  importers), `_top_indices` in the NumPy search backend, the unused `HUMAN_TAG` /
+  `ROBOT_TAG` constants, `supports_streaming` on both engine ABCs (defined, never
+  called, never overridden), `TelephonyLiveStreamHandler.window_path`, the
+  `TwoSpeakerMetrics` dataclass (the rest of `two_speaker.py` is alive and used), the
+  test-only `get_active_references` / `get_enrollment_run` repository lookups,
+  `sa_speaker/cohort.py` (S-norm was never wired into matching; deleted with its test),
+  the legacy `float` union and `threshold` kwarg on `SpeakerVerifier` (tests now build a
+  `VerificationConfig` like production does), and the `embedding.l2_normalize` config
+  field, which was set in `base.yaml` and read by nothing — removed from both; a custom
+  profile that still sets it now gets a StrictModel error naming the key. Two audit
+  claims did not survive re-verification and were kept: `embedding.batch_size` is wired
+  through the embedder factory, and `faiss.use_gpu` is read by the FAISS backend's GPU
+  placement. No unreachable guards were found beyond deliberate defensive branches that
+  carry `pragma: no cover` and a reason.
+
+## [0.115.0] - 2026-10-17
+
+- feat: Offer the import panel on the Sources screen as well. An operator registering sources is already in the 'bring audio in' frame of mind, but the file/URL import panel only existed on the Analyse screen. The panel is now one partial included by both screens instead of a second copy, and each form carries a hidden return_to that the endpoints validate against an allowlist: from Analyse the file still opens in the analysis form, and from Sources the operator returns to the source list with a notice, where the imports source shows the added file. A rejection re-renders the screen the form was submitted from so the operator is never displaced by an error. The API surface is unchanged.
+
+Verified: make test 1128 passed; make lint and make type-check clean; make coverage 85.3% branch-aware against the 72% floor.
+
+## [0.114.2] - 2026-10-17
+
+- maint: Deliver the refinement plan's Phase 5 and its not-gated Phase 4. In `app.js`, the
+  `DOMContentLoaded` and `htmx:afterSwap` listeners were byte-identical copies, so a binder
+  added to one and forgotten in the other bound only on first load; one `bindAll()` is now
+  registered on both events. `initChart` re-parsed the analysis payload script tag by hand
+  instead of calling the `readPayload` every other reader uses, so the selector could drift.
+  The speaker player repeated `stopMatchAudio`'s bookkeeping inline, and the shared
+  playback-failure warning said "Candidate audio" even when the speaker player failed — it now
+  routes through `stopMatchAudio()` and names the control that actually failed. On the backend,
+  `sa_core/utils/artifacts.py` replaces the verbatim duplicates: two `_now()` clocks, two
+  chunked file sha256 implementations (64 KiB vs 1 MiB reads — same digest, two definitions),
+  and the STT/TTS `_sweep_expired` retention sweep that existed as a word-for-word copy. The
+  call sites keep their private names as thin aliases, so a timestamp, digest or sweep behaves
+  identically to before; the difference is that a fix to one now reaches every caller.
+
+## [0.114.1] - 2026-10-17
+
+- fix: Page and index the catalog speaker list, and make `<button>` look like
+  `<a class="button">`. The catalog rendered every speaker, and each row carries a
+  checkbox, two links and an inline edit form, so a large catalog made the page slow and
+  unusable. Rows are now sorted by `speakerId`, shown `CATALOG_SPEAKERS_PER_PAGE` (50) at a
+  time with the source-analysis pager below the table, and indexed by an A–Z bar: ids
+  beginning with a digit share a `0-9` bucket and only letters that have speakers are
+  rendered, so the bar is not 26 dead links. `q`, `letter` and `includeInactive` compose and
+  the pager links carry all three, so paging never widens a filter; an unknown `letter` is
+  ignored rather than filtering to an empty catalog and an out-of-range `page` clamps to a
+  real one. The heading reports the filtered count against the whole catalog (`5 / 59`) with a
+  `page X of Y` caption, and — because the table is now bounded — the bulk toolbar is labelled
+  `· on this page` whenever there is more than one page, so Select-all is not read as
+  "select the whole catalog". The button fix is the reason the toolbar looked wrong in the
+  first place: Pico styles `<button>` itself and does not style an anchor as a button, so
+  `a.button` existed while `button.button` and `button.button.secondary` did not, and every
+  real submit button fell back to Pico's full-width primary block — four stacked bars in the
+  bulk toolbar, and a `secondary` class on nearly every submit button that did nothing.
+  Both element names are now styled, with the destructive variant at
+  `button[type="submit"].button.danger` so it outranks the submit rule on specificity rather
+  than source order. Also gives the import panel the shared `advanced-group` disclosure and
+  `button-row` patterns it had invented class names for, and bounds the native file input to
+  its natural width.
+
+## [0.114.0] - 2026-10-17
+
+- feat: Import audio from a local file or a URL, then analyse it like any source file.
+  `POST /v1/imports/upload` and `POST /v1/imports/url`, plus an Import panel on the
+  Analysis screen, stage a browser upload or a fetched link under `paths.imports`,
+  which is registered as a folder data source. Staging as a managed source is what makes
+  an imported file analysable, enrollable and re-runnable with no new job type and no
+  retention token: the inference executor only receives a filesystem path, and
+  `resolve_audio` only accepts a relative path inside a registered folder. An import is
+  staged, never auto-run — the redirect returns to the ordinary form with that file
+  selected, so the operation/metric/speaker controls stay the single path into a job.
+  Adds `sa_core/audio/transcode.py`: an `AudioTranscoder` with a
+  `create_transcoder(audio.transcoder)` factory that normalises a container libsndfile
+  cannot read (AAC/M4A, WebM — what a phone recording or a YouTube stream arrives as)
+  **once at import time**, keeping the hot analysis path dependency-free. The default
+  `sndfile` backend behaves exactly as before and names the setting when it refuses.
+  This also fixes `.m4a`, which has been in `AUDIO_SUFFIXES` since before the loader could
+  read it: with `transcoder: ffmpeg` such files now work on every path, not only on
+  import. URL import is opt-in (`api.import_url_enabled: false`) and SSRF-screened:
+  http/https only, the **resolved** host must be globally routable (blocking loopback,
+  RFC1918, link-local and `169.254.169.254`), a literal address skips DNS, playlists and
+  channel tabs are refused, and size/duration are capped with the size limit enforced
+  from yt-dlp's progress hook so an oversized transfer aborts mid-download. Backed by the
+  optional `url-import` extra; without it the endpoints return an actionable 503 naming
+  both the extra and the setting to turn off. Staged files are swept after
+  `api.import_retention_hours` at startup, since a container recreated rather than
+  gracefully stopped would otherwise accumulate them.
+
+## [0.113.1] - 2026-10-17
+
+- docs: Bring the binding UI standard in line with the one-page settings screen. The settings screen was folded into one page in 0.113.0, but ui-standard.md was not updated with it, and that file is the governing document rather than a description. Rule 11 still referred to the advanced settings page, which no longer exists, and still named app.mode as the only withheld key when NOT_EDITABLE has held five since 0.106.x. The rule now states the shipped contract: one form submitted once, so a promoted and a grouped key can be changed in the same submission; PINNED as an explicit list rather than a derived one, with the reason (a derived tier would make the daily set a side effect of the schema's shape, since search alone is 28 flat keys); a promoted key being moved and never renamed, so the page keeps one name per key; and the withheld keys being listed on the page, because logging vanishing silently reads as an oversight rather than a decision. It also records the GET filter, why it is a separate form from the settings form, and the sticky action bar with validate reporting how many keys would change. Section 8 now lists the screen among the delivered scope and records the retired /ui/admin/settings/advanced redirect alongside the other legacy redirects, and configuration.md no longer calls the screen the advanced settings form. Verified against the running app: 12 promoted controls, 15 section disclosures each with its count, 193 controls in a browser submission, validate reporting 0 and 1 changed keys, one submission setting both app.device and search.faiss.nprobe, a rejection naming the key and keeping the typed value with the active configuration untouched, and Chromium confirming the tier renders 12 controls, the action bar is sticky and on screen at the page bottom, and the filter narrows to 34 controls across 3 groups with no horizontal overflow at 390px. 939 unit tests, Ruff, mypy and make coverage (85.3 percent branch-aware) green; the regenerated COVERAGE pages differ from the committed ones only in the timestamp.
+
+## [0.113.0] - 2026-10-17
+
+- feat: Fold the whole configuration into one filterable settings page. The separate advanced tab is gone: the settings page renders the whole ApplicationConfig schema in two tiers (routinely-changed keys promoted and open at the top, every other key in its section group, no key twice) behind a server-side GET filter that reports shown-of-total. /ui/admin/settings/advanced now 307-redirects to it, carrying an active filter. POST /ui/admin/settings replaces both old form endpoints with one validate/apply/save contract whose notices report the changed-key count, including through the no-JavaScript redirect. Finishes the parked working-tree state: settings_field.html partial and its CSS, the {changed} interpolation in the notices the router already passed, pruned keys orphaned by the merge (notice.runtime_applied, adm.service_settings, adm.settings_sections_label), and tests rewritten from the two-tab contract to the single page (filter, promoted tier, redirect, changed count). Unit suite 1024 passed; branch-aware coverage 85.3% (from 85.2%). TODO.md item removed.
+
+## [0.112.1] - 2026-10-17
+
+- docs: Name the per-job pause, resume and stop endpoints in the enrollment doc. The job-strip paragraph still pointed at the legacy primary-job endpoints; it now names POST /v1/jobs/{jobId}/pause|resume|stop shipped in 0.111.x and keeps the legacy behaviour as a note.
+
+## [0.112.0] - 2026-10-17
+
+- feat: Load the STT and TTS engine models lazily on first use. Completes session-3 Proposal 5 / S1-9, the last open item of the session-audit verification record. The three STT engines (Faster-Whisper, Wav2Vec2, noisy Whisper) and the Antalia-2 Mini TTS engine were the last eager model loaders: create_services constructed them with their heavy backends at every worker boot and recycle even for identify-only traffic. They now follow the pattern the embedders, Silero VAD, the Sherpa diarizer and the emotion2vec analyzer already use: construction stores parameters and resolves the device only, the backend import and model load happen on the first transcribe/synthesize under a lock, and a missing backend or broken model raises the actionable ModelUnavailableError at that point instead of at boot. Metadata reads (/v1/version device reporting) still work unloaded. Regression guards: engines construct without the backend and fail on first use, the model loads exactly once across calls, and construction failures wrap into ModelUnavailableError. Verified in a clean worktree (the main tree carries unrelated in-progress settings-page work whose admin tests are red): full make coverage target 1018 passed, branch-aware total unchanged at 85.2%, per-file guard and the 72% floor green, sa_stt/engines.py 81.2->90.8% and sa_tts/engines.py 90.0->97.3% line coverage. ISSUES.md S1-9 is marked fixed, OPTIMIZATIONS.md Proposal 5 is recorded as completed, the engine docs state the first-use loading and carry refreshed stamps, and the fully closed docs/plans/SESSION_AUDITS_CLEANUP.md verification record is retired (its residual ui.py dead elif removal rides with the in-progress settings-page work in the working tree, which is deliberately not part of this commit).
+
+## [0.111.9] - 2026-10-17
+
+- docs: Retire the delivered plan items from docs/plans. Removed the delivered checkboxes from refinement-gui-dedup.md (the Phase 2 partial extractions and all of Phase 3, delivered in the 0.111.x series, folded into the delivered ledger with the declined candidates recorded) and from multi-job-scheduling.md (Phase 2, delivered as the 0.107.0-0.111.1 series merged in 0.111.2), refreshed the plans README state rows, and deleted the superseded old_review.md and advise.md review records along with the now-stale 0.89.1 provenance line in issues.md. TODO.md was verified item-by-item against the code and left unchanged: every entry is still open.
+
+## [0.111.8] - 2026-10-17
+
+- fix: Remove the misleading "automatic" options from voice matching. `speaker_management.dedup_metric` is now a deprecated no-op: the duplicate scan always scores with `search.metric`, because `duplicate_score_threshold` and `suggestion_score_threshold` are single values rather than per-metric profiles, so an override compared `0.95` against another metric's score distribution. The key stays in the schema so saved configurations keep loading, a load-time warning names `search.metric` as the control to change, and the advanced settings form withholds the dropdown. The analyze page's "Automatic" metric option is gone: every option is preselected from the stored job or the configured `search.metric`, so the form names the metric a run will really score with and the job records it instead of `null`. The catalog duplicate filter's "Auto" link is renamed "Back to threshold", which is what it does — it returns to `duplicate_score_threshold` rather than auto-detecting anything. Identification results now carry the threshold that judged them (`SpeakerResult.threshold`, rendered beside the metric on the result gauge): under the default hybrid metric the bar is 0.82, not the documented 0.7, so a raw 0.84 clears it by 0.02 while the same score under cosine clears 0.7 outright — a score alone did not say whether a match was close to the bar.
+
+## [0.111.7] - 2026-10-17
+
+- docs: Regenerate the coverage report after the source-lookup helpers. Branch-aware total 85.2% against the 72% floor; the per-file completeness guard passes 3/3. The new mutation-rejection test is the first to exercise the unsupported-source branches on the enroll run and the inventory fragment.
+
+## [0.111.6] - 2026-10-17
+
+- maint: Fold the source lookups and the shared profile row into helpers. The five workflow mutation routes and the two raw fragment lookups now resolve their source through _find_source, and the page GETs through _page_source, so the managed/enabled usability rules live in one place; a new unit test covers the previously untested rejection branches. serialize_profile in serializers.py owns the per-model profile row for both the v1 payload (updatedAt kept: public JSON contract) and the speaker detail page. The module docstring no longer describes the pre-migration specialist pages and the inventory fragment drops its redundant local import. The plan records why _catalog_mutate and the runner-skeleton unification were evaluated and declined. Phase 3 of the refinement plan is complete. Full suite, lint, mypy and the coverage guard pass.
+
+## [0.111.5] - 2026-10-17
+
+- docs: Regenerate the coverage report after the router helper extraction. Branch-aware total 85.2% against the 72% floor; the per-file completeness guard passes 3/3. The movement over the previous report reflects the 0.107-0.111 feature series plus the helper extraction, which is line-count neutral.
+
+## [0.111.4] - 2026-10-17
+
+- maint: Extract the repeated UI router micro-helpers. Four small helpers now say each fact once in ui.py: _request_locale folds the four identical cookie/Accept-Language resolution calls, _truthy shares the checkbox predicate between _query_flag and the three form-flag sites, and _known_speaker_ids and _reference_counts carry the catalog guards and the model-keyed reference counts used by the duplicates table and the merge routes. Behavior-preserving; the full unit suite, lint, mypy and the coverage guard pass. Item 3.3 of the refinement plan; the remaining Phase 3 helpers are tracked there.
+
+## [0.111.3] - 2026-10-17
+
+- maint: Collapse the duplicated job match rows and shared form partials. The job detail match table's two 64-line candidate-row branches (multi-candidate vs identity-only) render through one loop over a normalised candidate list — verified content-identical across multi-candidate, identity-only and unknown-identity shapes — and the identity-only branch's latent duplicate select id is gone. The source-chooser form (enroll, analyze, source-analysis) and the byte-identical admin config summary move into partials so the copies cannot drift. Phase 2 of the refinement plan; the remaining extractions and their caveats are tracked there.
+
+## [0.111.2] - 2026-10-17
+
+- maint: Merge the origin/dev multi-job concurrency and CUDA batching series (0.107.0-0.111.1) into the local 0.106.x refinement series. Resolution: version files rebased to 0.111.2 on top of the remote series; the changelog keeps both series in release order; coverage reports take the remote regeneration and are re-generated for the merged tree; the jobs-page context conflict between the local region-jobs refactor and the remote display-jobs feature is combined so /ui/jobs renders all active concurrent jobs through the region-jobs pattern.
+
+## [0.111.1] - 2026-10-17
+
+- test: add multi-job and CUDA batching regression tests and update docs. Add deterministic unit tests for multi-writer job admission, Silero VAD and Sherpa diarizer instance pooling and CUDA execution, variable-length GPU batching across CampPlus/ECAPA/ReDimNet2/Emotion2Vec, FAISS GPU index transfer and fallback, and intra-job ThreadPoolExecutor order preservation; refresh configuration, API/UI, and coverage docs.
+
+## [0.111.0] - 2026-10-17
+
+- feat: parallelize intra-job execution across enrollment, analysis, and benchmark. Add ThreadPoolExecutor-backed intra-job parallelism across EnrollmentService sample loading, enroll_batch, enroll_owner_batch, analyze_gsm_folder, register_gsm_recordings_split, run_analysis_batch, and benchmark _run_rows with deferred search index rebuilds and deterministic output ordering.
+
+## [0.110.0] - 2026-10-17
+
+- feat: enable variable-length CUDA batching across embedders, emotion2vec, and FAISS. Pass batch_size into CampPlus, ECAPA, and ReDimNet2 embedders, add length-bucketed GPU batching across speaker embedders and Emotion2Vec predict_batch, and support GPU-backed FAISS index search when configured.
+
+## [0.109.0] - 2026-10-16
+
+- feat: add pooled thread-safe Silero VAD and Sherpa-ONNX diarizer with CUDA support. Pool Silero VAD and Sherpa-ONNX diarization pipelines across concurrent worker threads to eliminate RNN state and clustering lock contention, and enable CUDA execution providers when available.
+
+## [0.108.0] - 2026-10-16
+
+- feat: render all active concurrent jobs in UI and expose concurrency settings. Update /ui/jobs, /ui/enroll, and /ui/analyze to render all active concurrent jobs via display_jobs and region_jobs, and expose max_concurrent_jobs, max_writer_jobs, and intra_job_workers in /ui/admin/settings.
+
+## [0.107.0] - 2026-10-16
+
+- feat: add multi-writer job capacity and concurrency config. Allow configurable concurrent writer jobs (max_writer_jobs) and intra-job worker pools alongside multi-writer catalog gating and phase 2 execution plan.
+
+## [0.106.13] - 2026-10-16
+
+- docs: Regenerate the coverage report after the refinement series. Branch-aware total 85.0% against the 72% floor, per-file guard passing; the numbers move with the 0.106.x series' dead-code removals and the new speaker-settings regression test.
+
+## [0.106.12] - 2026-10-16
+
+- maint: Delete the fourteen stale translation keys. Twelve keys the 2026-10-16 audit found unreferenced (error.merge_same_speaker, result.summary.processed, result.dash, job.kind, job.results_soon, spk.updated, src_analysis.size_eyebrow, cat.dup.audio_retained, cat.apply, common.back, common.name, adm.detail) plus the two orphaned by the removed jobs-table view column. The plan file's delivered-version references are reworded to the 0.106.x series because parallel commits shifted the numbers.
+
+## [0.106.11] - 2026-10-16
+
+- docs: Document the Windows venv launcher process count and record disposition of Windows test issues. known-limitations.md notes the .venv\Scripts\python.exe launcher produces two OS processes per logical worker (semantics of kill() still hold, so monitor api.inference_workers). ISSUES.md updates: S1-6 marked FIXED with the as_posix fix and boundary-test hardening against stale __pycache__; S1-10 marked DOCUMENTED with the known-limitations reference. Stamps refreshed to 0.106.10.
+
+## [0.106.10] - 2026-10-16
+
+- fix: Harden the architecture-boundary tests against stale source directories. When a directory holds only gitignored __pycache__ leftovers (e.g. src/speaker_recognition/ on a workstation), it was misclassified as a package. The shim check now looks for Python source files, and the 'only six declared packages' check only counts directories that actually contain Python source. Regression guard: boundary tests pass with a __pycache__-only stale dir planted.
+
+## [0.106.9] - 2026-10-16
+
+- fix: Say each record fact once across the operator lists. The speaker reference row no longer repeats the file name stem as a parenthesised recording id nor the source name beside it; job progress, the jobs table's duplicate view link, the speaker lede's type, the duplicates card's repeated catalog size, the source row's hover copy of its visible path and a re-assigned emotion set are each said or computed once. Context keys no template reads are dropped: catalog row and model counts, the speaker page's updatedAt/runId/settings.current and its sources shadow, the jobs page's selected_job alias, the benchmark's completedAt, the partial's error key, and the two i18n keys the removed jobs column orphaned.
+
+## [0.106.8] - 2026-10-16
+
+- fix: Anchor recording-split rerun persona ids to stored voices. Split-registration persona ids followed the speech-duration ranking, so a rerun whose clustering re-ranked the speakers appended one person's voice to another person's persona. Each rerun cluster centroid is now matched against the stored voices of this recording's personas (cosine, greedy one-to-one, new enrollment.registration_rerun_match_threshold knob, default 0.6) before an id is reused; unmatched clusters take the next free pattern slot instead of an existing persona's id. Regression guard: test_rerun_with_swapped_ranking_keeps_persona_ids_with_voices (fails on the pre-fix code, verified by stashing the fix); the resolved docs/plans/issues.md conflict entry is removed in this commit. Gates observed: unit suite 915 passed; make coverage 1000 passed, branch-aware 85.0 percent (floor 72), per-file guard green, COVERAGE docs regenerated; ruff check and format clean. NOT passing: make type-check reports 5 pre-existing mypy errors in src/sa_stt/engines.py (Incompatible types in assignment at engines.py:197 and related) that exist at HEAD and are untouched by this change - the file carries separate in-flight fixes in the working tree. The enrollment-and-persistence.md knob documentation landed via the parallel 0.106.5 docs commit; a configuration.md mention is deferred because that file carries unrelated in-flight edits.
+
+## [0.106.7] - 2026-10-16
+
+- fix: Bind the merge-list play buttons so clicking one actually plays. Every app.js binder shares one dataset.bound marker, so the first binder to see an element owns it: initMedia() runs the transcript-jump binder before bindMatchPlayers(), and the match and candidate play buttons carry a data-seek, so they were claimed by the transcript handler. That handler needs a [data-result] audio ancestor the merge list does not have, so clicking a play button in the duplicate report did nothing, and on the pages that do have one it lost the bounded stop and the playing state. The selector is now scoped to the transcript controls. Adds a unit regression test on the selector and a Playwright test that clicks the button, waits for the playing state and toggles it off.
+
+## [0.106.6] - 2026-10-16
+
+- fix: Read the speaker page's stored settings from the raw reference record. The detail page read the newest reference's extraction settings through serialize_reference, which never emitted extractionConfig, so a speaker holding references without a matching profile always said 'no stored settings'. The raw record's extraction_config is now read directly, as the v1 API does; regression test seeds a profile-less reference and asserts its parameters render.
+
+## [0.106.5] - 2026-10-16
+
+- docs: Correct documentation drift found in the review. Splits the identification and verification threshold defaults and translates the calibration section to English; fixes the calibration artifact scoring version (2 to 3); drops the inert app.mode from launch examples and documents it as a no-op; states min_speakers is a validated bound, not a clustering floor; removes the shipped TTS line from ui-standard out-of-scope; corrects the sidebar to twelve entries and fills endpoint-reference gaps (gsm-analyze/gsm-enroll, GET /v1/jobs, GET /v1/jobs/{jobId}); documents TTS subprocess isolation and adds /v1/process/enroll to the in-process exceptions; documents the owner-anchored folder-layout keys and the benchmark duration override; updates the enrollment job controls to the per-job routes; and refreshes the Status verified stamps.
+
+## [0.106.4] - 2026-10-16
+
+- docs: Retire superseded session reports and the delivered frontend cleanup plan. The three session audit reports and plan.md are historical records, not open plans; their findings live in ISSUES.md/OPTIMIZATIONS.md and the delivered UI work is recorded in ui-standard.md and api-and-ui.md. SESSION_AUDITS_CLEANUP.md keeps the surviving verification record, and the last Turkish plan (two-speaker-diarization-matching-speed.md) is translated to English.
+
+## [0.106.3] - 2026-10-16
+
+- docs: Add the GUI and implementation refinement plan from the 0.106.1 audit. Records the audit findings that survive 0.104-0.106 (record-name redundancy, duplicated template and router logic, stale i18n keys, decision-gated dead code), what this commit series delivers immediately, and the remaining phases tracked in TODO.md.
+
+## [0.106.2] - 2026-10-16
+
+- docs: Correct the make coverage description and add a failure-reporting rule. CONTRIBUTING no longer claims make coverage runs only unit tests: it names the deterministic integration files in TEST_TARGETS and notes that test_faiss_parity is importorskip-gated. AGENTS scopes the immutable-configuration rule to in-process state so it does not contradict the .gui-local.json operator path, adds rule 8 requiring skipped and failing gates to be reported by name, points at lessons-learned, and reflows the session-start paragraph.
+
+## [0.106.1] - 2026-10-16
+
+- fix: Map cropped reference speech ranges back to original file positions. A tail-positioned analysis window (including the hard-filter tail window) crops the head of a recording, so the speech seconds stored on a reference were stream-relative and playback seeked the wrong position in the original library file. The crop offset is now carried on the preprocessed AudioData and every AudioStream built from it, preserved across the enrollment service's slices (spread-sampling windows add their own window offset, the total-speech budget truncation keeps it), and folded into the recorded speech_segments of all three enrollment paths, so play buttons seek the exact original-file seconds. Proven by regression tests at the preprocessor, all three enrollment flows, and an end-to-end duplicates-card test asserting data-seek reflects the crop.
+
+## [0.106.0] - 2026-10-16
+
+- feat: Re-run finished JSON API jobs from their stored launch configuration. Every durable JSON API launch stores its request values (marked via: api in the job snapshot), and POST /v1/jobs/{jobId}/rerun replays a finished one: the stored payload is re-validated through typed per-endpoint models in sa_app.api.job_configs and every original boundary check (payload validation, source existence, entry resolution, path allowlist, benchmark dataset resolution) runs synchronously before a fresh background job is queued; 202 returns the new job snapshot and the replay reports through its durable result. The operator UI shares the replay machinery (sa_app.api.reruns): its job cards re-run API launches wherever they can replay and take source-enrollment and benchmark launches back into their forms via ?edit=, while upload launches are offered neither action. GSM phone-folder enrollment moved into workflows.run_gsm_enroll and the benchmark entry points share begin_benchmark_job, so a stored configuration cannot drift from the launch parameters.
+
+## [0.105.0] - 2026-10-16
+
+- feat: Play references from their source files instead of retained copies. Every speaker_references row now records the speech ranges it covers (speech_segments, JSON [start, end] second pairs) alongside its source link, captured by all three enrolment paths; spread-sampled windows fold in their offset. The duplicate report, job match tables and speaker detail page stream the original library file through /v1/data-sources/{id}/audio, seeking to the recorded range, and say 'no linked recording' when a reference no longer resolves. The retained-audio copy mechanism is removed: store_reference_audio is a deprecated no-op withheld from the advanced form, /v1/library/recordings and the reference-audio route are gone, and paths.enrollment only holds audio copied by older versions (purge still erases it, the library source still resolves it). Resolves the TODO items on the store default and merge-time audio fate.
+
+## [0.104.1] - 2026-10-16
+
+- maint: Extract per-kind UI job launchers. The analyze, enroll and benchmark forms and the re-run endpoint queue their job through one launcher per kind, keeping the kind, phase, job class, progress text and background call in a single place so a form submit and a stored-config re-run cannot drift apart.
+
+## [0.104.0] - 2026-10-16
+
+- feat: Label prefilled edit forms with the job they came from. Analyze, enroll and benchmark forms opened through ?edit={jobId} render a notice naming the source job, linking to it and offering a fresh-form escape, so a prefilled form is never mistaken for a new one.
+
+## [0.103.9] - 2026-10-16
+
+- docs: Align the scoring-version documentation with the 0.99.0 calibration bump. calibration.SCORING_VERSION was raised to 3 when S-norm cohort normalization changed the calibration scope, so both counters now read 3; similarity-and-search.md still documented the calibration artifact as scoringVersion 2. State the aligned value, note that pre-0.99.0 artifacts carry 2 and are re-calibrated, refresh the verification stamp, and remove the resolved entry from docs/plans/issues.md per its same-commit removal policy.
+
+## [0.103.8] - 2026-10-16
+
+- docs: Unify the interpreter wording across the contributor and plans guides. CONTRIBUTING.md now states one interpreter policy (make resolves the venv; raw commands name it), uses make targets in the pre-commit checklist, and completes the Windows equivalents with the ruff format check. docs/plans/README.md links the root ISSUES.md and OPTIMIZATIONS.md and disambiguates them from docs/plans/issues.md.
+
+## [0.103.7] - 2026-10-16
+
+- docs: Index the remaining plan files and correct the two-speaker plan status. Add plan.md and two-speaker-diarization-matching-speed.md to the plans README with their delivered/open states, and replace the two-speaker plan's stale 'code not yet changed' note with the actual delivery status: phases 0-3 and the C2/C3/C5 speedups landed in 0.98.0-0.99.0, the forced two-cluster rerun was redesigned around embedding-validated refinement, and the remaining ablation and C4/C6 items stay tracked in TODO.md.
+
+## [0.103.6] - 2026-10-16
+
+- maint: Finish the frontend plan's residual dead CSS and playback logging cleanup. Remove the dead .benchmark-detail-card pre rule (no template uses the class) and log the two silently swallowed candidate-audio play() rejections, matching the handlers fixed in 0.99.3. The inert hx-confirm attributes on plain POST forms stay: test_ui_shell uses them as the destructive-action confirmation marker. Only static assets changed, so the coverage baseline is untouched.
+
+## [0.103.5] - 2026-10-16
+
+- maint: Resolve the make interpreter venv-first instead of bare python. Mirror the .githooks find_python policy in the Makefile (PYTHON override, then .venv, then python3/python) so make targets work in a non-activated shell, add a version-check target, and point the agent guide's session start at it.
+
+## [0.103.4] - 2026-10-16
+
+- docs: Add HTMX load-trigger and SSE fallback lessons to lessons-learned. Document the root cause of the frozen enrollment job card: htmx 2.0.4 fires 'load' triggers only for never-initialized nodes (firstInitCompleted guard), so the polling fallback armed via htmx.process after a swap was a silent no-op; interval triggers re-arm on each swapped card. Capture the debugging lessons: degradation paths need workloads spanning several degradation cycles, Starlette TestClient stalls SSE streams (harness artifact, not a repro), and verify streaming against the real server stack.
+
+## [0.103.3] - 2026-10-16
+
+- docs: Relocate the session audit reports under docs/plans with a verification record. Move s1r/s2r/s3r into docs/plans as historical session records, index them in the plans README, and add SESSION_AUDITS_CLEANUP.md recording the 2026-10-16 re-verification of every Session 1-3 finding against 0.103.2: all fixes are present in code (landed in 0.97.3 and later) and the unit suite passes 899 tests, so no code changes were needed.
+
+## [0.103.2] - 2026-10-15
+
+- fix: Keep the job card polling after the SSE fallback's first swap. The polling fallback armed hx-trigger load delay:1s, but htmx fires a load trigger only for nodes it has never initialized, and every card swapped in by a poll response is initialized by that very swap. A dropped event stream (for example the 600-iteration cap on a long enrollment run) therefore polled at most once and froze the card at its last state until a manual reload, which is exactly the reported enroll card stuck at 0/49 that only showed the completed result after refreshing. The fallback now arms every 1s, which re-arms on each swapped card and stops itself when the terminal card, or a healthy stream on a fresh card, takes over. Regression guard test_job_progress_polling_fallback_keeps_updating_a_slow_job, which freezes at the old behaviour.
+
+## [0.103.1] - 2026-10-15
+
+- fix: Retain reference audio in owner-folder and recording enrollment. enrollment.store_reference_audio was honored only by the plain enroll() path, so speakers enrolled through owner-folder data sources or multi-speaker recording registration never got retained audio and the catalog's duplicate report (and analysis match candidates) showed no play control for them. The retained-audio copy now lives in one shared helper that every enrollment path calls, writing the same hashed per-speaker store layout.
+
+## [0.103.0] - 2026-10-15
+
+- feat: Store UI job run configs with re-run and edit-to-rerun. Analyze, enroll and benchmark jobs launched from the operator forms persist their normalized launch configuration in the durable job snapshot. Finished jobs offer re-run (POST /ui/jobs/{id}/rerun) and an edit link that reopens the originating form pre-filled; the stored payload is re-validated through typed Pydantic models before relaunch.
+
+## [0.102.0] - 2026-10-15
+
+- feat: Support concurrent jobs with a catalog-writer slot and a warm-worker pool. JobManager becomes a multi-slot registry: one catalog writer (benchmark or enrollment) runs alongside up to api.max_concurrent_jobs shared one-shot jobs (analysis, TTS, STT), executed in parallel by a bounded pool of api.inference_workers warm inference children. Catalog mutations (merge, auto-merge, delete, purge, reference removal, index rebuild) are gated through the new CatalogGate: refused with 409 CATALOG_BUSY while an enrollment runs, and with 409 BENCHMARK_ACTIVE while a benchmark runs unless the request carries acceptBenchmarkRisk, which pauses the benchmark at its next checkpoint, applies the mutation and resumes it automatically. New endpoints GET /v1/jobs/active/all and POST /v1/jobs/{jobId}/pause|resume|stop; the legacy single-job surface keeps its shape. One-shot saturation maps to 429 TOO_MANY_JOBS. New unit tests cover the class matrix, the pause-mutate-resume handshake, pool bounds and the API surface; the decision record lives in docs/plans/multi-job-scheduling.md. Coverage 84.25% (gate floor 72%).
+
+## [0.101.28] - 2026-10-15
+
+- docs: Mark the S1-R4 STT dtype split as a documented tradeoff. The fp16-on-CUDA / fp32-on-CPU dtype split in NoisyWhisperTurkishEngine is the standard per-device choice and the divergence is inherent to differing hardware, matching S1-3's documented non-reproducibility; the ISSUES.md header now carries the disposition. No code change.
+
+## [0.101.27] - 2026-10-15
+
+- docs: Document threshold precedence, STT determinism and remaining findings. configuration.md gains a Similarity threshold precedence section (the headline similarity_threshold binds cosine only; other metrics read their metric_profiles entry - S1-5, inheritance rejected because it would silently move the hybrid default from 0.82 to 0.7). speech-to-text.md gains a Determinism section stating transcripts are not bit-reproducible under ctranslate2 thread-parallel inference (S1-3). ISSUES.md closes the scan log: S1-7 and S1-8 fixed, S1-3 and S1-5 documented, S1-6 deferred as environmental, S1-9 deferred to Session 3, S1-10 informational. Refreshed Status verified stamps on the touched reference documents.
+
+## [0.101.26] - 2026-10-15
+
+- fix: Silence the faiss loader fallback chatter on import. faiss.loader logs every instruction-set fallback it tries (AVX512, AVX2, SVE) at INFO, including ModuleNotFoundError reprs when the optimized extension is missing from the wheel, so the noise landed in the API log on every worker boot. The backend now silences the faiss.loader logger around its lazy import; the fallback itself is expected behaviour and keeps working. Regression guard test_faiss_import_silences_loader_chatter.
+
+## [0.101.25] - 2026-10-15
+
+- fix: Report the client filename in upload analysis payloads. Uploads land in a NamedTemporaryFile, so /v1/process and /v1/emotion answered with file: tmpXXXX.wav and clients could not correlate a response with their input by name. The endpoints forward the uploaded filename and run_operation reports it for the process and emotion payloads in both inline and subprocess executors. Regression guard test_upload_payloads_report_client_filename_not_temp_name.
+
+## [0.101.24] - 2026-10-15
+
+- fix: Make the native file dialog single-flight. The Tk folder dialog blocks its threadpool worker until the user closes it, so concurrent select-path calls could starve every sync endpoint. The dialog is now guarded by a non-blocking lock: a request while another dialog is open answers 409 immediately, and the lock is released when the dialog closes. Regression guards test_second_dialog_request_fails_fast_while_one_is_open, test_dialog_lock_is_released_after_the_dialog_closes and test_select_path_endpoint_answers_409_while_a_dialog_is_open.
+
+## [0.101.23] - 2026-10-15
+
+- fix: Checkpoint the recording enrollment job between personas. The enrollment/recording job was controllable but never checkpointed, so stop merely marked the job cancelled while enrollment ran to completion. enroll_recording gained a progress_cb invoked at every persona boundary, wired to handle.checkpoint; pause holds between speakers and stop aborts at the boundary with 409 JOB_CANCELLED. Regression guards test_enroll_recording_reports_progress_and_stops_at_persona_boundary and test_enroll_recording_reports_progress_without_callback_behaving.
+
+## [0.101.22] - 2026-10-15
+
+- fix: Validate the smoke benchmark metric before profiling. run_builtin_smoke_benchmark assigned the metric override without validation, so an unknown value escaped as a bare KeyError (HTTP 500) with the job handle never failed. The metric is now checked against the supported set and override failures fail the job and answer 422. Regression guards test_builtin_smoke_rejects_unknown_metric_with_422 and test_builtin_smoke_accepts_every_supported_metric.
+
+## [0.101.21] - 2026-10-14
+
+- maint: Apply ruff format to the recent fix files. Formatting-only pass over the files touched by the Session 2 fixes: ruff check passed but ruff format wanted different line wrapping. No behavior change.
+
+## [0.101.20] - 2026-10-14
+
+- docs: Document the WebSocket token-in-query tradeoff. The ?token= query parameter on /v1/stream is a deliberate browser-compatibility tradeoff: browsers cannot set headers on a WebSocket handshake. The documentation now states that query strings reach access and proxy logs, that logs must be treated as secret when auth is on, and that non-browser clients should send the Authorization header. Closes the last open S2-15 finding as a documented tradeoff.
+
+## [0.101.19] - 2026-10-14
+
+- fix: Answer 404 for unknown data sources on every router. An unknown data-source id answered 404 on the data-source router but 422 on the analysis and enrollment routers. KeyError from the registry lookup now maps to 404 'Data source is unavailable' in /v1/data-sources/{id}/process, /v1/data-sources/{id}/enroll and the JSON /v1/analysis/batch path. Regression guard test_unknown_source_id_is_404_across_routers.
+
+## [0.101.18] - 2026-10-14
+
+- fix: Keep readiness failures out of the auth-exempt response body. /ready returned str(exc) to unauthenticated clients, leaking paths and driver details. The failure is now logged server-side and the 503 answers with a generic detail. Regression guard test_ready_does_not_leak_exception_text.
+
+## [0.101.17] - 2026-10-14
+
+- fix: Resolve enrollment services inside the threadpool worker. The async enroll endpoints called current_services() on the event loop, so the first request blocked every other request for the duration of the model load. Services now resolve inside the run_in_threadpool call in /v1/enrollment, /v1/enrollment/batch and /v1/enrollment/recording. Regression guard test_async_enrollment_resolves_services_off_the_event_loop.
+
+## [0.101.16] - 2026-10-14
+
+- fix: Write GSM analysis CSVs under paths.reports with per-run names. The gsm-analyze default CSV was the CWD-relative fixed path reports/gsm-analysis.csv, so the location depended on where the server was started and concurrent analyses overwrote each other. The default now lands under the new paths.reports setting as gsm-analysis-<timestamp>-<id>.csv. Regression guard test_gsm_analyze_default_csv_is_unique_under_paths_reports.
+
+## [0.101.15] - 2026-10-14
+
+- fix: Prune finished jobs to a retention cap. jobs.db kept every finished job forever. JobStore now deletes the oldest completed/failed/cancelled rows beyond api.job_history_retention (default 500, 0 keeps everything) whenever a job finishes and at startup; running and paused rows are never touched. Documented in docs/interface/api-and-ui.md. Regression guard test_job_store_prunes_oldest_finished_jobs_beyond_retention.
+
+## [0.101.14] - 2026-10-14
+
+- fix: Bound the decision audit tail read to a growing window. DecisionAuditLog.tail() loaded the whole audit file into memory per request. It now reads a 256 KiB tail window, drops a line cut by the seek, and doubles the window only when it held fewer records than requested. Regression guards test_tail_reads_a_bounded_window_not_the_whole_file and test_tail_drops_a_line_cut_by_the_window_boundary.
+
+## [0.101.13] - 2026-10-14
+
+- fix: Map storage-level OSErrors to 503 instead of 422. Every OSError reached clients as 422, presenting server-side faults (disk full, read-only filesystem, fd exhaustion, broken permissions) as client errors. The handler now splits on errno: storage faults answer 503 SERVICE_UNAVAILABLE, path-shape errors stay 422. Regression guard test_storage_os_errors_map_to_503_and_path_errors_to_422. Also closes the Accept-Ranges finding: the Starlette upgrade made FileResponse serve real 206/Content-Range responses (verified live).
+
+## [0.101.12] - 2026-10-14
+
+- fix: Take the instance claim exclusively instead of check-then-write. InstanceGuard.acquire() read the claim owner and then overwrote the file, so two processes starting at the same moment could both believe they owned the data directory. The claim is now an O_EXCL create (exactly one starter wins) and reclaiming a stale claim goes through an atomic replace plus a confirming re-read; the loser refuses startup with the winner's claim intact. Regression guard test_guard_loses_cleanly_when_another_starter_wins_the_reclaim.
+
+## [0.101.11] - 2026-10-14
+
+- fix: Reap the inference child on timeout kill. _WarmWorker.kill() sent SIGKILL without waiting, so a timed-out worker lingered as a zombie whenever the pool had already moved to a replacement. kill() now waits for the child; regression guard test_kill_reaps_the_child_process.
+
+## [0.101.10] - 2026-10-14
+
+- fix: Harden benchmark warmup, progress and disabled-source checks. The benchmark warmup crashed the whole run when the first manifest row was a bad file (now falls through to the next row); a known row with no detected speaker skipped progress reporting and the job checkpoint (now ticks progress before continuing); resolve_process_source still accepted paths under a disabled folder source (now rejected like every other disabled-source path). Regression guards test_benchmark_warmup_survives_a_bad_first_row, test_known_row_without_detected_speaker_still_reports_progress and test_source_resolution_rejects_disabled_folder_source.
+
+## [0.101.9] - 2026-10-14
+
+- fix: Cover l2_transform and duration saturation in the calibration fingerprint. calibration_scope omitted the search l2_transform and duration_saturation_seconds settings, and the engine overwrote duration_saturation_seconds only after the fingerprint check, so thresholds calibrated under one score-scale regime survived a change of the other. Both fields now reach the fingerprint and the normalization runs before apply_calibration; deployments recalibrate once via scripts/calibrate_threshold.py (documented in backup-and-restore.md). Regression guards test_calibration_scope_tracks_score_scale_settings and test_engine_checks_calibration_after_saturation_normalization.
+
+## [0.101.8] - 2026-10-14
+
+- fix: Stop the VAD leveller from attenuating quiet speech. vad_levelled_copy could apply a gain below 1.0 when a loud transient pushed the peak above the ceiling, making already-quiet speech quieter. The gain is now floored at 1.0 and transients are peak-limited by the clip; regression guard test_vad_levelled_copy_never_attenuates_quiet_signal_with_loud_transient.
+
+## [0.101.7] - 2026-10-14
+
+- fix: Route the enrollment multi-stream fallback through mono_merge. When a multi-stream file arrived without an explicit channel_index, enrollment fell back to a plain channel mean, ignoring a configured energy_select merge. AudioPreprocessor gained merged_stream() shared by streams() and the enrollment fallback so both stages hear the same mixture; regression guard test_enrollment_fallback_honors_configured_mono_merge.
+
+## [0.101.6] - 2026-10-14
+
+- fix: Key the enrollment file cache by channel too. The per-enrollment cache keyed only by path, so a stereo file listed twice with different channel_indexes embedded the first channel for both entries. The cache key is now (path, channel_index); regression guard test_enrollment_cache_separates_channels_of_the_same_file.
+
+## [0.101.5] - 2026-10-14
+
+- docs: Surface binding standards and operational invariants in the agent guide. Add a Consult-before-editing section (binding ui-standard first), elevate the immutable-config, thread-safe-cache, subprocess-inference and boundary-validation invariants from lessons-learned into Design constraints, require the Status verified stamp on doc updates, clarify rule 6 test co-location, document the per-file coverage guard policy, and add make test-unit so the deterministic suite has an honestly labeled target.
+
+## [0.101.4] - 2026-10-14
+
+- fix: Verify the Antalia-2 Mini model cache and register it in the manifest. Completes 0.101.0: the antalia_mini entry was missing from the tracked models/model-manifest.json, and the engine was the only one that never verified its downloaded weights. A local tts.model_directory in the shared layout is now checksum-verified against the generated manifest at load time, so a partial or damaged download fails with an actionable ModelUnavailableError instead of an opaque package failure. The two rejection tests fail on the pre-fix code (verified by reverting the engine change); coverage of sa_tts rises to 96.5% with the new branches exercised.
+
+## [0.101.3] - 2026-10-14
+
+- fix: Scope the catalog live-search triggers per control. htmx resolves a from: selector to a single element, so the bare 'find input' in the catalog toolbar resolved to the search box only and toggling the includeInactive checkbox never re-queried the table until the operator typed. Each trigger clause is now scoped to its own control: typing stays debounced on the query box and the checkbox toggles immediately through its own change clause. Regression guard: test_catalog_live_search_trigger_covers_the_inactive_checkbox. The other three S2-12 items (redirect guard, checkbox derivation, SSE live progress) were verified fixed by later feature work and are marked accordingly in ISSUES.md. Coverage docs regenerated; totals unchanged (83.7% branch-aware).
+
+## [0.101.2] - 2026-10-14
+
+- docs: Shorten rules 6 and 7 in the agent guide. Condense the 'Prove it runs' and 'Keep coverage honest' behavioral rules to their essential requirements; the per-file guard path remains referenced in the Verification section.
+
+## [0.101.1] - 2026-10-14
+
+- docs: Condense the versioning and verification guidance in the agent guide. Trim AGENTS.md: shorten the versioning section by deferring enforcement details to the bump tool and CONTRIBUTING.md, condense the Verification venv note, and drop a stray blank line. No rules were removed.
+
+## [0.101.0] - 2026-10-14
+
+- feat: Add Turkish text-to-speech with Antalia-2 Mini. The optional antalia-mini backend runs behind the shared supervised inference executor, so a native crash cannot take the API worker down; POST /v1/synthesize and a standalone /ui/tts screen turn Turkish text into a single synthetic voice with labelled attribution. Ships typed tts configuration (disabled by default and outside the full extra), the sa_tts engine/service/factory, pinned immutable model revision, retention-bounded local artifacts, a visible synthetic-speech disclosure, and unit plus API tests; the served plan was retired into docs/engines/text-to-speech.md.
+
+## [0.100.1] - 2026-10-14
+
+- docs: Track the remaining coverage gap in the task list. Only sa_speaker/embedding/redimnet2.py and the known-dead sa_stt/types.py still have no covered line; the redimnet2 backend imports torch lazily and is therefore reachable only from tests/integration. Recorded as a Maintenance item so the last PRE_EXISTING_GAPS entry has an owner.
+
+## [0.100.0] - 2026-10-14
+
+- feat: Add owner-anchored folder layout for mixed recordings. A new folderLayout value, owner, treats the first-level folder as the speaker identity while separating the other parties inside each recording. Every recording is diarized, persona voiceprints are clustered across the folder at enrollment.owner_cluster_similarity, and the cluster present in the most recordings is attributed to the owner; every other cluster is reported as a skipped persona instead of contaminating the profile. Without a diarizer the whole recording is enrolled with a warning, and a folder below the speech minimum is skipped. The preview endpoint accepts layout=owner, the source forms offer it, and the enrollment run records per-folder warnings, used recordings and skips. Adds tests/unit/test_owner_enrollment.py plus layout tests; trims owner.py and three already-covered entries from the coverage guard allowlist.
+
+## [0.99.6] - 2026-10-14
+
+- docs: Require tests and coverage discipline from agent work. AGENTS.md behavioral rule 6 now requires a deterministic test with every behavior change and a regression test for bug fixes, and the new rule 7 requires make coverage after touching src/ and forbids silent coverage regressions. The design constraints point at tests/unit/test_architecture_boundaries.py as the place to encode new layering rules, and the Verification section now uses the platform-neutral make targets instead of Windows-only interpreter paths.
+
+## [0.99.5] - 2026-10-14
+
+- test: Gate source coverage per file so new modules cannot ship untested. tests/unit/test_coverage_completeness.py turns coverage.json into a gate: every module under src/ must appear in the report, and a measured module must have at least one covered line. The tests skip when no coverage.json exists, so a plain pytest tests/unit on a fresh clone still passes. PRE_EXISTING_GAPS records today's uncovered modules (benchmark/two_speaker, diarization/refine, cohort, embedding/redimnet2, stt/types and the in-progress enrollment/owner) so the set can only shrink, and a third test fails when an entry gains coverage. The Quality and Coverage workflows both write coverage.json, so the gate is active in CI.
+
+## [0.99.4] - 2026-10-12
+
+- fix: Improve UI styling, typography scale, and contextual section eyebrows. Replace duplicate section eyebrow headings with distinct category labels across benchmark, catalog, and speaker views, add status palette CSS variables with complete dark theme overrides, normalize chip padding and rem typography, and add text overflow ellipsis protection to compact badges and slot notes.
+
+## [0.99.3] - 2026-10-12
+
+- fix: Eliminate duplicate confirmation prompt and handle playback rejections. Remove duplicate onsubmit handler on HTMX-managed source deletion, reset active player state and log warnings when audio play fails or is blocked by browser policies, and add required constraint to speaker rename input.
+
+## [0.99.2] - 2026-10-12
+
+- maint: Clean up dead CSS selectors and document UI audit plan. Remove unused .placeholder-card and .benchmark-detail-card CSS classes, retain verified destructive form confirmations, and document the frontend cleanup and optimization plan in docs/plans/plan.md.
+
+## [0.99.1] - 2026-10-10
+
+- fix: Fix UI duplicate IDs, destructive form confirmations, and theme styles. Conditionally render ui-strings only for HTMX swaps, add native submit and onsubmit confirmation guards to irreversible catalog and speaker actions, and define button.danger, status-warning, and accessible decision badge styles.
+
+## [0.99.0] - 2026-10-10
+
+- feat: Implement multi-speaker refinement, S-norm cohort normalization, and batched query embedding. Add cluster pruning and adjacent segment merging to eliminate spurious diarization splits, implement S-norm cohort normalization in sa_speaker, batch window embedding across all tracks in a single inference call, and add two-speaker evaluation suite.
+
+## [0.98.1] - 2026-10-10
+
+- fix: Optimize candidate rerank matrices and diarization intersection. Precompute speaker reference matrices and SimHash codes during catalog updates to eliminate repeated per-candidate stacking, and optimize intersect_diarization to O(N+M) two-pointer sweep.
+
+## [0.98.0] - 2026-10-10
+
+- feat: Enhance speaker diarization robustness, track recovery, and duplicate resolution. Add configurable diarization min_duration_on/off parameters, implement short speech turn stitching fallback, protect multi-track analysis from crashing on short turns with INSUFFICIENT_SPEECH, and resolve duplicate track match ambiguity.
+
+## [0.97.6] - 2026-10-10
+
+- docs: Add two-speaker diarization matching and speed improvement plan. Document the comprehensive root-cause analysis, decision gates, phased execution strategy, and verification plan for 2-speaker call-center identification under docs/plans.
+
+## [0.97.5] - 2026-10-09
+
+- test: Keep the single-sample VAD test off the optional vad extra. test_silero_vad_single_sample_audio_diagnostics constructed the real SileroVoiceActivityDetector and reached _timestamps, which imports torch and silero_vad at call time. Environments installed without the 'vad' extra (CI installs only .[dev]) raised ModelUnavailableError, so the unit gate failed. Stub _timestamps on the instance, matching the established pattern in test_silero_vad.py: the single-sample leveling and diagnostics path stays covered deterministically without optional runtimes or model weights.
+
+## [0.97.4] - 2026-10-09
+
+- test: Point the slow model load patch at the benchmark module. The test monkeypatched create_services on sa_app.api.app, but /v1/benchmarks/run resolves it in the sa_app.api.benchmark_runs namespace, so the intended 0.5 s service-load delay never applied: the smoke job finished in ~80 ms and the 50 ms progress poll could miss it entirely, failing make quality intermittently. Patch benchmark_runs so the job stays visible for the whole slow load.
+
+## [0.97.3] - 2026-10-09
+
+- fix: Fix static analysis bugs, security vulnerabilities, and pipeline redundancies. Resolve Session 2 static scan findings (C-1..C-4, M-1..M-7, L-1..L-6) and Session 1 Re-Check concurrency/crash issues. Apply Session 3 pipeline optimizations: unified single-pass diarization/emotion pipeline in /v1/process, native batched embedder inference, zero-disk in-memory WebSocket telephony streaming, and precomputed Simhash codes with lookup-table byte popcount.
+
+## [0.97.2] - 2026-10-08
+
+- test: Add targeted test cases for parallel execution and edge cases. Add test_parallel_edge_cases covering JobHandle multi-threading, bounds clamping, SubprocessExecutor timeout recycling, multi-thread IPC serialization, batch enrollment edge cases, and single-sample audio diagnostics.
+
+## [0.97.1] - 2026-10-08
+
+- maint: Rename the distribution and console script to the SesAtlas brand. The distribution becomes sesatlas-poc and the console script becomes sesatlas, retiring the pre-engine-split speaker-recognition-poc name and the speaker-recognition entry point. The Docker image tag, the CLI prog, and every documented command follow. Conceptual uses of the old name (the engine-threshold note in the VAD doc, the installer's model-set comment) and historical changelog entries keep their wording.
+
+## [0.97.0] - 2026-10-08
+
+- feat: Refuse commits that do not stage a version bump. A new pre-commit hook runs scripts/bump_version.py check --staged, validating that the staged tree carries synchronized version files greater than HEAD's version, so a repeated or forgotten version bump is caught locally instead of only in CI. Merge commits are skipped; amend/fixup!/revert commits can bypass with git commit --no-verify. Unit tests cover each staged-version branch.
+
+## [0.96.0] - 2026-10-08
+
+- feat: Regenerate the coverage report when tests or source change. A path-filtered Coverage workflow reruns the suite with coverage on commits that touch the tests or the source under test and uploads the refreshed docs/operations coverage pages as an artifact. scripts/render_coverage_report.py renders COVERAGE.md and COVERAGE.html from coverage.json (packages, directories and files worst-first, same bands as the coverage summary), and make coverage now regenerates them using the CI test targets so local and CI snapshots share one baseline.
+
+## [0.95.13] - 2026-10-08
+
+- docs: Document that failed authentication counts against the rate limit. The middleware reordering made the limiter wrap the bearer check; state the security-relevant consequence in the API reference so operators know 401 responses consume per-IP slots.
+
+## [0.95.12] - 2026-10-08
+
+- fix: Hold the search lock across candidate rerank. The search rerank loop read the profile and reference maps after the candidate-selection lock was released, so a concurrent enrollment rebuild could swap the maps mid-rerank and silently drop an enrolled speaker from the results. The rerank now runs under the backend lock, which moved to the shared base class. Regression guard: test_search_rerank_is_atomic_with_a_concurrent_rebuild.
+
+## [0.95.11] - 2026-10-08
+
+- test: Isolate the decision audit log per test run. demo_config never remapped paths.decision_audit, so every test appended to the shared data/audit/decisions.jsonl and the audit-trail assertions intermittently read records from other tests (for example CAT_A instead of AUDIT_A). The fixture now points the log at the per-test tmp_path.
+
+## [0.95.10] - 2026-10-08
+
+- fix: Make the service lease atomic with the runtime lookup. ServiceState.lease() read the runtime outside the lock and incremented the active-lease count inside it, so a config apply landing in that window saw zero active leases and closed the runtime the request was about to use. The lookup and the increment now happen under one hold of the reentrant lock. Regression guard: test_lease_registers_before_apply_can_close_the_runtime.
+
+## [0.95.9] - 2026-10-08
+
+- fix: Keep the stream emotion worker alive after unexpected errors. The /v1/stream emotion worker caught only SpeakerRecognitionError and ValueError; any other exception killed the task, its windows never received task_done(), and the next process command blocked forever on emotion_queue.join() with no error frame and no close. The worker now reports any exception and keeps serving. Regression guard: test_stream_survives_an_emotion_worker_failure.
+
+## [0.95.8] - 2026-10-08
+
+- fix: Clean up earlier uploads when a later one is rejected. The /v1/enrollment endpoint saved every multipart upload before entering its try/finally, so an oversized or aborted Nth file leaked the temp files already written for uploads 1..N-1. Uploads are now saved inside the try so the finally unlinks them. Regression guard: test_enrollment_cleans_uploads_when_a_later_file_is_rejected.
+
+## [0.95.7] - 2026-10-08
+
+- fix: Rate-limit failed bearer authentication. Starlette runs the last-registered middleware outermost, and the bearer check was registered outside the rate limiter, so 401 responses never consumed rate-limit slots and token guessing ran unthrottled in the hardened auth-plus-limiter profile. The limiter is now registered around the auth middleware. Regression guard: test_failed_auth_is_rate_limited.
+
+## [0.95.6] - 2026-10-08
+
+- fix: Close the transcript column inside its template guard. job_detail.html emitted the result-transcript closing div outside the {% if transcript %} block, so every identify/verify/process/emotion result shipped a stray </div> that broke the job card and page grid in browsers. The closing tag now sits inside the guard. Regression guard: test_job_detail_without_transcript_keeps_divs_balanced.
+
+## [0.95.5] - 2026-10-08
+
+- fix: Derive GSM split recording ids from the phone folder. register_gsm_recordings_split keyed the recording_id on the file's immediate parent, which for nested exports is the shared container directory; per-folder counters like raw_wav_files/0001.wav then collided across phone numbers and the persona resolver merged two callers into one speaker. The id now derives from the phone-number folder. Regression guard: test_register_gsm_recordings_split_ids_nested_recordings_by_phone.
+
+## [0.95.4] - 2026-10-08
+
+- fix: Escape the unknown-speaker notice served as raw HTML. The reference-audio route interpolates the user-controlled speaker_id into a raw HTMLResponse that bypasses Jinja autoescape; escape both the notice and the page-level exception detail so reflected markup cannot execute. Regression guard: test_reference_audio_route_escapes_unknown_speaker_ids.
+
+## [0.95.3] - 2026-10-08
+
+- docs: Record the 2026-10-08 full bug scan. Save the verified backend/frontend findings, severities and fix order as docs/operations/bug-scan-2026-10-08.md and open ISSUES.md Session 2 entries for each finding.
+
+## [0.95.2] - 2026-10-07
+
+- docs: Document the enrollment inference-isolation residual risk. M4 follow-up: the subprocess inference isolation covers the analysis endpoints only. The API reference, the architecture section and the known-limitations registry now state explicitly that /v1/enrollment, /v1/enrollment/recording, the GSM enrollment endpoints, the WebSocket emotion branch and the live stream still run VAD + embedding in the API process, so a native crash there takes the worker down; routing them through the executor is tracked as a TODO item.
+
+## [0.95.1] - 2026-10-07
+
+- fix: Detect catalog corruption at startup and document backup/restore. A damaged speakers.db now fails at startup as a typed DatabaseCorruptionError whose message names the database path, a best-effort PRAGMA integrity_check verdict and the restore steps, instead of a raw sqlite3.DatabaseError traceback (locks and permissions keep their own errors). docs/operations/backup-and-restore.md adds the runbook the biometric catalog was missing: an artifact inventory with restore semantics, consistent stopped-instance and hot .backup procedures, the restore path including index rebuild via scripts/rebuild_index.py, corruption detection and a symptom-cause-action troubleshooting table.
+
+## [0.95.0] - 2026-10-07
+
+- feat: Make STT decoding configurable, bound transcript retention, stop path disclosure. The faster_whisper provider now reads stt.language, stt.beam_size and stt.condition_on_previous_text instead of the previous hard-coded tr/5/True (the other providers are Turkish-locked; their decoding is fixed by the model). Transcript retention is bounded: stt.retention_days (default 30) makes each run sweep date folders older than the limit before writing its own artifacts. The /v1/transcribe response now returns artifact paths relative to stt.output_directory instead of the server's absolute paths.
+
+## [0.94.1] - 2026-10-07
+
+- fix: Warn on the shadowed cosine profile and guard calibration artifacts. Tuning metric_profiles.cosine has no effect (cosine reads the top-level similarity_threshold/min_top1_top2_margin), so a config that explicitly tries it now warns at load time instead of silently dropping the change — for both identification and verification. apply_calibration no longer dies with a raw KeyError/JSONDecodeError on a malformed artifact: it raises an actionable SearchIndexMismatchError naming the path and reason, and every threshold override it applies is logged (calibration_override) so the YAML-to-calibrated change is visible.
+
+## [0.94.0] - 2026-10-07
+
+- feat: Persist identity decisions in a durable audit trail. verify, identify and single-file process now append one JSON line per decision under paths.decision_audit (data/audit/decisions.jsonl): timestamp, request id, operation, uploaded file name, matched speaker, decision, score, threshold and metric — no audio, embeddings or paths. GET /v1/audit/decisions reads the newest records back, api.decision_audit toggles recording without a restart, and a failed audit write never fails the decision itself. This closes the gap where decisions were reconstructable only from ephemeral server logs.
+
+## [0.93.0] - 2026-10-07
+
+- feat: Add the speaker erasure workflow. A right-to-be-forged request can now be fulfilled end to end: POST /v1/speakers/{id}/purge (or the 'purge permanently' button on a soft-deleted speaker's detail page) hard-deletes the speaker row with its profiles, references, sample metadata, sub-centers and run-history rows, removes the retained reference-audio tree and rebuilds the search index. The purge is irreversible, works on active and soft-deleted speakers, and its response summarizes what was removed so the erasure can be recorded. The intended operator sequence is soft delete, review, purge.
+
+## [0.92.1] - 2026-10-07
+
+- fix: Align schema defaults with base.yaml, repair model comparison keys, harden the docker profile. Three default repairs. (1) audio.max_duration_seconds schema default 25->300 matches the shipped base.yaml policy and stops bare AudioConfig users from hitting a restrictive 25s reject at enrollment scope; emotion.enabled defaults to true, fixing the only section whose code default contradicted base.yaml; the permissive min-file gates stay and are now documented as deliberate (pinned by test_audio_model_defaults_are_conservative). (2) compare_models passed embedding.model='default', which the campplus/ecapa embedders reject, so the builtin model comparison crashed before running; it now selects the canonical variants 3dspeaker_16k / speechbrain_voxceleb. (3) application-docker.yaml turns on bearer auth (fail closed: unset SESATLAS_API_TOKEN answers 401, health endpoints exempt) and a 100 req/min per-client rate limit, keeping base.yaml local-first; the faiss nlist/nprobe field descriptions now carry the sqrt(N) scaling rule.
+
+## [0.92.0] - 2026-10-07
+
+- feat: Calibrate the default verification thresholds on Turkish trials. scripts/calibrate_threshold.py at a 1% target FAR on VoxForge Turkish trials (312 same / 320 different pairs, campplus_3dspeaker_16k, EER 0.32%) replaces the guessed verification defaults: cosine 0.70->0.54, l2 0.613->0.52, hamming 0.70->0.685, hybrid 0.82->0.73 (measured FAR 0.63%, FRR 0%, hamming FRR 2.2%); the old 0.70 sat above the EER point and rejected valid pairs. Identification thresholds deliberately stay at the catalog-scale operating point: a 40-speaker benchmark sweep showed the calibrated hybrid 0.73 triples the false-identification rate (8.5%->15.1%) for +1.8pp known recall and the curve is flat 0.80-0.82, so pairwise calibration does not transfer to open-set search. Provenance and the telephony-domain caveat are documented in identification-and-verification.md.
+
+## [0.91.9] - 2026-10-07
+
+- fix: Fix the model-installing Docker build and the benchmark manifest paths. The Dockerfile now copies scripts/model_catalog.py next to download_models.py, so INSTALL_MODELS=true builds no longer die with ModuleNotFoundError; a simulated image-script layout verified both the failure and the fix. The make benchmark targets and the configuration docs point at the tracked data/manifests/test.example.csv instead of the untracked test.csv, so a fresh clone works, and the empty 'Portability and maintenance' section was removed from known-limitations.
+
+## [0.91.8] - 2026-10-07
+
+- fix: Enforce the single-process architecture with an instance lease. create_app now claims an api-instance.json lease next to the job store and a second process against the same data directory refuses to start with remediation options, instead of silently reaping the live instance's running jobs and doubling the warm inference pool. The lease is released on graceful shutdown, reclaimed from a dead owner, and durable job rows record their writer pid so fail_orphans spares rows owned by a still-live process.
+
+## [0.91.7] - 2026-10-07
+
+- fix: Close the websocket auth gap and bound the playback store. HTTP middleware never runs for websockets, so /v1/stream now applies the bearer policy itself (Authorization header or ?token= query parameter, close code 4401) and counts each connection against the per-IP rate limit (close code 4429). The playback store is bounded by the new api.playback_max_entries (default 64) with lazy expiry sweeps, the bearer comparison tolerates non-ASCII input instead of answering 500, X-Request-ID values are sanitized before entering logs and audit events, and the rate limiter reports the correct remaining Retry-After instead of window-plus-age.
+
+## [0.91.6] - 2026-10-07
+
+- fix: Surface centroid re-enrollment replaces and honor the rebuild flag. Centroid aggregation replaces the stored voiceprint with the current run's audio; the enrollment result now warns how many previously stored samples stopped contributing instead of dropping them silently. The centroid path also honors rebuild_index=False so batch enrollment rebuilds the search index once at the end instead of once per speaker.
+
+## [0.91.5] - 2026-10-07
+
+- fix: Isolate the worker protocol channel and map every domain error. The inference worker now duplicates the protocol pipe onto a private handle and reroutes fd 1 to stderr, so third-party prints (funasr et al.) can never corrupt the newline-JSON protocol (ISSUES S1-1); boot failures report their typed error through the protocol instead of dying as INFERENCE_CRASH (S1-4). The executor's domain-error map is built from every SpeakerRecognitionError subclass and restores typed attributes, so unmapped errors no longer wrap as crashes that recycle a healthy worker (S1-2).
+
+## [0.91.4] - 2026-10-04
+
+- fix: Hand durable job ownership to the worker thread. Async endpoints begin jobs on the event-loop thread while run_in_threadpool workers and background tasks run the heavy work elsewhere, so a worker that died mid-job left the single slot wedged behind JOB_BUSY: the wedge watch still saw the alive event-loop owner. JobHandle.claim_ownership moves the watched owner to the executing thread (a no-op when already owned), and the analysis batch, the UI background workers and the enrollment threadpool dispatches claim it at entry. Tests cover the same-thread no-op, release after the claimed worker dies, and JOB_BUSY while it lives.
+
+## [0.91.3] - 2026-10-04
+
+- test: Parallel-execution verification tests and the session issue log. Session 1 of the review plan: E2E verification of the warm inference worker pool on CPU (happy path, concurrency, kill/timeout/shutdown semantics, cross-executor payload parity) with findings recorded in ISSUES.md, plus targeted unit tests for the uncovered parallel blocks: unmapped domain-error wrapping, dead-worker recycling and the kept-dying retry, the real worker protocol (empty and malformed lines, single-sample audio, EOF shutdown), run_inference slot semantics, JobHandle terminal-state controls, JobStore lookups, the torch-missing CUDA probe, and ServiceState failure recovery and close-with-active-lease.
+
+## [0.91.2] - 2026-10-03
+
+- docs: Reference documents carry Status verified stamps. Every content document in architecture/, engines/ and interface/ now names the release it was checked against (0.91.1 working tree: engines via the cross-document review, architecture and interface re-verified today); known-limitations updates its stamp after the 0.89.4-0.91.0 changes; api-and-ui.md's stale claim that only two YAML files ship now lists the four shipped profiles; the resolved issue is removed from plans/issues.md.
+
+## [0.91.1] - 2026-10-03
+
+- docs: Apply engine-docs review: fix aggregation/scoring-version/sidecar conflicts, fill defaults, document persona-id caveat. Fixes from the cross-document review. (1.1) The reference→speaker aggregation is quality-score-weighted in multi_reference/sub_center modes and speech-duration-weighted only in centroid mode — speaker-embeddings.md claimed equal weights and enrollment-and-persistence.md claimed duration weights; both now describe the two real levels. (1.2) The FAISS index scoring_version=3 (retrieval format) and the calibration artifact scoringVersion=2 are documented as two independently bumped counters, and the unification option is recorded in plans/issues.md. (1.3) The FAISS recovery doc and the similarity doc now name the real on-disk files: speakers.faiss, .centroids, .binary, .centroids.binary and the .json metadata sidecar. (3.1) Split-registration persona ids follow the duration ranking, so a rerun whose clustering changes can merge a different person into an existing id — the caveat is documented and the freeze/anchor options are recorded in plans/issues.md. (3.2) Missing defaults are stated: vad.threshold 0.5, enrollment.min_reference_speech_seconds 2 s, enrollment.gsm_max_correlation 0.95, search.duration_saturation_seconds 10.0, diarization.min/max_speakers 1/4, clustering_threshold 0.5, and the auto channel-merge cutoff correlation >= 0.95. (3.3) Hygiene: engines/README.md no longer claims a sa_tts document, the SQLite migration is described as additive column/table additions at open, re-enrollment reference semantics per aggregation mode are stated, candidate truncation ties break by speaker id, AudioSkippedError is explained as control flow, /v1/transcribe is documented to bypass the enrollment preprocessor, the emotion WebSocket window-edge behaviour is documented, the VAD gain ceiling's target (the decision copy) is stated, and diarization min_duration_on/off are in seconds.
+
+## [0.91.0] - 2026-10-03
+
+- feat: Warm inference worker pool replaces the per-request child spawn. The subprocess executor keeps one supervised child alive that loads models once and serves newline-JSON requests on stdin; it is recycled on a config change, after api.inference_worker_idle_seconds (default 900s) idle, or on death, so a model load is no longer paid per request while crash isolation stays intact.
+
+## [0.90.0] - 2026-10-03
+
+- feat: Watchdog frees a job slot wedged by a dead worker. JobManager releases a handle whose owning thread has died at the next begin or progress poll and reports it failed, and JobStore.fail_orphans marks still-running rows from a previous process as failed when the store opens, so a lost worker or a restart can no longer wedge every heavy operation behind JOB_BUSY.
+
+## [0.89.7] - 2026-10-03
+
+- maint: Replace the global simhash cache with an instance-scoped coder. SimhashCoder owns the result cache per search backend so concurrent index instances and tests can no longer observe each other's entries; simhash_codes stays as the pure uncached computation and metric_scores and score_speaker accept an optional coder.
+
+## [0.89.6] - 2026-10-03
+
+- maint: Deduplicate waveform slicing, segment intersection and search backend copies. sa_core.audio.slice_samples replaces the three private slicers; the emotion service reuses intersect_diarization instead of its inline copy; the NumPy and FAISS backends share add_or_update, remove and the candidate ranking tail through CandidateSearchBackend.
+
+## [0.89.5] - 2026-10-03
+
+- fix: Unify the JSON error shape and settle English API details. Request-validation and plain HTTP failures now answer with the same error/detail JSON shape as domain errors, with status codes mapped to machine-readable codes; the Turkish details of /v1/process/enroll became English.
+
+## [0.89.4] - 2026-10-03
+
+- fix: Bound rate-limiter tracking and settle its middleware ordering. The per-IP window map never evicted, so address churn grew memory without bound; the limiter now caps tracked clients (api.rate_limit_max_clients, least recently active dropped first). CORS moved outside bearer auth so preflights are answered without a token and 401/429 responses keep CORS headers.
+
+## [0.89.3] - 2026-10-02
+
+- docs: Simplify the interface docs: keep contracts, drop stale narrative. api-and-ui.md shrinks from 754 to 326 lines. The endpoint reference table, the job/checkpoint contract, the live-stream contract, the settings contract and the security boundary keep their content; the long per-screen debugging narratives (HTMX hx-target/innerHTML stories, duplicated subprocess and thread-budget paragraphs, and 'previously/now' changelog asides) are removed or reduced to one-line pointers to the owning section. The sidebar history entry leaves Open decisions and becomes a Decided-since note, and ui-standard.md §8 no longer restates the per-screen behaviour that api-and-ui.md owns. architecture.md drops the stale 'transitional legacy page assets' mention.
+
+## [0.89.2] - 2026-10-02
+
+- docs: English documentation pass: translate, deduplicate, and fill gaps. Every reference document (architecture, engines, interface, operations, artifacts) is now in English, matching docs/README.md. The SpeakerEngine package-boundary section lives once in engines/README.md instead of being copy-pasted into four engine docs; the call-center and Platt-calibration paragraphs in diarization/identification now link to their home sections; the subprocess-inference and thread-budget paragraphs in api-and-ui.md link to architecture.md. The hybrid similarity metric is explained (SimHash binary codes, hamming similarity, hybrid formula and FAISS/NumPy parity), additional search.* keys (rerank_top_m, reference_top_k, centroid_top_k, max_candidate_speakers, simhash_bits/seed, l2_transform, require_calibration) and the startup calibration artifact are documented, and known-limitations.md carries the Status verified stamp.
+
+## [0.89.1] - 2026-10-02
+
+- maint: Ruff format gate before commits and a formatted codebase. The agent rules (AGENTS.md verification section and the CONTRIBUTING.md pre-commit checklist) now require ruff format --check before every commit, and the four files that drifted from the format were reformatted (line wrapping and quote style only, no semantic change).
+
+## [0.89.0] - 2026-10-02
+
+- feat: Benchmark scores in history list and a per-run detail page. The benchmark history table now carries model, file count, Top-1 accuracy and unknown-rejection columns, and each run opens /ui/admin/benchmarks/{id}: a dedicated page with the run's scores, settings (key values plus the full configuration snapshot), data scope, per-speaker results, top confusions, failed files and the raw report. Scaling and model-comparison records list every sub-run.
+
+## [0.88.1] - 2026-10-02
+
+- fix: Link every catalog speaker row to its detail page. The detail page worked but the catalog's speaker table never pointed at it: the only link sat inside the inline reference card, which renders solely when the URL carries ?speaker=<id>, so a scan of the catalog offered no route to a speaker's own record and reaching it took a second click. Each row now carries the Open detail link in its actions cell, in the shared speakers partial so the live search's swapped copy offers it too.
+
+## [0.88.0] - 2026-10-02
+
+- feat: Select-all and deselect-all on every selectable list. A generic data-select-toggle binder (bound on load and after every HTMX swap) replaces per-list tooling: each button names its checkbox set with a selector, because the catalog's bulk boxes attach to their form via the form= attribute rather than nesting inside it. The catalog speaker table's bulk toolbar and the enroll screen's pick-from-list selector both get the Select all / Deselect all pair the duplicate report already had; the buttons act on whatever the live search or filter leaves rendered.
+
+## [0.87.0] - 2026-10-02
+
+- feat: Playable progress and result lists, pause/stop on every job. Every heavy job (benchmark, single and batch analysis, data-source process) now registers controllable and takes a checkpoint, so the operator always gets pause/resume/stop. The job snapshot carries currentAudioUrl when the running operation can serve the file under processing (data-source analyze and batches), and the progress card plays it. The stored enrollment result attaches each enrolled speaker's retained recordings as referenceAudio, and the outcome table renders a listen control per row; the table itself never rendered before because the template read result.items (the dict method) instead of result.get('items').
+
+## [0.86.1] - 2026-10-02
+
+- fix: Walk GSM phone folders recursively so a nested raw_wav_files export is found. _audio_files used iterdir, so a phone_number/raw_wav_files layout reported no audio at all and every GSM mode raised or enrolled nothing. The walk is now recursive within the phone folder, so the container is transparent and a recording still cannot cross into the neighbouring number.
+
+## [0.86.0] - 2026-10-02
+
+- feat: Add a per-speaker detail page with the recordings, settings and skips behind each enrollment. A reference now records the source it came from, references and profiles expose their timestamps, and enrollment runs persist their resolved settings, per-speaker outcome and skip reasons, so a speaker's provenance outlives the job. GET /ui/speakers/{id}, GET /v1/speakers/{id} and /runs answer it; the catalog, the enroll screen and a finished run link to it.
+
+## [0.85.1] - 2026-10-02
+
+- docs: Plan the enrolled-speaker detail page. Records what the catalog already stores per speaker and what it does not, and sequences the schema, repository, service, API and UI work needed for a per-speaker page listing the recordings used, the settings the run used and the recordings that were skipped.
+
+## [0.85.0] - 2026-10-02
+
+- feat: Parametric scope limit kinds and compact benchmark settings. The sample scope now supports three limit kinds instead of only per-speaker N: per_speaker (N files per speaker, the old behaviour), max_files (at most M rows in total), and max_duration_seconds (stop collecting once the selected audio reaches a total duration budget); strategy chooses the within-speaker order and file duration/size filters still run first. validate_scope rejects unknown kinds, bad strategies and non-positive limits with a 422, and POST /v1/benchmarks/run accepts limitKind/limitValue next to the existing samplesPerSpeaker for backward compatibility. On the page the metric/threshold/margin fields and the scope fields are laid out with a bench-grid (auto-fit up to three columns), so all benchmark settings fit on one screen; the limit input label sits beside the strategy select. Unit tests cover all three kinds and the round-robin behaviour for totals, and the docs describe the new limit kinds.
+
 ## [0.84.0] - 2026-10-02
 
 - feat: Add a filter-then-sample scope to benchmark runs. The benchmark run form and POST /v1/benchmarks/run now accept a scope where mode=full keeps today's every-record behaviour and mode=sample first applies record filters (minDurationSeconds, maxDurationSeconds, minSizeBytes) and then picks up to samplesPerSpeaker per speaker via strategy (longest, median, alphabetical) — filtering always runs before sampling so the pick is made only among records that satisfy the filters. The selection logic lives in sa_app/application/benchmark_sampling.py and is shared by folder-source manifests (inventory rows), CSV datasets, and the builtin smoke run, whose 4-row manifest drops to 3 rows with per-speaker=1, so a scoped run never measures fewer rows than intended by accident. The scope panel on the benchmark page is shown only for the sample mode (:has-scoped CSS), the same idiom the analysis form uses for its operation-dependent fields, and validate_scope rejects bad modes, strategies, negative bounds and counts with a 422. Docs in benchmark-and-datasets.md describe the new options per operator.

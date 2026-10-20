@@ -3,6 +3,8 @@
 import json
 from hashlib import sha256
 
+from config_factory import updated
+
 from sa_app.config.assembly import ApplicationConfig
 from sa_speaker.config import (
     compare_configs,
@@ -30,10 +32,15 @@ def test_extract_extraction_config_covers_critical_parameters():
 
 def test_extract_extraction_config_includes_active_audio_series():
     config = ApplicationConfig()
-    config.audio.analysis_window_origin = "tail"
-    config.audio.analysis_window_seconds = 120.0
-    config.audio.mono_merge = "energy_select"
-    config.audio.merge_window_seconds = 0.5
+    config = updated(
+        config,
+        audio={
+            "analysis_window_origin": "tail",
+            "analysis_window_seconds": 120.0,
+            "mono_merge": "energy_select",
+            "merge_window_seconds": 0.5,
+        },
+    )
 
     extracted = extract_extraction_config(config)
 
@@ -45,10 +52,15 @@ def test_extract_extraction_config_includes_active_audio_series():
 
 def test_extract_extraction_config_omits_storage_only_skip_rules():
     config = ApplicationConfig()
-    config.audio.min_file_duration_seconds = 60.0
-    config.audio.min_file_size_bytes = 3145728
-    config.audio.mono_merge = "mean"
-    config.audio.analysis_window_origin = "full"
+    config = updated(
+        config,
+        audio={
+            "min_file_duration_seconds": 60.0,
+            "min_file_size_bytes": 3145728,
+            "mono_merge": "mean",
+            "analysis_window_origin": "full",
+        },
+    )
 
     extracted = extract_extraction_config(config)
 
@@ -60,8 +72,7 @@ def test_extract_extraction_config_omits_storage_only_skip_rules():
 
 def test_extract_extraction_config_reflects_hard_filtering_tail_window():
     config = ApplicationConfig()
-    config.enrollment.hard_filtering = True
-    config.enrollment.hard_filter_tail_seconds = 90.0
+    config = updated(config, enrollment={"hard_filtering": True, "hard_filter_tail_seconds": 90.0})
 
     extracted = extract_extraction_config(config)
 
@@ -71,9 +82,11 @@ def test_extract_extraction_config_reflects_hard_filtering_tail_window():
 
 def test_extract_extraction_config_hard_filtering_wins_over_audio_window():
     config = ApplicationConfig()
-    config.audio.analysis_window_origin = "head"
-    config.audio.analysis_window_seconds = 30.0
-    config.enrollment.hard_filtering = True
+    config = updated(
+        config,
+        audio={"analysis_window_origin": "head", "analysis_window_seconds": 30.0},
+        enrollment={"hard_filtering": True},
+    )
 
     extracted = extract_extraction_config(config)
 

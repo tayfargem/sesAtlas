@@ -6,6 +6,7 @@ composition root, matching the other routers under ``sa_app/api/routers/``.
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
@@ -19,6 +20,7 @@ from sa_app.api.benchmark_runs import (
     resolve_benchmark_manifest,
     run_builtin_smoke_benchmark,
 )
+from sa_app.api.job_configs import ApiBenchmarkConfig
 from sa_app.api.runtime import current_services
 from sa_app.benchmark import (
     delete_benchmark_run,
@@ -36,6 +38,8 @@ from sa_app.resources import (
 from sa_app.versions import ALGORITHM_VERSIONS
 from sa_core.utils.device import resolve_device
 from sa_speaker.embedding.registry import known_embedding_models
+
+logger = logging.getLogger("sa_app.api.routers.system")
 
 router = APIRouter()
 
@@ -153,10 +157,16 @@ def ready(request: Request):
                 "stt": current.stt.model if runtime.transcription is not None else "disabled",
             },
         }
-    except Exception as exc:
+    except Exception:
+        # /ready is auth-exempt: raw exception text (paths, driver details)
+        # stays in the server log, not in an unauthenticated response body.
+        logger.exception("readiness check failed")
         return JSONResponse(
             status_code=503,
-            content={"status": "not_ready", "detail": str(exc)},
+            content={
+                "status": "not_ready",
+                "detail": "A component failed its readiness check; see the server log",
+            },
         )
 
 
@@ -184,6 +194,10 @@ def apply_configuration(request: Request, payload: Annotated[dict[str, Any], Bod
     config_value = validated_runtime_config(payload)
     previous_model = state.services.embedder.model_key if state.services is not None else None
     runtime = state.apply(config_value)
+    request.app.state.job_manager.set_limits(
+        max_shared_jobs=config_value.api.max_concurrent_jobs,
+        max_writer_jobs=config_value.api.max_writer_jobs,
+    )
     profile_count = len(runtime.repository.list_profiles(runtime.embedder.model_key))
     return {
         "status": "APPLIED",
@@ -207,6 +221,10 @@ def save_configuration(request: Request, payload: Annotated[dict[str, Any], Body
     config_value = validated_runtime_config(payload)
     previous_model = state.services.embedder.model_key if state.services is not None else None
     runtime = state.apply(config_value)
+    request.app.state.job_manager.set_limits(
+        max_shared_jobs=config_value.api.max_concurrent_jobs,
+        max_writer_jobs=config_value.api.max_writer_jobs,
+    )
     try:
         path = save_local_config(config_value)
     except OSError as exc:
@@ -283,10 +301,17 @@ def run_dashboard_benchmark(request: Request, payload: Annotated[dict[str, Any],
     job_manager = request.app.state.job_manager
     dataset_path = str(payload.get("datasetPath", ""))
     options = payload.get("configuration") or {}
+    # Stored as sent (no validation here), so the original request's error
+    # path stays untouched; the re-run endpoint re-validates before replay.
+    job_config = ApiBenchmarkConfig.model_construct(
+        dataset_path=dataset_path, configuration=options
+    ).stored()
     if dataset_path == "__builtin_smoke__":
         return {
             "status": "COMPLETED",
-            "report": run_builtin_smoke_benchmark(state.config, job_manager, options),
+            "report": run_builtin_smoke_benchmark(
+                state.config, job_manager, options, job_config=job_config
+            ),
         }
     try:
         manifest, generated_manifest, warnings = resolve_benchmark_manifest(
@@ -298,7 +323,9 @@ def run_dashboard_benchmark(request: Request, payload: Annotated[dict[str, Any],
         if not manifest.is_file() or manifest.suffix.lower() != ".csv":
             raise HTTPException(status_code=422, detail="A readable CSV datasetPath is required")
         try:
-            report = execute_benchmark(state.config, job_manager, manifest, options)
+            report = execute_benchmark(
+                state.config, job_manager, manifest, options, job_config=job_config
+            )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:

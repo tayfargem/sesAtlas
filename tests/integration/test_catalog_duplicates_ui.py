@@ -13,13 +13,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
+from sa_app.config.assembly import overlay_config
 
 
 @pytest.fixture
 def duplicated_catalog(demo_config, tone_factory):
     """Two speakers enrolled from the same audio plus an unrelated third."""
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     app = create_app(demo_config)
 
     with TestClient(app) as client:
@@ -98,9 +100,11 @@ def test_the_default_filter_hides_weaker_matches_until_the_bar_is_lowered(
     The filter removes rows rather than merely unticking them, which is what makes
     select-all mean "everything I am looking at".
     """
-    demo_config.speaker_management.suggestion_score_threshold = 0.1
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config,
+        speaker_management={"suggestion_score_threshold": 0.1},
+        enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1},
+    )
     with TestClient(create_app(demo_config)) as client:
         for speaker_id, frequency in (("A", 300), ("C", 990)):
             wav = tone_factory(f"{speaker_id}.wav", frequency, duration=1.0)
@@ -138,9 +142,11 @@ def test_the_default_filter_hides_weaker_matches_until_the_bar_is_lowered(
 
 def test_matching_rows_appear_while_weaker_ones_stay_filtered(demo_config, tone_factory) -> None:
     """A mixed catalog shows the strong pair and counts the one it is holding back."""
-    demo_config.speaker_management.suggestion_score_threshold = 0.1
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config,
+        speaker_management={"suggestion_score_threshold": 0.1},
+        enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1},
+    )
     with TestClient(create_app(demo_config)) as client:
         for speaker_id, frequency in (("A", 300), ("B", 300), ("C", 990)):
             wav = tone_factory(f"{speaker_id}.wav", frequency, duration=1.0)
@@ -191,8 +197,9 @@ def test_merging_the_selected_match_absorbs_the_other_speaker(duplicated_catalog
 
 def test_overlapping_selected_matches_merge_as_one_group(demo_config, tone_factory) -> None:
     """A~B and B~C are one component; merging them separately would delete B twice."""
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     with TestClient(create_app(demo_config)) as client:
         for speaker_id in ("A", "B", "C"):
             wav = tone_factory(f"{speaker_id}.wav", 300, duration=1.0)
@@ -234,54 +241,97 @@ def test_merging_an_unknown_speaker_is_refused(duplicated_catalog) -> None:
     assert "NOPE" in response.text
 
 
-def test_retained_reference_audio_is_playable(demo_config, tone_factory) -> None:
-    """The retained enrolment store is what lets an operator judge a match by ear."""
-    demo_config.enrollment.store_reference_audio = True
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+def test_linked_reference_audio_is_playable(
+    monkeypatch, tmp_path, demo_config, tone_factory
+) -> None:
+    """References play from their original library file, seeking to their range."""
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "linked-dataset"
+    for speaker_id in ("A", "B"):
+        (dataset / speaker_id).mkdir(parents=True)
+        tone_factory(f"{speaker_id}.wav", 300, duration=1.0).replace(
+            dataset / speaker_id / "call.wav"
+        )
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Linked", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
         for speaker_id in ("A", "B"):
-            wav = tone_factory(f"{speaker_id}.wav", 300, duration=1.0)
-            response = client.post(
-                "/v1/enrollment",
-                data={"speaker_id": speaker_id},
-                files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+            enrolled = client.post(
+                f"/v1/data-sources/{added['id']}/enroll",
+                json={"selection": "selected", "speakerIds": [speaker_id]},
             )
-            assert response.status_code == 200, response.text
+            assert enrolled.status_code == 200, enrolled.text
 
         card = _duplicates_card(client.get("/ui/catalog?duplicates=1").text)
-        sources = re.findall(
-            r'<audio class="audio-preview duplicate-player"[^>]*src="([^"]+)"', card
-        )
-        assert len(sources) == 2, "both sides of the match need a player"
+        buttons = re.findall(r'data-speaker-play[^>]*data-audio-src="([^"]+)"', card)
+        assert len(buttons) == 2, "both sides of the match need a player"
+        assert all(src.startswith(f"/v1/data-sources/{added['id']}/audio?") for src in buttons)
+        # The button seeks to the reference's recorded speech range.
+        assert 'data-seek="0.0"' in card and 'data-end="' in card
         assert "audio_missing" not in card
 
-        played = client.get(sources[0])
+        played = client.get(buttons[0])
         assert played.status_code == 200, played.text
         assert played.headers["content-type"] == "audio/wav"
-        assert played.content[:4] == b"RIFF", "the player is not serving the retained audio"
+        assert played.content[:4] == b"RIFF", "the player is not serving the reference audio"
         assert played.headers["accept-ranges"] == "bytes"
 
 
-def test_a_missing_recording_is_refused(demo_config, tone_factory) -> None:
-    demo_config.enrollment.store_reference_audio = True
-    with TestClient(create_app(demo_config)) as client:
-        wav = tone_factory("only.wav", 300, duration=1.0)
-        client.post(
-            "/v1/enrollment",
-            data={"speaker_id": "ONLY"},
-            files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
+def test_linked_reference_playback_seeks_the_cropped_window(
+    monkeypatch, tmp_path, demo_config, tone_factory
+) -> None:
+    """A tail analysis window crops the head; play buttons seek the true file position.
+
+    A 2 s recording analyzed in its last 1 s has its speech at stream [0, 1),
+    which is file [1, 2): the button must seek to 1.0, not 0.0, so playback
+    lands where the speech actually is in the original library file.
+    """
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "cropped-dataset"
+    for speaker_id in ("A", "B"):
+        (dataset / speaker_id).mkdir(parents=True)
+        tone_factory(f"{speaker_id}.wav", 300, duration=2.0).replace(
+            dataset / speaker_id / "call.wav"
         )
-        assert client.get("/ui/catalog/speakers/ONLY/reference-audio/nope.wav").status_code == 404
-        # A name may not climb out of the speaker's own folder.
-        escape = client.get("/ui/catalog/speakers/ONLY/reference-audio/..%2Fdb.sqlite3")
-        assert escape.status_code == 404
+    demo_config = overlay_config(
+        demo_config,
+        audio={"analysis_window_origin": "tail", "analysis_window_seconds": 1.0},
+        enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1},
+    )
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Cropped", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
+        for speaker_id in ("A", "B"):
+            enrolled = client.post(
+                f"/v1/data-sources/{added['id']}/enroll",
+                json={"selection": "selected", "speakerIds": [speaker_id]},
+            )
+            assert enrolled.status_code == 200, enrolled.text
+
+        card = _duplicates_card(client.get("/ui/catalog?duplicates=1").text)
+        buttons = re.findall(r'data-speaker-play[^>]*data-audio-src="([^"]+)"', card)
+        assert len(buttons) == 2, "both sides of the match need a player"
+        # The crop offset is folded into the recorded range: the reference's
+        # speech is the second half of the original file.
+        seeks = re.findall(r'data-seek="([^"]+)"', card)
+        assert seeks == ["1.0", "1.0"]
+        assert 'data-end="2.0"' in card
 
 
-def test_audio_not_retained_is_stated_rather_than_offered(demo_config, tone_factory) -> None:
-    """Without the store there is nothing to play, so the row must say so."""
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+def test_audio_without_a_linked_source_is_stated_rather_than_offered(
+    demo_config, tone_factory
+) -> None:
+    """An upload leaves no file to link, so the row must say so."""
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
     with TestClient(create_app(demo_config)) as client:
         for speaker_id in ("A", "B"):
             wav = tone_factory(f"{speaker_id}.wav", 300, duration=1.0)
@@ -292,31 +342,37 @@ def test_audio_not_retained_is_stated_rather_than_offered(demo_config, tone_fact
             )
 
         card = _duplicates_card(client.get("/ui/catalog?duplicates=1").text)
-        assert "<audio" not in card
-        assert "ses kaydedilmemiş" in card
+        assert "data-speaker-play" not in card
+        assert "bağlı kayıt yok" in card
 
 
-def test_absorbed_speakers_audio_is_no_longer_reachable(demo_config, tone_factory) -> None:
-    """A merge deletes the row; its orphaned audio must stop being servable."""
-    demo_config.enrollment.store_reference_audio = True
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
-    with TestClient(create_app(demo_config)) as client:
-        for speaker_id in ("A", "B"):
-            wav = tone_factory(f"{speaker_id}.wav", 300, duration=1.0)
-            client.post(
-                "/v1/enrollment",
-                data={"speaker_id": speaker_id},
-                files=[("audio_files", (wav.name, wav.read_bytes(), "audio/wav"))],
-            )
-        card = _duplicates_card(client.get("/ui/catalog?duplicates=1").text)
-        players = dict(
-            (match.group(2), match.group(1))
-            for match in re.finditer(
-                r'src="(/ui/catalog/speakers/([^/"]+)/reference-audio/[^"]+)"', card
-            )
+def test_merged_speakers_references_still_play(
+    monkeypatch, tmp_path, demo_config, tone_factory
+) -> None:
+    """A merge re-points references to the survivor; they must keep playing."""
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "merge-dataset"
+    # Different tones, so the two references are distinct audio and the merge
+    # keeps both; the pair is posted directly, as a ticked row would.
+    for speaker_id, frequency in (("A", 300), ("B", 320)):
+        (dataset / speaker_id).mkdir(parents=True)
+        tone_factory(f"{speaker_id}.wav", frequency, duration=1.0).replace(
+            dataset / speaker_id / "call.wav"
         )
-        assert set(players) == {"A", "B"}, players
+    demo_config = overlay_config(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Merge", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
+        for speaker_id in ("A", "B"):
+            enrolled = client.post(
+                f"/v1/data-sources/{added['id']}/enroll",
+                json={"selection": "selected", "speakerIds": [speaker_id]},
+            )
+            assert enrolled.status_code == 200, enrolled.text
 
         merged = client.post(
             "/ui/catalog/duplicates/merge-selected",
@@ -325,9 +381,15 @@ def test_absorbed_speakers_audio_is_no_longer_reachable(demo_config, tone_factor
         )
         assert merged.status_code == 303
 
-        absorbed = players["B"]
-        assert client.get(absorbed).status_code == 404, "the absorbed speaker still plays"
-        assert client.get(players["A"]).status_code == 200, "the surviving speaker still plays"
+        detail = client.get("/ui/speakers/A")
+        assert detail.status_code == 200
+        players = re.findall(r'data-speaker-play[^>]*data-audio-src="([^"]+)"', detail.text)
+        # The survivor holds both speakers' references, and every one resolves.
+        assert len(players) >= 2, "the merged speaker lost its playable references"
+        for src in players:
+            played = client.get(src)
+            assert played.status_code == 200, played.text
+            assert played.content[:4] == b"RIFF"
 
 
 def test_auto_merge_clears_every_cluster(duplicated_catalog) -> None:
@@ -342,9 +404,11 @@ def test_auto_merge_clears_every_cluster(duplicated_catalog) -> None:
 
 
 def test_merging_is_refused_when_detection_is_disabled(demo_config, tone_factory) -> None:
-    demo_config.speaker_management.dedup_enabled = False
-    demo_config.enrollment.aggregation = "multi_reference"
-    demo_config.enrollment.min_total_speech_seconds = 0.1
+    demo_config = overlay_config(
+        demo_config,
+        speaker_management={"dedup_enabled": False},
+        enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1},
+    )
     with TestClient(create_app(demo_config)) as client:
         wav = tone_factory("only.wav", 300, duration=1.0)
         client.post(

@@ -118,6 +118,7 @@ class SpeakerIdentifier:
             candidate_pool_size=(candidates[0].candidate_pool_size if candidates else 0),
             reference_evidence=(candidates[0].reference_evidence if candidates else None),
             centroid_evidence=(candidates[0].centroid_evidence if candidates else None),
+            threshold=profile.similarity_threshold,
         )
         decision_ms = (perf_counter() - decision_start) * 1000
         return result, search_ms, decision_ms
@@ -126,21 +127,11 @@ class SpeakerIdentifier:
 class SpeakerVerifier:
     def __init__(
         self,
-        config: VerificationConfig | float | None = None,
+        config: VerificationConfig | None = None,
         search_config: SearchConfig | None = None,
         default_metric: str = "cosine",
-        *,
-        threshold: float | None = None,
     ):
-        if threshold is not None:
-            config = threshold
-        if config is None:
-            config = VerificationConfig()
-        self.config = (
-            config
-            if isinstance(config, VerificationConfig)
-            else VerificationConfig(similarity_threshold=float(config))
-        )
+        self.config = config or VerificationConfig()
         self.search_config = search_config or SearchConfig(metric="cosine")
         self.default_metric = default_metric
 

@@ -48,7 +48,7 @@ def test_reference_dedupe_and_quality_diversity_selection(tmp_path):
         profile = repository.select_active_references(
             "A", "model", limit=2, quality_weight=0.75, diversity_weight=0.25
         )
-        active = repository.get_active_references("A", "model")
+        active = repository.list_references("model", "A", active_only=True)
 
         assert inserted == [True, True, True]
         assert duplicate is False

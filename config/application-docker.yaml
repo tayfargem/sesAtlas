@@ -1,6 +1,8 @@
 # Container deployment profile: paths under /data and /models, all inference
 # on CPU. Semantic behavior (models, thresholds, diarization) is inherited
-# from base.yaml and must not be overridden here.
+# from base.yaml and must not be overridden here. Operational hardening is
+# deliberate: deployments require a bearer token and are rate limited, while
+# base.yaml stays local-first (no token, no limit) for interactive runs.
 extends: base.yaml
 app: {device: cpu}
 paths:
@@ -12,3 +14,12 @@ paths:
 audio: {channel_mode: auto}
 embedding: {device: cpu}
 emotion: {device: cpu}
+api:
+  # Every request (except /health, /ready, /docs) must carry
+  # "Authorization: Bearer $SESATLAS_API_TOKEN". With the env var unset the
+  # server starts but answers 401 — fail closed, never open.
+  auth_required: true
+  # 100 requests per client per minute; 0 (inherited from base) would disable
+  # the limiter entirely. Raise for API-heavy consumers.
+  rate_limit_requests: 100
+  rate_limit_window_seconds: 60.0

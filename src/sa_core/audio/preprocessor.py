@@ -23,12 +23,16 @@ class AudioPreprocessor:
         if scope == "enrollment":
             self._raise_if_skipped(audio)
             samples = audio.samples
+            origin_seconds = 0.0
             if self._active_window():
                 # An explicit head/tail window is an explicit crop request and
                 # takes precedence over the generic max-duration policy: "keep
                 # the last N seconds" must read the true end of a long recording
                 # instead of rejecting it (or truncating from the start first).
-                samples = self._apply_analysis_window(samples, audio.sample_rate)
+                # A tail window crops the head, so the stream no longer starts
+                # at the file's zero; the offset is carried on the result so
+                # derived timings can be mapped back to file positions.
+                samples, origin_seconds = self._apply_analysis_window(samples, audio.sample_rate)
             else:
                 max_samples = int(audio.sample_rate * self.config.max_duration_seconds)
                 if samples.shape[1] > max_samples:
@@ -40,6 +44,7 @@ class AudioPreprocessor:
                     samples = samples[:, :max_samples]
         else:
             samples = audio.samples
+            origin_seconds = audio.origin_seconds
         if audio.sample_rate != self.config.target_sample_rate:
             common = gcd(audio.sample_rate, self.config.target_sample_rate)
             up = self.config.target_sample_rate // common
@@ -49,6 +54,7 @@ class AudioPreprocessor:
             np.ascontiguousarray(np.clip(samples, -1.0, 1.0), dtype=np.float32),
             self.config.target_sample_rate,
             audio.source,
+            origin_seconds=origin_seconds,
         )
 
     def streams(self, audio: AudioData) -> list[AudioStream]:
@@ -71,16 +77,35 @@ class AudioPreprocessor:
         if split:
             return [
                 AudioStream(
-                    f"CHANNEL_{channel}", audio.samples[channel], audio.sample_rate, channel
+                    f"CHANNEL_{channel}",
+                    audio.samples[channel],
+                    audio.sample_rate,
+                    channel,
+                    origin_seconds=audio.origin_seconds,
                 )
                 for channel in range(audio.channels)
             ]
+        return [self.merged_stream(audio)]
+
+    def merged_stream(self, audio: AudioData) -> AudioStream:
+        """Return the configured mono mix of every channel.
+
+        Analysis uses this when channels stay merged; enrolment reuses it when
+        a multi-stream file arrives without an explicit channel selection, so
+        both stages hear the same mixture instead of enrolment silently
+        falling back to a plain mean.
+        """
         mono: np.ndarray
         if self.config.mono_merge == "energy_select" and audio.channels > 1:
             mono = self._energy_select_merge(audio.samples, audio.sample_rate)
         else:
             mono = np.ascontiguousarray(np.mean(audio.samples, axis=0, dtype=np.float32))
-        return [AudioStream("SPEAKER_00", np.ascontiguousarray(mono), audio.sample_rate)]
+        return AudioStream(
+            "SPEAKER_00",
+            np.ascontiguousarray(mono),
+            audio.sample_rate,
+            origin_seconds=audio.origin_seconds,
+        )
 
     def _energy_select_merge(self, samples: np.ndarray, sample_rate: int) -> np.ndarray:
         channels = samples.shape[0]
@@ -97,15 +122,26 @@ class AudioPreprocessor:
         selected = frames[best, np.arange(len(best)), :].reshape(-1)[:total]
         return np.ascontiguousarray(selected, dtype=np.float32)
 
-    def _apply_analysis_window(self, samples: np.ndarray, sample_rate: int) -> np.ndarray:
+    def _apply_analysis_window(
+        self, samples: np.ndarray, sample_rate: int
+    ) -> tuple[np.ndarray, float]:
+        """Crop to the configured window, reporting where the result starts.
+
+        Returns the samples and their offset in seconds inside the input: a
+        tail window keeps the last ``seconds`` and therefore crops the head,
+        so every position inside the result is offset by the dropped amount;
+        head/full windows and windows that fit keep the zero position.
+        """
         origin = self.config.analysis_window_origin
         seconds = self.config.analysis_window_seconds
         if origin == "full" or seconds is None or seconds <= 0:
-            return samples
+            return samples, 0.0
         limit = int(sample_rate * seconds)
         if samples.shape[1] <= limit:
-            return samples
-        return samples[:, -limit:] if origin == "tail" else samples[:, :limit]
+            return samples, 0.0
+        if origin == "tail":
+            return samples[:, -limit:], (samples.shape[1] - limit) / sample_rate
+        return samples[:, :limit], 0.0
 
     def _active_window(self) -> bool:
         return (

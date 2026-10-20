@@ -6,11 +6,15 @@ from urllib.parse import parse_qs, urlparse
 
 import numpy as np
 import soundfile as sf
+from config_factory import updated
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
 from sa_app.api.serializers import serialize
 from sa_app.api.workflows import safe_ui_result
+from sa_app.benchmark import save_benchmark_run
+from sa_app.ui.advanced_settings import iter_advanced_fields
+from sa_app.ui.i18n import translate
 
 
 def _readiness_counts(page: str) -> tuple[int, int]:
@@ -188,6 +192,28 @@ def test_job_detail_renders_list_results_and_exports_them(demo_config):
     assert "alice" in export.text
 
 
+def test_catalog_live_search_trigger_covers_the_inactive_checkbox(demo_config):
+    """Toggling `includeInactive` must re-query without a manual submit.
+
+    htmx resolves a `from:` selector to a single element, and the bare
+    `find input` resolved to the search box only, so the checkbox sat dead
+    until the operator typed. Each trigger clause is scoped to the control it
+    belongs to: typing is debounced on the query box, the checkbox toggles
+    immediately through its own `change` clause.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get("/ui/catalog")
+
+    assert page.status_code == 200
+    body = page.text
+    assert (
+        'hx-trigger="input delay:300ms from:#catalog-query, '
+        'change from:find input[type=checkbox], search from:#catalog-query"' in body
+    )
+    # The ambiguous first-match scoping that silenced the checkbox is gone.
+    assert "from:find input," not in body
+
+
 def test_workspace_has_no_fake_state_checklist(demo_config):
     """The old "first check" card showed static ✓/→ marks that never changed.
 
@@ -280,6 +306,40 @@ def test_job_detail_aligns_timelines_and_columns(demo_config):
     assert body.index('class="result-outcome"') < body.index('class="result-transcript"')
 
 
+def test_job_detail_without_transcript_keeps_divs_balanced(demo_config):
+    """Identify/verify/process results carry outcome rows but no transcript.
+
+    The transcript column's closing tag used to be emitted outside its
+    `{% if transcript %}` guard, so every non-transcribe result shipped one
+    stray `</div>` that popped the job card body open in the browser.
+    """
+    result = {
+        "speakers": [
+            {
+                "identity": "alice",
+                "similarity": 0.93,
+                "metric": "cosine",
+                "decision": "MATCH",
+                "candidates": [{"speakerId": "alice", "similarity": 0.93}],
+            }
+        ],
+    }
+    with TestClient(create_app(demo_config)) as client:
+        client.app.state.job_store.save(
+            "rows-only",
+            "-",
+            "analyze",
+            {"jobId": "rows-only", "kind": "analyze", "state": "completed", "result": result},
+        )
+        page = client.get("/ui/jobs?job=rows-only")
+
+    assert page.status_code == 200
+    body = page.text
+    assert '<div class="result-outcome">' in body
+    assert "result-transcript" not in body
+    assert body.count("<div") == body.count("</div>")
+
+
 def test_job_detail_transcript_only_result_keeps_one_column(demo_config):
     """A transcribe result has no outcome column, so the grid must not squeeze it."""
     result = {
@@ -313,6 +373,100 @@ def test_ui_job_controls_reject_non_controllable_jobs(demo_config):
             assert response.status_code == 409
             assert "does not support controls" in response.text
         app.state.job_manager.finish()
+
+
+def test_running_job_card_offers_the_current_file_for_playback(demo_config):
+    """The progress card plays the recording under processing.
+
+    The snapshot carries `currentAudioUrl` only when the running operation can
+    serve the file, so the card must render a player for it and nothing dead
+    otherwise. Asserted against a stored snapshot, matching the other
+    template-behaviour tests.
+    """
+    with TestClient(create_app(demo_config)) as client:
+        client.app.state.job_store.save(
+            "playing-run",
+            "-",
+            "analyze",
+            {
+                "jobId": "playing-run",
+                "kind": "analyze",
+                "state": "running",
+                "currentFile": "alice/one.wav",
+                "currentAudioUrl": "/v1/data-sources/src1/audio?path=alice%2Fone.wav",
+            },
+        )
+        page = client.get("/ui/jobs?job=playing-run")
+        assert page.status_code == 200
+        assert "/v1/data-sources/src1/audio?path=alice%2Fone.wav" in page.text
+        assert "job-current-player" in page.text
+
+
+def test_enrollment_result_rows_play_linked_references(
+    monkeypatch, tmp_path, demo_config, tone_factory
+):
+    """A stored enrollment result plays its speakers' references from their files.
+
+    Playback is resolved from the live catalog at render time (not frozen into
+    the stored payload), so rows for speakers whose references still link to a
+    registered source get the same listen control the duplicate report offers,
+    and rows without a resolvable reference say so.
+    """
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "enroll-dataset"
+    (dataset / "alice").mkdir(parents=True)
+    tone_factory("alice.wav", 300, duration=1.0).replace(dataset / "alice" / "call.wav")
+    demo_config = updated(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Enroll", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
+        enrolled = client.post(
+            f"/v1/data-sources/{added['id']}/enroll",
+            json={"selection": "selected", "speakerIds": ["alice"]},
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+        client.app.state.job_store.save(
+            "enrolled-with-audio",
+            "-",
+            "enroll",
+            {
+                "jobId": "enrolled-with-audio",
+                "kind": "enroll",
+                "state": "completed",
+                "result": {
+                    "status": "COMPLETED",
+                    "items": [
+                        {
+                            "speakerId": "alice",
+                            "displayName": "Alice",
+                            "status": "ENROLLED",
+                            "fileCount": 1,
+                            "speechDurationSeconds": 3.2,
+                        },
+                        {
+                            "speakerId": "bob",
+                            "displayName": "Bob",
+                            "status": "ENROLLED",
+                            "fileCount": 1,
+                            "speechDurationSeconds": 2.0,
+                        },
+                    ],
+                },
+            },
+        )
+        page = client.get("/ui/jobs?job=enrolled-with-audio")
+        assert page.status_code == 200
+        body = page.text
+        assert f"/v1/data-sources/{added['id']}/audio?path=alice%2Fcall.wav" in body
+        assert "data-speaker-play" in body
+        # bob has no reference that links to a registered file: stated, not offered.
+        assert "bağlı kayıt yok" in body
 
 
 def test_source_page_adds_and_renders_inventory_partial(demo_config, tmp_path):
@@ -434,7 +588,7 @@ def test_source_browser_lists_files_and_shows_navigation(demo_config, tmp_path):
     root = tmp_path / "kayitlar"
     (root / "sub").mkdir(parents=True)
     (root / "notes.txt").write_text("x", encoding="utf-8")
-    demo_config.api.allowed_data_roots = [root]
+    demo_config = updated(demo_config, api={"allowed_data_roots": [root]})
 
     with TestClient(create_app(demo_config)) as client:
         partial = client.get(
@@ -752,6 +906,119 @@ def test_enroll_and_analyze_explain_a_source_that_is_not_usable(demo_config, tmp
         assert "“Stale recordings” cannot be used right now" in english.text
 
 
+def test_mutations_reject_sources_that_cannot_run_them(demo_config, tmp_path):
+    """The enroll run and the inventory fragment refuse unusable sources.
+
+    A source the operator disabled, an unknown id from a stale form and a
+    deleted source all fail fast on the mutation path — the run never starts
+    and the fragment answers 404 — instead of failing partway through.
+    """
+    source_root = tmp_path / "unusable-recordings"
+    speaker_root = source_root / "alice"
+    speaker_root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate, dtype=np.float32) / sample_rate
+    tone = (0.25 * np.sin(2 * np.pi * 220 * time)).astype(np.float32)
+    sf.write(speaker_root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Disabled recordings", "path": str(source_root), "sourceType": "folder"},
+        )
+        source_id = added.json()["source"]["id"]
+        toggled = client.post(f"/ui/sources/{source_id}/toggle", follow_redirects=False)
+        assert toggled.status_code == 303
+
+        # A disabled source cannot start a registration.
+        disabled = client.post(
+            "/ui/enroll",
+            headers={"HX-Request": "true"},
+            data={"source_id": source_id, "selection": "all"},
+        )
+        assert disabled.status_code == 422
+        assert "Bu kaynak türünde kayıt başlatılamaz." in disabled.text
+
+        # Neither can an unknown id a stale form still carries.
+        unknown = client.post(
+            "/ui/enroll",
+            headers={"HX-Request": "true"},
+            data={"source_id": "deleted-source-id", "selection": "all"},
+        )
+        assert unknown.status_code == 422
+        assert "Bu kaynak türünde kayıt başlatılamaz." in unknown.text
+
+        # The inventory fragment answers 404 for a source that is gone.
+        missing = client.get("/ui/partials/sources/deleted-source-id/inventory")
+        assert missing.status_code == 404
+        assert "Data source was not found" in missing.text
+
+
+def test_select_all_deselect_all_reach_every_selectable_list(demo_config, tmp_path):
+    """Bulk selection tools are not a duplicate-report-only feature.
+
+    The catalog's speaker table and the enroll page's speaker picker both
+    offer rows of checkboxes, so both get the select-all/deselect-all pair.
+    The buttons name their checkbox set with a selector because the catalog's
+    boxes attach to their form with the form= attribute instead of nesting
+    inside it.
+    """
+    source_root = tmp_path / "bulk-recordings"
+    speaker_root = source_root / "alice"
+    speaker_root.mkdir(parents=True)
+    sample_rate = 16000
+    time = np.arange(sample_rate, dtype=np.float32) / sample_rate
+    tone = (0.25 * np.sin(2 * np.pi * 220 * time)).astype(np.float32)
+    sf.write(speaker_root / "sample.wav", tone, sample_rate)
+
+    with TestClient(create_app(demo_config)) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Bulk recordings", "path": str(source_root), "sourceType": "folder"},
+        )
+        source_id = added.json()["source"]["id"]
+
+        # The enroll picker carries the pair scoped to its own fieldset.
+        enroll_page = client.get(f"/ui/enroll?source={source_id}")
+        assert enroll_page.status_code == 200
+        assert 'data-select-toggle="all"' in enroll_page.text
+        assert 'data-select-toggle="none"' in enroll_page.text
+        assert "data-select-scope=\"[data-scope='selected'] input[name='speaker_ids']\"" in (
+            enroll_page.text
+        )
+
+        # Enroll so the catalog table has rows, then check the bulk toolbar.
+        client.post(
+            "/ui/enroll",
+            data={"source_id": source_id, "selection": "all"},
+            follow_redirects=False,
+        )
+        catalog_page = client.get("/ui/catalog")
+        assert catalog_page.status_code == 200
+        assert "data-select-scope=\"#catalog-speakers-region input[name='speaker_ids']\"" in (
+            catalog_page.text
+        )
+
+        # The live-search swap returns the same toolbar, so a narrowed result
+        # keeps the pair.
+        narrowed = client.get("/ui/catalog?q=ali&speakersOnly=1")
+        assert narrowed.status_code == 200
+        assert 'data-select-toggle="all"' in narrowed.text
+
+    # The shared binder exists and runs on load and after every HTMX swap,
+    # matching the duplicate-report tooling it generalizes. The two listeners
+    # used to be byte-identical copies, and the count pinned that duplication;
+    # one bindAll bound to both events is the same guarantee stated once.
+    from importlib.resources import files
+
+    script = files("sa_app").joinpath("ui/static/app.js").read_text(encoding="utf-8")
+    assert "const bindSelectToggles" in script
+    assert "const bindAll" in script
+    assert "bindSelectToggles();" in script
+    assert script.count('addEventListener("DOMContentLoaded", bindAll)') == 1
+    assert script.count('addEventListener("htmx:afterSwap", bindAll)') == 1
+
+
 def test_failed_ui_analysis_is_recorded_as_a_terminal_job(demo_config, tmp_path):
     source_root = tmp_path / "broken-recordings"
     speaker_root = source_root / "alice"
@@ -843,73 +1110,193 @@ def test_catalog_and_admin_views_render_and_manage_speaker(demo_config, tmp_path
         )
         assert restored.status_code == 303
 
+        # Erasure workflow: soft delete, review on the detail page, purge.
+        deleted_again = client.post(
+            "/ui/catalog/speakers/alice/delete",
+            follow_redirects=False,
+        )
+        assert deleted_again.status_code == 303
+        detail = client.get("/ui/speakers/alice")
+        assert detail.status_code == 200
+        assert "Kalıcı olarak sil" in detail.text
+        purged = client.post(
+            "/ui/catalog/speakers/alice/purge",
+            follow_redirects=False,
+        )
+        assert purged.status_code == 303
+        assert purged.headers["location"] == "/ui/catalog?notice=purged"
+        noticed = client.get("/ui/catalog?notice=purged")
+        assert "kalıcı olarak silindi" in noticed.text
+        assert "Alice Example" not in noticed.text
+
         settings = client.get("/ui/admin/settings")
         system = client.get("/ui/admin/system")
         benchmarks = client.get("/ui/admin/benchmarks")
         assert settings.status_code == 200
-        assert "Servis ayarları" in settings.text
+        assert "Tüm yapılandırma" in settings.text
         assert system.status_code == 200
         assert "Sistem durumu" in system.text
         assert benchmarks.status_code == 200
         assert "Benchmark kayıtları" in benchmarks.text
 
+        # The settings page edits the whole schema; submitting it unchanged is a
+        # no-op apply of every key it rendered.
+        whole_form = {
+            field.path: ("1" if field.kind == "checkbox" and field.checked else field.value)
+            for field in iter_advanced_fields(demo_config.model_dump(mode="json"))
+            if field.kind != "checkbox" or field.checked
+        }
         applied = client.post(
             "/ui/admin/settings",
-            data={
-                "app_device": "cpu",
-                "embedding_provider": "fake",
-                "embedding_model": "deterministic",
-                "search_backend": "numpy",
-                "search_metric": "cosine",
-                "inference_executor": "inline",
-                "max_upload_bytes": str(demo_config.api.max_upload_bytes),
-                "allowed_data_roots": str(tmp_path),
-            },
+            data={**whole_form, "action": "apply"},
             follow_redirects=False,
         )
         assert applied.status_code == 303
 
 
+def _benchmark_report(**overrides) -> dict:
+    report = {
+        "model": "fake_deterministic",
+        "files": 2,
+        "top1Accuracy": 0.5,
+        "knownRecall": 0.5,
+        "unknownRejectionRate": 1.0,
+        "falseIdentificationRate": 0.0,
+        "processingErrors": 0,
+        "knownRows": 2,
+        "unknownRows": 0,
+        "p50Ms": 10.0,
+        "p95Ms": 20.0,
+        "p99Ms": 30.0,
+        "wallClockSeconds": 1.0,
+        "rtf": 0.1,
+        "filesPerSecond": 2.0,
+        "audioSecondsPerSecond": 10.0,
+        "decisionReasons": {"MATCH": 1},
+        "similarityStats": {"min": 0.1, "mean": 0.5, "max": 0.9},
+        "perSpeaker": [
+            {
+                "speakerId": "alice",
+                "attempts": 2,
+                "correct": 1,
+                "unknownReturned": 0,
+                "avgSimilarity": 0.5,
+            }
+        ],
+        "thresholdBlocked": {"count": 1, "avgBestScore": 0.4},
+        "topConfusions": [
+            {"expected": "alice", "returned": "bob", "count": 1, "avgSimilarity": 0.5}
+        ],
+        "failedFiles": [],
+        "catalog": {
+            "modelKey": "fake_deterministic",
+            "enrolledSpeakers": ["alice"],
+            "coverage": {"expectedCount": 1, "enrolledOverlap": 1, "missingFromCatalog": []},
+        },
+    }
+    report.update(overrides)
+    return report
+
+
+def test_benchmark_history_lists_scores_and_opens_detail_page(demo_config, tmp_path):
+    """The benchmark page lists finished runs with their scores, and each run
+    opens a detail page showing the settings and results it was produced with."""
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text(
+        f"path,speaker_id,is_known\n{tmp_path / 'a.wav'},alice,true\n",
+        encoding="utf-8",
+    )
+    record = save_benchmark_run(_benchmark_report(), demo_config, manifest)
+    run_id = record["id"]
+
+    with TestClient(create_app(demo_config)) as client:
+        page = client.get("/ui/admin/benchmarks")
+        assert page.status_code == 200
+        assert run_id in page.text
+        assert "fake_deterministic" in page.text
+        assert "50.0%" in page.text
+        assert f'href="/ui/admin/benchmarks/{run_id}"' in page.text
+
+        detail = client.get(f"/ui/admin/benchmarks/{run_id}")
+        assert detail.status_code == 200
+        assert "Sonuç skorları" in detail.text
+        assert "Koşum ayarları" in detail.text
+        assert "Bu koşunun tam yapılandırması" in detail.text
+        assert "alice" in detail.text
+
+        missing = client.get("/ui/admin/benchmarks/20990101T000000000000Z-deadbeef")
+        assert missing.status_code == 404
+
+
+def test_benchmark_detail_lists_each_scale_of_a_scaling_run(demo_config, tmp_path):
+    """A scaling record holds one report per scale; the detail page shows every
+    scale's own scores instead of a single headline."""
+    manifest = tmp_path / "manifest.csv"
+    manifest.write_text(
+        f"path,speaker_id,is_known\n{tmp_path / 'a.wav'},alice,true\n",
+        encoding="utf-8",
+    )
+    report = {
+        "model": "fake_deterministic",
+        "scales": [
+            _benchmark_report(files=1, top1Accuracy=1.0),
+            _benchmark_report(files=2, top1Accuracy=0.25),
+        ],
+    }
+    record = save_benchmark_run(report, demo_config, manifest, kind="scaling", scales=[1, 2])
+    run_id = record["id"]
+
+    with TestClient(create_app(demo_config)) as client:
+        detail = client.get(f"/ui/admin/benchmarks/{run_id}")
+        assert detail.status_code == 200
+        assert "Ölçek (dosya)" in detail.text
+        assert "100.0%" in detail.text
+        assert "25.0%" in detail.text
+
+
 def test_admin_runtime_settings_swaps_region_without_full_reload(demo_config, tmp_path):
-    """An HTMX apply swaps the settings region with the notice and the live values."""
+    """An HTMX apply swaps the settings region with the notice and the live values.
+
+    The settings form is the whole schema, so the swap asserts the promoted-tier
+    key an administrator changed and the changed-key count in the notice."""
+    whole_form = {
+        field.path: field.value
+        for field in iter_advanced_fields(demo_config.model_dump(mode="json"))
+        if field.kind != "checkbox"
+    }
+    ticked = {
+        field.path: "1"
+        for field in iter_advanced_fields(demo_config.model_dump(mode="json"))
+        if field.kind == "checkbox" and field.checked
+    }
     with TestClient(create_app(demo_config)) as client:
         applied = client.post(
             "/ui/admin/settings",
             data={
-                "app_device": "cpu",
-                "embedding_provider": "fake",
-                "embedding_model": "deterministic",
-                "search_backend": "numpy",
-                "search_metric": "cosine",
-                "inference_executor": "inline",
-                "max_upload_bytes": str(demo_config.api.max_upload_bytes),
-                "allowed_data_roots": str(tmp_path),
+                **whole_form,
+                **ticked,
+                "action": "apply",
+                "api.thread_budget": "3",
             },
             headers={"HX-Request": "true"},
         )
         assert applied.status_code == 200
         assert 'id="admin-settings-region"' in applied.text
-        assert "Çalışma zamanı ayarları uygulandı" in applied.text
-        assert 'value="cpu"' in applied.text
+        assert translate("notice.advanced_applied", "tr", changed=1) in applied.text
+        assert 'name="api.thread_budget" type="number" step="1"' in applied.text
+        assert 'value="3"' in applied.text
 
         # A rejected apply echoes the typed values back instead of reverting them.
         rejected = client.post(
             "/ui/admin/settings",
-            data={
-                "app_device": "cuda:7",
-                "embedding_provider": "fake",
-                "embedding_model": "deterministic",
-                "search_backend": "numpy",
-                "search_metric": "cosine",
-                "inference_executor": "inline",
-                "max_upload_bytes": "not-a-number",
-                "allowed_data_roots": str(tmp_path),
-            },
+            data={**whole_form, **ticked, "action": "apply", "search.top_k": "0"},
             headers={"HX-Request": "true"},
         )
         assert rejected.status_code == 422
         assert 'id="admin-settings-region"' in rejected.text
-        assert 'value="cuda:7"' in rejected.text
+        assert 'id="search-top_k" name="search.top_k" type="number" step="1" min="1" value="0"' in (
+            rejected.text
+        )
 
 
 def test_transcript_utterances_group_adjacent_segments():
@@ -943,6 +1330,44 @@ def test_timestamp_filter_formats_media_positions():
     assert _timestamp(75) == "1:15"
     assert _timestamp(3671) == "1:01:11"
     assert _timestamp(None) == "0:00"
+
+
+def test_the_result_gauge_shows_the_threshold_that_judged_the_score() -> None:
+    """A raw similarity is unreadable without the bar it was compared against.
+
+    Under the default hybrid metric the threshold is 0.82 while the documented
+    headline is 0.7, so a 0.84 match clears the bar by 0.02. Rendering the
+    metric without the threshold leaves the operator unable to tell a clear
+    match from a marginal one.
+    """
+    from jinja2 import Environment
+
+    from sa_app.api.routers.ui import _similarity_pct
+    from sa_app.ui.i18n import translator
+
+    source = (
+        '<div class="identity-gauge">'
+        "{% if top.get('metric') %}<span>{{ top.get('metric') }}</span>{% endif %}"
+        "{% if top.get('threshold') is not none %}"
+        "<span>{{ t('result.gauge.threshold') }} {{ top.get('threshold') | round(4) }}</span>"
+        "{% endif %}</div>"
+    )
+    env = Environment()
+    env.filters["similarity_pct"] = _similarity_pct
+    template = env.from_string(source)
+
+    rendered = template.render(
+        top={"similarity": 0.84, "metric": "hybrid", "threshold": 0.82},
+        t=translator("en"),
+    )
+    assert "hybrid" in rendered
+    assert "threshold 0.82" in rendered
+
+    # No decision ran (identification disabled), so no bar is claimed.
+    assert "threshold" not in template.render(
+        top={"similarity": None, "metric": "hybrid", "threshold": None},
+        t=translator("en"),
+    )
 
 
 def test_duration_filter_follows_the_page_locale():
@@ -994,6 +1419,33 @@ def test_score_chart_stays_hidden_until_it_is_painted():
     # The chart dataset label is localised through the catalogue, not hard-coded.
     assert 'label: t("result.col.similarity")' in script
     assert '"Benzerlik"' not in script
+
+
+def test_transcript_jump_binder_does_not_claim_the_match_play_buttons():
+    """`bindTranscriptJumps` must not take the merge-list play buttons.
+
+    Every binder in `app.js` shares one `dataset.bound` marker, so the first
+    binder to see an element owns it and the rest skip it. `initMedia()` (which
+    calls the transcript binder) runs before `bindMatchPlayers()`, and the match
+    and candidate play buttons carry a `data-seek` because they seek to a
+    recorded speech range. With the old bare `[data-seek]` selector the
+    transcript binder won, and its handler needs a `[data-result]` audio
+    ancestor — a control the merge list does not have — so clicking a play
+    button in the duplicate report did nothing at all.
+    """
+    from importlib.resources import files
+
+    script = files("sa_app").joinpath("ui/static/app.js").read_text(encoding="utf-8")
+    body = script.split("const bindTranscriptJumps = () => {", 1)[1].split("\n  };", 1)[0]
+
+    assert "button[data-seek]:not([data-speaker-play]):not([data-candidate-play])" in body, (
+        "the transcript-jump selector must exclude the match play buttons; otherwise it "
+        "claims them through the shared dataset.bound marker and the merge-list player "
+        "never gets bound"
+    )
+    # The dropdown options carry a seek value as well, so the element type is part
+    # of the scope: an <option> is never a transcript control.
+    assert "button[data-seek]" in body
 
 
 def test_emotion_windows_normalize_both_payload_shapes():
@@ -1107,7 +1559,7 @@ def test_busy_message_is_turkish_and_names_the_slot_holder(demo_config):
     from sa_app.api.routers.ui import _busy_message
 
     app = create_app(demo_config)
-    app.state.job_manager.begin(kind="analyze", total=3, current="alice/two.wav", phase="analyze")
+    app.state.job_manager.begin(kind="enroll", total=3, current="alice/two.wav", phase="enroll")
     try:
         request = Request(
             {
@@ -1123,8 +1575,8 @@ def test_busy_message_is_turkish_and_names_the_slot_holder(demo_config):
             }
         )
         message = _busy_message(request)
-        assert "ağır iş slotu" in message
-        assert "analiz" in message
+        assert "yazıcı slotu" in message
+        assert "toplu kayıt" in message
         assert "alice/two.wav" in message
         assert "yeniden deneyin" in message
         # The machine-facing JobBusyError string stays English and must not leak here.
@@ -1423,7 +1875,151 @@ def test_catalog_references_distinguish_same_named_recordings(demo_config):
 
     # The bare reference keeps its plain row; the two same-named references each
     # name the recording they came from, so the rows cannot be mistaken for
-    # each other.
     assert "eskimiş.wav <small" not in page
     assert 'kayıt.wav <small class="muted">(544111)</small>' in page
     assert 'kayıt.wav <small class="muted">(544222)</small>' in page
+
+
+def test_speaker_label_display():
+    from sa_app.api.routers.ui import _speaker_label_display
+
+    context_tr = {"t": lambda key: "Konuşmacı" if key == "result.col.speaker" else ""}
+    assert _speaker_label_display(context_tr, "SPEAKER_00") == "Konuşmacı 1 (SPEAKER_00)"
+    assert _speaker_label_display(context_tr, "SPEAKER_02") == "Konuşmacı 3 (SPEAKER_02)"
+    assert _speaker_label_display(context_tr, "Alice") == "Alice"
+    assert _speaker_label_display(context_tr, None) == "—"
+
+
+def test_match_result_table_renders_play_buttons_for_both_sides(
+    monkeypatch, tmp_path, demo_config, tone_factory
+):
+    from starlette.testclient import TestClient
+
+    from sa_app.api.app import create_app
+
+    monkeypatch.chdir(tmp_path)
+    dataset = tmp_path / "match-dataset"
+    (dataset / "alice").mkdir(parents=True)
+    tone_factory("alice.wav", 300, duration=1.0).replace(dataset / "alice" / "call.wav")
+    demo_config = updated(
+        demo_config, enrollment={"aggregation": "multi_reference", "min_total_speech_seconds": 0.1}
+    )
+
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={"name": "Match", "path": str(dataset), "sourceType": "folder"},
+        ).json()["source"]
+        enrolled = client.post(
+            f"/v1/data-sources/{added['id']}/enroll",
+            json={"selection": "selected", "speakerIds": ["alice"]},
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+        client.app.state.job_store.save(
+            "test-match-job",
+            "-",
+            "analyze",
+            {
+                "jobId": "test-match-job",
+                "kind": "analyze",
+                "state": "completed",
+                "currentFile": "recording1.wav",
+                "result": {
+                    "audioUrl": "/v1/data-sources/ds1/audio?path=recording1.wav",
+                    "speakers": [
+                        {
+                            "speakerLabel": "SPEAKER_00",
+                            "identity": "alice",
+                            "decision": "MATCH",
+                            "similarity": 0.85,
+                            "speechDurationSeconds": 4.5,
+                            "metric": "cosine",
+                            "segments": [
+                                {
+                                    "startSeconds": 1.2,
+                                    "endSeconds": 4.5,
+                                    "speakerLabel": "SPEAKER_00",
+                                }
+                            ],
+                            "candidates": [
+                                {
+                                    "speakerId": "alice",
+                                    "displayName": "Alice",
+                                    "similarity": 0.85,
+                                }
+                            ],
+                        }
+                    ],
+                },
+            },
+        )
+        page = client.get("/ui/jobs?job=test-match-job")
+        assert page.status_code == 200
+        body = page.text
+        assert "data-speaker-play" in body
+        assert 'data-seek="1.2"' in body
+        assert 'data-end="4.5"' in body
+        assert "data-candidate-play" in body
+        assert f"/v1/data-sources/{added['id']}/audio?path=alice%2Fcall.wav" in body
+
+
+def test_ui_strings_single_occurrence_on_full_page_and_present_on_htmx(demo_config):
+    from starlette.testclient import TestClient
+
+    from sa_app.api.app import create_app
+
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        client.app.state.job_store.save(
+            "job-strings-test",
+            "-",
+            "analyze",
+            {"jobId": "job-strings-test", "state": "completed"},
+        )
+        # Full page load: base.html renders ui-strings once; partial must not duplicate it
+        full_page = client.get("/ui/jobs?job=job-strings-test")
+        assert full_page.status_code == 200
+        assert full_page.text.count('id="ui-strings"') == 1
+
+        # HTMX partial load: partial renders ui-strings for progressive enhancement
+        partial = client.get("/ui/partials/jobs/job-strings-test", headers={"HX-Request": "true"})
+        assert partial.status_code == 200
+        assert partial.text.count('id="ui-strings"') == 1
+
+
+def test_destructive_forms_render_confirm_guards(demo_config):
+    import numpy as np
+    from starlette.testclient import TestClient
+
+    from sa_app.api.app import create_app
+
+    app = create_app(demo_config)
+    with TestClient(app) as client:
+        with client.app.state.service_state.lease() as runtime:
+            runtime.repository.add_reference(
+                "alice",
+                "Alice Example",
+                runtime.embedder.model_key,
+                np.ones(4, dtype=np.float32),
+                audio_sha256="sample-hash",
+                source_name="sample.wav",
+                recording_id=None,
+                channel_index=0,
+                speech_duration_seconds=1.5,
+                vad_activity_ratio=1.0,
+                clipping_ratio=0.0,
+                quality_score=1.0,
+            )
+
+        # Catalog page includes confirm guards on row delete and bulk delete
+        catalog_page = client.get("/ui/catalog")
+        assert catalog_page.status_code == 200
+        assert 'onsubmit="return confirm(' in catalog_page.text
+        assert 'onclick="return confirm(' in catalog_page.text
+
+        # Speaker detail page includes confirm guards on reference delete
+        detail_page = client.get("/ui/speakers/alice")
+        assert detail_page.status_code == 200
+        assert 'onsubmit="return confirm(' in detail_page.text

@@ -349,6 +349,7 @@ def test_normalize_folder_layout_validates_requested_value():
     assert normalize_folder_layout("auto") == "auto"
     assert normalize_folder_layout(" GSM ") == "gsm"
     assert normalize_folder_layout("flat") == "flat"
+    assert normalize_folder_layout("owner") == "owner"
     with pytest.raises(ValueError, match="folderLayout"):
         normalize_folder_layout("nested")
 

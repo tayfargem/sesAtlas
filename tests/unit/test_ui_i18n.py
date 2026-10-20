@@ -15,6 +15,7 @@ from importlib.resources import files
 from pathlib import Path
 
 import pytest
+from config_factory import updated
 
 from sa_app.api.routers.ui import _ANALYSIS_OPERATIONS, _NAV_ITEMS
 from sa_app.ui.i18n import CATALOG, DEFAULT_LOCALE, LOCALES
@@ -119,7 +120,7 @@ def test_switching_locale_changes_the_rendered_page(demo_config) -> None:
         assert "Kaynaklar" in back.text
 
 
-def test_locale_route_refuses_offsite_redirects() -> None:
+def test_locale_route_refuses_offsite_redirects(tmp_path: Path) -> None:
     """`next` is a same-origin path only; an external target is ignored."""
     from fastapi.testclient import TestClient
 
@@ -130,6 +131,9 @@ def test_locale_route_refuses_offsite_redirects() -> None:
     config = load_config(
         root / "config" / "base.yaml",
         ["app.device=cpu", "embedding.provider=fake", "embedding.model=deterministic"],
+    )
+    config = updated(
+        config, paths={"database": tmp_path / "speakers.db", "index": tmp_path / "speakers.faiss"}
     )
     with TestClient(create_app(config)) as client:
         response = client.get(
@@ -142,6 +146,11 @@ def test_locale_route_refuses_offsite_redirects() -> None:
             "/ui/lang/en", params={"next": "//example.com/evil"}, follow_redirects=False
         )
         assert protocol_relative.headers["location"] == "/ui/workspace"
+
+        backslash_relative = client.get(
+            "/ui/lang/en", params={"next": "/\\evil.com"}, follow_redirects=False
+        )
+        assert backslash_relative.headers["location"] == "/ui/workspace"
 
 
 def _locale_switch_href(page: str, locale: str = "tr") -> str:

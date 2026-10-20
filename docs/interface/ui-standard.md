@@ -1,10 +1,11 @@
 # UI standard — as built
 
-Status: **this is the governing UI document.** It replaces the pre-implementation
-recommendation that previously stood here. The operator/admin UI described here is
+Status verified: 0.116.13 working tree (2026-10-17)
+
+**Status:** this is the governing UI document. The operator/admin UI described here is
 implemented and live; this file records the rules it must keep obeying, not a proposal.
 
-Audience: **5–10 operators per company install, at most ~32.** Not a consumer product, not
+**Audience:** 5–10 operators per company install, at most ~32. Not a consumer product, not
 multi-tenant. Every rule below follows from that number.
 
 ## 1. The stack (decided, implemented, non-negotiable)
@@ -20,7 +21,7 @@ multi-tenant. Every rule below follows from that number.
 | Charts | Chart.js 4.4.3 | Loaded lazily, guarded against non-finite values. |
 | Real-time | SSE for job progress; HTMX polling as default | WebSocket only for true audio streaming. |
 | Storage | local disk + SQLite | Single host. A Docker image is also shipped (§4). |
-| Jobs | FastAPI `BackgroundTasks` + single-slot `JobManager` | Durable snapshots in `JobStore`. |
+| Jobs | FastAPI `BackgroundTasks` + multi-slot `JobManager` (one catalog writer + bounded one-shot jobs) | Durable snapshots in `JobStore`. |
 | Build step | **none** | No `npm`, no `node_modules`, no Vite/Webpack/esbuild, no `package.json`. |
 
 All five browser libraries load from a CDN. Vendoring is an open resilience decision
@@ -56,11 +57,52 @@ All five browser libraries load from a CDN. Vendoring is an open resilience deci
     the UI the moment it is declared and a key cannot go missing; field labels are the dotted
     configuration keys, which keeps rule 10 intact without a translated alias layer. A new
     annotation the walker cannot map raises `TypeError` on purpose, so it fails a test instead
-    of producing a field nobody can reach. A key that is real but not a decision an operator
-    makes — `app.mode` is the only one today — is withheld through the module's `NOT_EDITABLE`
-    set rather than deleted from the schema, because a shipped profile or saved
-    `.gui-local.json` that still sets it must keep loading. Each entry states why the control
-    would do nothing, and a test fails if one is added without that reason.
+    of producing a field nobody can reach.
+
+    **One page, two tiers, one vocabulary.** The whole schema is a single form at
+    `/ui/admin/settings`, submitted once, so a promoted key and a grouped key can be changed in
+    the same submission — a two-tab layout could not express that. The two tiers are curation
+    over that one derivation, never a second copy of it:
+
+    - `PINNED` is the short list of routinely-changed keys, promoted out of their section so it
+      renders open at the top. It is excluded from the section groups, so no input renders
+      twice, and a promoted key is **moved, never renamed** — the page shows one name per key.
+      It is an explicit list rather than a derived one because "the settings that matter daily"
+      would otherwise be a side effect of how the schema happens to be shaped (`search` alone is
+      28 flat keys).
+    - `NOT_EDITABLE` is the list of keys the form must not offer. They stay in the schema because
+      shipped profiles and saved `.gui-local.json` files set them and `StrictModel` forbids
+      unknown keys, so deleting them would stop those files loading rather than silence a dead
+      option. Each entry states why the control would do nothing, and a test fails if one is
+      added without a recorded reason. **The page lists the withheld keys explicitly**, because a
+      section that silently vanishes (`logging`, whose every key is withheld) otherwise reads as
+      an oversight rather than a decision.
+
+    The remaining keys sit in native `<details>` disclosures grouped by top-level section, each
+    showing how many settings it holds. The filter is a `GET` that re-renders a narrowed page
+    rather than a client-side hide, so rule 6 holds and it works with scripting unavailable; it
+    is a separate form from the settings form so filtering cannot discard an unsubmitted edit.
+    Validate reports how many keys *would* change, which sizes the edit before the rebuild that
+    the apply notice warns about.
+
+12. **`<button>` and `<a class="button">` render identically.** Pico styles `<button>` itself and
+    does *not* style an anchor as a button, so the project styles the anchor in `a.button`. A
+    rule written only for the anchor therefore leaves every real `<button>` on Pico's default:
+    full-width and primary-coloured. That is how a toolbar of four actions rendered as four
+    stacked bars, with "Sil" as a full-width red block beside a full-width blue "Geri al", and a
+    `secondary` class that existed on nearly every submit button and did nothing. Both element
+    names are styled in `ui/static/app.css`, and the destructive variant is declared at
+    `button[type="submit"].button.danger` so it outranks the submit rule on specificity rather
+    than on source order. `test_every_button_variant_is_styled_for_real_buttons_not_only_anchors`
+    fails if a variant is added to one element name only.
+13. **A long list is paged, indexed, or both — and the count says which.** Every catalog row
+    carries a checkbox, links and an inline edit form, so rendering the whole list makes the page
+    slow and unusable as the catalog grows. `/ui/catalog` sorts by `speakerId`, pages at
+    `CATALOG_SPEAKERS_PER_PAGE`, and offers an A–Z index over that order; the heading reports the
+    *filtered* count against the whole catalog (`5 / 59`) rather than the rows on screen, and a
+    `page X of Y` caption accounts for the pager. Anything that makes a bulk action reach only
+    the rendered rows must **say so in the label** (`· on this page`), because a bounded table
+    otherwise reads as the whole catalog.
 
 ## 3. Layering — engines vs. control layer
 
@@ -89,10 +131,6 @@ sa_core        audio I/O, VAD, diarization, shared types, exceptions, utils
 - Engines must never import `sa_app`, `fastapi`, `jinja2`, or any template/static asset.
 - Optional heavy backends (torch, onnxruntime, sherpa, faster-whisper, funasr) are imported
   **inside** the backend constructor, never at module import time.
-- The `speaker_recognition` compatibility package that re-exported the pre-split paths
-  during the migration has been deleted. `tests/unit/test_architecture_boundaries.py` fails
-  if the directory reappears, if any engine imports it, or if an undeclared top-level
-  package is added.
 - These rules are machine-checked by `tests/unit/test_architecture_boundaries.py`;
   `tests/unit/test_engine_import_isolation.py` additionally proves each engine imports with
   the heavy backends blocked.
@@ -102,16 +140,14 @@ sa_core        audio I/O, VAD, diarization, shared types, exceptions, utils
 | Absent | Reality |
 |---|---|
 | Browser session auth / roles | Not implemented. JSON API keeps its bearer token. Acceptable on a trusted LAN; revisit before any install is shared beyond one company, and before a call-detail surface is added. |
-| Redis / Celery / RQ | Explicitly rejected. Single-slot `JobManager` + `BackgroundTasks` is the intended design for this scale. A general queue is not on the roadmap. |
-| Container image | `Dockerfile` + `config/application-docker.yaml` | Shipped and documented. Env relocation via `SPEAKER_DATA_DIR` / `SPEAKER_MODEL_DIR`. |
+| Redis / Celery / RQ | Explicitly rejected. The in-process multi-slot `JobManager` + `BackgroundTasks` is the intended design for this scale. A general queue is not on the roadmap. |
 | Kubernetes / managed deploy | Not part of this project's scope. |
 | ECharts, Bootstrap, Tailwind, Shadcn, component libraries | Rejected on merit. Chart.js and Pico are the choices. |
 | S3 / MinIO | Not planned. Local disk is sufficient at this scale. |
 | Vendored frontend assets | Open decision (§6). |
 
-A previous revision of this file asserted session-cookie auth and a Redis/Celery path as the
-"finalized stack". Neither exists and neither is planned; the table above is the accurate
-position.
+A container image (`Dockerfile` + `config/application-docker.yaml`) is shipped and
+documented, with path relocation via `SPEAKER_DATA_DIR` / `SPEAKER_MODEL_DIR`.
 
 ## 4a. Localisation (delivered, `0.58.0`)
 
@@ -173,33 +209,32 @@ persisted choice.
   "Record" entry: a browser mic cannot satisfy the channel contract the endpoint requires, so
   such a screen would render results it cannot produce. Supporting a mono browser capture is
   a backend change to the stream handler, not a UI task, and is not in scope.
-- **The job slot is single.** A second concurrent job is rejected with an explicit busy
-  error, not queued. Surface that clearly; do not build queueing to hide it.
+- **The catalog-writer slot is single.** A second benchmark or enrollment is rejected with an
+  explicit busy error, not queued. One-shot jobs run concurrently up to the configured cap;
+  surface both facts clearly; do not build queueing to hide them.
 - **Word-level timestamps do not exist.** `STTResult` carries segments only, so
   click-to-seek is per *segment*, not per word.
 
 ## 6. Open decisions
 
-- **Air-gapped or not?** If installs must work offline, htmx and Alpine must be vendored
-  too, not just wavesurfer/Chart/regions. This widens the vendoring step and must be
+- **Air-gapped or not?** If installs must work offline, the libraries must be vendored. Today
+  **none** of them are — all five (Pico, HTMX, Alpine, wavesurfer, Chart.js) load from a CDN —
+  so a vendoring step must include htmx and Alpine as well, not just the optional
+  wavesurfer/Chart enhancements. This widens the vendoring step and must be
   answered before it starts.
-- **Call-center surfaces** (call pool, NetGSM ingestion, live transcription UI, TTS lab)
+- **Call-center surfaces** (call pool, NetGSM ingestion, live transcription UI, a richer TTS lab)
   are gated on backend work and owner answers. They are not UI-only tasks and are tracked
-  in [../plans/TODO.md](../plans/TODO.md) and [../plans/tts.md](../plans/tts.md), not here.
-- **Sidebar navigation — decided, shipped in `0.63.0`.** The condition this entry used to
-  set ("revisit a sidebar only if destinations grow well past this set") has been met: the
-  panel carries ten entries, because Speech to text and Emotion are destinations in their
-  own right. The 0.61.0 top bar was replaced by a fixed-width left panel, and as of `0.69.0`
-  the panel is the shell's only chrome: the brand, the live job/readiness status, the language
-  switch and the theme toggle moved into it and the top bar is gone. The shell is a two-column
-  CSS grid and collapses to
-  one column below 900px, where the panel lies flat above the page with the destinations as a
-  horizontally scrollable strip. The inventory lives in
-  `_NAV_ITEMS` in `api/routers/ui.py` rather than in the template, so an entry pointing at a
-  route that no longer exists fails `tests/unit/test_ui_shell.py` instead of 404-ing an
-  operator. The two operation entries deep-link into the analysis form with `?operation=`
-  preselected and mark *themselves* current, because the operator asked for a function
-  rather than for the screen that happens to host it.
+  in [../plans/TODO.md](../plans/TODO.md), not here. (The core text-to-speech screen shipped as
+  `/ui/tts` and is documented in [api-and-ui.md](api-and-ui.md).)
+
+**Decided since:** primary navigation is a fixed left panel (`0.63.0`); since `0.69.0` it is
+the shell's only chrome, carrying the brand, the live job/readiness status, the language
+switch and the theme toggle. It is built from the `_NAV_ITEMS` inventory in
+`api/routers/ui.py` (a test fails if an entry points at a missing route), pairs an inline SVG
+with a visible label, marks the active entry with `aria-current`, keeps a 44px tap target,
+and collapses to a horizontal strip below 900px. The two operation entries (Speech to text,
+Emotion) deep-link into the analysis form with `?operation=` preselected and mark *themselves*
+current.
 
 ## 7. When a build step would be justified
 
@@ -222,34 +257,14 @@ delivered shares one contract with the API:
   UI paths are resolved and validated again at execution time.
 - Job results are JSON-safe and path-sanitized before durable persistence.
 - Source paths are shown only for explicitly managed source records.
-- The shell ships in Turkish (default) and English, presentation-only, switched by a
-  cookie-backed link that works without JavaScript (§4a).
-- The workspace header reports source readiness and catalog coverage beside the primary
-  action, and a grid card links to the newest completed result so an operator can resume
-  without opening Jobs.
-- The running job card is driven by the SSE stream (`GET /ui/jobs/{id}/events`) as a
-  notification channel: on a terminal state the client asks the server to re-render the
-  same HTMX partial, and if the stream cannot open or drops, a 1 s HTMX poll is restored.
-  The result card renders the payload richly — waveform, speaker timeline, identity
-  gauge, match table, score chart, emotion timeline and click-to-seek transcript — with
-  the raw JSON `<details>` kept as the no-JavaScript fallback.
-- The shell is denser and web-first: Pico's viewport-scaled root font is pinned to 100%,
-  `.sr-only` is defined so captions and column headers stay hidden, and a Jobs row action is
-  a bordered control that links to the `#job-panel` fragment so selecting a job is visibly
-  acknowledged.
-- Since `0.63.0` the primary navigation is a left panel rather than a top bar (§6), and since
-  `0.69.0` that panel is the shell's only chrome: it carries the brand, the live
-  job/readiness status, the language switch and the theme toggle as well as every destination,
-  and there is no top bar. It is
-  built from one router-side inventory, pairs an inline SVG with a visible label on every
-  entry, marks the active entry with `aria-current`, keeps a 44px tap target, and becomes a
-  horizontal strip below 900px. Speech to text and Emotion are reachable as panel entries
-  that preselect the matching analysis operation.
-
-**Compatibility and retirement.** Legacy `?tab=` links and old page URLs remain safe 307
-redirects. Retired CSS/JS URLs redirect to `/ui/assets/app.css` or `/ui/assets/app.js`. The
-old Python-generated HTML/CSS/JavaScript modules and their string-level tests were removed in
-`0.50.0`; the packaged templates and static assets are the only production UI presentation.
+- The settings screen is one page over the whole configuration schema: a promoted tier of
+  routinely-changed keys, then every remaining key grouped into section disclosures, narrowed
+  by a server-rendered key filter, with Validate / Apply / Save in a sticky action bar and
+  Validate reporting how many keys would change (rule 11).
+- Legacy `?tab=` links and old page URLs remain safe 307 redirects. Retired CSS/JS URLs
+  redirect to `/ui/assets/app.css` or `/ui/assets/app.js`; the old Python-generated HTML/CSS/
+  JavaScript modules and their string-level tests were removed in `0.50.0`. The retired
+  `/ui/admin/settings/advanced` tab is a 307 redirect to `/ui/admin/settings`.
 
 **Verification baseline.** Deterministic route, workflow, job, sanitizer and retirement
 tests; the existing API/integration suite; Playwright coverage of the source → registration →
@@ -257,9 +272,11 @@ analysis path and responsive layout; Ruff and mypy; and wheel inspection confirm
 packaged assets are present and the retired Python presentation modules are absent.
 
 **Explicitly outside the UI scope.** These are separate follow-up work, not unfinished
-presentation items: benchmark execution controls (the UI manages history and detail only),
-browser session-cookie authentication and role enforcement (the existing bearer API behaviour
-is unchanged), TTS implementation, and broader API/service decomposition.
+presentation items: benchmark execution controls beyond history, detail and re-running
+a stored configuration (the UI manages those three only), browser session-cookie
+authentication and role enforcement (the existing bearer API behaviour is unchanged; the UI
+itself is exempt from the bearer token and relies on the network boundary),
+and broader API/service decomposition.
 
 ## 9. Related documents
 
@@ -267,6 +284,5 @@ is unchanged), TTS implementation, and broader API/service decomposition.
 - `docs/architecture/architecture.md` — package map and why the modules are separated.
 - §4a of this document — the localisation contract: what is translated, what is not, and why
   it is server-side.
-- §8 of this document — delivered scope, verification baseline and explicit non-goals.
 - `docs/operations/known-limitations.md` — current open technical debt.
 - `docs/plans/TODO.md` — the decision-gated UI surfaces and the remaining structural work.

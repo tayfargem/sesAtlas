@@ -14,9 +14,12 @@ MODEL_PROVIDERS: tuple[str, ...] = (
     "diarization",
     "emotion2vec_plus_base",
     "emotion2vec_plus_large",
+    "antalia_mini",
 )
 
 SER_PROVIDERS: tuple[str, ...] = ("emotion2vec_plus_base", "emotion2vec_plus_large")
+
+TTS_PROVIDERS: tuple[str, ...] = ("antalia_mini",)
 
 DEFAULT_REVISIONS: dict[str, str] = {
     "redimnet2": "cdc875670034dd7068013ca2ab21ec083a040ff8",
@@ -25,4 +28,5 @@ DEFAULT_REVISIONS: dict[str, str] = {
     "diarization": "official-release-assets",
     "emotion2vec_plus_base": "ff826f296ee8d43eccf03f955defdde668c21648",
     "emotion2vec_plus_large": "6b7a78bba3268a48d87d3d8ebb99f68a93c41d6b",
+    "antalia_mini": "8a79528770af2ed5cb6d3b9ac1248d370429f272",
 }

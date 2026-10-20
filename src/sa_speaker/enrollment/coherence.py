@@ -79,6 +79,30 @@ def current_extraction_fingerprint(config: SpeakerSettings) -> str:
     return compute_fingerprint(extract_extraction_config(config))
 
 
+def extraction_config_diff(
+    stored: dict[str, Any] | None, current: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Per-key comparison of a stored extraction config against the running one.
+
+    :func:`mismatched_speaker_ids` answers whether a speaker disagrees with the
+    running configuration; this answers *which parameters* disagree, which is what
+    an operator needs before deciding to re-enroll. Keys stored but no longer
+    configured are reported too, with no current value, so removing a setting is
+    visible rather than silently ignored.
+    """
+    if stored is None:
+        return []
+    return [
+        {
+            "key": key,
+            "stored": stored.get(key),
+            "current": current.get(key),
+            "matches": stored.get(key) == current.get(key),
+        }
+        for key in sorted(set(stored) | set(current))
+    ]
+
+
 def build_coherence_report(
     repository: SpeakerRepository,
     search: SpeakerSearchBackend,
@@ -139,11 +163,7 @@ def build_coherence_report(
             profiles = repository.list_profiles(model_key)
             references = repository.list_references(model_key)
             clusters, suggestions = detect_duplicates(profiles, references, search, management)
-            metric = (
-                management.dedup_metric
-                if management.dedup_metric != "auto"
-                else search.config.metric
-            )
+            metric = search.config.metric
             duplicate_threshold = management.duplicate_score_threshold
             suggestion_threshold = management.suggestion_score_threshold
             checks_payload["duplicates"] = {

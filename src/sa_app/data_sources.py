@@ -19,10 +19,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from sa_app.audio_duration import DurationProbe
 from sa_app.record_filters import RecordFilters
+from sa_core.audio import AUDIO_SUFFIXES
+from sa_core.utils import utc_now_iso
+from sa_core.utils.speaker_ids import speaker_id_from_folder
 
-AUDIO_SUFFIXES = {".aif", ".aiff", ".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"}
 REGISTRY_SCHEMA_VERSION = 1
-FOLDER_LAYOUTS = ("flat", "gsm")
+FOLDER_LAYOUTS = ("flat", "gsm", "owner")
 GSM_CORRELATION_LIMIT = 0.95
 logger = logging.getLogger("sa_app.data_sources")
 
@@ -50,7 +52,8 @@ class DataSourceCatalog(BaseModel):
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat()
+    """Alias for the shared clock so a registry row matches a catalog row."""
+    return utc_now_iso()
 
 
 def compile_speaker_pattern(pattern: str | None) -> re.Pattern[str] | None:
@@ -68,24 +71,18 @@ def compile_speaker_pattern(pattern: str | None) -> re.Pattern[str] | None:
 
 def resolve_speaker_id(folder_name: str, pattern: re.Pattern[str] | None) -> str | None:
     """Extract the speaker id from a first-level folder name; None when it should be skipped."""
-    if pattern is None:
-        return folder_name
-    match = pattern.match(folder_name)
-    if match is None:
-        return None
-    speaker_id = (match.group(1) or "").strip()
-    return speaker_id or None
+    return speaker_id_from_folder(folder_name, pattern)
 
 
 def normalize_folder_layout(value: str | None) -> str | None:
-    """Validate a requested folder layout; returns 'flat', 'gsm', 'auto' or None."""
+    """Validate a requested folder layout; returns 'flat', 'gsm', 'owner' or None."""
     if value is None or not str(value).strip():
         return None
     cleaned = str(value).strip().lower()
     if cleaned == "auto":
         return "auto"
     if cleaned not in FOLDER_LAYOUTS:
-        raise ValueError("folderLayout must be one of: flat, gsm, auto")
+        raise ValueError("folderLayout must be one of: flat, gsm, owner, auto")
     return cleaned
 
 

@@ -1,0 +1,41 @@
+{# The source field group shared by the add form and the per-row edit form, so
+   the two cannot drift apart. A caller sets `form_source` to the source being
+   edited before including this partial; the add form sets it to none, which
+   renders the placeholder-only, unselected fields and the JavaScript hooks
+   (the path-status region and the type select id) that only the add form has. #}
+<label>
+  {{ t('src.form.name') }}
+  <input name="name" type="text" maxlength="120"
+         {% if form_source %}value="{{ form_source.name }}"{% else %}placeholder="{{ t('src.form.name_ph') }}"{% endif %} required>
+</label>
+<label>
+  {{ t('src.form.path') }}
+  <input name="path" type="text"
+         {% if form_source %}value="{{ form_source.path }}"{% else %}placeholder="/data/audio"{% endif %} required>
+  <small>{{ t('src.form.path_help') }}</small>
+</label>
+{% if not form_source %}
+  <p id="source-path-status" class="form-status" aria-live="polite"></p>
+{% endif %}
+<div class="form-grid">
+  <label>
+    {{ t('common.type') }}
+    <select name="source_type"{% if not form_source %} id="source-type"{% endif %}>
+      <option value="folder"{% if form_source and form_source.sourceType == 'folder' %} selected{% endif %}>{{ t('src.form.folder') }}</option>
+      <option value="database"{% if form_source and form_source.sourceType == 'database' %} selected{% endif %}>{{ t('src.form.database') }}</option>
+    </select>
+  </label>
+  <label>
+    {{ t('src.form.layout') }}
+    <select name="folder_layout">
+      {% for value, key in [('auto', 'src.form.layout_auto'), ('flat', 'src.form.layout_flat'), ('owner', 'src.form.layout_owner'), ('gsm', 'src.form.layout_gsm')] %}
+        <option value="{{ value }}"{% if form_source and (form_source.get('folderLayout') or 'auto') == value %} selected{% endif %}>{{ t(key) }}</option>
+      {% endfor %}
+    </select>
+  </label>
+</div>
+<label>
+  {{ t('src.form.pattern') }}
+  <input name="speaker_id_pattern" type="text" placeholder="{{ t('src.form.pattern_ph') }}"{% if form_source %} value="{{ form_source.get('speakerIdPattern') or '' }}"{% endif %}>
+  <small>{{ t('src.form.pattern_help') }}</small>
+</label>

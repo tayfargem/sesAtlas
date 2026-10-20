@@ -7,6 +7,7 @@ unchanged; only the owning module moves, so the host layer can assemble
 """
 
 import json
+import warnings
 from hashlib import sha256
 from typing import Any, Literal, Protocol
 
@@ -26,7 +27,6 @@ class EmbeddingConfig(StrictModel):
     provider: Literal["redimnet2", "campplus", "ecapa", "fake"] = "campplus"
     model: str = "campplus_cn_common"
     device: DevicePreference = "auto"
-    l2_normalize: bool = True
     batch_size: int = Field(8, ge=1)
     min_segment_seconds: float = Field(1.0, gt=0)
     segment_aggregation: Literal["centroid", "duration_weighted_centroid"] = (
@@ -47,9 +47,20 @@ class FaissConfig(StrictModel):
     index_type: Literal["flat_ip", "ivf_flat", "hnsw"] = "flat_ip"
     use_gpu: bool = False
     nlist: int = Field(
-        64, ge=1, description="IVF cluster count for approximate float/binary indices"
+        64,
+        ge=1,
+        description=(
+            "IVF cluster count for approximate indices; rule of thumb is "
+            "sqrt(N)..4*sqrt(N) for N indexed vectors, so 64 suits catalogs up "
+            "to roughly 10k vectors — grow it with the catalog. Exact flat_ip "
+            "search is unaffected"
+        ),
     )
-    nprobe: int = Field(4, ge=1, description="IVF clusters probed per query")
+    nprobe: int = Field(
+        4,
+        ge=1,
+        description="IVF clusters probed per query; higher improves recall at latency cost",
+    )
 
     @model_validator(mode="after")
     def validate_index_clusters(self) -> "FaissConfig":
@@ -152,11 +163,20 @@ class SearchConfig(StrictModel):
 
 
 class IdentificationMetricProfile(StrictModel):
-    similarity_threshold: float = Field(0.7, ge=-1, le=1)
+    similarity_threshold: float = Field(0.70, ge=-1, le=1)
     min_top1_top2_margin: float = Field(0.05, ge=0, le=2)
 
 
 def _identification_profiles() -> dict[str, IdentificationMetricProfile]:
+    # Deliberately NOT the verification-calibrated values: open-set
+    # identification compares a query against the whole catalog, so the
+    # pairwise 1% FAR operating point multiplies across candidates. A
+    # benchmark sweep on the VoxForge Turkish catalog (40 speakers) showed
+    # the calibrated hybrid threshold 0.73 triples the false-identification
+    # rate (8.5% -> 15.1%) for +1.8pp known recall, and the curve is flat
+    # from 0.80 to 0.82. These values stay at the catalog-scale operating
+    # point until identification is recalibrated on target-domain trials.
+    # See docs/engines/identification-and-verification.md.
     return {
         "cosine": IdentificationMetricProfile(similarity_threshold=0.70, min_top1_top2_margin=0.05),
         "l2": IdentificationMetricProfile(similarity_threshold=0.613, min_top1_top2_margin=0.03),
@@ -170,7 +190,7 @@ def _identification_profiles() -> dict[str, IdentificationMetricProfile]:
 class IdentificationConfig(StrictModel):
     enabled: bool = True
     open_set: bool = True
-    similarity_threshold: float = Field(0.7, ge=-1, le=1)
+    similarity_threshold: float = Field(0.70, ge=-1, le=1)
     min_top1_top2_margin: float = Field(0.05, ge=0, le=2)
     metric_profiles: dict[str, IdentificationMetricProfile] = Field(
         default_factory=_identification_profiles
@@ -185,6 +205,37 @@ class IdentificationConfig(StrictModel):
             )
         return self
 
+    @model_validator(mode="after")
+    def warn_shadowed_cosine_profile(self) -> "IdentificationConfig":
+        """Load-time warning for the cosine profile trap (ISSUES S1-5).
+
+        ``profile_for("cosine")`` reads the top-level fields, never the
+        ``metric_profiles["cosine"]`` entry, so an explicitly tuned cosine
+        profile is silently ignored — a likely operator support ticket. Warn
+        when the profile mapping was provided in the loaded document with a
+        tuned cosine entry that disagrees with the effective top-level values;
+        the entry only matters for the other metrics.
+        """
+        cosine = self.metric_profiles["cosine"]
+        tuned = {"similarity_threshold", "min_top1_top2_margin"} & cosine.model_fields_set
+        explicit = "metric_profiles" in self.model_fields_set
+        if (
+            explicit
+            and tuned
+            and (
+                cosine.similarity_threshold != self.similarity_threshold
+                or cosine.min_top1_top2_margin != self.min_top1_top2_margin
+            )
+        ):
+            warnings.warn(
+                "identification.metric_profiles.cosine is ignored for the cosine "
+                "metric: cosine reads the top-level identification.similarity_threshold "
+                "and identification.min_top1_top2_margin. Tune those; the profile "
+                "entry only applies to l2, hamming and hybrid.",
+                stacklevel=2,
+            )
+        return self
+
     def profile_for(self, metric: str) -> IdentificationMetricProfile:
         if metric == "cosine":
             return IdentificationMetricProfile(
@@ -195,20 +246,24 @@ class IdentificationConfig(StrictModel):
 
 
 class VerificationMetricProfile(StrictModel):
-    similarity_threshold: float = Field(0.7, ge=-1, le=1)
+    similarity_threshold: float = Field(0.54, ge=-1, le=1)
 
 
 def _verification_profiles() -> dict[str, VerificationMetricProfile]:
+    # Calibrated on the VoxForge Turkish trials (312 same / 320 different
+    # pairs, campplus_3dspeaker_16k) at a 1% target FAR — the pairwise
+    # surface verification actually operates on. Identification keeps
+    # separate, higher thresholds; see _identification_profiles.
     return {
-        "cosine": VerificationMetricProfile(similarity_threshold=0.70),
-        "l2": VerificationMetricProfile(similarity_threshold=0.613),
-        "hamming": VerificationMetricProfile(similarity_threshold=0.70),
-        "hybrid": VerificationMetricProfile(similarity_threshold=0.82),
+        "cosine": VerificationMetricProfile(similarity_threshold=0.54),
+        "l2": VerificationMetricProfile(similarity_threshold=0.52),
+        "hamming": VerificationMetricProfile(similarity_threshold=0.685),
+        "hybrid": VerificationMetricProfile(similarity_threshold=0.73),
     }
 
 
 class VerificationConfig(StrictModel):
-    similarity_threshold: float = Field(0.7, ge=-1, le=1)
+    similarity_threshold: float = Field(0.54, ge=-1, le=1)
     metric_profiles: dict[str, VerificationMetricProfile] = Field(
         default_factory=_verification_profiles
     )
@@ -219,6 +274,25 @@ class VerificationConfig(StrictModel):
         if missing:
             raise ValueError(
                 "verification.metric_profiles is missing: " + ", ".join(sorted(missing))
+            )
+        return self
+
+    @model_validator(mode="after")
+    def warn_shadowed_cosine_profile(self) -> "VerificationConfig":
+        """Same trap as :meth:`IdentificationConfig.warn_shadowed_cosine_profile`:
+        ``threshold_for("cosine")`` reads the top-level field."""
+        cosine = self.metric_profiles["cosine"]
+        explicit = "metric_profiles" in self.model_fields_set
+        if (
+            explicit
+            and "similarity_threshold" in cosine.model_fields_set
+            and cosine.similarity_threshold != self.similarity_threshold
+        ):
+            warnings.warn(
+                "verification.metric_profiles.cosine is ignored for the cosine "
+                "metric: cosine reads the top-level verification.similarity_threshold. "
+                "Tune that; the profile entry only applies to l2, hamming and hybrid.",
+                stacklevel=2,
             )
         return self
 
@@ -244,6 +318,10 @@ class EnrollmentConfig(StrictModel):
     max_active_references: int = Field(32, ge=1)
     quality_selection_weight: float = Field(0.75, ge=0, le=1)
     diversity_selection_weight: float = Field(0.25, ge=0, le=1)
+    # Deprecated no-op: enrolment no longer copies audio into the store.
+    # References carry their source path and speech segments instead, and
+    # playback reads the original file. The key stays in the schema so saved
+    # configurations (profiles, .gui-local.json, --set overrides) keep loading.
     store_reference_audio: bool = False
     gsm_use_channel_sides: bool = False
     gsm_extract_roles: list[str] = Field(default_factory=lambda: ["customer"])
@@ -273,6 +351,26 @@ class EnrollmentConfig(StrictModel):
     registration_max_personas: int = Field(4, ge=1)
     registration_min_persona_speech_seconds: float = Field(2.0, gt=0)
     registration_id_suffix: str = "_s"
+    # Re-registering a recording anchors each new diarized cluster to the
+    # stored voice of an existing persona before its id is reused; duration
+    # rank alone would merge two people when a rerun's clustering re-orders
+    # them. This is the minimum cosine similarity between the new cluster
+    # centroid and the stored persona voice for the id to be reused; below it
+    # the cluster registers under the next free persona id instead.
+    registration_rerun_match_threshold: float = Field(0.6, ge=-1, le=1)
+    # Owner-anchored layout (`folderLayout: owner`): a first-level folder names
+    # one owner, but its recordings may hold other parties too (a phone call).
+    # Each recording is diarized, persona voiceprints are clustered *across* the
+    # folder, and the cluster present in the most recordings is the owner — the
+    # constant party by definition of the folder. This is the cosine similarity
+    # at which two persona voiceprints join the same cluster.
+    owner_cluster_similarity: float = Field(0.5, ge=-1, le=1)
+    workers: int = Field(
+        4,
+        ge=1,
+        le=32,
+        description="Parallel worker threads for per-file/per-speaker enrollment preprocessing",
+    )
 
     @model_validator(mode="after")
     def validate_speech_duration_range(self) -> "EnrollmentConfig":
@@ -344,6 +442,11 @@ class SpeakerManagementConfig(StrictModel):
         le=1,
         description="Pairs at/above this similarity are shown as merge suggestions",
     )
+    # Deprecated no-op: the duplicate scan always scores with ``search.metric``.
+    # The thresholds above are single numbers rather than per-metric profiles, so
+    # scoring them on a different metric's scale silently compares 0.95 against
+    # the wrong distribution. The key stays in the schema so saved configurations
+    # (profiles, .gui-local.json, --set overrides) keep loading.
     dedup_metric: Literal["auto", "cosine", "l2", "hamming", "hybrid"] = "auto"
     dedup_top_k: int = Field(20, ge=1)
 
@@ -356,25 +459,80 @@ class SpeakerManagementConfig(StrictModel):
             )
         return self
 
+    @model_validator(mode="after")
+    def warn_ignored_dedup_metric(self) -> "SpeakerManagementConfig":
+        """Load-time warning for the dedup metric override (dead control).
+
+        ``duplicate_score_threshold`` and ``suggestion_score_threshold`` are
+        single values, not per-metric profiles like
+        ``identification.metric_profiles``. Scoring the duplicate scan on a
+        metric other than the one the thresholds were tuned against compares
+        them against the wrong score distribution, so the override is ignored
+        and the scan follows ``search.metric``.
+        """
+        if self.dedup_metric != "auto":
+            warnings.warn(
+                "speaker_management.dedup_metric is ignored: the duplicate scan "
+                "always scores with search.metric, because duplicate_score_threshold "
+                "and suggestion_score_threshold are single values rather than "
+                "per-metric profiles. Change search.metric instead.",
+                stacklevel=2,
+            )
+        return self
+
 
 class SpeakerSettings(Protocol):
     """The configuration surface the speaker engine reads.
 
     Structural, so the engine accepts `ApplicationConfig` and any object that
     carries the same sections (tests, benchmark profiles) without importing the
-    host layer that assembles them.
+    host layer that assembles them. The members are read-only properties
+    because every settings tree is frozen: nothing may write into a tree
+    someone else holds, and a settable-variable protocol would admit exactly
+    that.
     """
 
-    audio: AudioConfig
-    vad: VadConfig
-    diarization: DiarizationConfig
-    embedding: EmbeddingConfig
-    search: SearchConfig
-    identification: IdentificationConfig
-    verification: VerificationConfig
-    enrollment: EnrollmentConfig
-    speaker_management: SpeakerManagementConfig
-    paths: PathsConfig
+    @property
+    def audio(self) -> AudioConfig: ...
+
+    @property
+    def vad(self) -> VadConfig: ...
+
+    @property
+    def diarization(self) -> DiarizationConfig: ...
+
+    @property
+    def embedding(self) -> EmbeddingConfig: ...
+
+    @property
+    def search(self) -> SearchConfig: ...
+
+    @property
+    def identification(self) -> IdentificationConfig: ...
+
+    @property
+    def verification(self) -> VerificationConfig: ...
+
+    @property
+    def enrollment(self) -> EnrollmentConfig: ...
+
+    @property
+    def speaker_management(self) -> SpeakerManagementConfig: ...
+
+    @property
+    def paths(self) -> PathsConfig: ...
+
+
+def copy_settings(config: SpeakerSettings, update: dict[str, Any]) -> SpeakerSettings:
+    """Derive a new settings tree from ``config`` with ``update`` overlaid.
+
+    The trees are frozen (``StrictModel``), so every derivation the engine
+    makes — the saturation the search stage inherits from enrollment, the
+    calibrated thresholds — happens as a copy, never as a write into the tree
+    the caller holds. ``model_copy`` is a pydantic concern the structural
+    protocol does not name, which is the single localized ``ignore`` below.
+    """
+    return config.model_copy(update=update)  # type: ignore[attr-defined]
 
 
 def extract_extraction_config(config: SpeakerSettings) -> dict[str, Any]:

@@ -9,7 +9,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from model_catalog import MODEL_PROVIDERS, SER_PROVIDERS
+from model_catalog import MODEL_PROVIDERS, SER_PROVIDERS, TTS_PROVIDERS
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 MODEL_DOWNLOADER = PROJECT_ROOT / "scripts" / "download_models.py"
@@ -21,6 +21,8 @@ MODEL_GROUPS: dict[str, tuple[str, ...]] = {
     "default": ("campplus", "emotion2vec_plus_base"),
     # Both supported SER profiles.
     "ser": SER_PROVIDERS,
+    # The optional Turkish text-to-speech snapshot.
+    "tts": TTS_PROVIDERS,
     # Every supported offline model artifact.
     "all": ("all",),
     "none": (),

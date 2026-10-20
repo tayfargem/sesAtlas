@@ -2,52 +2,51 @@
 
 When an item is done, remove it in the same commit.
 
+This list holds only work that is genuinely still open. Resolved decisions live with the
+feature they belong to, not here; the deferrals that closed the old decision-gated and
+security sections are recorded in `docs/operations/known-limitations.md` and
+`docs/architecture/configuration.md`.
+
 ## Maintenance
 
-- [ ] Compact the advanced settings form and add a field filter.
-- [ ] Review DeepSeek feedback.
-- [ ] Decide what happens to retained audio when a speaker is merged away.
-- [ ] Decide the default for `enrollment.store_reference_audio`.
-- [ ] Surface which extraction parameters a config mismatch covers.
-- [ ] Unify the JSON error shape (`{"error","detail"}` vs FastAPI's `{"detail"}`) and settle the language of API details.
-- [ ] Warm worker pool for the subprocess inference executor, which pays a model load per request today.
-- [ ] Watchdog that frees a job slot wedged by a dead worker.
-- [ ] Deduplicate the cross-package copies: waveform slicing, overlap resolution, numpy/faiss search mirroring.
-- [ ] Stop mutating the shared configuration at the composition root (`state.apply`).
-- [ ] Replace the global simhash cache with an instance-scoped one.
-- [ ] Decide the fate of the pre-existing dead code (`sa_stt/types.py`, `_top_indices`, `HUMAN_TAG`/`ROBOT_TAG`, unreachable guards, the legacy `float` union in `SpeakerVerifier`).
+- [ ] Route the remaining enrollment surfaces through the inference executor (Option B,
+      whole operation in the child): the writer jobs `/v1/enrollment/batch`,
+      `/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll` and
+      `/v1/data-sources/{source_id}/enroll`, plus `/v1/stream` and the WS emotion branch.
+      `/v1/enrollment` (0.116.16), `/v1/process/enroll` (0.117.4) and
+      `/v1/enrollment/gsm-analyze` (0.117.6) are done. The writer jobs need progress hand-back;
+      the streaming surfaces need a channel-mode protocol extension.
+- [ ] Stage cache (two-speaker plan C4): key `identify_metrics`,
+      `detected_speaker_clips`, `diarize`, `embed_query` on `(file sha256, config
+      fingerprint)` so the same file is not re-VADed/re-diarized from scratch; bounded and
+      service-scoped (no global state).
 
-## Decision-gated
+## Matching quality — needs a labelled validation set
 
-- [ ] Netgsm call queue — gated: is a recording-folder source sufficient?
-- [ ] File-vs-file comparison — gated: is single-file analysis enough?
-- [ ] Antalia 1 TTS — [tts.md](tts.md)
-- [ ] Re-enrollment in centroid mode — gated: should the new centroid replace the stored voice evidence or accumulate with it?
-- [ ] CWD-relative defaults (`.gui-local.json`, `config/base.yaml`, `reports/…`) — gated: should they resolve against an install root?
+- [ ] Tune the hybrid metric and evidence weights. Gate: a labelled validation corpus
+      (paired same/different-speaker trials with ground truth) that is not the benchmark
+      manifest, so tuning cannot overfit the reported scores.
+- [ ] Select the default embedding model by comparison (campplus / redimnet2 / ecapa) on
+      the labelled corpus. Gate: the same labelled corpus, covering Turkish / telephony.
+- [ ] Replace the fixed reference/centroid blend with a learned combiner. Gate: the same
+      labelled corpus, large enough to fit and hold out a combiner without leaking per-speaker
+      identity.
+- [ ] Replace the hand-picked `simhash_codes` with learned codes. Gate: the labelled corpus
+      plus a training pipeline for the code model (triplet loss / product quantization).
 
-## Security
+## Analysis validation — needs real call recordings
 
-- [ ] Role-based access control beyond the shared bearer token.
-- [ ] Upload/retention policy with hard delete.
-- [ ] Encryption at rest for the catalog and reference vectors.
-- [ ] Decide the operator UI's auth model — the bearer-token middleware locks browser sessions out of `/ui/*`.
-- [ ] Bound or evict the rate limiter's per-IP tracking and settle its middleware ordering.
-
-## Matching quality
-
-- [ ] Tune the hybrid metric and evidence weights against a labelled validation set.
-- [ ] Replace the fixed reference/centroid blend with a learned combiner.
-- [ ] Replace the hand-picked `simhash_codes` with learned codes.
-
-## Analysis validation
-
-- [ ] Validate the `analysis_window_seconds` recommendation on real call recordings.
-- [ ] Transfer / answer-machine detection module.
-- [ ] Domain calibration.
-- [ ] Folder-level benchmark leakage.
-- [ ] Stereo thresholding.
-- [ ] Richer quality measure.
-- [ ] Window sampling.
-- [ ] Hybrid-metric ablation.
-- [ ] Frame-level SER aggregation.
-- [ ] VAD alternatives (FireRedVAD, EEND-VC, VBx, PLDA).
+- [ ] Validate the `analysis_window_seconds` recommendation on real call recordings. Gate: a
+      real call set with known identity labels, longer than the 120–180 s window.
+- [ ] Transfer / answer-machine detection module. Gate: real recordings containing transfer
+      and answering-machine segments, labelled.
+- [ ] Domain calibration. Gate: field audio from the target deployment domain.
+- [ ] Folder-level benchmark leakage. Gate: a dataset whose folders share speakers across
+      train/test, to measure the leakage.
+- [ ] Stereo thresholding. Gate: real stereo call recordings with per-channel ground truth.
+- [ ] Richer quality measure. Gate: labelled segment-quality annotations.
+- [ ] Window sampling. Gate: the same real call set as the window-length validation.
+- [ ] Hybrid-metric ablation. Gate: the labelled matching corpus.
+- [ ] Frame-level SER aggregation. Gate: frame- or segment-labelled emotion recordings.
+- [ ] VAD alternatives (FireRedVAD, EEND-VC, VBx, PLDA). Gate: the real call set plus the
+      candidate runtimes; compare only after the data exists.

@@ -27,14 +27,24 @@ class EmotionSettings(Protocol):
     """The configuration surface the emotion factory reads.
 
     Structural, so this factory works with `ApplicationConfig` and with any
-    object carrying the same sections (tests, benchmark profiles).
+    object carrying the same sections (tests, benchmark profiles). Read-only
+    members, because the settings trees are frozen.
     """
 
-    audio: AudioConfig
-    vad: VadConfig
-    diarization: DiarizationConfig
-    emotion: EmotionConfig
-    paths: PathsConfig
+    @property
+    def audio(self) -> AudioConfig: ...
+
+    @property
+    def vad(self) -> VadConfig: ...
+
+    @property
+    def diarization(self) -> DiarizationConfig: ...
+
+    @property
+    def emotion(self) -> EmotionConfig: ...
+
+    @property
+    def paths(self) -> PathsConfig: ...
 
 
 def _create_analyzer(config: EmotionConfig, models_dir: Path) -> EmotionAnalyzer:
@@ -51,8 +61,8 @@ def create_emotion_service(config: EmotionSettings) -> EmotionAnalysisService:
         config.emotion,
         AudioPreprocessor(config.audio),
         _create_analyzer(config.emotion, models),
-        vad=create_vad(config.vad),
-        diarizer=create_diarizer(config.diarization, models),
+        vad=create_vad(config.vad, device=config.emotion.device),
+        diarizer=create_diarizer(config.diarization, models, device=config.emotion.device),
         diarization_enabled=config.diarization.enabled,
     )
 

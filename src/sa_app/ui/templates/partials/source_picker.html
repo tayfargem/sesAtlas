@@ -1,0 +1,22 @@
+{# The source chooser shared by the enroll, analyze and source-analysis
+   screens. A caller sets picker_action (the form target) and picker_id (the
+   select's id, so its label matches) before including this partial; the
+   analyze screen's deep-link operation is carried through when its context
+   defines one. #}
+<section class="card narrow-card">
+  <h2>{{ t('enr.pick') }}</h2>
+  <form method="get" action="{{ picker_action }}" class="stack-form">
+    {% if analysis_operation is defined and analysis_operation %}
+      {# Carried through so picking a source does not drop a deep link's operation. #}
+      <input type="hidden" name="operation" value="{{ analysis_operation }}">
+    {% endif %}
+    <label for="{{ picker_id }}">{{ t('enr.source_label') }}</label>
+    <select id="{{ picker_id }}" name="source">
+      <option value="">{{ t('enr.pick_placeholder') }}</option>
+      {% for source in sources if source.enabled %}
+        <option value="{{ source.id }}" {% if selected_source and selected_source.id == source.id %}selected{% endif %}>{{ source.name }}</option>
+      {% endfor %}
+    </select>
+    <button class="button primary" type="submit">{{ t('enr.use_source') }}</button>
+  </form>
+</section>

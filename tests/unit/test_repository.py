@@ -143,3 +143,80 @@ def test_database_uses_wal_and_busy_timeout(tmp_path):
         assert busy_timeout == 5000
     finally:
         repository.close()
+
+
+def test_corrupt_database_fails_with_actionable_restore_guidance(tmp_path):
+    """M8 regression guard: a damaged catalog file surfaces as a typed
+    corruption error naming the path, the integrity verdict and the restore
+    runbook — not a raw sqlite3.DatabaseError traceback."""
+    from sa_core.exceptions import DatabaseCorruptionError
+
+    db_path = tmp_path / "corrupt.sqlite"
+    db_path.write_bytes(b"this is definitely not a sqlite database" * 32)
+
+    with pytest.raises(DatabaseCorruptionError, match="backup-and-restore") as raised:
+        SpeakerRepository(db_path)
+
+    message = str(raised.value)
+    assert str(db_path) in message
+    assert "Integrity check:" in message
+    assert "could not run" in message  # the probe itself cannot read the garbage
+
+
+def test_purge_speaker_removes_every_stored_trace(tmp_path):
+    """The erasure workflow: purge hard-deletes rows (even soft-deleted ones)
+    instead of flagging them, including run history naming the speaker."""
+    repository = SpeakerRepository(tmp_path / "db.sqlite")
+    try:
+        repository.upsert_profile(
+            "A", "Ali", "m1", np.array([1.0, 0.0]), 2, [("a.wav", "abc", 2.0)]
+        )
+        repository.add_reference(
+            "A",
+            "Ali",
+            "m1",
+            np.array([1.0, 0.0]),
+            audio_sha256="aaa",
+            source_name="a.wav",
+            recording_id=None,
+            channel_index=0,
+            speech_duration_seconds=2.0,
+            vad_activity_ratio=0.8,
+            clipping_ratio=0.0,
+            quality_score=0.9,
+        )
+        repository.start_enrollment_run("run-1", source_kind="files", settings={}, model_key="m1")
+        repository.record_enrollment_speaker(
+            "run-1", "A", status="ENROLLED", is_new=True, file_count=1
+        )
+        repository.record_run_warnings("run-1", "A", [("b.wav", "too short")])
+        repository.finish_enrollment_run(
+            "run-1", total_speakers=1, enrolled_count=1, failed_count=0
+        )
+        repository.delete_speaker("A")  # the safe sequence: soft delete, review, purge
+
+        summary = repository.purge_speaker("A")
+
+        assert summary["profileCount"] == 1
+        assert summary["referenceCount"] == 1
+        assert summary["sampleCount"] == 1
+        assert summary["runRowCount"] == 1
+        assert summary["warningCount"] == 1
+        # Gone for good, not flagged: no restore, no listing, no profile.
+        assert repository.list_speakers(include_inactive=True) == []
+        with pytest.raises(SpeakerNotFoundError):
+            repository.get_profile("A", "m1")
+        with pytest.raises(SpeakerNotFoundError):
+            repository.restore_speaker("A")
+        # Run history no longer names the speaker; the run row itself survives.
+        assert repository.list_runs_for_speaker("A") == []
+        assert (
+            repository.db.connection.execute(
+                "SELECT COUNT(*) FROM enrollment_runs WHERE id='run-1'"
+            ).fetchone()[0]
+            == 1
+        )
+        with pytest.raises(SpeakerNotFoundError):
+            repository.purge_speaker("A")
+    finally:
+        repository.close()

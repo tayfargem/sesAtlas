@@ -18,6 +18,10 @@ class AudioData:
     samples: np.ndarray
     sample_rate: int
     source: Path | None = None
+    #: Where these samples start inside the original file, in seconds. Non-zero
+    #: when preprocessing cropped the head (a tail-positioned analysis window),
+    #: so timings derived from the samples can be mapped back to file positions.
+    origin_seconds: float = 0.0
 
     @property
     def channels(self) -> int:
@@ -34,6 +38,10 @@ class AudioStream:
     samples: np.ndarray
     sample_rate: int
     source_channel: int | None = None
+    #: Where these samples start inside the original file, in seconds. Set from
+    #: the preprocessed :class:`AudioData` and preserved across slices (a slice
+    #: at ``w0`` seconds adds ``w0``), so segment timings stay file-relative.
+    origin_seconds: float = 0.0
 
     @property
     def duration_seconds(self) -> float:

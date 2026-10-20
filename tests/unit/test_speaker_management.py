@@ -181,29 +181,35 @@ def test_speaker_without_references_is_skipped():
     assert {p.speaker_id for p in profiles} == {"has-refs", "no-refs"}
 
 
-def test_auto_metric_uses_search_config_metric():
+def test_scan_follows_search_metric():
     theta = np.arccos(0.70)
     a = np.array([1.0, 0.0], dtype=np.float32)
     b = np.array([np.cos(theta), np.sin(theta)], dtype=np.float32)
     profiles, references = _catalog([("x-a", a, 1), ("x-b", b, 1)])
     search = _backend(profiles, references, metric="hybrid")
-    _clusters, suggestions = detect_duplicates(
-        profiles, references, search, _default_config(dedup_metric="auto")
-    )
+    _clusters, suggestions = detect_duplicates(profiles, references, search, _default_config())
     assert suggestions, "hybrid scale should surface the pair as a suggestion"
 
 
-def test_dedup_metric_override_is_honored():
+def test_dedup_metric_override_is_ignored_with_a_warning():
+    """A configured override must not score the scan on another metric's scale.
+
+    The thresholds are single values rather than per-metric profiles, so an
+    override would compare 0.95 against the wrong distribution.
+    """
     theta = np.arccos(0.70)
     a = np.array([1.0, 0.0], dtype=np.float32)
     b = np.array([np.cos(theta), np.sin(theta)], dtype=np.float32)
     profiles, references = _catalog([("x-a", a, 1), ("x-b", b, 1)])
     search = _backend(profiles, references, metric="hybrid")
-    clusters, suggestions = detect_duplicates(
-        profiles, references, search, _default_config(dedup_metric="cosine")
-    )
-    assert clusters == []
-    assert suggestions == []
+    with pytest.warns(UserWarning, match="dedup_metric is ignored"):
+        config = _default_config(dedup_metric="cosine")
+    # Same outcome as the unconfigured hybrid scan: the override changes nothing.
+    clusters, suggestions = detect_duplicates(profiles, references, search, config)
+    _clusters, auto_suggestions = detect_duplicates(profiles, references, search, _default_config())
+    assert clusters == _clusters
+    assert suggestions == auto_suggestions
+    assert suggestions, "the override must not silence the hybrid-scale suggestion"
 
 
 def test_empty_catalog_is_handled():

@@ -8,7 +8,6 @@ over the composition root, matching the other routers under
 from __future__ import annotations
 
 import sqlite3
-from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -16,7 +15,7 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
 from sa_app.api.helpers import ensure_allowed_data_path
-from sa_app.api.local_path_picker import select_local_path
+from sa_app.api.local_path_picker import DialogBusyError, select_local_path
 from sa_app.api.playback import audio_media_type
 from sa_app.api.runtime import current_services
 from sa_app.api.source_inventory import available_data_sources, directory_entries
@@ -26,7 +25,6 @@ from sa_app.data_source_analysis import (
     summarize_recording_distributions,
 )
 from sa_app.data_sources import (
-    AUDIO_SUFFIXES,
     collect_speakers,
     compile_speaker_pattern,
     database_inventory,
@@ -45,6 +43,48 @@ def list_data_sources(request: Request):
     return {"sources": available_data_sources(data_sources, state.config)}
 
 
+def _gsm_speakers(state: Any, root: Path) -> tuple[list[Any], list[Any], list[dict[str, Any]]]:
+    """Inventory a GSM tree and build its speaker rows.
+
+    Both the registered-source inventory and the path preview answer "which
+    speakers would this GSM folder enroll", so the channel-side or
+    extracted-role naming lives here once instead of in two envelopes.
+    """
+    runtime = current_services(state)
+    enrollment_config = state.config.enrollment
+    phones, warnings = gsm_inventory(
+        root,
+        preprocessor=runtime.enrollment.preprocessor,
+        vad=runtime.enrollment.vad,
+        use_channel_sides=enrollment_config.gsm_use_channel_sides,
+        extract_roles=enrollment_config.gsm_extract_roles,
+    )
+    if enrollment_config.gsm_use_channel_sides:
+        rows = [
+            {
+                "speakerId": f"{item['phone']}_left_{item['leftRole']}",
+                "fileCount": item["validCount"],
+            }
+            for item in phones
+        ] + [
+            {
+                "speakerId": f"{item['phone']}_right_{item['rightRole']}",
+                "fileCount": item["validCount"],
+            }
+            for item in phones
+        ]
+    else:
+        rows = [
+            {
+                "speakerId": f"{item['phone']}_{role}",
+                "fileCount": item["validCount"],
+            }
+            for item in phones
+            for role in item.get("extractedRoles", [])
+        ]
+    return phones, warnings, rows
+
+
 @router.get("/v1/data-sources/{source_id}/inventory")
 def data_source_inventory(request: Request, source_id: str):
     state = request.app.state.service_state
@@ -59,38 +99,7 @@ def data_source_inventory(request: Request, source_id: str):
         source = data_sources.get(source_id)
         ensure_allowed_data_path(source["path"], state.config.api.allowed_data_roots)
         if source["sourceType"] == "folder" and source.get("folderLayout") == "gsm":
-            runtime = current_services(state)
-            enrollment_config = state.config.enrollment
-            phones, warnings = gsm_inventory(
-                Path(source["path"]),
-                preprocessor=runtime.enrollment.preprocessor,
-                vad=runtime.enrollment.vad,
-                use_channel_sides=enrollment_config.gsm_use_channel_sides,
-                extract_roles=enrollment_config.gsm_extract_roles,
-            )
-            if enrollment_config.gsm_use_channel_sides:
-                items = [
-                    {
-                        "speakerId": f"{item['phone']}_left_{item['leftRole']}",
-                        "fileCount": item["validCount"],
-                    }
-                    for item in phones
-                ] + [
-                    {
-                        "speakerId": f"{item['phone']}_right_{item['rightRole']}",
-                        "fileCount": item["validCount"],
-                    }
-                    for item in phones
-                ]
-            else:
-                items = [
-                    {
-                        "speakerId": f"{item['phone']}_{role}",
-                        "fileCount": item["validCount"],
-                    }
-                    for item in phones
-                    for role in item.get("extractedRoles", [])
-                ]
+            phones, warnings, items = _gsm_speakers(state, Path(source["path"]))
             return {
                 "sourceId": source_id,
                 "sourceType": source["sourceType"],
@@ -221,45 +230,14 @@ def preview_data_source_speakers(
     try:
         allowed_path = ensure_allowed_data_path(path, state.config.api.allowed_data_roots)
         requested_layout = str(layout or "auto").strip().lower()
-        if requested_layout not in {"flat", "gsm", "auto"}:
-            raise ValueError("layout must be one of: flat, gsm, auto")
+        if requested_layout not in {"flat", "gsm", "owner", "auto"}:
+            raise ValueError("layout must be one of: flat, gsm, owner, auto")
         detection: dict[str, Any] | None = None
         if requested_layout == "auto":
             detection = detect_folder_layout(allowed_path)
             requested_layout = str(detection["layout"])
         if requested_layout == "gsm":
-            runtime = current_services(state)
-            enrollment_config = state.config.enrollment
-            phones, warnings = gsm_inventory(
-                allowed_path,
-                preprocessor=runtime.enrollment.preprocessor,
-                vad=runtime.enrollment.vad,
-                use_channel_sides=enrollment_config.gsm_use_channel_sides,
-                extract_roles=enrollment_config.gsm_extract_roles,
-            )
-            if enrollment_config.gsm_use_channel_sides:
-                speakers = [
-                    {
-                        "speakerId": f"{item['phone']}_left_{item['leftRole']}",
-                        "fileCount": item["validCount"],
-                    }
-                    for item in phones
-                ] + [
-                    {
-                        "speakerId": f"{item['phone']}_right_{item['rightRole']}",
-                        "fileCount": item["validCount"],
-                    }
-                    for item in phones
-                ]
-            else:
-                speakers = [
-                    {
-                        "speakerId": f"{item['phone']}_{role}",
-                        "fileCount": item["validCount"],
-                    }
-                    for item in phones
-                    for role in item.get("extractedRoles", [])
-                ]
+            phones, warnings, speakers = _gsm_speakers(state, allowed_path)
             return {
                 "path": str(allowed_path),
                 "speakerIdPattern": pattern,
@@ -277,7 +255,7 @@ def preview_data_source_speakers(
     return {
         "path": str(allowed_path),
         "speakerIdPattern": pattern,
-        "layout": "flat",
+        "layout": requested_layout,
         "detection": detection,
         "speakers": [
             {"speakerId": speaker_id, "fileCount": len(files)}
@@ -301,6 +279,8 @@ def select_data_source_path(request: Request, payload: Annotated[dict[str, Any],
             selected_path = ensure_allowed_data_path(
                 selected_path, state.config.api.allowed_data_roots
             )
+    except DialogBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except (OSError, RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
@@ -404,44 +384,3 @@ def delete_data_source(request: Request, source_id: str):
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Data source was not found") from exc
     return {"status": "DELETED"}
-
-
-@router.get("/v1/library/recordings")
-def library_recordings(request: Request):
-    """Retained reference recordings of the enrolled speaker library.
-
-    The enrollment audio store keeps one folder per speaker
-    (``sha256(speaker_id)[:24]``) with a subfolder per embedding model; only
-    speakers that still have at least one retained audio file are listed.
-    """
-    state = request.app.state.service_state
-    store_root = state.config.paths.enrollment.resolve()
-    speakers: list[dict[str, Any]] = []
-    for row in current_services(state).repository.list_speakers(include_inactive=False):
-        external_id = str(row["external_id"])
-        folder = store_root / sha256(external_id.encode("utf-8")).hexdigest()[:24]
-        if not folder.is_dir():
-            continue
-        recordings = [
-            {"path": str(path), "model": model_dir.name}
-            for model_dir in sorted(item for item in folder.iterdir() if item.is_dir())
-            for path in sorted(
-                item
-                for item in model_dir.rglob("*")
-                if item.is_file() and item.suffix.lower() in AUDIO_SUFFIXES
-            )
-        ]
-        if recordings:
-            speakers.append(
-                {
-                    "speakerId": external_id,
-                    "displayName": row.get("display_name"),
-                    "recordings": recordings,
-                }
-            )
-    speakers.sort(key=lambda item: item["speakerId"])
-    return {
-        "storeReferenceAudio": state.config.enrollment.store_reference_audio,
-        "root": str(store_root),
-        "speakers": speakers,
-    }

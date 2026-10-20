@@ -49,10 +49,12 @@ def current_services(state: ServiceState) -> ApplicationServices:
     return runtime
 
 
-def execute_request(state: ServiceState, request: InferenceRequest) -> dict[str, Any]:
+def execute_request(
+    state: ServiceState, request: InferenceRequest, handle: Any = None
+) -> dict[str, Any]:
     """Run one analysis request through the configured (isolated) executor."""
     executor = create_inference_executor(state.config, services=partial(current_services, state))
-    return executor.run(request, config=state.config)
+    return executor.run(request, config=state.config, handle=handle)
 
 
 def run_inference(
@@ -62,14 +64,22 @@ def run_inference(
 
     Heavy native inference (sherpa-onnx / onnxruntime / ctranslate2) executes
     in a supervised child process by default so a segfault or CUDA abort can
-    never take this API worker down mid-request. The single-slot JobManager
-    also serializes analysis against bulk enrollment.
+    never take this API worker down mid-request. One-shot inference jobs are
+    shared-class: several may run at once (bounded by
+    ``api.max_concurrent_jobs`` and the warm-worker pool); only the catalog
+    writers (benchmark, enrollment) are serialized against each other.
     """
-    job_manager.begin("analysis", 0, "Ses analizi çalışıyor…")
+    handle = job_manager.begin(
+        "analysis", 0, "Ses analizi çalışıyor…", controllable=True, job_class="shared"
+    )
     try:
-        return execute_request(state, request)
+        # A stop or pause issued while the request was queued takes effect
+        # here; once the (single) inference call is running it runs to
+        # completion, the same boundary every one-item job honors.
+        handle.checkpoint()
+        return execute_request(state, request, handle=handle)
     finally:
-        job_manager.finish()
+        job_manager.finish(handle.job_id)
 
 
 def with_playback(playback: PlaybackStore, payload: dict[str, Any], path: Path) -> dict[str, Any]:

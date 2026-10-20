@@ -55,6 +55,25 @@ def test_sample_rows_alphabetical_first_n(tmp_path):
     assert [Path(r["path"]).name for r in picked] == ["a.wav", "b.wav"]
 
 
+def test_sample_rows_max_files_round_robin(tmp_path):
+    rows = _rows(tmp_path)
+    rows += [dict(row, speaker_id="other") for row in rows[:2]]
+    picked = sample_rows(rows, strategy="alphabetical", limit_kind="max_files", limit_value=3.0)
+    assert len(picked) == 3
+    speakers = {r["speaker_id"] for r in picked}
+    assert speakers == {"other", "spk"}
+
+
+def test_sample_rows_max_duration_budget(tmp_path):
+    rows = _rows(tmp_path)
+    picked = sample_rows(
+        rows, strategy="alphabetical", limit_kind="max_duration_seconds", limit_value=4.0
+    )
+    total = sum(float(__import__("soundfile").info(r["path"]).duration) for r in picked)
+    assert total <= 4.0 + 1.0
+    assert picked  # non-empty even if first file alone exceeds the budget
+
+
 def test_validate_scope_rejects_bad_values():
     validate_scope({"mode": "sample", "strategy": "longest", "samplesPerSpeaker": "3"})
     for bad in (

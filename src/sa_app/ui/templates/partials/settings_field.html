@@ -1,0 +1,22 @@
+{# One configuration control, shared by the promoted tier and the section groups.
+
+   The kind follows from the schema cast, so this file never names a configuration
+   type. `field` is an AdvancedField; the label is the dotted key, which is what an
+   administrator recognises in config/*.yaml and --set key=value. #}
+<div class="advanced-field">
+  {% if field.kind == 'checkbox' %}
+    <label class="choice" for="{{ field.element_id }}"><input type="checkbox" id="{{ field.element_id }}" name="{{ field.path }}" value="1" {% if field.checked %}checked{% endif %}><span>{{ field.path }}{% if field.help %}<small>{{ field.help }}</small>{% endif %}</span></label>
+  {% else %}
+    <label for="{{ field.element_id }}">{{ field.path }}</label>
+    {% if field.help %}<small>{{ field.help }}</small>{% endif %}
+    {% if field.kind == 'select' %}
+      <select id="{{ field.element_id }}" name="{{ field.path }}">{% for option in field.options %}<option value="{{ option }}" {% if option == field.value %}selected{% endif %}>{{ option }}</option>{% endfor %}</select>
+    {% elif field.kind == 'number' %}
+      <input id="{{ field.element_id }}" name="{{ field.path }}" type="number" step="{{ field.step }}"{% if field.minimum is not none %} min="{{ field.minimum }}"{% endif %}{% if field.maximum is not none %} max="{{ field.maximum }}"{% endif %} value="{{ field.value }}">
+    {% elif field.kind == 'list' %}
+      <input id="{{ field.element_id }}" name="{{ field.path }}" type="text" placeholder="{{ t('adm.advanced_list_hint') }}" value="{{ field.value }}">
+    {% else %}
+      <input id="{{ field.element_id }}" name="{{ field.path }}" type="text" value="{{ field.value }}">
+    {% endif %}
+  {% endif %}
+</div>

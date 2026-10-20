@@ -26,11 +26,18 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, get_args
 
 from fastapi import HTTPException
 
 from sa_app.data_sources import AUDIO_SUFFIXES, DataSourceRegistry
+
+#: The public matching-metric vocabulary. Every place that validates, annotates
+#: or offers a metric derives from this one ``Literal`` so the form annotation,
+#: the runtime allow-list and the stream-control check cannot drift.
+AnalysisMetric = Literal["cosine", "l2", "hamming", "hybrid"]
+
+ANALYSIS_METRICS: tuple[Any, ...] = (None, *get_args(AnalysisMetric))
 
 ANALYSIS_OPERATIONS: dict[str, str] = {
     "identify": "identify_metrics",
@@ -39,8 +46,6 @@ ANALYSIS_OPERATIONS: dict[str, str] = {
     "emotion": "emotion",
     "transcribe": "transcribe",
 }
-
-ANALYSIS_METRICS: tuple[Any, ...] = (None, "cosine", "l2", "hamming", "hybrid")
 
 #: Optional inputs each operation reads. Anything absent here is ignored by
 #: :func:`sa_app.api.inference_worker.run_operation`, so offering the control
@@ -134,7 +139,11 @@ def resolve_batch_entries(
             registered = data_sources.get(source_id)
             ensure_allowed_data_path(registered["path"])
             resolved = [data_sources.resolve_audio(source_id, str(item)) for item in raw_paths]
-        except (KeyError, OSError, ValueError) as exc:
+        except KeyError as exc:
+            # Unknown source id: the same condition the data-source router
+            # answers with 404.
+            raise HTTPException(status_code=404, detail="Data source is unavailable") from exc
+        except (OSError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         root = Path(registered["path"]).resolve()
         return [(str(path.relative_to(root)).replace("\\", "/"), path) for path in resolved]

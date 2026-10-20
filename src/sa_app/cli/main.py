@@ -11,6 +11,7 @@ from sa_app.benchmark.emotion import run_emotion_benchmark
 from sa_app.benchmark.runner import run_benchmark, run_scaling_benchmark
 from sa_app.config import load_config
 from sa_app.orchestration.services import create_services
+from sa_core.audio import iter_audio_files
 from sa_speaker.enrollment import (
     analyze_gsm_folder,
     analyze_named_gsm_folder,
@@ -23,7 +24,6 @@ from sa_speaker.enrollment import (
     serialize_gsm_report,
     write_gsm_csv_report,
 )
-from sa_speaker.enrollment.batch import AUDIO_EXTENSIONS
 
 
 def _print(value) -> None:
@@ -31,7 +31,7 @@ def _print(value) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="speaker-recognition")
+    parser = argparse.ArgumentParser(prog="sesatlas")
     parser.add_argument("--config", default="config/base.yaml")
     parser.add_argument(
         "--set",
@@ -243,11 +243,7 @@ def main(argv: list[str] | None = None) -> int:
             for item in args.files:
                 source = Path(item)
                 if source.is_dir():
-                    audio_files = sorted(
-                        path
-                        for path in source.rglob("*")
-                        if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS
-                    )
+                    audio_files = iter_audio_files(source)
                     if not audio_files:
                         print(
                             f"warning: no audio files under {source}",

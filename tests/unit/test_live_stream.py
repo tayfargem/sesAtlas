@@ -58,3 +58,16 @@ def test_telephony_handler_emits_ten_second_windows_every_five_seconds():
     handler.reset()
     assert handler.generation == generation + 1
     assert handler.emotion_windows(10, 5) == []
+
+
+def test_telephony_handler_window_audio_produces_audio_data():
+    handler = TelephonyLiveStreamHandler(max_duration_seconds=30)
+    pcm = b"\x00\x00\x00\x00" * 8_000
+    audio = handler.window_audio(pcm)
+
+    assert audio.channels == 2
+    assert audio.sample_rate == 8_000
+    assert audio.samples.shape == (2, 8_000)
+    assert audio.duration_seconds == pytest.approx(1.0)
+    with pytest.raises(InvalidAudioError, match="empty"):
+        handler.window_audio(b"")

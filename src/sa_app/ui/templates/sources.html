@@ -19,6 +19,12 @@
       </div>
     </div>
     {% include "partials/source_form.html" %}
+    {# The import panel lives here as well as on the analysis screen: registering a
+       folder is one way to get audio in, and bringing a single file or a link in
+       without registering anything is another. The shared partial keeps the two
+       copies from drifting. #}
+    {% set import_return_to = 'sources' %}
+    {% include "partials/import_panel.html" %}
   </section>
 
   <section class="card source-list-card">

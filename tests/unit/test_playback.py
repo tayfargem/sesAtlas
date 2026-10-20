@@ -57,3 +57,58 @@ def test_retain_single_file_still_works(tmp_path: Path):
         assert store.resolve(token).read_bytes() == b"audio"
     finally:
         store.close()
+
+
+def test_retain_evicts_oldest_entries_beyond_the_cap(tmp_path: Path):
+    """The store must stay bounded: retaining past ``max_entries`` drops the
+    least recently inserted entry and deletes its file, so an unauthenticated
+    flood cannot fill the temp filesystem."""
+    store = PlaybackStore(ttl_seconds=60, max_entries=2)
+    try:
+        sources = []
+        for index in range(3):
+            source = tmp_path / f"clip-{index}.wav"
+            source.write_bytes(f"audio-{index}".encode())
+            sources.append(source)
+
+        first = store.retain(sources[0])
+        second = store.retain(sources[1])
+        third = store.retain(sources[2])
+
+        # The oldest entry was evicted to make room for the newest.
+        try:
+            store.resolve(first)
+            raise AssertionError("the oldest entry should have been evicted")
+        except KeyError:
+            pass
+        assert store.resolve(second).read_bytes() == b"audio-1"
+        assert store.resolve(third).read_bytes() == b"audio-2"
+        assert len(store._entries) == 2
+    finally:
+        store.close()
+
+
+def test_retain_sweeps_expired_entries_lazily(tmp_path: Path):
+    """Expired-but-never-resolved entries must not wait for a restart."""
+    store = PlaybackStore(ttl_seconds=60)
+    try:
+        source = tmp_path / "expired.wav"
+        source.write_bytes(b"audio")
+        token = store.retain(source)
+        import time
+
+        with store._lock:
+            path, _created = store._entries[token]
+            store._entries[token] = (path, time.monotonic() - 61.0)
+
+        fresh = tmp_path / "fresh.wav"
+        fresh.write_bytes(b"fresh")
+        store.retain(fresh)
+
+        try:
+            store.resolve(token)
+            raise AssertionError("the expired entry should have been swept")
+        except KeyError:
+            pass
+    finally:
+        store.close()

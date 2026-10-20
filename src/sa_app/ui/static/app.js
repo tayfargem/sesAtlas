@@ -33,13 +33,18 @@
     "result.col.speaker": "Konuşmacı",
     "result.speaker_timeline": "Konuşmacı zaman çizelgesi",
     "result.scores": "Eşleşme skorları",
+    "result.play_speaker": "Konuşmacıyı dinle",
+    "result.play_candidate": "Adayı dinle",
+    "result.play": "Dinle",
+    "result.pause": "Duraklat",
     "shell.theme_to_light": "Açık temaya geç",
     "shell.theme_to_dark": "Koyu temaya geç",
     "src.form.path_taken": "Yol forma alındı; kaynağı eklemek için adı da doldurun.",
     "strip.idle": "Hazır",
-    "strip.single_slot_hint":
-      "Sistemde tek ağır iş slotu vardır; yeni bir iş bu bitene kadar başlatılamaz.",
-    "strip.single_slot": "tek slot",
+    "strip.slot_hint":
+      "Aynı anda bir uzun iş (benchmark / toplu kayıt) ve sınırlı sayıda kısa iş çalışabilir.",
+    "strip.slot_note": "eşzamanlı iş",
+    "strip.active_count": "{count} iş",
     "strip.job_details": "İş ayrıntıları",
     "strip.job": "İş",
     "strip.running": "Çalışıyor",
@@ -56,7 +61,10 @@
     }
   };
 
-  const STRINGS = readStrings();
+  let STRINGS = readStrings();
+  document.addEventListener("htmx:afterSwap", () => {
+    STRINGS = readStrings();
+  });
   const t = (key) => STRINGS[key] || FALLBACK_STRINGS[key] || key;
 
   // Ordered, de-duplicated colour per distinct speaker. Colours are chosen to
@@ -249,14 +257,11 @@
 
   const initChart = (element) => {
     if (element.dataset.enhanced === "true") return;
-    const payloadElement = element.closest("[data-result]")?.querySelector("script.analysis-result");
-    if (!payloadElement) return;
-    let payload;
-    try {
-      payload = JSON.parse(payloadElement.textContent || "null");
-    } catch (_) {
-      return;
-    }
+    // readPayload locates the same script tag and swallows a malformed body by
+    // returning null; this used to repeat both, which meant the selector could
+    // drift from the one every other reader uses.
+    const payload = readPayload(element);
+    if (!payload) return;
     const scores = chartScores(payload);
     if (!scores.length || scores.some((item) => !Number.isFinite(item.value))) return;
     element.dataset.enhanced = "true";
@@ -376,7 +381,17 @@
   // Clicking a transcript utterance seeks the shared audio element. The optional
   // waveform follows automatically because it already mirrors `timeupdate`.
   const bindTranscriptJumps = () => {
-    document.querySelectorAll("[data-seek]").forEach((button) => {
+    // Scoped to the transcript controls alone. Match and candidate play buttons
+    // carry a `data-seek` too, and this binder used to claim them: every binder
+    // shares the one `dataset.bound` marker, so whichever ran first owned the
+    // element. initMedia() runs before bindMatchPlayers(), so the play buttons
+    // ended up with this handler, which needs a `[data-result]` audio ancestor the
+    // merge list does not have — the button did nothing at all, and on the pages
+    // that do have one it lost the bounded stop and the playing state. `<option>`
+    // elements carry a seek value as well, so the button type is part of the scope.
+    document.querySelectorAll(
+      "button[data-seek]:not([data-speaker-play]):not([data-candidate-play])"
+    ).forEach((button) => {
       if (button.dataset.bound === "true") return;
       button.dataset.bound = "true";
       button.addEventListener("click", () => {
@@ -386,7 +401,11 @@
         // Clamp: a transcript must never be able to move the player out of range.
         const limit = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : Infinity;
         audio.currentTime = Math.min(target, Math.max(0, limit - 0.05));
-        if (typeof audio.play === "function") audio.play().catch(() => {});
+        if (typeof audio.play === "function") {
+          audio.play().catch((err) => {
+            console.warn("Audio seek playback was prevented or failed:", err);
+          });
+        }
       });
     });
   };
@@ -458,13 +477,21 @@
   const TERMINAL_STATES = new Set(["completed", "failed", "cancelled"]);
   const openStreams = new Set();
 
+  // The poll must be an interval trigger, not `load delay:1s`: htmx fires the
+  // `load` trigger only while a node is uninitialized, and every card swapped
+  // in by a poll response has already been initialized by that swap. A `load`
+  // trigger armed afterwards therefore fires at most once (the card that the
+  // form swap inserted), and any later fallback freezes the card until the
+  // operator reloads. `every 1s` re-arms on each swapped card, and it stops on
+  // its own when the terminal card — which carries no stream hook — is swapped
+  // in, or when a healthy stream keeps the new card error-free.
   const enablePollingFallback = (card) => {
     if (!card || card.dataset.jobPolling === "true") return;
     const jobId = card.dataset.jobStream;
     if (!jobId) return;
     card.dataset.jobPolling = "true";
     card.setAttribute("hx-get", `/ui/partials/jobs/${encodeURIComponent(jobId)}`);
-    card.setAttribute("hx-trigger", "load delay:1s");
+    card.setAttribute("hx-trigger", "every 1s");
     card.setAttribute("hx-swap", "outerHTML");
     if (window.htmx) window.htmx.process(card);
   };
@@ -500,14 +527,30 @@
       } catch (_) {
         return;
       }
-      if (!job || !TERMINAL_STATES.has(job.state)) return;
-      source.close();
-      openStreams.delete(source);
-      if (window.htmx) {
-        window.htmx.ajax("GET", `/ui/partials/jobs/${encodeURIComponent(jobId)}`, {
-          target: `#job-detail-${jobId}`,
-          swap: "outerHTML",
-        });
+      if (!job) return;
+      if (TERMINAL_STATES.has(job.state)) {
+        source.close();
+        openStreams.delete(source);
+        if (window.htmx) {
+          window.htmx.ajax("GET", `/ui/partials/jobs/${encodeURIComponent(jobId)}`, {
+            target: `#job-detail-${jobId}`,
+            swap: "outerHTML",
+          });
+        }
+        return;
+      }
+      const prog = card.querySelector("progress");
+      if (prog && job.total) {
+        prog.value = job.done || 0;
+        prog.max = job.total;
+        const muted = card.querySelector(".job-detail-body > p.muted");
+        if (muted) {
+          muted.textContent = `${job.done || 0} / ${job.total} · ${job.percent || 0}%`;
+        }
+      }
+      if (job.currentFile) {
+        const h2 = card.querySelector(".card-heading h2");
+        if (h2) h2.textContent = job.currentFile;
       }
     });
     source.onerror = () => {
@@ -606,19 +649,197 @@
     });
   };
 
-  const bindReferencePlayer = () => {
-    // Each retained-recording select sits in the same row as its own player, so a
-    // change swaps that player's source. Without JavaScript the first recording is
-    // already in the player's src, so the row still plays.
-    document.querySelectorAll("select[data-reference-player]").forEach((select) => {
+  let activeMatchAudio = null;
+  let activeMatchBtn = null;
+  let matchTimeUpdateHandler = null;
+
+  const stopMatchAudio = () => {
+    if (activeMatchAudio) {
+      if (!activeMatchAudio.paused) {
+        activeMatchAudio.pause();
+      }
+      if (matchTimeUpdateHandler) {
+        activeMatchAudio.removeEventListener("timeupdate", matchTimeUpdateHandler);
+        matchTimeUpdateHandler = null;
+      }
+      activeMatchAudio = null;
+    }
+    if (activeMatchBtn) {
+      setMatchBtnPlaying(activeMatchBtn, false);
+      activeMatchBtn = null;
+    }
+  };
+
+  const setMatchBtnPlaying = (btn, isPlaying) => {
+    if (!btn) return;
+    const icon = btn.querySelector(".play-icon");
+    const label = btn.querySelector(".play-label");
+    if (isPlaying) {
+      btn.classList.add("is-playing");
+      if (icon) icon.textContent = "⏸";
+      if (label) label.textContent = t("result.pause");
+      btn.setAttribute("aria-label", t("result.pause"));
+      btn.title = t("result.pause");
+    } else {
+      btn.classList.remove("is-playing");
+      if (icon) icon.textContent = "▶";
+      if (label) label.textContent = t("result.play");
+      const defaultLabel = btn.dataset.speakerPlay ? t("result.play_speaker") : t("result.play_candidate");
+      btn.setAttribute("aria-label", defaultLabel);
+      btn.title = defaultLabel;
+    }
+  };
+
+  // Names the control that actually failed. The speaker and candidate players share
+  // this message, so a hardcoded "Candidate audio" was wrong for half the buttons.
+  const warnPlayback = (btn, err) => {
+    const which = btn?.dataset?.speakerPlay ? t("result.play_speaker") : t("result.play_candidate");
+    console.warn(`${which} playback was prevented or failed:`, err);
+  };
+
+  const bindMatchPlayers = () => {
+    // 1. Candidate play buttons
+    document.querySelectorAll("[data-candidate-play]").forEach((btn) => {
+      if (btn.dataset.bound === "true") return;
+      btn.dataset.bound = "true";
+      btn.addEventListener("click", () => {
+        const src = btn.dataset.audioSrc;
+        if (!src) return;
+
+        if (btn === activeMatchBtn) {
+          stopMatchAudio();
+          return;
+        }
+
+        stopMatchAudio();
+
+        const audio = new Audio(src);
+        activeMatchAudio = audio;
+        activeMatchBtn = btn;
+        setMatchBtnPlaying(btn, true);
+
+        // A linked reference records the speech range it covers, so the button
+        // seeks the original file to it instead of playing from zero.
+        const start = Number(btn.dataset.seek) || 0;
+        const end = btn.dataset.end ? Number(btn.dataset.end) : null;
+        if (end !== null && Number.isFinite(end) && end > start) {
+          matchTimeUpdateHandler = () => {
+            if (audio.currentTime >= end) {
+              stopMatchAudio();
+            }
+          };
+          audio.addEventListener("timeupdate", matchTimeUpdateHandler);
+        }
+        audio.currentTime = Math.max(0, start);
+
+        const resetThis = () => {
+          if (activeMatchBtn === btn) {
+            setMatchBtnPlaying(btn, false);
+            activeMatchBtn = null;
+            activeMatchAudio = null;
+          }
+        };
+
+        audio.addEventListener("ended", resetThis, { once: true });
+        audio.addEventListener("pause", () => {
+          if (activeMatchBtn === btn && audio.paused) {
+            resetThis();
+          }
+        });
+
+        audio.play().catch((err) => {
+          resetThis();
+          warnPlayback(btn, err);
+        });
+      });
+    });
+
+    // 2. Candidate recording dropdown selects
+    document.querySelectorAll("select[data-candidate-select]").forEach((select) => {
       if (select.dataset.bound === "true") return;
-      const audio = select.parentElement?.querySelector("audio");
-      if (!audio) return;
       select.dataset.bound = "true";
       select.addEventListener("change", () => {
-        if (!select.value) return;
-        audio.src = select.dataset.urlTemplate.replace("%s", select.value);
-        audio.load();
+        // Each option is one linked reference: it carries its own audio URL
+        // and speech range, so switching recordings retargets the row's play
+        // button instead of rewriting a URL template. Stopping any playback
+        // of the previous recording keeps the range honest.
+        const option = select.selectedOptions[0];
+        const btn = select.parentElement?.querySelector(
+          "[data-candidate-play], [data-speaker-play]"
+        );
+        if (!option || !btn || !option.dataset.url) return;
+        btn.dataset.audioSrc = option.dataset.url;
+        if (option.dataset.seek) {
+          btn.dataset.seek = option.dataset.seek;
+        } else {
+          delete btn.dataset.seek;
+        }
+        if (option.dataset.end) {
+          btn.dataset.end = option.dataset.end;
+        } else {
+          delete btn.dataset.end;
+        }
+        if (btn === activeMatchBtn) {
+          stopMatchAudio();
+        }
+      });
+    });
+
+    // 3. Record Speaker play buttons
+    document.querySelectorAll("[data-speaker-play]").forEach((btn) => {
+      if (btn.dataset.bound === "true") return;
+      btn.dataset.bound = "true";
+      btn.addEventListener("click", () => {
+        if (btn === activeMatchBtn) {
+          stopMatchAudio();
+          return;
+        }
+
+        stopMatchAudio();
+
+        const resultContainer = btn.closest("[data-result]");
+        const audio = resultContainer?.querySelector(".media-preview audio") || resultContainer?.querySelector("audio");
+        const audioSrc = btn.dataset.audioSrc;
+
+        if (!audio && !audioSrc) return;
+
+        const player = audio || new Audio(audioSrc);
+        const start = Number(btn.dataset.seek) || 0;
+        const end = btn.dataset.end ? Number(btn.dataset.end) : null;
+
+        if (audioSrc && (!player.src || (!player.src.endsWith(audioSrc) && player.src !== audioSrc))) {
+          player.src = audioSrc;
+        }
+
+        player.currentTime = Math.max(0, start);
+        activeMatchAudio = player;
+        activeMatchBtn = btn;
+        setMatchBtnPlaying(btn, true);
+
+        if (end !== null && Number.isFinite(end) && end > start) {
+          matchTimeUpdateHandler = () => {
+            if (player.currentTime >= end) {
+              stopMatchAudio();
+            }
+          };
+          player.addEventListener("timeupdate", matchTimeUpdateHandler);
+        }
+
+        const onPauseOrEnd = () => {
+          // stopMatchAudio already repaints the button, detaches the seek
+          // handler and clears the active pair. This used to repeat that
+          // bookkeeping inline, so the two players could drift apart.
+          if (activeMatchBtn === btn) stopMatchAudio();
+          player.removeEventListener("pause", onPauseOrEnd);
+          player.removeEventListener("ended", onPauseOrEnd);
+        };
+        player.addEventListener("pause", onPauseOrEnd);
+        player.addEventListener("ended", onPauseOrEnd);
+
+        player.play().catch((err) => {
+          if (activeMatchBtn === btn) stopMatchAudio();
+          warnPlayback(btn, err);
+        });
       });
     });
   };
@@ -652,6 +873,28 @@
     });
     boxes().forEach((box) => box.addEventListener("change", refreshCount));
     refreshCount();
+  };
+
+  const bindSelectToggles = () => {
+    // One mechanism for every bulk-selectable list: the button names its
+    // checkbox set with a CSS selector, so the same control serves the
+    // catalog's bulk table, the enroll picker and any future list. The scope
+    // cannot default to the closest form — the catalog's boxes attach to
+    // their form with the form= attribute instead of nesting inside it.
+    document.querySelectorAll("[data-select-toggle]").forEach((button) => {
+      if (!(button instanceof HTMLButtonElement) || button.dataset.bound === "true") return;
+      const scope = button.dataset.selectScope;
+      if (!scope) return;
+      button.dataset.bound = "true";
+      button.addEventListener("click", () => {
+        const on = button.dataset.selectToggle === "all";
+        document.querySelectorAll(scope).forEach((box) => {
+          if (box instanceof HTMLInputElement && box.type === "checkbox") {
+            box.checked = on;
+          }
+        });
+      });
+    });
   };
 
   const bindSourcePicker = () => {
@@ -872,22 +1115,21 @@
     openStreams.forEach((source) => source.close());
     openStreams.clear();
   });
-  document.addEventListener("DOMContentLoaded", () => {
+  // One bind list, run on load and after every swap. These two listeners used to be
+  // byte-identical copies, so a binder added to one and forgotten in the other bound
+  // only on first load -- which is exactly the enhancement HTMX exists to apply to
+  // swapped-in markup.
+  const bindAll = () => {
     initMedia();
     bindAudioPicker();
-    bindReferencePlayer();
+    bindMatchPlayers();
     bindDuplicateSelection();
+    bindSelectToggles();
     bindSourcePicker();
     bindCustomSelects();
-  });
-  document.addEventListener("htmx:afterSwap", () => {
-    initMedia();
-    bindAudioPicker();
-    bindReferencePlayer();
-    bindDuplicateSelection();
-    bindSourcePicker();
-    bindCustomSelects();
-  });
+  };
+  document.addEventListener("DOMContentLoaded", bindAll);
+  document.addEventListener("htmx:afterSwap", bindAll);
 
   // Keep the global strip useful when a job is already running. The full job
   // page remains the authoritative view; deployments may also consume the SSE
@@ -901,7 +1143,7 @@
       idle.textContent = t("strip.idle");
       strip.append(idle);
     };
-    const renderActive = (job) => {
+    const renderActive = (job, total) => {
       let current = strip.querySelector("[data-job-current]");
       let kind = strip.querySelector("strong");
       if (!current || !kind) {
@@ -914,13 +1156,24 @@
         current.dataset.jobCurrent = "true";
         const note = document.createElement("span");
         note.className = "job-slot-note";
-        note.title = t("strip.single_slot_hint");
-        note.textContent = t("strip.single_slot");
+        note.title = t("strip.slot_hint");
+        note.textContent = t("strip.slot_note");
         const link = document.createElement("a");
         link.href = "/ui/jobs";
         link.textContent = t("strip.job_details");
         strip.append(dot, kind, current, note, link);
       }
+      let count = strip.querySelector("[data-job-count]");
+      if (total > 1 && !count) {
+        count = document.createElement("span");
+        count.className = "job-count";
+        count.dataset.jobCount = "true";
+        strip.insertBefore(count, strip.querySelector("a"));
+      } else if (total <= 1 && count) {
+        count.remove();
+        count = null;
+      }
+      if (count) count.textContent = t("strip.active_count").replace("{count}", String(total));
       const progress = job.total ? ` ${job.done || 0} / ${job.total}` : "";
       kind.textContent = job.kind || t("strip.job");
       // The job snapshot names the file under `currentFile`; `current` is not a field.
@@ -928,18 +1181,41 @@
     };
     const refresh = async () => {
       try {
-        const response = await fetch("/v1/jobs/active", { headers: { Accept: "application/json" } });
+        const response = await fetch("/v1/jobs/active/all", {
+          headers: { Accept: "application/json" },
+        });
         if (!response.ok) return;
-        const job = await response.json();
-        if (!job || job.active === false) {
+        const payload = await response.json();
+        const jobs = (payload && payload.jobs) || [];
+        if (!jobs.length) {
           renderIdle();
           return;
         }
-        renderActive(job);
+        renderActive(jobs[0], jobs.length);
       } catch (_) {
         // Offline/server-restart states are represented by the server-rendered strip.
       }
     };
     window.setInterval(refresh, 5000);
   }
+
+  // Intercept form submissions that declare confirmation prompts when not managed by HTMX
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    const submitter = event.submitter;
+    const message = (submitter && (submitter.getAttribute("hx-confirm") || submitter.dataset.confirm)) ||
+      form.getAttribute("hx-confirm") ||
+      form.dataset.confirm;
+    if (!message) return;
+    const isHtmxManaged = form.hasAttribute("hx-post") ||
+      form.hasAttribute("hx-get") ||
+      (submitter && (submitter.hasAttribute("hx-post") || submitter.hasAttribute("hx-get")));
+    if (!isHtmxManaged) {
+      if (!window.confirm(message)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    }
+  });
 })();

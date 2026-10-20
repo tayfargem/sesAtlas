@@ -1,5 +1,4 @@
 from collections.abc import Sequence
-from threading import RLock
 
 import numpy as np
 
@@ -7,7 +6,6 @@ from sa_core.exceptions import EmbeddingDimensionMismatchError
 from sa_speaker.config import SearchConfig
 from sa_speaker.matching import (
     hybrid_retrieval_score,
-    merge_candidate_terms,
     metric_scores,
 )
 from sa_speaker.types import (
@@ -19,13 +17,6 @@ from sa_speaker.types import (
 from .base import CandidateSearchBackend
 
 
-def _top_indices(scores: np.ndarray, count: int) -> np.ndarray:
-    if scores.size <= count:
-        return np.argsort(-scores, kind="stable")
-    selected = np.argpartition(scores, -count)[-count:]
-    return selected[np.argsort(-scores[selected], kind="stable")]
-
-
 class NumPySearchBackend(CandidateSearchBackend):
     def __init__(self, model_key: str, dimension: int, config: SearchConfig | None = None):
         super().__init__(model_key, dimension, config)
@@ -35,8 +26,9 @@ class NumPySearchBackend(CandidateSearchBackend):
         self._profile_speakers: list[str] = []
         self._sub_center_matrix: np.ndarray = np.empty((0, dimension), dtype=np.float32)
         self._sub_center_speakers: list[str] = []
-        self._lock = RLock()
-        self.revision = 0
+        self._reference_codes: np.ndarray | None = None
+        self._profile_codes: np.ndarray | None = None
+        self._sub_center_codes: np.ndarray | None = None
 
     @staticmethod
     def _weighted_mean(scores: np.ndarray, weights: np.ndarray) -> np.ndarray:
@@ -57,7 +49,14 @@ class NumPySearchBackend(CandidateSearchBackend):
             if self._reference_matrix.size:
                 for retrieval_metric in metrics:
                     scores, _ = metric_scores(
-                        query.windows, self._reference_matrix, retrieval_metric, self.config
+                        query.windows,
+                        self._reference_matrix,
+                        retrieval_metric,
+                        self.config,
+                        self._coder,
+                        reference_codes=self._reference_codes
+                        if retrieval_metric in ("hamming", "hybrid")
+                        else None,
                     )
                     means = self._weighted_mean(scores, query.weights)
                     for column, identifier in enumerate(self._reference_ids):
@@ -70,6 +69,10 @@ class NumPySearchBackend(CandidateSearchBackend):
                         self._profile_matrix,
                         retrieval_metric,
                         self.config,
+                        self._coder,
+                        reference_codes=self._profile_codes
+                        if retrieval_metric in ("hamming", "hybrid")
+                        else None,
                     )
                     for column, speaker_id in enumerate(self._profile_speakers):
                         centroid_means[retrieval_metric][speaker_id] = float(scores[0, column])
@@ -81,6 +84,10 @@ class NumPySearchBackend(CandidateSearchBackend):
                         self._sub_center_matrix,
                         retrieval_metric,
                         self.config,
+                        self._coder,
+                        reference_codes=self._sub_center_codes
+                        if retrieval_metric in ("hamming", "hybrid")
+                        else None,
                     )
                     for column, speaker_id in enumerate(self._sub_center_speakers):
                         if (
@@ -132,23 +139,7 @@ class NumPySearchBackend(CandidateSearchBackend):
                     )
                 return means.get(metric)
 
-            speakers = set(self._profile_speakers) | set(self._references_by_speaker)
-            scored: dict[str, float] = {}
-            for speaker_id in speakers:
-                merged = merge_candidate_terms(
-                    reference_term(speaker_id),
-                    centroid_term(speaker_id),
-                    self.config.reference_evidence_weight,
-                    self.config.centroid_evidence_weight,
-                )
-                if merged is not None:
-                    scored[speaker_id] = merged
-            return [
-                speaker_id
-                for speaker_id, _ in sorted(scored.items(), key=lambda item: (-item[1], item[0]))[
-                    : self.config.max_candidate_speakers
-                ]
-            ]
+            return self._rank_speakers(reference_term, centroid_term)
 
     def rebuild(
         self,
@@ -208,31 +199,19 @@ class NumPySearchBackend(CandidateSearchBackend):
             self._sub_center_speakers = [
                 profile.speaker_id for profile in selected_profiles for _ in profile.sub_centers
             ]
+            self._reference_codes = (
+                self._coder.codes(self._reference_matrix)
+                if self._coder is not None and self._reference_matrix.size
+                else None
+            )
+            self._profile_codes = (
+                self._coder.codes(self._profile_matrix)
+                if self._coder is not None and self._profile_matrix.size
+                else None
+            )
+            self._sub_center_codes = (
+                self._coder.codes(self._sub_center_matrix)
+                if self._coder is not None and self._sub_center_matrix.size
+                else None
+            )
             self.revision = revision
-
-    def add_or_update(self, profile: SpeakerProfile) -> None:
-        profiles = [
-            item
-            for item in self._profiles_by_speaker.values()
-            if item.internal_id != profile.internal_id
-        ]
-        profiles.append(profile)
-        profiles.sort(key=lambda item: item.internal_id)
-        references = [
-            item
-            for item in self._references_by_id.values()
-            if item.speaker_internal_id != profile.internal_id
-        ]
-        references.extend(self._synthetic_references([profile]))
-        self.rebuild(profiles, self.revision, references)
-
-    def remove(self, internal_id: int) -> None:
-        profiles = [
-            item for item in self._profiles_by_speaker.values() if item.internal_id != internal_id
-        ]
-        references = [
-            item
-            for item in self._references_by_id.values()
-            if item.speaker_internal_id != internal_id
-        ]
-        self.rebuild(profiles, self.revision, references)

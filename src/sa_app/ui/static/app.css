@@ -29,6 +29,25 @@
   --dark-notice: #123526;
   --dark-notice-error: #3a1c1c;
   --dark-notice-warning: #3b3016;
+
+  /* Status and badge palette */
+  --status-default-bg: #e5f2fb;
+  --status-default-fg: var(--brand-strong);
+  --status-completed-bg: #e5f8ed;
+  --status-completed-fg: #176b43;
+  --status-failed-bg: #ffebeb;
+  --status-failed-fg: #9b2c2c;
+  --status-warning-bg: #fff4d6;
+  --status-warning-fg: #805b00;
+
+  --dark-status-default-bg: #1c3549;
+  --dark-status-default-fg: #9fd3f7;
+  --dark-status-completed-bg: #133826;
+  --dark-status-completed-fg: #50d39a;
+  --dark-status-failed-bg: #3d1b1b;
+  --dark-status-failed-fg: #ff8c8c;
+  --dark-status-warning-bg: #3d3112;
+  --dark-status-warning-fg: #ffc963;
 }
 
 html {
@@ -229,7 +248,19 @@ body {
 }
 
 .job-slot-note {
-  font-size: 11px;
+  font-size: .72rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 .4rem;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Count badge for the additional concurrently running jobs. */
+.job-count {
+  font-size: .72rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 0 .4rem;
@@ -252,7 +283,7 @@ body {
      (#fff), which paints the icon invisible on the light header. The muted
      text colour is the one that tracks the theme here. */
   color: var(--pico-muted-color, #52616d);
-  font-size: 17px;
+  font-size: 1.05rem;
   line-height: 1;
   cursor: pointer;
 }
@@ -576,10 +607,80 @@ a.button.secondary:hover {
   color: var(--brand-strong);
 }
 
+/* The destructive action must outrank `button[type="submit"].button`, which
+   carries an extra attribute selector and would otherwise repaint "Sil" in the
+   primary brand colour. Listing the submit form of the rule keeps the red
+   regardless of order. */
+.button.danger,
+button.danger,
+button.button.danger,
+button[type="submit"].button.danger,
+a.button.danger {
+  border-color: #c44d4d;
+  background: #c44d4d;
+  color: #fff;
+}
+
+.button.danger:hover,
+button.danger:hover,
+button.button.danger:hover,
+button[type="submit"].button.danger:hover,
+a.button.danger:hover {
+  border-color: #a83838;
+  background: #a83838;
+  color: #fff;
+}
+
+/* Pico styles <button> itself, so `button.button` would keep Pico's primary
+   block look even inside a row. The anchor rules cannot reach it (they are
+   `a.button`), which is why every real <button> in the templates rendered as a
+   full-width primary bar. A submit button is the common case, so it gets the
+   anchor's box; the auto-width rules above keep it out of a row's way. */
+button.button,
+button[type="submit"].button {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  justify-content: center;
+  padding: .6rem 1rem;
+  border: 1px solid var(--brand);
+  border-radius: .6rem;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+button.button:hover,
+button[type="submit"].button:hover {
+  border-color: var(--brand-strong);
+  background: var(--brand-strong);
+  color: #fff;
+}
+
+/* The secondary variant is on every submit button in the templates and was
+   previously unstyled, so a low-emphasis action rendered in the primary brand
+   colour and competed with the real primary action beside it. */
+button.button.secondary {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--brand-strong);
+}
+
+button.button.secondary:hover {
+  border-color: var(--brand);
+  background: #e5f2fb;
+  color: var(--brand-strong);
+}
+
 /* A button row lays actions out in a row; Pico's full-width block button
-   would push every following action onto its own line. */
+   would push every following action onto its own line. The toolbars are flex
+   containers for the same reason. */
 .button-row .button,
-.hero-actions .button {
+.hero-actions .button,
+.catalog-toolbar .button,
+.bulk-toolbar .button,
+.duplicate-filter-form .button {
   width: auto;
   flex: 0 0 auto;
 }
@@ -729,30 +830,35 @@ td small {
 .badge,
 .status {
   display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: .2rem .5rem;
   border-radius: 999px;
-  background: #e5f2fb;
-  color: var(--brand-strong);
+  background: var(--status-default-bg, #e5f2fb);
+  color: var(--status-default-fg, var(--brand-strong));
   font-size: .75rem;
   font-weight: 750;
   white-space: nowrap;
 }
 
 .status-completed {
-  background: #e5f8ed;
-  color: #176b43;
+  background: var(--status-completed-bg, #e5f8ed);
+  color: var(--status-completed-fg, #176b43);
 }
 
 .status-failed,
 .status-cancelled {
-  background: #ffebeb;
-  color: #9b2c2c;
+  background: var(--status-failed-bg, #ffebeb);
+  color: var(--status-failed-fg, #9b2c2c);
 }
 
 .status-running,
-.status-paused {
-  background: #fff4d6;
-  color: #805b00;
+.status-paused,
+.status-warning {
+  background: var(--status-warning-bg, #fff4d6);
+  color: var(--status-warning-fg, #805b00);
 }
 
 .inventory {
@@ -875,15 +981,10 @@ td small {
 }
 
 .narrow-card,
-.source-context-card,
-.placeholder-card {
+.source-context-card {
   max-width: 52rem;
   margin-right: auto;
   margin-left: auto;
-}
-
-.placeholder-card {
-  padding: 1.5rem;
 }
 
 .workflow-form fieldset {
@@ -999,6 +1100,14 @@ td small {
   gap: .85rem;
 }
 
+/* Benchmark settings are dense and short, so up to three columns keep them on
+   one screen row instead of a tall stack. */
+.bench-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: .85rem;
+}
+
 @supports selector(:has(*)) {
   .workflow-form .operation-field {
     display: none;
@@ -1042,6 +1151,24 @@ td small {
   padding: .5rem;
   border-radius: .55rem;
   background: var(--surface-muted);
+  /* The speaker's detail link sits beside the checkbox rather than inside its
+     label, so it needs its own row: a nested anchor would toggle the box. */
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .35rem;
+}
+
+.choice-grid .choice-label {
+  display: flex;
+  align-items: start;
+  gap: .55rem;
+  cursor: pointer;
+}
+
+.choice-detail {
+  align-self: start;
+  font-size: .8rem;
 }
 
 .choice strong,
@@ -1164,7 +1291,7 @@ td small {
   padding: 0 .3rem;
   opacity: .68;
   color: #06101c;
-  font-size: 11px;
+  font-size: .72rem;
   font-weight: 700;
   line-height: 1.7;
   white-space: nowrap;
@@ -1287,7 +1414,8 @@ td small {
 
 .emotion-chip {
   display: inline-block;
-  padding: .1rem .5rem;
+  vertical-align: middle;
+  padding: .2rem .5rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--panel, rgba(128, 160, 190, .16));
@@ -1397,7 +1525,7 @@ td small {
   position: absolute;
   inset: 12px;
   border-radius: 50%;
-  background: var(--pico-background, #0e1826);
+  background: var(--surface, var(--pico-background-color, #fff));
 }
 
 .identity-copy {
@@ -1433,10 +1561,10 @@ td small {
   text-transform: uppercase;
 }
 
-.identity-decision--match { color: var(--pico-success, #50d39a); }
-.identity-decision--unknown { color: var(--pico-warning, #ffc963); }
+.identity-decision--match { color: var(--pico-ins-color, #176b43); }
+.identity-decision--unknown { color: var(--accent, #805b00); }
 .identity-decision--not_run,
-.identity-decision--reject { color: var(--pico-muted-color, #8fa3b8); }
+.identity-decision--reject { color: var(--pico-muted-color, #52616d); }
 
 .analysis-chart {
   min-height: 14rem;
@@ -1600,6 +1728,44 @@ a.pagination-link:hover {
   color: var(--pico-muted-color, #52616d);
 }
 
+/* Catalog A-Z index: the same box language as the pager, laid out as one dense
+   strip so the whole catalog's shape is visible without scrolling. */
+.letter-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  margin: 0 1.25rem 1.25rem;
+  padding-bottom: .85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.letter-index-link {
+  display: inline-flex;
+  min-width: 2.1rem;
+  min-height: 2.1rem;
+  align-items: center;
+  justify-content: center;
+  padding: .25rem .5rem;
+  border: 1px solid var(--line);
+  border-radius: .45rem;
+  background: var(--surface);
+  color: var(--brand-strong);
+  font-size: .8rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.letter-index-link:hover {
+  border-color: var(--brand);
+  background: #e5f2fb;
+}
+
+.letter-index-link.is-current {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+
 .result-table {
   padding: 0;
   margin-top: .6rem;
@@ -1607,11 +1773,64 @@ a.pagination-link:hover {
   border-radius: .6rem;
 }
 
+.match-speaker-cell,
+.match-candidate-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+
+.match-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  min-width: 1.85rem;
+  padding: 0;
+  border: 1px solid var(--line, rgba(255, 255, 255, .15));
+  border-radius: 50%;
+  background: var(--surface-card, rgba(255, 255, 255, .05));
+  color: var(--pico-color, inherit);
+  cursor: pointer;
+  font-size: .75rem;
+  line-height: 1;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+  flex-shrink: 0;
+}
+
+.match-play-btn:hover {
+  background: var(--pico-primary-background, #1769aa);
+  border-color: var(--pico-primary-background, #1769aa);
+  color: #fff;
+}
+
+.match-play-btn.is-playing {
+  background: var(--pico-primary-background, #1769aa);
+  border-color: var(--pico-primary-background, #1769aa);
+  color: #fff;
+}
+
+.match-recording-select {
+  width: auto;
+  max-width: 10rem;
+  margin: 0;
+  padding: .15rem .4rem;
+  font-size: .75rem;
+}
+
 .catalog-toolbar-card,
 .config-summary-card,
-.speaker-detail-card,
-.benchmark-detail-card {
+.speaker-detail-card {
   margin-bottom: 1rem;
+}
+
+/* A row where the enrolled-with value differs from the running configuration.
+   The badge in the cell already says so; this only makes the row findable when
+   an operator scans the table rather than reading every cell. */
+.config-diff-row {
+  background: color-mix(in srgb, var(--pico-del-color, #b91c1c) 8%, transparent);
 }
 
 .catalog-toolbar,
@@ -1900,6 +2119,35 @@ a.pagination-link:hover {
   padding: .35rem 0 .85rem;
 }
 
+/* Import panel on the Analysis screen: the same disclosure as an advanced-settings
+   group, holding the two staging forms. Only the spacing and the file control are
+   new -- the disclosure, form grid and button row are the shared patterns. */
+.import-panel {
+  margin-top: 1rem;
+}
+
+.import-panel > summary {
+  padding: .75rem .85rem;
+}
+
+.import-panel .stack-form {
+  padding: .85rem 0 0;
+}
+
+/* Two staging forms in one panel; the first one's own padding is enough. */
+.import-panel .stack-form + .stack-form {
+  border-top: 1px solid var(--line);
+  margin-top: .85rem;
+}
+
+/* Pico stretches every input to the full column, which turns the native file
+   button into a wide slab wider than the label above it. The natural width reads
+   as a control rather than a banner. */
+.import-file {
+  width: auto;
+  max-width: 100%;
+}
+
 .advanced-field {
   display: grid;
   gap: .3rem;
@@ -1925,10 +2173,6 @@ a.pagination-link:hover {
   font-size: .8rem;
 }
 
-.benchmark-detail-card pre {
-  margin: 0 1.25rem 1.25rem;
-}
-
 @media (max-width: 800px) {
   .integrity-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1941,6 +2185,10 @@ a.pagination-link:hover {
   }
 }
 
+
+.empty-state {
+  padding: 1.25rem;
+}
 
 .empty-state h2,
 .empty-state h3 {
@@ -2033,6 +2281,43 @@ a.pagination-link:hover {
   :root:not([data-theme="light"]) .notice.warning {
     background: var(--dark-notice-warning);
   }
+
+  :root:not([data-theme="light"]) .button.danger,
+  :root:not([data-theme="light"]) button.danger,
+  :root:not([data-theme="light"]) a.button.danger {
+    border-color: #d15656;
+    background: #b33939;
+    color: #fff;
+  }
+  :root:not([data-theme="light"]) .button.danger:hover,
+  :root:not([data-theme="light"]) button.danger:hover,
+  :root:not([data-theme="light"]) a.button.danger:hover {
+    border-color: #e06868;
+    background: #c94242;
+    color: #fff;
+  }
+  :root:not([data-theme="light"]) .identity-decision--match { color: #50d39a; }
+  :root:not([data-theme="light"]) .identity-decision--unknown { color: #ffc963; }
+  :root:not([data-theme="light"]) .badge,
+  :root:not([data-theme="light"]) .status {
+    background: var(--dark-status-default-bg);
+    color: var(--dark-status-default-fg);
+  }
+  :root:not([data-theme="light"]) .status-completed {
+    background: var(--dark-status-completed-bg);
+    color: var(--dark-status-completed-fg);
+  }
+  :root:not([data-theme="light"]) .status-failed,
+  :root:not([data-theme="light"]) .status-cancelled {
+    background: var(--dark-status-failed-bg);
+    color: var(--dark-status-failed-fg);
+  }
+  :root:not([data-theme="light"]) .status-running,
+  :root:not([data-theme="light"]) .status-paused,
+  :root:not([data-theme="light"]) .status-warning {
+    background: var(--dark-status-warning-bg);
+    color: var(--dark-status-warning-fg);
+  }
 }
 
 :root[data-theme="dark"] {
@@ -2090,6 +2375,43 @@ a.pagination-link:hover {
 
 :root[data-theme="dark"] .notice.warning {
   background: var(--dark-notice-warning);
+}
+
+:root[data-theme="dark"] .button.danger,
+:root[data-theme="dark"] button.danger,
+:root[data-theme="dark"] a.button.danger {
+  border-color: #d15656;
+  background: #b33939;
+  color: #fff;
+}
+:root[data-theme="dark"] .button.danger:hover,
+:root[data-theme="dark"] button.danger:hover,
+:root[data-theme="dark"] a.button.danger:hover {
+  border-color: #e06868;
+  background: #c94242;
+  color: #fff;
+}
+:root[data-theme="dark"] .identity-decision--match { color: #50d39a; }
+:root[data-theme="dark"] .identity-decision--unknown { color: #ffc963; }
+:root[data-theme="dark"] .badge,
+:root[data-theme="dark"] .status {
+  background: var(--dark-status-default-bg);
+  color: var(--dark-status-default-fg);
+}
+:root[data-theme="dark"] .status-completed {
+  background: var(--dark-status-completed-bg);
+  color: var(--dark-status-completed-fg);
+}
+:root[data-theme="dark"] .status-failed,
+:root[data-theme="dark"] .status-cancelled {
+  background: var(--dark-status-failed-bg);
+  color: var(--dark-status-failed-fg);
+}
+:root[data-theme="dark"] .status-running,
+:root[data-theme="dark"] .status-paused,
+:root[data-theme="dark"] .status-warning {
+  background: var(--dark-status-warning-bg);
+  color: var(--dark-status-warning-fg);
 }
 
 /* Below this width a 15rem panel would eat the page, so the shell collapses to
@@ -2225,4 +2547,73 @@ a.pagination-link:hover {
     transition-duration: .01ms !important;
     animation-duration: .01ms !important;
   }
+}
+
+/* The settings-page filter: a GET form, so the narrowed page is server-rendered
+   (ui-standard rule 6) and works with scripting unavailable. */
+.settings-filter {
+  margin: 0 0 .75rem;
+  padding: .75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-filter label {
+  display: block;
+  margin: 0 0 .35rem;
+  font-weight: 700;
+}
+
+.settings-filter small {
+  font-weight: 400;
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.filter-row input[type="search"] {
+  margin: 0;
+  max-width: 22rem;
+}
+
+/* The promoted tier: the routinely-changed keys render open above the sections. */
+.pinned-tier {
+  margin: .75rem 0 1rem;
+  padding: .5rem .85rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--surface-muted);
+}
+
+.pinned-tier .form-grid {
+  padding: 0;
+}
+
+/* Sticky so the actions stay reachable from the last field of the largest
+   section without scripting; it is a plain button row. */
+.settings-actions {
+  position: sticky;
+  bottom: 0;
+  padding: .75rem 0;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+.advanced-group .group-count {
+  font-weight: 400;
+  font-size: .82rem;
+  color: var(--pico-muted-color, #52616d);
+}
+
+.withheld-group {
+  margin-top: 1rem;
+}
+
+.withheld-list {
+  margin: .35rem 0 .85rem;
+  padding-left: 1.25rem;
+  font-size: .82rem;
 }

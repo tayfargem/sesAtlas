@@ -20,6 +20,8 @@ This file is an engineering summary, not legal advice. Re-check every dependency
 | pyannote segmentation 3.0           | Diarization segmentation model                         | MIT, https://huggingface.co/pyannote/segmentation-3.0                              |
 | FunASR                              | Emotion2Vec inference toolkit                          | MIT, https://github.com/modelscope/FunASR                                          |
 | Emotion2Vec+ Base/Large             | Acoustic emotion recognition model                     | FunASR model license; review before production, https://huggingface.co/emotion2vec |
+| Antalia-2 Mini                      | Turkish text-to-speech model (code, weights, normalizer) | Apache-2.0, https://huggingface.co/cloud0day3/antalia-mini                        |
+| cmudict                             | Grapheme-to-phoneme dictionary used by Antalia-2 Mini  | BSD-2-Clause, https://github.com/cmusphinx/cmudict                                 |
 | CREMA-D                             | SER smoke-test source data (downloaded, not committed) | ODbL-1.0, https://github.com/CheyneyComputerScience/CREMA-D                        |
 
 The downloader writes resolved revisions and SHA-256 hashes to `models/model-manifest.json`.

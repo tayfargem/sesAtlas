@@ -12,7 +12,7 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-from model_catalog import DEFAULT_REVISIONS, MODEL_PROVIDERS, SER_PROVIDERS
+from model_catalog import DEFAULT_REVISIONS, MODEL_PROVIDERS, SER_PROVIDERS, TTS_PROVIDERS
 
 SHERPA_MODELS = {
     "segmentation": (
@@ -164,6 +164,48 @@ def download_emotion2vec(root: Path, model_name: str, revision: str) -> dict:
     }
 
 
+ANTALIA_REPOSITORY = "cloud0day3/antalia-mini"
+# Only the fp32 release files the bundled package reads, plus the licence and
+# card. The fp16 variants are deliberately not fetched.
+ANTALIA_ALLOW_PATTERNS = (
+    "config.json",
+    "acoustic.safetensors",
+    "vocoder.safetensors",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+)
+
+
+def download_antalia_mini(root: Path, revision: str) -> dict:
+    from huggingface_hub import snapshot_download
+
+    target = root / "antalia_mini" / "release"
+    snapshot_download(
+        ANTALIA_REPOSITORY,
+        revision=revision,
+        local_dir=target,
+        allow_patterns=list(ANTALIA_ALLOW_PATTERNS),
+    )
+    # The release records each weight file's SHA-256 in config.json; re-check the
+    # downloaded weights against it so a truncated or substituted file fails here
+    # rather than at first synthesis.
+    config = json.loads((target / "config.json").read_text(encoding="utf-8"))
+    for name, meta in config.get("files", {}).items():
+        artifact = target / name
+        if not artifact.is_file():
+            continue
+        expected = meta.get("sha256")
+        if expected and sha256_file(artifact) != expected:
+            raise ValueError(f"{artifact}: checksum mismatch against config.json")
+    return {
+        "source": ANTALIA_REPOSITORY,
+        "revision": revision,
+        "root": "antalia_mini/release",
+        "files": hashes(target),
+    }
+
+
 def main() -> None:
     revisions = "\n".join(
         f"  {provider:<10} {revision}" for provider, revision in DEFAULT_REVISIONS.items()
@@ -176,7 +218,7 @@ def main() -> None:
     parser.add_argument(
         "provider",
         nargs="?",
-        choices=[*MODEL_PROVIDERS, "ser", "all"],
+        choices=[*MODEL_PROVIDERS, "ser", "tts", "all"],
     )
     parser.add_argument("--models-dir", default="models")
     parser.add_argument(
@@ -197,7 +239,7 @@ def main() -> None:
         return
     if args.provider is None:
         parser.error("provider is required unless --list-revisions is used")
-    if args.revision and args.provider in {"all", "ser", "diarization"}:
+    if args.revision and args.provider in {"all", "ser", "tts", "diarization"}:
         parser.error("--revision can only override one repository provider at a time")
     if args.revision in {"main", "master"}:
         parser.error("--revision must be an immutable commit/revision, not a moving branch")
@@ -206,7 +248,11 @@ def main() -> None:
     selected = (
         list(MODEL_PROVIDERS)
         if args.provider == "all"
-        else (list(SER_PROVIDERS) if args.provider == "ser" else [args.provider])
+        else (
+            list(SER_PROVIDERS)
+            if args.provider == "ser"
+            else (list(TTS_PROVIDERS) if args.provider == "tts" else [args.provider])
+        )
     )
     path = root / "model-manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -226,6 +272,10 @@ def main() -> None:
         if provider.startswith("emotion2vec_plus_"):
             print(f"Downloading {provider} at revision {revision}")
             manifest[provider] = download_emotion2vec(root, provider, revision)
+            continue
+        if provider == "antalia_mini":
+            print(f"Downloading {provider} at revision {revision}")
+            manifest[provider] = download_antalia_mini(root, revision)
             continue
         print(f"Downloading {provider} at revision {revision}")
         manifest[provider] = downloaders[provider](root, revision)

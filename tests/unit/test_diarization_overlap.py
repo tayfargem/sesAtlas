@@ -128,3 +128,85 @@ def test_sherpa_model_is_constructed_once_and_reclustered_per_call(tmp_path, mon
     diarizer.diarize(stream)
 
     assert FakeDiarizer.instances == 1
+
+
+def test_sherpa_config_honors_min_duration_on_and_off(tmp_path, monkeypatch):
+    captured_kwargs = {}
+
+    class FakeConfig:
+        def __init__(self, **kwargs):
+            nonlocal captured_kwargs
+            captured_kwargs = kwargs
+            self.clustering = kwargs["clustering"]
+
+        def validate(self):
+            return True
+
+    class FakeDiarizer:
+        def __init__(self, config):
+            self.config = config
+
+        def set_config(self, config):
+            self.config = config
+
+        def process(self, samples):
+            class FakeResult:
+                def sort_by_start_time(self):
+                    return []
+
+            return FakeResult()
+
+    mod = types.ModuleType("sherpa_onnx")
+    mod.OfflineSpeakerDiarizationConfig = FakeConfig
+    mod.OfflineSpeakerSegmentationModelConfig = lambda **kwargs: object()
+    mod.OfflineSpeakerSegmentationPyannoteModelConfig = lambda **kwargs: object()
+    mod.SpeakerEmbeddingExtractorConfig = lambda **kwargs: object()
+    mod.FastClusteringConfig = lambda **kwargs: SimpleNamespace(**kwargs)
+    mod.OfflineSpeakerDiarization = FakeDiarizer
+    monkeypatch.setitem(sys.modules, "sherpa_onnx", mod)
+
+    models_dir = tmp_path / "models"
+    segmentation = models_dir / "diarization" / "pyannote-segmentation-3.0" / "model.onnx"
+    segmentation.parent.mkdir(parents=True)
+    segmentation.write_bytes(b"x")
+    embedding = models_dir / "diarization" / "3dspeaker-eres2net-base.onnx"
+    embedding.write_bytes(b"x")
+
+    config = DiarizationConfig(
+        clustering_threshold=0.45,
+        min_duration_on=0.2,
+        min_duration_off=0.4,
+        expected_speakers=2,
+    )
+    diarizer = SherpaOnnxDiarizer(config, models_dir)
+    stream = AudioStream("mono", np.zeros(16000, dtype=np.float32), 16000)
+    diarizer.diarize(stream)
+    assert captured_kwargs.get("min_duration_on") == 0.2
+    assert captured_kwargs.get("min_duration_off") == 0.4
+
+
+def test_intersect_diarization_two_pointer_sweep_equivalence():
+    from sa_core.diarization.postprocess import intersect_diarization
+    from sa_core.types import SpeechSegment
+
+    diarized = [
+        DiarizedSegment(0.5, 2.0, "SPEAKER_00"),
+        DiarizedSegment(2.5, 4.0, "SPEAKER_01"),
+        DiarizedSegment(4.5, 6.0, "SPEAKER_00"),
+    ]
+    speech = [
+        SpeechSegment(0.0, 1.0),
+        SpeechSegment(1.5, 3.0),
+        SpeechSegment(3.5, 5.0),
+    ]
+
+    result = intersect_diarization(diarized, speech)
+
+    expected = [
+        DiarizedSegment(0.5, 1.0, "SPEAKER_00"),
+        DiarizedSegment(1.5, 2.0, "SPEAKER_00"),
+        DiarizedSegment(2.5, 3.0, "SPEAKER_01"),
+        DiarizedSegment(3.5, 4.0, "SPEAKER_01"),
+        DiarizedSegment(4.5, 5.0, "SPEAKER_00"),
+    ]
+    assert result == expected

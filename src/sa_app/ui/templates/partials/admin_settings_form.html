@@ -1,34 +1,99 @@
-{# Runtime settings form of the admin screen.
+{# The settings form of the admin screen: the whole configuration, in two tiers.
 
-   Rendered inside the admin page and, on its own, after an apply. The endpoint
-   swaps this whole region back with the outcome notice and the values as they
-   are now (or as they were submitted when a rejection keeps the edits), so
-   applying no longer reloads the page. #}
+   Rendered inside the admin page and, on its own, after a validate, apply or save.
+   The endpoint swaps this whole region back with the outcome notice and the values as
+   they are now (or as they were submitted when a rejection keeps the edits), so
+   configuring no longer reloads the page. The summary card is part of the region
+   because the form includes the artifact paths an apply can change.
+
+   Both tiers come from one walk of ``ApplicationConfig`` (see
+   ``ui/advanced_settings.py``): the promoted tier is the keys named in ``PINNED``,
+   removed from their section group so no input appears twice, and every label is the
+   dotted configuration key. One vocabulary for the whole page. #}
 <div id="admin-settings-region">
   {% if form_notice %}<div class="notice success" role="status">{{ form_notice }}</div>{% endif %}
   {% if form_error %}<div class="notice error" role="alert">{{ form_error }}</div>{% endif %}
-  <section class="card narrow-card">
-    <div class="card-heading"><div><p class="eyebrow">{{ t('adm.runtime') }}</p><h2>{{ t('adm.service_settings') }}</h2></div></div>
+  <section class="card">
+    <div class="card-heading"><div><p class="eyebrow">{{ t('adm.runtime') }}</p><h2>{{ t('adm.settings_title') }}</h2></div></div>
+
+    {# A GET filter, not a client-side one: the server re-renders the narrowed page,
+       which keeps rule 6 (the server-rendered HTML is the source of truth) and works
+       with JavaScript disabled. It is a separate form from the settings form below,
+       so filtering cannot discard an unsubmitted edit. #}
+    <form method="get" action="/ui/admin/settings" class="settings-filter">
+      <label for="settings-filter">{{ t('adm.filter_label') }} <small>{{ t('adm.filter_help') }}</small></label>
+      <div class="filter-row">
+        <input id="settings-filter" name="filter" type="search" value="{{ settings_form.needle }}"
+               placeholder="{{ t('adm.filter_placeholder') }}" autocomplete="off">
+        <button class="button secondary" type="submit">{{ t('adm.filter_apply') }}</button>
+        {% if settings_form.filtering %}
+          <a class="button secondary" href="/ui/admin/settings">{{ t('adm.filter_clear') }}</a>
+        {% endif %}
+      </div>
+      {% if settings_form.filtering %}
+        <p class="form-status" role="status">{{ t('adm.filter_result', shown=settings_form.shown, total=settings_form.total) }}</p>
+      {% endif %}
+    </form>
+
     <form method="post" action="/ui/admin/settings" class="stack-form"
           hx-post="/ui/admin/settings"
           hx-target="#admin-settings-region"
           hx-swap="outerHTML"
           hx-validate="true">
-      <div class="form-grid">
-        <div><label for="app-device">{{ t('adm.app_device') }}</label><input id="app-device" name="app_device" value="{{ settings_values.app_device }}"></div>
-        <div><label for="embedding-provider">{{ t('adm.embedding_provider') }}</label><input id="embedding-provider" name="embedding_provider" value="{{ settings_values.embedding_provider }}"></div>
-        <div><label for="embedding-model">{{ t('adm.embedding_model') }}</label><input id="embedding-model" name="embedding_model" value="{{ settings_values.embedding_model }}"></div>
-        <div><label for="search-backend">{{ t('adm.search_backend') }}</label><select id="search-backend" name="search_backend"><option value="numpy" {% if settings_values.search_backend == 'numpy' %}selected{% endif %}>NumPy</option><option value="faiss" {% if settings_values.search_backend == 'faiss' %}selected{% endif %}>FAISS</option></select></div>
-        <div><label for="search-metric">{{ t('adm.search_metric') }}</label><select id="search-metric" name="search_metric"><option value="cosine" {% if settings_values.search_metric == 'cosine' %}selected{% endif %}>Cosine</option><option value="l2" {% if settings_values.search_metric == 'l2' %}selected{% endif %}>L2</option><option value="hamming" {% if settings_values.search_metric == 'hamming' %}selected{% endif %}>Hamming</option><option value="hybrid" {% if settings_values.search_metric == 'hybrid' %}selected{% endif %}>Hybrid</option></select></div>
-        <div><label for="inference-executor">{{ t('adm.inference_executor') }}</label><select id="inference-executor" name="inference_executor"><option value="subprocess" {% if settings_values.inference_executor == 'subprocess' %}selected{% endif %}>{{ t('adm.executor_subprocess') }}</option><option value="inline" {% if settings_values.inference_executor == 'inline' %}selected{% endif %}>{{ t('adm.executor_inline') }}</option></select></div>
+      {% if settings_form.filtering %}
+        <p class="form-status">{{ t('adm.filter_partial_warning') }}</p>
+      {% endif %}
+
+      <section class="pinned-tier">
+        <h3>{{ t('adm.pinned_title') }}</h3>
+        <p class="form-status">{{ t('adm.pinned_help') }}</p>
+        {% if settings_pinned %}
+          <div class="form-grid">
+            {% for field in settings_pinned %}
+              {% include "partials/settings_field.html" %}
+            {% endfor %}
+          </div>
+        {% elif settings_form.filtering %}
+          <p class="muted">{{ t('adm.filter_no_match') }}</p>
+        {% endif %}
+      </section>
+
+      <h3>{{ t('adm.sections_title') }}</h3>
+      <p class="form-status">{{ t('adm.sections_help') }}</p>
+      {% for group in settings_groups %}
+        {# A native disclosure: it collapses without JavaScript. It opens by default
+           when a filter is active, because an administrator who searched for a key
+           wants to land on it rather than on another closed section. #}
+        <details class="advanced-group" {% if loop.first or settings_form.filtering %}open{% endif %}>
+          <summary>{{ group.title }} <span class="group-count">{{ group.count }}</span></summary>
+          <div class="form-grid">
+            {% for field in group.fields %}
+              {% include "partials/settings_field.html" %}
+            {% endfor %}
+          </div>
+        </details>
+      {% endfor %}
+
+      {# Sticky so it stays reachable from the last field of the largest section; it
+         is a plain button row, so it works with scripting unavailable. #}
+      <div class="button-row settings-actions">
+        <button class="button secondary" type="submit" name="action" value="validate">{{ t('adm.advanced_validate') }}</button>
+        <button class="button primary" type="submit" name="action" value="apply">{{ t('adm.apply_runtime') }}</button>
+        <button class="button secondary" type="submit" name="action" value="save">{{ t('adm.advanced_save') }}</button>
       </div>
-      <label for="max-upload-bytes">{{ t('adm.max_upload') }}</label>
-      <input id="max-upload-bytes" name="max_upload_bytes" type="number" min="1" value="{{ settings_values.max_upload_bytes }}">
-      <label class="choice"><input type="checkbox" name="allow_local_file_dialog" value="1" {% if settings_values.allow_local_file_dialog %}checked{% endif %}> {{ t('adm.allow_local_dialog') }}</label>
-      <label for="allowed-roots">{{ t('adm.allowed_roots') }} <small>{{ t('adm.allowed_roots_help') }}</small></label>
-      <textarea id="allowed-roots" name="allowed_data_roots" rows="3">{{ settings_values.allowed_data_roots }}</textarea>
-      <div class="button-row"><button class="button primary" type="submit">{{ t('adm.apply_runtime') }}</button><a class="button secondary" href="/ui/admin/settings">{{ t('common.cancel') }}</a></div>
-      <p class="form-status">{{ t('adm.rebuild_note') }}</p>
+      <p class="form-status">{{ t('adm.advanced_note') }}</p>
     </form>
+
+    {# The withheld keys stay in the schema so saved configurations keep loading.
+       Naming them here is what stops the `logging` section from looking like it was
+       forgotten rather than deliberately not offered. #}
+    <details class="advanced-group withheld-group">
+      <summary>{{ t('adm.withheld_title') }} <span class="group-count">{{ settings_form.withheld | length }}</span></summary>
+      <p class="form-status">{{ t('adm.withheld_help') }}</p>
+      <ul class="withheld-list">
+        {% for key in settings_form.withheld %}<li><code>{{ key }}</code></li>{% endfor %}
+      </ul>
+    </details>
   </section>
+  {% include "partials/config_summary.html" %}
 </div>

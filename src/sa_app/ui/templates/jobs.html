@@ -10,9 +10,14 @@
   <a class="button secondary" href="/ui/workspace">{{ t('src.back') }}</a>
 </section>
 
-{% if selected_job %}
+{% set cards = display_jobs if display_jobs is defined and display_jobs else ([selected_job] if selected_job else []) %}
+{% if cards %}
   <section class="job-panel" id="job-panel" aria-label="{{ t('jobs.selected_label') }}">
-    {% include "partials/job_detail.html" %}
+    {% for item in cards %}
+      {% with job=item %}
+        {% include "partials/job_detail.html" %}
+      {% endwith %}
+    {% endfor %}
   </section>
 {% endif %}
 
@@ -21,7 +26,7 @@
     <div class="table-wrap">
       <table>
         <caption class="sr-only">{{ t('jobs.table_caption') }}</caption>
-        <thead><tr><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('jobs.col.phase') }}</th><th scope="col">{{ t('jobs.col.progress') }}</th><th scope="col">{{ t('jobs.col.elapsed') }}</th><th scope="col">{{ t('jobs.col.updated') }}</th><th scope="col"><span class="sr-only">{{ t('jobs.open') }}</span></th></tr></thead>
+        <thead><tr><th scope="col">{{ t('common.type') }}</th><th scope="col">{{ t('common.status') }}</th><th scope="col">{{ t('jobs.col.phase') }}</th><th scope="col">{{ t('jobs.col.progress') }}</th><th scope="col">{{ t('jobs.col.elapsed') }}</th><th scope="col">{{ t('jobs.col.updated') }}</th></tr></thead>
         <tbody>
           {% for job in jobs %}
             <tr>
@@ -31,7 +36,6 @@
               <td>{% if job.get('total') %}{{ job.get('done', 0) }} / {{ job.get('total') }}{% else %}—{% endif %}</td>
               <td>{{ job.get('elapsedSeconds') | record_duration }}</td>
               <td><time>{{ job.get('updatedAt', '—') }}</time></td>
-              <td><a class="row-action" href="/ui/jobs?job={{ job.get('jobId', '') }}#job-panel">{{ t('jobs.view') }}</a></td>
             </tr>
           {% endfor %}
         </tbody>

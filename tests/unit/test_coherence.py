@@ -9,6 +9,7 @@ the library Bütünlük tab.
 
 import numpy as np
 import pytest
+from config_factory import updated
 
 from sa_speaker.config import SearchConfig
 from sa_speaker.enrollment.coherence import (
@@ -91,7 +92,7 @@ def test_config_mismatch_lists_speakers_and_matches_helper(tmp_path, demo_config
 
 
 def test_duplicate_check_raises_issue_with_cluster(tmp_path, demo_config):
-    demo_config.enrollment.aggregation = "multi_reference"
+    demo_config = updated(demo_config, enrollment={"aggregation": "multi_reference"})
     repository = SpeakerRepository(tmp_path / "speakers.db")
     same = np.array([1.0, 0.0], dtype=np.float32)
     other = np.array([0.0, 1.0], dtype=np.float32)
@@ -119,7 +120,7 @@ def test_duplicate_check_raises_issue_with_cluster(tmp_path, demo_config):
 
 
 def test_duplicates_disabled_when_search_off(tmp_path, demo_config):
-    demo_config.search.enabled = False
+    demo_config = updated(demo_config, search={"enabled": False})
     repository = SpeakerRepository(tmp_path / "speakers.db")
     same = np.array([1.0, 0.0], dtype=np.float32)
     _seed(repository, "DUP_A", same, 2)

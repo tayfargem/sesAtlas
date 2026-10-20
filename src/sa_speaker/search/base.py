@@ -1,10 +1,16 @@
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from threading import RLock
 
 import numpy as np
 
 from sa_speaker.config import SearchConfig
-from sa_speaker.matching import query_from_vector, score_speaker
+from sa_speaker.matching import (
+    SimhashCoder,
+    merge_candidate_terms,
+    query_from_vector,
+    score_speaker,
+)
 from sa_speaker.types import (
     QueryEmbeddingSet,
     SpeakerCandidate,
@@ -51,11 +57,43 @@ class CandidateSearchBackend(SpeakerSearchBackend):
         self.model_key = model_key
         self.dimension = dimension
         self.config = config or SearchConfig(metric="cosine")
+        self.revision = 0
+        self._coder = SimhashCoder(self.config.simhash_bits, self.config.simhash_seed)
         self._profiles_by_speaker: dict[str, SpeakerProfile] = {}
         self._profiles_by_internal: dict[int, str] = {}
         self._references_by_speaker: dict[str, list[SpeakerReference]] = {}
         self._references_by_id: dict[int, SpeakerReference] = {}
         self._references_by_internal: dict[int, str] = {}
+        self._speaker_reference_matrices: dict[str, np.ndarray] = {}
+        self._speaker_reference_codes: dict[str, np.ndarray | None] = {}
+        self._lock = RLock()
+
+    def add_or_update(self, profile: SpeakerProfile) -> None:
+        profiles = [
+            item
+            for item in self._profiles_by_speaker.values()
+            if item.internal_id != profile.internal_id
+        ]
+        profiles.append(profile)
+        profiles.sort(key=lambda item: item.internal_id)
+        references = [
+            item
+            for item in self._references_by_id.values()
+            if item.speaker_internal_id != profile.internal_id
+        ]
+        references.extend(self._synthetic_references([profile]))
+        self.rebuild(profiles, self.revision, references)
+
+    def remove(self, internal_id: int) -> None:
+        profiles = [
+            item for item in self._profiles_by_speaker.values() if item.internal_id != internal_id
+        ]
+        references = [
+            item
+            for item in self._references_by_id.values()
+            if item.speaker_internal_id != internal_id
+        ]
+        self.rebuild(profiles, self.revision, references)
 
     @staticmethod
     def _synthetic_references(
@@ -105,11 +143,46 @@ class CandidateSearchBackend(SpeakerSearchBackend):
             self._references_by_speaker.setdefault(reference.speaker_id, []).append(reference)
             self._references_by_id[reference.internal_id] = reference
             self._references_by_internal[reference.internal_id] = reference.speaker_id
+        self._speaker_reference_matrices = {}
+        self._speaker_reference_codes = {}
+        for spk_id, ref_list in self._references_by_speaker.items():
+            if ref_list:
+                mat = np.ascontiguousarray(
+                    np.stack([r.embedding for r in ref_list]), dtype=np.float32
+                )
+                self._speaker_reference_matrices[spk_id] = mat
+                self._speaker_reference_codes[spk_id] = (
+                    self._coder.codes(mat) if self._coder is not None else None
+                )
         return selected_references
 
     @abstractmethod
     def _candidate_speakers(self, query: QueryEmbeddingSet, metric: str) -> list[str]:
         pass
+
+    def _rank_speakers(
+        self,
+        reference_term: Callable[[str], float | None],
+        centroid_term: Callable[[str], float | None],
+    ) -> list[str]:
+        """Merge the per-speaker retrieval terms and rank the candidate pool."""
+        speakers = set(self._profiles_by_speaker) | set(self._references_by_speaker)
+        scored: dict[str, float] = {}
+        for speaker_id in speakers:
+            merged = merge_candidate_terms(
+                reference_term(speaker_id),
+                centroid_term(speaker_id),
+                self.config.reference_evidence_weight,
+                self.config.centroid_evidence_weight,
+            )
+            if merged is not None:
+                scored[speaker_id] = merged
+        return [
+            speaker_id
+            for speaker_id, _ in sorted(scored.items(), key=lambda item: (-item[1], item[0]))[
+                : self.config.max_candidate_speakers
+            ]
+        ]
 
     def search(
         self, query: np.ndarray | QueryEmbeddingSet, top_k: int, metric: str | None = None
@@ -126,31 +199,41 @@ class CandidateSearchBackend(SpeakerSearchBackend):
         speakers = self._candidate_speakers(query_set, selected_metric)
         pool_size = len(speakers)
         candidates: list[SpeakerCandidate] = []
-        for speaker_id in speakers:
-            profile = self._profiles_by_speaker.get(speaker_id)
-            references = self._references_by_speaker.get(speaker_id, [])
-            if profile is None or not references:
-                continue
-            scored = score_speaker(
-                query_set,
-                profile.embedding,
-                references,
-                selected_metric,
-                self.config,
-                sub_centers=profile.sub_centers or None,
-            )
-            candidates.append(
-                SpeakerCandidate(
-                    speaker_id=speaker_id,
-                    score=scored.score,
-                    internal_id=profile.internal_id,
-                    metric=selected_metric,
-                    score_components=scored.components,
-                    reference_evidence=scored.reference_evidence,
-                    centroid_evidence=scored.centroid_evidence,
-                    reference_count=len(references),
-                    candidate_pool_size=pool_size,
+        # The rerank reads the profile/reference maps that the mutators swap
+        # under this same lock (a concurrent enrollment rebuild); without
+        # holding it, a search can observe a half-swapped catalog — an
+        # enrolled speaker whose references are momentarily empty is silently
+        # dropped from the results. The lock is reentrant, so this does not
+        # nest with the acquisition inside _candidate_speakers.
+        with self._lock:
+            for speaker_id in speakers:
+                profile = self._profiles_by_speaker.get(speaker_id)
+                references = self._references_by_speaker.get(speaker_id, [])
+                if profile is None or not references:
+                    continue
+                scored = score_speaker(
+                    query_set,
+                    profile.embedding,
+                    references,
+                    selected_metric,
+                    self.config,
+                    sub_centers=profile.sub_centers or None,
+                    coder=self._coder,
+                    reference_matrix=self._speaker_reference_matrices.get(speaker_id),
+                    reference_codes=self._speaker_reference_codes.get(speaker_id),
                 )
-            )
+                candidates.append(
+                    SpeakerCandidate(
+                        speaker_id=speaker_id,
+                        score=scored.score,
+                        internal_id=profile.internal_id,
+                        metric=selected_metric,
+                        score_components=scored.components,
+                        reference_evidence=scored.reference_evidence,
+                        centroid_evidence=scored.centroid_evidence,
+                        reference_count=len(references),
+                        candidate_pool_size=pool_size,
+                    )
+                )
         candidates.sort(key=lambda item: (-item.score, item.internal_id or 0, item.speaker_id))
         return candidates[: min(top_k, len(candidates))]
