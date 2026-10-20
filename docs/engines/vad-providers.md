@@ -1,6 +1,6 @@
 # VAD providers compared
 
-Status verified: 0.120.0 working tree (2026-10-20)
+Status verified: 0.120.1 working tree (2026-10-20)
 
 This document compares the voice-activity-detection backend options that `vad.provider`
 can select in SesAtlas, and the web benchmark results behind the trade-offs. It is the
@@ -136,6 +136,30 @@ eventually want `webrtc`; if it already runs pyannote for diarization on a GPU a
 offline/non-streaming, `pyannote` is the natural fit. Neither is implemented yet — both
 selectable providers raise a `ModelUnavailableError` until the real backends land.
 
+## Candidates worth tracking (from Awesome-VAD, not selectable)
+
+Reviewed against the [Awesome-VAD](https://github.com/bigcash/awesome-vad) list. These are
+tracked for future consideration, **not** selectable `vad.provider` values today — adding
+one means implementing a real backend behind the existing VAD interface plus a model
+downloader. Licensing and runtime fit are the main gate, which is why none is wired up yet;
+
+| Candidate | What it is | Why consider it for SeSAtlas | Gate / caveat |
+|---|---|---|---|
+| **Brouhaha** (`marianne-m/brouhaha-vad`, 2023) | SpeechBrain multi-task model predicting VAD **plus** SNR and C50 reverberation from one pass. MIT licensed. | Robust to the call-center background noise our Turkish audio has; matches the existing `speechbrain` dependency; the extra SNR/C50 outputs are free diagnostics. | Segment-based (whole 10 s files), not streaming; pulls in more of the SpeechBrain/pyannote surface than the current ONNX paths. |
+| **FSMN VAD** (`iic/speech_fsmn_vad_zh-cn-16k-common`) | Deep-FSMN VAD from Alibaba DAMO, same neural family as FireRedVAD; integrated with FunASR/ModelScope, which SesAtlas already depends on. | Natural ASR-integrated option if FunASR becomes the ASR path; streaming variant available; ONNX export exists. | Licensing is model-card dependent: the ONNX export is marked Apache-2.0, but the PyTorch/FunASR path uses Alibaba's Model License Agreement. Corpus is mostly SIL-derived Chinese; needs Turkish/noise calibration. |
+| **TEN VAD** (`ten-framework/ten-vad`) | Tiny (≈324 KB onnx) ultra-low-latency VAD by Agora; already appears in the FLEURS table above (95.19 F1, RTF advantage class). | Best lightweight/low-latency candidate outside the neural defaults; trivial footprint on the same runtime. | **License is the blocker:** "Apache-2.0 with additional conditions" that restrict competing with Agora, redistributing derivatives, and hosting on end-user devices — source-available, not permissive enough to adopt freely. |
+| **Picovoice Cobra** | Commercial on-device VAD (Picovoice V2-quality). | Polished on-device behavior on constrained hardware. | Proprietary/commercial with a limited free tier; conflicts with SesAtlas's open, self-hosted model philosophy, so low priority. |
+
+Also in the Awesome-VAD list but deliberately **not** tracked: older/academic projects
+(VADNet, CNN-VAD, GPV), small single-maintainer tools (jtkim, techlord-rnd), and
+signal-processing helpers that are not speech-specific (auditok, athena-signal) — no
+accuracy or ecosystem reason to prefer them over the options above.
+
+If we later add a real third engine, the strongest contenders are **Brouhaha** (noise
+robustness, reuses the SpeechBrain dependency we already have) and **FSMN VAD** (ASR
+integration, same family as FireRed) — both only after their streaming and licensing-fit
+questions are resolved.
+
 ## Sources
 
 - [FireRedVAD repository](https://github.com/FireRedTeam/FireRedVAD) — FLEURS-VAD-102 table.
@@ -143,3 +167,4 @@ selectable providers raise a `ModelUnavailableError` until the real backends lan
 - [Silero VAD quality-metrics wiki](https://github.com/snakers4/silero-vad/wiki/Quality-Metrics) — multi-domain ROC-AUC.
 - [speech-swift VAD benchmark](https://github.com/soniqo/speech-swift/blob/main/docs/benchmarks/vad-detection.md) — VoxConverse numbers and RTF.
 - [pyannote.audio](https://github.com/pyannote/pyannote-audio) — the segmentation model this document only plans to use.
+- [Awesome-VAD](https://github.com/bigcash/awesome-vad) — the VAD list behind the tracked candidates section.

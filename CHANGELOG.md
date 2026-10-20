@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.120.1] - 2026-10-20
+
+- docs: Track the best Awesome-VAD alternatives in the VAD comparison. Add a "Candidates worth tracking (from Awesome-VAD, not selectable)" section to vad-providers.md documenting Brouhaha, FSMN VAD, TEN VAD and Picovoice Cobra with licensing and runtime-fit caveats; advisory only, no provider changes.
+
 ## [0.120.0] - 2026-10-20
 
 - feat: Selectable VAD backends with FireRedVAD as the default. Add FireRedVAD as the default vad.provider (firered extra, pinned snapshot downloader, 16 kHz assembly check), keep Silero, and add selectable pyannote/WebRTC placeholders that raise ModelUnavailableError at use. New vad-providers.md comparison with web benchmark data; audio-and-vad, artifacts and README refreshed.
