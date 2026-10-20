@@ -20,6 +20,10 @@ def create_vad(config: VadConfig, *, device: str = "cpu") -> VoiceActivityDetect
         from .silero_vad import SileroVoiceActivityDetector
 
         return SileroVoiceActivityDetector(config, device=device)
+    if config.provider == "ten":
+        from .ten_vad import TenVadVoiceActivityDetector
+
+        return TenVadVoiceActivityDetector(config, device=device)
     # pyannote / webrtc are listed in vad.provider so the full option set is visible,
     # but their runtimes are not wired up yet: hand back a placeholder that refuses at
     # warm-up rather than importing a heavy dependency or silently using another model.

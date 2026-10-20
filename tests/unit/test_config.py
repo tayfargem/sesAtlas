@@ -267,6 +267,13 @@ def test_firered_requires_16khz_sample_rate():
         )
 
 
+def test_ten_requires_16khz_sample_rate():
+    with pytest.raises(ValidationError, match="must be 16000 when vad.provider is firered or ten"):
+        ApplicationConfig.model_validate(
+            {"vad": {"provider": "ten"}, "audio": {"target_sample_rate": 8000}}
+        )
+
+
 def test_vad_retry_thresholds_are_validated():
     with pytest.raises(ValidationError, match="retry_thresholds"):
         ApplicationConfig.model_validate({"vad": {"robustness": {"retry_thresholds": [1.1]}}})

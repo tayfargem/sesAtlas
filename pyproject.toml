@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sesatlas-poc"
-version = "0.120.3"
+version = "0.121.0"
 description = "SesAtlas speaker recognition and voice analysis platform"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
@@ -36,6 +36,7 @@ campplus = [
 ecapa = ["torch>=2.5,<3", "torchaudio>=2.5,<3", "speechbrain>=1.0,<2"]
 vad = ["silero-vad>=6.0,<7", "onnxruntime>=1.20,<2"]
 firered = ["fireredvad[cpu]>=0.0.2,<1"]
+ten = ["ten-vad>=1.0,<2"]
 diarization = ["sherpa-onnx>=1.10.28,<2", "onnxruntime>=1.20,<2"]
 ser = [
   "torch>=2.5,<3", "torchaudio>=2.5,<3", "funasr>=1.4.3,<1.5",
@@ -62,6 +63,7 @@ full = [
   "faiss-cpu>=1.9,<2", "torch>=2.5,<3", "torchaudio>=2.5,<3",
   "modelscope[datasets]>=1.20,<2", "speechbrain>=1.0,<2", "silero-vad>=6.0,<7",
   "fireredvad[cpu]>=0.0.2,<1",
+  "ten-vad>=1.0,<2",
   "sherpa-onnx>=1.10.28,<2", "onnxruntime>=1.20,<2", "psutil>=6,<8",
   "funasr>=1.4.3,<1.5",
   "huggingface-hub>=0.30,<2",
@@ -124,6 +126,6 @@ module = [
   "antalia_mini", "antalia_mini.*",
   "faiss", "faster_whisper.*", "fireredvad", "fireredvad.*", "funasr.*", "models_utils", "modelscope.*", "onnxruntime.*", "pyannote.*",
   "psutil", "scipy.*", "sherpa_onnx.*", "silero_vad.*", "soundfile",
-  "speechbrain.*", "torch.*", "torchaudio.*", "transformers.*", "yt_dlp.*",
+  "speechbrain.*", "ten_vad", "ten_vad.*", "torch.*", "torchaudio.*", "transformers.*", "yt_dlp.*",
 ]
 ignore_missing_imports = true

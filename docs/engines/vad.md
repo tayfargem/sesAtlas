@@ -1,6 +1,6 @@
 # Voice activity detection (VAD)
 
-Status verified: 0.120.2 working tree (2026-10-20)
+Status verified: 0.121.0 working tree (2026-10-20)
 
 This document is the single place for how SesAtlas detects speech: what VAD decides, the `vad.provider` backends and the web benchmark data behind the default, the automatic robustness/retry policy,
 and calibration advice. The audio pipeline that feeds VAD (format, transcoding, channel decision) lives in [audio.md](audio.md); how VAD's speech intervals are combined with diarization is in

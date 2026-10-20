@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.121.0] - 2026-10-20
+
+- feat: Add TEN VAD as a real, selectable `vad.provider`. Wire a `ten-vad`-backed `TenVadVoiceActivityDetector` behind the existing VAD interface and factory, with the model bundled in the wheel (no download), 16 kHz-only, honouring the shared robustness retry ladder and segment hysteresis; add the `ten` extra, config/factory wiring, deterministic unit tests, and the provider documentation in the VAD comparison.
+
 ## [0.120.3] - 2026-10-20
 
 - docs: Reflow the markdown documentation to the 200-character wrap limit. Join prose hard-wrapped at ~88 characters and re-wrap every paragraph up to 200 characters across AGENTS.md, the root guides and all documents under docs/, keeping each long row and table cell on a single physical line; whitespace-only, with tables, code blocks, headings, lists, blockquotes and hard breaks left byte-for-byte untouched.

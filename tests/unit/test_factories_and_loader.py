@@ -21,6 +21,7 @@ from sa_core.types import AudioStream
 from sa_core.vad import PassThroughVad, create_vad
 from sa_core.vad.firered_vad import FireRedVoiceActivityDetector
 from sa_core.vad.placeholders import PlaceholderVoiceActivityDetector
+from sa_core.vad.ten_vad import TenVadVoiceActivityDetector
 from sa_speaker.config import (
     EmbeddingConfig,
     EnrollmentConfig,
@@ -51,6 +52,12 @@ def test_vad_factory_selects_firered_without_loading(tmp_path):
     detector = create_vad(VadConfig(provider="firered", model_dir=tmp_path))
     # Constructing the backend must not import fireredvad or touch the snapshot.
     assert isinstance(detector, FireRedVoiceActivityDetector)
+
+
+def test_vad_factory_selects_ten_without_loading():
+    detector = create_vad(VadConfig(provider="ten"))
+    # Constructing the backend must not import the ten_vad package.
+    assert isinstance(detector, TenVadVoiceActivityDetector)
 
 
 @pytest.mark.parametrize("provider", ["pyannote", "webrtc"])

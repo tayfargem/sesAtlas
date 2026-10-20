@@ -1,6 +1,6 @@
 # Test Coverage Report
 
-Generated: 2026-10-20 21:38 (local) — line coverage, worst first within each group.
+Generated: 2026-10-20 22:18 (local) — line coverage, worst first within each group.
 Branch-aware total: 85.6%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
@@ -10,9 +10,9 @@ Overall line coverage per package:
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | sa_emotion | 284 | 330 | 86.1% |
-| sa_app | 6785 | 7881 | 86.1% |
+| sa_app | 6786 | 7881 | 86.1% |
 | sa_speaker | 3523 | 3904 | 90.2% |
-| sa_core | 963 | 1047 | 92.0% |
+| sa_core | 1055 | 1146 | 92.1% |
 | sa_stt | 192 | 208 | 92.3% |
 | sa_tts | 164 | 167 | 98.2% |
 
@@ -55,8 +55,8 @@ Overall line coverage per package:
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| api/routers/ui.py | 1501 | 1884 | 79.7% |
-| api/routers/analysis.py | 278 | 344 | 80.8% |
+| api/routers/ui.py | 1503 | 1884 | 79.8% |
+| api/routers/analysis.py | 277 | 344 | 80.5% |
 | api/routers/enrollment.py | 187 | 218 | 85.8% |
 | api/routers/sources.py | 164 | 184 | 89.1% |
 | api/routers/speakers.py | 212 | 236 | 89.8% |
@@ -211,16 +211,17 @@ Overall line coverage per package:
 | persistence/speaker_repository.py | 338 | 349 | 96.8% |
 | persistence/__init__.py | 2 | 2 | 100.0% |
 
-## sa_core — 92.0%
+## sa_core — 92.1%
 
-### vad — 81.6%
+### vad — 85.3%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | vad/silero_vad.py | 60 | 88 | 68.2% |
 | vad/base.py | 8 | 10 | 80.0% |
-| vad/__init__.py | 16 | 18 | 88.9% |
-| vad/firered_vad.py | 65 | 70 | 92.9% |
+| vad/firered_vad.py | 63 | 70 | 90.0% |
+| vad/__init__.py | 19 | 21 | 90.5% |
+| vad/ten_vad.py | 91 | 96 | 94.8% |
 | vad/placeholders.py | 15 | 15 | 100.0% |
 
 ### media — 86.6%

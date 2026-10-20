@@ -233,5 +233,14 @@
       "config.json": "e22ec7fcbe635dced92070f81e6f1ee83b0d25a23877b0c9ab7fc86e7abe4cd7",
       "vocoder.safetensors": "89ca374cc55864b38a36f9ea87c41e1b17376e5d6d68e3a0458332861509bbf6"
     }
+  },
+  "fireredvad": {
+    "source": "FireRedTeam/FireRedVAD",
+    "revision": "7990aaccc6b7aec1e527743bd30201f2c4a03b8c",
+    "root": "fireredvad",
+    "files": {
+      "VAD/cmvn.ark": "c87f6f13edf0f0ec7535ddfc9cc3387d9268cb234b70182d566c5e2edf3ca473",
+      "VAD/model.pth.tar": "63f4fb1b00a6b8607c118dd48efc18d5e40d67d99b7bf9aa7a8d61540cf23d71"
+    }
   }
 }

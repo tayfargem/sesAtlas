@@ -166,10 +166,12 @@ class ApplicationConfig(StrictModel):
             )
         if (
             self.vad.enabled
-            and self.vad.provider == "firered"
+            and self.vad.provider in {"firered", "ten"}
             and self.audio.target_sample_rate != 16_000
         ):
-            raise ValueError("audio.target_sample_rate must be 16000 when vad.provider is firered")
+            raise ValueError(
+                "audio.target_sample_rate must be 16000 when vad.provider is firered or ten"
+            )
         return self
 
 
