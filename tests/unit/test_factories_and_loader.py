@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
 from config_factory import updated
 from pydantic import ValidationError
@@ -15,7 +16,11 @@ from sa_core.diarization import (
     SingleSpeakerDiarizer,
     create_diarizer,
 )
+from sa_core.exceptions import ModelUnavailableError
+from sa_core.types import AudioStream
 from sa_core.vad import PassThroughVad, create_vad
+from sa_core.vad.firered_vad import FireRedVoiceActivityDetector
+from sa_core.vad.placeholders import PlaceholderVoiceActivityDetector
 from sa_speaker.config import (
     EmbeddingConfig,
     EnrollmentConfig,
@@ -40,6 +45,22 @@ def test_fake_and_local_factories_do_not_load_real_models(tmp_path):
         ),
         FakeAlternatingDiarizer,
     )
+
+
+def test_vad_factory_selects_firered_without_loading(tmp_path):
+    detector = create_vad(VadConfig(provider="firered", model_dir=tmp_path))
+    # Constructing the backend must not import fireredvad or touch the snapshot.
+    assert isinstance(detector, FireRedVoiceActivityDetector)
+
+
+@pytest.mark.parametrize("provider", ["pyannote", "webrtc"])
+def test_vad_placeholder_refuses_at_use(provider):
+    detector = create_vad(VadConfig(provider=provider))
+    assert isinstance(detector, PlaceholderVoiceActivityDetector)
+    with pytest.raises(ModelUnavailableError, match="placeholder"):
+        detector.warm_up()
+    with pytest.raises(ModelUnavailableError, match="placeholder"):
+        detector.detect(AudioStream("mono", np.zeros(16_000, dtype=np.float32), 16_000))
 
 
 def test_numpy_search_factory_uses_repository_catalog(demo_config):

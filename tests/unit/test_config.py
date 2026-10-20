@@ -255,7 +255,16 @@ def test_invalid_device_is_rejected():
 
 def test_silero_requires_supported_vad_sample_rate():
     with pytest.raises(ValidationError, match="8000 or 16000"):
-        ApplicationConfig.model_validate({"audio": {"target_sample_rate": 22050}})
+        ApplicationConfig.model_validate(
+            {"vad": {"provider": "silero"}, "audio": {"target_sample_rate": 22050}}
+        )
+
+
+def test_firered_requires_16khz_sample_rate():
+    with pytest.raises(ValidationError, match="must be 16000 when vad.provider is firered"):
+        ApplicationConfig.model_validate(
+            {"vad": {"provider": "firered"}, "audio": {"target_sample_rate": 8000}}
+        )
 
 
 def test_vad_retry_thresholds_are_validated():

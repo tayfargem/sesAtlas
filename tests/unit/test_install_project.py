@@ -38,6 +38,7 @@ def test_default_install_includes_dependencies_and_profile_models(monkeypatch):
     assert [command[2] for command in commands[1:]] == [
         "campplus",
         "emotion2vec_plus_base",
+        "fireredvad",
     ]
 
 

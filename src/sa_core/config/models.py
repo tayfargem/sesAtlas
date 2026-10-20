@@ -101,10 +101,21 @@ class VadRobustnessConfig(StrictModel):
 
 class VadConfig(StrictModel):
     enabled: bool = True
-    provider: Literal["silero", "fake"] = "silero"
+    #: Selectable VAD backend. ``firered`` (FireRedVAD) and ``silero`` are wired
+    #: up; ``pyannote`` and ``webrtc`` are selectable placeholders that raise an
+    #: actionable error when chosen (see ``sa_core/vad/__init__.py`` and
+    #: ``docs/engines/vad-providers.md``); ``fake`` is the dependency-free
+    #: pass-through used by the demo profile and tests.
+    provider: Literal["firered", "silero", "pyannote", "webrtc", "fake"] = "firered"
     threshold: float = Field(0.5, ge=0, le=1)
     min_speech_duration_ms: int = Field(250, ge=0)
     min_silence_duration_ms: int = Field(100, ge=0)
+    # Directory holding the FireRedVAD non-streaming snapshot (cmvn.ark +
+    # model.pth.tar). Populated by scripts/download_models.py fireredvad; the
+    # Silero/placeholder/fake providers ignore it.
+    model_dir: Path = Path("models/fireredvad/VAD")
+    # FireRedVAD postprocessing smoothing window, in 10 ms frames.
+    smooth_window_size: int = Field(5, ge=1)
     robustness: VadRobustnessConfig = Field(default_factory=VadRobustnessConfig)
 
 

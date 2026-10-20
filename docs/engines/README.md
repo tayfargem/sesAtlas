@@ -10,6 +10,7 @@ together.
 | Engine | Document | Covers |
 |---|---|---|
 | `sa_core` | [audio-and-vad.md](audio-and-vad.md) | Audio loading, resampling, channel handling, voice activity detection |
+| `sa_core` | [vad-providers.md](vad-providers.md) | VAD backend comparison (FireRedVAD/Silero/pyannote/WebRTC) and benchmark data |
 | `sa_core` | [diarization.md](diarization.md) | Speaker segmentation, channel semantics, clustering |
 | `sa_stt` | [speech-to-text.md](speech-to-text.md) | Turkish speech-to-text providers, models, output layout |
 | `sa_tts` | [text-to-speech.md](text-to-speech.md) | Turkish text-to-speech (Antalia-2 Mini), output layout, licensing |

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.120.0] - 2026-10-20
+
+- feat: Selectable VAD backends with FireRedVAD as the default. Add FireRedVAD as the default vad.provider (firered extra, pinned snapshot downloader, 16 kHz assembly check), keep Silero, and add selectable pyannote/WebRTC placeholders that raise ModelUnavailableError at use. New vad-providers.md comparison with web benchmark data; audio-and-vad, artifacts and README refreshed.
+
 ## [0.119.2] - 2026-10-20
 
 - docs: Refine the executor-routing streaming slices to per-request one-shot routing. Rewrite Slice 6-7 to drop the channel-mode streaming protocol: validated that /v1/stream 'process' and each emotion window are one-shot SpeakerEngine.process / emotion.analyze_audio path calls, so they route via the ordinary one-shot dispatch plus a per-request channelMode envelope knob; only the WS lifecycle stays in the API process. Updated TODO/index wording; design-only.

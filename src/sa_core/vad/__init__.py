@@ -12,9 +12,20 @@ class PassThroughVad(VoiceActivityDetector):
 def create_vad(config: VadConfig, *, device: str = "cpu") -> VoiceActivityDetector:
     if not config.enabled or config.provider == "fake":
         return PassThroughVad()
-    from .silero_vad import SileroVoiceActivityDetector
+    if config.provider == "firered":
+        from .firered_vad import FireRedVoiceActivityDetector
 
-    return SileroVoiceActivityDetector(config, device=device)
+        return FireRedVoiceActivityDetector(config, device=device)
+    if config.provider == "silero":
+        from .silero_vad import SileroVoiceActivityDetector
+
+        return SileroVoiceActivityDetector(config, device=device)
+    # pyannote / webrtc are listed in vad.provider so the full option set is visible,
+    # but their runtimes are not wired up yet: hand back a placeholder that refuses at
+    # warm-up rather than importing a heavy dependency or silently using another model.
+    from .placeholders import PlaceholderVoiceActivityDetector
+
+    return PlaceholderVoiceActivityDetector(config.provider)
 
 
 __all__ = ["PassThroughVad", "VoiceActivityDetector", "create_vad"]

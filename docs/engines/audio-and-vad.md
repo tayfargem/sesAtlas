@@ -1,6 +1,6 @@
 # Audio processing and VAD
 
-Status verified: 0.114.0 working tree (2026-10-17)
+Status verified: 0.120.0 working tree (2026-10-20)
 
 ## Internal audio format
 
@@ -85,12 +85,25 @@ produces a list of `SpeechSegment(start_seconds, end_seconds)`. VAD does not say
 speaking or how many people there are. It limits how much silence and long noise corrupt the
 embedding centroid and avoids unnecessary model computation.
 
-## Current method: Silero VAD ONNX
+## Current method: selectable VAD backend, default FireRedVAD
 
-`vad/silero_vad.py` loads the official `silero-vad` package with `onnx=True`. Because the
-pipeline has already converted the audio to 16 kHz, the sample rate the model expects is
-supplied. The official project supports 8 and 16 kHz audio; this application's standard path
-is 16 kHz.
+`vad.provider` selects the backend and defaults to `firered`; `silero` remains fully
+supported and `pyannote`/`webrtc` are selectable placeholders that raise an actionable
+`ModelUnavailableError` at use (they are not wired to a real engine yet). The factory in
+`vad/__init__.py` routes each value; the `fake` value gives the deterministic
+`PassThroughVad` used by demos and tests. The full comparison — advantages, disadvantages
+and the web benchmark data behind the default — is in
+[vad-providers.md](vad-providers.md).
+
+- `firered` (`vad/firered_vad.py`) loads the `fireredvad` package's non-streaming model from
+  the pinned snapshot under `vad.model_dir` (default `models/fireredvad/VAD`; download it with
+  `python scripts/download_models.py fireredvad`). It is a **16 kHz-only** backend: assembly
+  rejects a non-16 kHz target rate when `firered` is selected, and the float stream is
+  converted to int16 PCM for the model's Kaldi fbank. One model instance is lazily built per
+  threshold so the retry ladder below can reuse it.
+- `silero` (`vad/silero_vad.py`) loads the official `silero-vad` package with `onnx=True`.
+  Because the pipeline has already converted the audio to 16 kHz, the sample rate the model
+  expects is supplied; the official project supports 8 and 16 kHz.
 
 Configuration effects:
 
@@ -98,9 +111,11 @@ Configuration effects:
   positives, but quiet or noisy speech can be lost.
 - `min_speech_duration_ms`: very short activations do not count as speech.
 - `min_silence_duration_ms`: the silence required to separate adjacent speech chunks.
+- `smooth_window_size` (firered only, default `5`): the smoothing window over frame posteriors.
 - `enabled=false`: `PassThroughVad` accepts the whole stream as a single speech segment.
 
-Source: [Silero VAD official repository](https://github.com/snakers4/silero-vad)
+Sources: [FireRedVAD repository](https://github.com/FireRedTeam/FireRedVAD),
+[Silero VAD official repository](https://github.com/snakers4/silero-vad)
 
 ## Automatic VAD robustness
 
@@ -110,15 +125,15 @@ ratio are measured. When the frame level is below `-23 dBFS`, at most `+20 dB` o
 applied; the result is bounded by the `-1 dBFS` ceiling. This ceiling caps the boosted
 **decision copy** only: the stream that reaches the embedder is not modified.
 
-If the first call returns nothing and the recording is not silent, Silero is retried at the
-`0.40` and `0.30` thresholds in that order. This is not a VAD bypass: the recording must
-still satisfy the minimum speech duration condition. No retry happens for real silence below
-`-60 dBFS` frame level.
+If the first call returns nothing and the recording is not silent, the selected backend is
+retried at the `0.40` and `0.30` thresholds in that order. This is not a VAD bypass: the
+recording must still satisfy the minimum speech duration condition. No retry happens for real
+silence below `-60 dBFS` frame level.
 
 Empty results are returned in the 422 response under `diagnostics` with peak/RMS, clipping,
 applied gain, the thresholds tried, the attempt count, the segment count and a reason code;
-the same information is logged with the request id. The Silero VAD sample rate can only be
-8 or 16 kHz.
+the same information is logged with the request id. The sample rate the VAD can consume
+depends on the backend: `firered` is 16 kHz only, `silero` accepts 8 or 16 kHz.
 
 `audio.channel_mode=auto` merges only strongly **positively** correlated stereo channels
 (stereo channels whose waveform correlation is at least `0.95`, and non-finite correlation
@@ -134,11 +149,13 @@ intact.
 
 ## Alternatives
 
+The four selectable engines — FireRedVAD, Silero, pyannote.audio and WebRTC — are compared
+advantage-by-advantage with benchmark data in [vad-providers.md](vad-providers.md); this table
+lists the ideas that are **not** selectable backends.
+
 | Alternative | Strength | Weakness / when to choose it |
 |---|---|---|
-| WebRTC VAD | Very light, real-time, practical for telephone audio | Fixed frame rules and aggressiveness levels; may be less flexible than a neural VAD on music/noise |
 | Energy/RMS threshold | Dependency-free and explainable | Fragile when noise changes; for production only in a controlled environment |
-| pyannote.audio VAD | Close integration with the diarization ecosystem | Heavier runtime environment and model access conditions |
 | NVIDIA MarbleNet | Small 1D separable-convolution VAD, compatible with NeMo diarization | The NeMo dependency may be too heavy for this CPU PoC |
 | TEN VAD and similar ONNX VADs | Low-latency alternative runtime | A new model needs Turkish/telephone/noise calibration again |
 

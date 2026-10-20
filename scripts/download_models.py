@@ -206,6 +206,30 @@ def download_antalia_mini(root: Path, revision: str) -> dict:
     }
 
 
+FIRERED_VAD_REPOSITORY = "FireRedTeam/FireRedVAD"
+# Only the non-streaming VAD snapshot the backend reads (cmvn.ark + model.pth.tar);
+# the Stream-VAD and AED variants stay on the hub.
+FIRERED_VAD_ALLOW_PATTERNS = ("VAD/*",)
+
+
+def download_firered_vad(root: Path, revision: str) -> dict:
+    from huggingface_hub import snapshot_download
+
+    target = root / "fireredvad"
+    snapshot_download(
+        FIRERED_VAD_REPOSITORY,
+        revision=revision,
+        local_dir=target,
+        allow_patterns=list(FIRERED_VAD_ALLOW_PATTERNS),
+    )
+    return {
+        "source": FIRERED_VAD_REPOSITORY,
+        "revision": revision,
+        "root": "fireredvad",
+        "files": hashes(target),
+    }
+
+
 def main() -> None:
     revisions = "\n".join(
         f"  {provider:<10} {revision}" for provider, revision in DEFAULT_REVISIONS.items()
@@ -276,6 +300,10 @@ def main() -> None:
         if provider == "antalia_mini":
             print(f"Downloading {provider} at revision {revision}")
             manifest[provider] = download_antalia_mini(root, revision)
+            continue
+        if provider == "fireredvad":
+            print(f"Downloading {provider} at revision {revision}")
+            manifest[provider] = download_firered_vad(root, revision)
             continue
         print(f"Downloading {provider} at revision {revision}")
         manifest[provider] = downloaders[provider](root, revision)

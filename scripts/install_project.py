@@ -17,8 +17,9 @@ MODEL_DOWNLOADER = PROJECT_ROOT / "scripts" / "download_models.py"
 SYSTEM_PACKAGES: tuple[str, ...] = ("libsndfile1", "ffmpeg")
 
 MODEL_GROUPS: dict[str, tuple[str, ...]] = {
-    # Default local speaker-recognition and SER models.
-    "default": ("campplus", "emotion2vec_plus_base"),
+    # Default local speaker-recognition, SER and VAD models (FireRedVAD is the
+    # default vad.provider, so its snapshot ships with a default install).
+    "default": ("campplus", "emotion2vec_plus_base", "fireredvad"),
     # Both supported SER profiles.
     "ser": SER_PROVIDERS,
     # The optional Turkish text-to-speech snapshot.
@@ -98,8 +99,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--models",
         default="default",
         help=(
-            "Model group or comma-separated providers (default: default = CAM++ and "
-            "Emotion2Vec+ Base; also: ser, all, none)"
+            "Model group or comma-separated providers (default: default = CAM++, "
+            "Emotion2Vec+ Base, FireRedVAD; also: ser, all, none)"
         ),
     )
     parser.add_argument("--models-dir", default="models")

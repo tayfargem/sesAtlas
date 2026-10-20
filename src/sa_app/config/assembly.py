@@ -164,6 +164,12 @@ class ApplicationConfig(StrictModel):
             raise ValueError(
                 "audio.target_sample_rate must be 8000 or 16000 when vad.provider is silero"
             )
+        if (
+            self.vad.enabled
+            and self.vad.provider == "firered"
+            and self.audio.target_sample_rate != 16_000
+        ):
+            raise ValueError("audio.target_sample_rate must be 16000 when vad.provider is firered")
         return self
 
 

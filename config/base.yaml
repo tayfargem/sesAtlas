@@ -25,10 +25,14 @@ audio:
   skip_policy: skip
 vad:
   enabled: true
-  provider: silero
+  provider: firered
   threshold: 0.5
   min_speech_duration_ms: 250
   min_silence_duration_ms: 100
+  # FireRedVAD non-streaming snapshot (cmvn.ark + model.pth.tar); download with
+  # `python scripts/download_models.py fireredvad`. Silero/placeholders ignore it.
+  model_dir: models/fireredvad/VAD
+  smooth_window_size: 5
   robustness: {enabled: true, target_frame_rms_dbfs: -23.0, max_gain_db: 20.0, peak_ceiling_dbfs: -1.0, frame_duration_ms: 20, frame_percentile: 95.0, silence_threshold_dbfs: -60.0, retry_thresholds: [0.40, 0.30]}
 diarization:
   enabled: false
