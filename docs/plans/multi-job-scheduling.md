@@ -10,9 +10,8 @@
 
 ## Purpose
 
-The API allows exactly one heavy job at a time: `JobManager` is a single-slot registry and
-every heavy path (`run_inference`, enrollment, benchmark) funnels through `begin()`, which
-raises `JobBusyError` → `409 JOB_BUSY` when occupied. The goal is:
+The API allows exactly one heavy job at a time: `JobManager` is a single-slot registry and every heavy path (`run_inference`, enrollment, benchmark) funnels through `begin()`, which raises
+`JobBusyError` → `409 JOB_BUSY` when occupied. The goal is:
 
 1. **One long job** (a benchmark run) and **up to N short one-shot jobs** (single-file
    analysis, TTS, STT) running **concurrently** — concurrency is wanted even at the cost of
@@ -72,13 +71,10 @@ A catalog mutation endpoint asks the gate for permission:
 | benchmark, `acceptBenchmarkRisk=true` | pause benchmark at its next `checkpoint()`, wait for the yield, mutate, resume benchmark |
 | enrollment (or another mutation) | `409 CATALOG_BUSY` fail-fast |
 
-The pause→mutate→resume handshake reuses `JobHandle.checkpoint()`: the handle exposes a
-yielded flag set while the owning thread is actually blocked in `checkpoint()`, so the
-mutation never overlaps an in-flight inference. The wait is bounded by
-`api.catalog_maintenance_timeout_seconds` (degrades to `409`).
+The pause→mutate→resume handshake reuses `JobHandle.checkpoint()`: the handle exposes a yielded flag set while the owning thread is actually blocked in `checkpoint()`, so the mutation never overlaps
+an in-flight inference. The wait is bounded by `api.catalog_maintenance_timeout_seconds` (degrades to `409`).
 
-`acceptBenchmarkRisk` is an explicit flag on the merge/auto-merge JSON body and a query
-parameter on the body-less mutation endpoints (delete, purge, rebuild, restore, bulk).
+`acceptBenchmarkRisk` is an explicit flag on the merge/auto-merge JSON body and a query parameter on the body-less mutation endpoints (delete, purge, rebuild, restore, bulk).
 
 ## Changes by file
 
@@ -162,6 +158,5 @@ parameter on the body-less mutation endpoints (delete, purge, rebuild, restore, 
 
 ### Incremental delivery plan
 
-All six parts shipped, in order, as the 0.107.0–0.111.1 series on `origin/dev`
-(merged into the local series as 0.111.2).
+All six parts shipped, in order, as the 0.107.0–0.111.1 series on `origin/dev` (merged into the local series as 0.111.2).
 

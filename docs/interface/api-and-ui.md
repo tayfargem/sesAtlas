@@ -4,133 +4,72 @@ Status verified: 0.118.2 working tree (2026-10-19)
 
 ## Persistent background jobs
 
-Heavy analysis, enrollment and bulk jobs are stored as a job record in the SQLite table at
-`data/database/jobs.db`: `jobId`, `requestId`, state, progress and an error snapshot. The
-active job is read through `GET /v1/jobs/active`, recent jobs through `GET /v1/jobs` and a
-single job through `GET /v1/jobs/{jobId}`. The `X-Request-ID` of the starting request is kept
-as the `requestId` correlation key. Pause/resume/cancel run on the existing controls;
-cancelled jobs report `cancelled`, failed jobs `failed`. Audio, embedding and identity data
-are never written to the snapshot.
+Heavy analysis, enrollment and bulk jobs are stored as a job record in the SQLite table at `data/database/jobs.db`: `jobId`, `requestId`, state, progress and an error snapshot. The active job is read
+through `GET /v1/jobs/active`, recent jobs through `GET /v1/jobs` and a single job through `GET /v1/jobs/{jobId}`. The `X-Request-ID` of the starting request is kept as the `requestId` correlation
+key. Pause/resume/cancel run on the existing controls; cancelled jobs report `cancelled`, failed jobs `failed`. Audio, embedding and identity data are never written to the snapshot.
 
-Several jobs run at once. Up to `api.max_writer_jobs` catalog *writers* (benchmark or
-enrollment jobs) may be active concurrently alongside up to `api.max_concurrent_jobs`
-*shared* one-shot jobs (single-file or batch analysis, TTS, STT), with intra-job work
-parallelized across `api.intra_job_workers` / `enrollment.workers` threads. A writer beyond
-`api.max_writer_jobs` is refused with `409 JOB_BUSY`; a shared job beyond the cap with
-`429 TOO_MANY_JOBS`. The legacy `GET /v1/jobs/active` reports the
-primary job (the newest writer when one runs, else the newest); `GET /v1/jobs/active/all` lists
-every running job and `POST /v1/jobs/{jobId}/pause|resume|stop` control one specific job.
-Every slot is watched: a handle whose owning thread has died is released at the next `begin`
-or progress poll and reported `failed`, so a lost worker cannot wedge a slot. Async
-endpoints hand the handle to the worker thread that runs the heavy work
-(`JobHandle.claim_ownership`, a no-op when already owned), so the watched owner is the
-thread that can actually die mid-job. Still-running rows left by a previous process are
-marked `failed` when the store opens after a restart.
+Several jobs run at once. Up to `api.max_writer_jobs` catalog *writers* (benchmark or enrollment jobs) may be active concurrently alongside up to `api.max_concurrent_jobs` *shared* one-shot jobs
+(single-file or batch analysis, TTS, STT), with intra-job work parallelized across `api.intra_job_workers` / `enrollment.workers` threads. A writer beyond `api.max_writer_jobs` is refused with `409
+JOB_BUSY`; a shared job beyond the cap with `429 TOO_MANY_JOBS`. The legacy `GET /v1/jobs/active` reports the primary job (the newest writer when one runs, else the newest); `GET /v1/jobs/active/all`
+lists every running job and `POST /v1/jobs/{jobId}/pause|resume|stop` control one specific job. Every slot is watched: a handle whose owning thread has died is released at the next `begin` or progress
+poll and reported `failed`, so a lost worker cannot wedge a slot. Async endpoints hand the handle to the worker thread that runs the heavy work (`JobHandle.claim_ownership`, a no-op when already
+owned), so the watched owner is the thread that can actually die mid-job. Still-running rows left by a previous process are marked `failed` when the store opens after a restart.
 
-Catalog mutations (merge, auto-merge, bulk delete/restore, delete, purge, reference
-removal, index rebuild) are gated against the writer job. They proceed while one-shot
-readers (analysis, TTS, STT) run, but are refused with `409 CATALOG_BUSY` while an
-enrollment runs. While a benchmark runs they are refused with `409 BENCHMARK_ACTIVE`
-unless the request carries `acceptBenchmarkRisk` (a JSON field on merge/auto-merge, a
-query parameter elsewhere): the benchmark is then paused at its next checkpoint, the
-mutation applied, and the benchmark resumed automatically. A benchmark that does not
-park within `api.catalog_maintenance_timeout_seconds` degrades the request to
-`409 CATALOG_BUSY` with nothing mutated.
+Catalog mutations (merge, auto-merge, bulk delete/restore, delete, purge, reference removal, index rebuild) are gated against the writer job. They proceed while one-shot readers (analysis, TTS, STT)
+run, but are refused with `409 CATALOG_BUSY` while an enrollment runs. While a benchmark runs they are refused with `409 BENCHMARK_ACTIVE` unless the request carries `acceptBenchmarkRisk` (a JSON
+field on merge/auto-merge, a query parameter elsewhere): the benchmark is then paused at its next checkpoint, the mutation applied, and the benchmark resumed automatically. A benchmark that does not
+park within `api.catalog_maintenance_timeout_seconds` degrades the request to `409 CATALOG_BUSY` with nothing mutated.
 
-The `sa_app.api.audit` logger also writes every HTTP request as a JSON audit record
-(`requestId`, method, path, status, duration, `jobId` when present). Records contain no
-request/response body, audio, embedding or identity data.
+The `sa_app.api.audit` logger also writes every HTTP request as a JSON audit record (`requestId`, method, path, status, duration, `jobId` when present). Records contain no request/response body,
+audio, embedding or identity data.
 
-With `api.auth_required` on, `/v1/*` requests are protected with an
-`Authorization: Bearer ...` header. The server-rendered operator UI (`/` and
-`/ui/*`, including the `/ui/assets` mount) is deliberately **not** behind that
-check: a browser cannot attach the header to a navigation or a form post, so
-requiring it would lock the operator out entirely. In an authenticated
-deployment the UI therefore relies on the network boundary (a reverse proxy or a
-private network) for access control, while the JSON API keeps its token. There
-is no separate browser session-cookie flow at this stage. The token comes from
-the environment variable named by `api.auth_token_env`, never from the YAML.
-`/health`, `/ready`, OpenAPI and docs paths stay public.
+With `api.auth_required` on, `/v1/*` requests are protected with an `Authorization: Bearer ...` header. The server-rendered operator UI (`/` and `/ui/*`, including the `/ui/assets` mount) is
+deliberately **not** behind that check: a browser cannot attach the header to a navigation or a form post, so requiring it would lock the operator out entirely. In an authenticated deployment the UI
+therefore relies on the network boundary (a reverse proxy or a private network) for access control, while the JSON API keeps its token. There is no separate browser session-cookie flow at this stage.
+The token comes from the environment variable named by `api.auth_token_env`, never from the YAML. `/health`, `/ready`, OpenAPI and docs paths stay public.
 
-`api.cors_origins` limits CORS headers to the listed origins; CORS runs outside
-authentication, so preflights need no bearer token and 401/429 responses still carry
-CORS headers. `api.rate_limit_requests` enforces a per-IP windowed limit
-(`429 RATE_LIMITED` + `Retry-After`; `OPTIONS` preflights are not counted). The
-limiter wraps the bearer check, so failed authentication attempts (401) also
-consume rate-limit slots — token guessing cannot outrun the limit. Tracked
-per-IP windows are capped at `api.rate_limit_max_clients`; the least recently active
-client is dropped first, so address churn cannot grow memory. Defaults keep CORS and
-rate limiting off in development/demo.
+`api.cors_origins` limits CORS headers to the listed origins; CORS runs outside authentication, so preflights need no bearer token and 401/429 responses still carry CORS headers.
+`api.rate_limit_requests` enforces a per-IP windowed limit (`429 RATE_LIMITED` + `Retry-After`; `OPTIONS` preflights are not counted). The limiter wraps the bearer check, so failed authentication
+attempts (401) also consume rate-limit slots — token guessing cannot outrun the limit. Tracked per-IP windows are capped at `api.rate_limit_max_clients`; the least recently active client is dropped
+first, so address churn cannot grow memory. Defaults keep CORS and rate limiting off in development/demo.
 
-Identity decisions leave a durable audit trail: `verify`, `identify` and single-file
-`process` append one JSON line per decision under `paths.decision_audit`
-(`data/audit/decisions.jsonl`) — timestamp, request id, operation, uploaded file name,
-matched speaker, decision, score, threshold and metric; no audio, embeddings or paths.
-`GET /v1/audit/decisions?limit=…` reads the newest records back (newest first), and
-`api.decision_audit: false` turns recording off (apply-time, no restart). The trail is
-append-only and rotates externally; treat it as a compliance artifact with the same
+Identity decisions leave a durable audit trail: `verify`, `identify` and single-file `process` append one JSON line per decision under `paths.decision_audit` (`data/audit/decisions.jsonl`) —
+timestamp, request id, operation, uploaded file name, matched speaker, decision, score, threshold and metric; no audio, embeddings or paths. `GET /v1/audit/decisions?limit=…` reads the newest records
+back (newest first), and `api.decision_audit: false` turns recording off (apply-time, no restart). The trail is append-only and rotates externally; treat it as a compliance artifact with the same
 retention sensitivity as the catalog itself.
 
-Background jobs persist durably in `jobs.db` next to the speaker catalog. Finished
-jobs (completed/failed/cancelled) are pruned to the `api.job_history_retention`
-(default 500) newest rows whenever a job finishes and at startup, so the file stays
-bounded; running and paused rows are never deleted. `0` keeps everything.
+Background jobs persist durably in `jobs.db` next to the speaker catalog. Finished jobs (completed/failed/cancelled) are pruned to the `api.job_history_retention` (default 500) newest rows whenever a
+job finishes and at startup, so the file stays bounded; running and paused rows are never deleted. `0` keeps everything.
 
-Every durable launch stores its normalized launch configuration (`config` in the
-snapshot): UI form launches store their form values, JSON API launches the raw request
-values marked `via: "api"` (`sa_app.api.job_configs` types both). A finished job can be
-re-run as-is through `POST /ui/jobs/{jobId}/rerun`, which validates the stored payload
-through the typed models and the same source/speaker checks the originating request
-applied before queueing a fresh job — the UI re-runs its own launches and, through the
-shared replay machinery in `sa_app.api.reruns`, JSON API launches too, with the
-redirect landing back on the screen that shows the job. It can also be edited through
-`?edit={jobId}` on the originating screen (`/ui/analyze`, `/ui/enroll`,
-`/ui/admin/benchmarks`), which reopens that form pre-filled and labels itself: a notice
-names the job being edited, links to it and offers a fresh form, so a prefilled form is
-never mistaken for a new one; JSON API launches map back where their stored values line
-up with a form (source enrollment and benchmarks). An edit link that names a missing,
-mismatched, unmappable or invalid job is ignored and the form renders fresh. Running and
-paused jobs show their configuration read-only, because their worker is still live; a
-re-run that would collide with the writer slot is refused with the existing busy error.
-Job cards offer exactly what the surface can honor: Re-run wherever the stored launch
-can replay — upload launches consumed their files with their request and offer neither
-action — and Edit only where a form matches.
+Every durable launch stores its normalized launch configuration (`config` in the snapshot): UI form launches store their form values, JSON API launches the raw request values marked `via: "api"`
+(`sa_app.api.job_configs` types both). A finished job can be re-run as-is through `POST /ui/jobs/{jobId}/rerun`, which validates the stored payload through the typed models and the same source/speaker
+checks the originating request applied before queueing a fresh job — the UI re-runs its own launches and, through the shared replay machinery in `sa_app.api.reruns`, JSON API launches too, with the
+redirect landing back on the screen that shows the job. It can also be edited through `?edit={jobId}` on the originating screen (`/ui/analyze`, `/ui/enroll`, `/ui/admin/benchmarks`), which reopens
+that form pre-filled and labels itself: a notice names the job being edited, links to it and offers a fresh form, so a prefilled form is never mistaken for a new one; JSON API launches map back where
+their stored values line up with a form (source enrollment and benchmarks). An edit link that names a missing, mismatched, unmappable or invalid job is ignored and the form renders fresh. Running and
+paused jobs show their configuration read-only, because their worker is still live; a re-run that would collide with the writer slot is refused with the existing busy error. Job cards offer exactly
+what the surface can honor: Re-run wherever the stored launch can replay — upload launches consumed their files with their request and offer neither action — and Edit only where a form matches.
 
-JSON clients re-run their launches through `POST /v1/jobs/{jobId}/rerun`, which answers
-`202` with the fresh job's snapshot. The stored payload is untrusted input, so it is
-re-validated through the API's typed models and every boundary check of the original
-request — payload validation, source existence, entry resolution, the path allowlist,
-benchmark dataset resolution — runs synchronously before anything is queued; only the
-run itself moves to the background, reporting its outcome through the new job's durable
-result, so a re-run is observable exactly like the original response. UI-launched jobs
-are refused there with `409` (the UI re-runs its own); so is a job without a stored
-configuration — a one-shot recognition request (`/v1/embed`, `/v1/verify`,
-`/v1/identify`, …) — and a source that has since been removed (`"The source this job
-ran on is no longer available"`). An invalid stored configuration or an unreadable
-benchmark dataset answers `422`.
+JSON clients re-run their launches through `POST /v1/jobs/{jobId}/rerun`, which answers `202` with the fresh job's snapshot. The stored payload is untrusted input, so it is re-validated through the
+API's typed models and every boundary check of the original request — payload validation, source existence, entry resolution, the path allowlist, benchmark dataset resolution — runs synchronously
+before anything is queued; only the run itself moves to the background, reporting its outcome through the new job's durable result, so a re-run is observable exactly like the original response.
+UI-launched jobs are refused there with `409` (the UI re-runs its own); so is a job without a stored configuration — a one-shot recognition request (`/v1/embed`, `/v1/verify`, `/v1/identify`, …) — and
+a source that has since been removed (`"The source this job ran on is no longer available"`). An invalid stored configuration or an unreadable benchmark dataset answers `422`.
 
-Every JSON error response uses one shape: `{"error": <CODE>, "detail": <message>}`.
-Domain errors carry the exception class name or a fixed code (`JOB_BUSY`,
-`TOO_MANY_JOBS`, `CATALOG_BUSY`, `BENCHMARK_ACTIVE`, `INFERENCE_TIMEOUT`,
-`RATE_LIMITED`, …) and may add keys such as `code` or
-`diagnostics`. Plain HTTP failures map their status to a code (`NOT_FOUND`,
-`METHOD_NOT_ALLOWED`, `VALIDATION_ERROR`, …), and request-validation failures report
-the field errors as the `detail` list. Details are English; the operator UI shows its
-own Turkish messages instead of forwarding API details.
+Every JSON error response uses one shape: `{"error": <CODE>, "detail": <message>}`. Domain errors carry the exception class name or a fixed code (`JOB_BUSY`, `TOO_MANY_JOBS`, `CATALOG_BUSY`,
+`BENCHMARK_ACTIVE`, `INFERENCE_TIMEOUT`, `RATE_LIMITED`, …) and may add keys such as `code` or `diagnostics`. Plain HTTP failures map their status to a code (`NOT_FOUND`, `METHOD_NOT_ALLOWED`,
+`VALIDATION_ERROR`, …), and request-validation failures report the field errors as the `detail` list. Details are English; the operator UI shows its own Turkish messages instead of forwarding API
+details.
 
 ## Web screens
 
-The operator UI is Jinja2 templates + packaged static assets. Navigation links are real
-server-side requests; HTMX does small partial swaps only and is never required (see the
-hard rules in [ui-standard.md](ui-standard.md)). Pico CSS, HTMX and Alpine.js load from
-pinned CDN links; there is no build step.
+The operator UI is Jinja2 templates + packaged static assets. Navigation links are real server-side requests; HTMX does small partial swaps only and is never required (see the hard rules in
+[ui-standard.md](ui-standard.md)). Pico CSS, HTMX and Alpine.js load from pinned CDN links; there is no build step.
 
 ### Left sidebar
 
-Primary navigation is a vertical left panel between header and content, generated from the
-`_NAV_ITEMS` dictionary in `ui.py` so the panel and routes cannot drift apart. Twelve entries;
-every row shows an inline SVG icon plus a text label. The shell is a two-column CSS grid;
-below `900px` it collapses to one column with the panel as a horizontal strip.
+Primary navigation is a vertical left panel between header and content, generated from the `_NAV_ITEMS` dictionary in `ui.py` so the panel and routes cannot drift apart. Twelve entries; every row
+shows an inline SVG icon plus a text label. The shell is a two-column CSS grid; below `900px` it collapses to one column with the panel as a horizontal strip.
 
 | Panel entry | Target |
 |---|---|
@@ -142,12 +81,9 @@ below `900px` it collapses to one column with the panel as a horizontal strip.
 | Benchmark | `/ui/admin/benchmarks` |
 | Management | `/ui/admin/settings` |
 
-Speech-to-text and Emotion are **operations** without their own screen; they deep-link to the
-`operation` field of the analysis form, so their `active_page` values (`stt`, `emotion`)
-point at the operation rather than at the hosting screen. Unknown `?operation=` values are
-ignored, and the source-picker preserves the deep link through a hidden field. Text-to-speech
-is a **standalone screen** (`/ui/tts`) because synthesis reads text, not an audio source, so
-it has no place in the source-centric analysis form.
+Speech-to-text and Emotion are **operations** without their own screen; they deep-link to the `operation` field of the analysis form, so their `active_page` values (`stt`, `emotion`) point at the
+operation rather than at the hosting screen. Unknown `?operation=` values are ignored, and the source-picker preserves the deep link through a hidden field. Text-to-speech is a **standalone screen**
+(`/ui/tts`) because synthesis reads text, not an audio source, so it has no place in the source-centric analysis form.
 
 ### Operator screens
 
@@ -261,41 +197,27 @@ it has no place in the source-centric analysis form.
   run and each run opens `/ui/admin/benchmarks/{id}` (scores, settings, scope, per-speaker,
   confusions, raw report). System shows the service state.
 
-**Recording duration** comes from two sources and the UI does not distinguish them: disk —
-`soundfile.info` header reads, cached per request (`DurationProbe`), not stored — and
-database — `speaker_references.speech_duration_seconds` sum for enrolled speakers. Unreadable
-files show "—", never 0 s, and unreadable counts are kept separate in totals.
+**Recording duration** comes from two sources and the UI does not distinguish them: disk — `soundfile.info` header reads, cached per request (`DurationProbe`), not stored — and database —
+`speaker_references.speech_duration_seconds` sum for enrolled speakers. Unreadable files show "—", never 0 s, and unreadable counts are kept separate in totals.
 
-**Theme switch:** a 44 px header button toggles dark/light, `aria-pressed`, stored under
-`sesatlas-theme`; before first paint a small non-deferred script applies it to `<html>`, so
-the OS `prefers-color-scheme` is the fallback and an explicit choice always wins. The
-palette colours live in one place (`--dark-*`).
+**Theme switch:** a 44 px header button toggles dark/light, `aria-pressed`, stored under `sesatlas-theme`; before first paint a small non-deferred script applies it to `<html>`, so the OS
+`prefers-color-scheme` is the fallback and an explicit choice always wins. The palette colours live in one place (`--dark-*`).
 
-**Language switch:** links to `GET /ui/lang/{locale}?next=…` — contract in
-[ui-standard.md](ui-standard.md) §4a.
+**Language switch:** links to `GET /ui/lang/{locale}?next=…` — contract in [ui-standard.md](ui-standard.md) §4a.
 
-**Busy writer slot:** a second catalog writer (benchmark or enrollment) is rejected with a
-clear 409. The UI shows which job fills the writer slot instead of the English
-`JobBusyError` text, and the job strip carries the "concurrent jobs" note plus a count of
-the running jobs. One-shot jobs beyond `api.max_concurrent_jobs` are refused with 429; the
-warm-worker pool queues accepted jobs it cannot yet serve.
+**Busy writer slot:** a second catalog writer (benchmark or enrollment) is rejected with a clear 409. The UI shows which job fills the writer slot instead of the English `JobBusyError` text, and the
+job strip carries the "concurrent jobs" note plus a count of the running jobs. One-shot jobs beyond `api.max_concurrent_jobs` are refused with 429; the warm-worker pool queues accepted jobs it cannot
+yet serve.
 
-**Terminal result card:** four views — waveform (wavesurfer, optional), speaker timeline,
-match-score chart (Chart.js, optional), result tables — in two columns on wide screens, one
-column when a side is missing. The speaker timeline and the emotion strip use the same time
-scale; internal labels like `SPEAKER_00` are shown as "Speaker 1" or the identity name.
-Match results are normalised to one row list for every operation (`identify` `results[]`,
-`process` `speakers[]`, `candidates[]` envelope, `verify` flat envelope). The identity gauge
-is server-rendered (decorative arc, accessible text). `transcribe` renders a click-to-seek
-transcript (segments grouped by a 0.6 s gap; word timestamps do not exist). Emotion shows a
-dominant-emotion badge plus the window list and the duration-aligned emotion strip.
+**Terminal result card:** four views — waveform (wavesurfer, optional), speaker timeline, match-score chart (Chart.js, optional), result tables — in two columns on wide screens, one column when a side
+is missing. The speaker timeline and the emotion strip use the same time scale; internal labels like `SPEAKER_00` are shown as "Speaker 1" or the identity name. Match results are normalised to one row
+list for every operation (`identify` `results[]`, `process` `speakers[]`, `candidates[]` envelope, `verify` flat envelope). The identity gauge is server-rendered (decorative arc, accessible text).
+`transcribe` renders a click-to-seek transcript (segments grouped by a 0.6 s gap; word timestamps do not exist). Emotion shows a dominant-emotion badge plus the window list and the duration-aligned
+emotion strip.
 
-**Transition compatibility:** `/ui/tools` → `/ui/analyze`, `/ui/data` → `/ui/sources`,
-`/ui/speakers` → `/ui/catalog`, `/ui/library?tab=register` → `/ui/enroll`,
-`/ui/library?tab=catalog` → `/ui/catalog`, `/ui/library?tab=coherence` →
-`/ui/catalog#integrity`, `/ui/workspace?tab=...` → the matching new address, and
-`/ui/settings` / `/ui/architecture` / `/ui/dashboard` / `/ui/benchmark-details` →
-`/ui/admin/settings` / `/ui/admin/system` / `/ui/workspace` / `/ui/admin/benchmarks`, all
+**Transition compatibility:** `/ui/tools` → `/ui/analyze`, `/ui/data` → `/ui/sources`, `/ui/speakers` → `/ui/catalog`, `/ui/library?tab=register` → `/ui/enroll`, `/ui/library?tab=catalog` →
+`/ui/catalog`, `/ui/library?tab=coherence` → `/ui/catalog#integrity`, `/ui/workspace?tab=...` → the matching new address, and `/ui/settings` / `/ui/architecture` / `/ui/dashboard` /
+`/ui/benchmark-details` → `/ui/admin/settings` / `/ui/admin/system` / `/ui/workspace` / `/ui/admin/benchmarks`, all
 307. The `source` query parameter is preserved. Retired CSS/JS addresses redirect to the
 packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 
@@ -375,91 +297,50 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `GET /v1/playback/{token}` | Serves the retained upload for `api.playback_ttl_seconds` (default 1800 s). |
 | `POST /v1/index/rebuild` | Builds the index from the active profiles of the selected model. Gated like the other catalog mutations (`?acceptBenchmarkRisk=true`). |
 
-**Folder-source identity.** The speaker id is the first-level folder name under the root;
-files may live in intermediate sub-folders, and loose root-level files count as `unassigned`.
-An optional `speakerIdPattern` regex extracts the id from the folder name (first capture
-group); non-matching folders are skipped everywhere (inventory, stats, enrollment, benchmark
-manifests). `scripts/generate_speaker_manifest.py` produces benchmark-compatible CSV
-manifests plus a management-only transcript CSV.
+**Folder-source identity.** The speaker id is the first-level folder name under the root; files may live in intermediate sub-folders, and loose root-level files count as `unassigned`. An optional
+`speakerIdPattern` regex extracts the id from the folder name (first capture group); non-matching folders are skipped everywhere (inventory, stats, enrollment, benchmark manifests).
+`scripts/generate_speaker_manifest.py` produces benchmark-compatible CSV manifests plus a management-only transcript CSV.
 
-**Audio player.** Single-operation endpoints (`/v1/identify`, `/v1/verify`, `/v1/process`,
-`/v1/emotion`, `/v1/transcribe`, `/v1/synthesize`, `/v1/diarize`) add a `playbackToken` to the
-response, so the audio can be re-listened to via `/v1/playback/{token}`; for analysis endpoints
-that is the upload, for synthesis the generated speech. wavesurfer is optional and native
-`<audio controls>` always work.
+**Audio player.** Single-operation endpoints (`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/emotion`, `/v1/transcribe`, `/v1/synthesize`, `/v1/diarize`) add a `playbackToken` to the response, so
+the audio can be re-listened to via `/v1/playback/{token}`; for analysis endpoints that is the upload, for synthesis the generated speech. wavesurfer is optional and native `<audio controls>` always
+work.
 
-**Benchmark report fields.** `report.catalog` (model, registered people, `coverage.*`),
-`decisionReasons`, `perSpeaker`, `thresholdBlocked` (right person was the best candidate but
-the answer was UNKNOWN), `topConfusions`, `similarityStats`, `failedFiles`. Manifests from a
-folder source are all `is_known=true`, so `unknownRejectionRate` is N/A there. The
-benchmarks dashboard's threshold/margin fields auto-fill from the selected metric's stored
-profile; edits update only that profile.
+**Benchmark report fields.** `report.catalog` (model, registered people, `coverage.*`), `decisionReasons`, `perSpeaker`, `thresholdBlocked` (right person was the best candidate but the answer was
+UNKNOWN), `topConfusions`, `similarityStats`, `failedFiles`. Manifests from a folder source are all `is_known=true`, so `unknownRejectionRate` is N/A there. The benchmarks dashboard's threshold/margin
+fields auto-fill from the selected metric's stored profile; edits update only that profile.
 
-**Job checkpoints.** Bulk enrollment (`/v1/enrollment/batch`,
-`/v1/data-sources/{id}/enroll`, `/v1/enrollment/gsm-enroll`,
-`/v1/enrollment/recording`) and bulk analysis
-(`/v1/analysis/batch` multipart/JSON, `/v1/data-sources/{id}/process-batch`,
-`/v1/library/process`) checkpoint between items: pause holds, resume continues, stop closes
-with `409 JOB_CANCELLED`; completed items stay enrolled. Recording enrollment checkpoints
-between diarized speakers (personas already embedded but not yet committed are dropped on
-cancel). `/v1/enrollment/batch` moves through
-`phase=upload → enroll`; uploading batch analysis through `phase=upload → analyze`; per-file
-failures do not stop the job. Benchmark runs checkpoint in the progress callback; single-file
-analysis jobs can be paused/stopped before the inference starts, and a running inference is
-never cut. The fixed-header job strip polls `GET /v1/jobs/active/all` — 1 s while a job runs,
-5 s when idle, immediate on tab focus — and shows the phase, percentage, elapsed time,
-current file, a linear remaining estimate and a count of the running jobs. A one-shot job
-waiting for a warm child reports a ``queued`` badge with a stop control (0.118.0). While a job is
-paused its record stays busy; a paused writer still blocks other writers with
-`409 JOB_BUSY`, and one-shot jobs beyond the cap get `429 TOO_MANY_JOBS`.
+**Job checkpoints.** Bulk enrollment (`/v1/enrollment/batch`, `/v1/data-sources/{id}/enroll`, `/v1/enrollment/gsm-enroll`, `/v1/enrollment/recording`) and bulk analysis (`/v1/analysis/batch`
+multipart/JSON, `/v1/data-sources/{id}/process-batch`, `/v1/library/process`) checkpoint between items: pause holds, resume continues, stop closes with `409 JOB_CANCELLED`; completed items stay
+enrolled. Recording enrollment checkpoints between diarized speakers (personas already embedded but not yet committed are dropped on cancel). `/v1/enrollment/batch` moves through `phase=upload →
+enroll`; uploading batch analysis through `phase=upload → analyze`; per-file failures do not stop the job. Benchmark runs checkpoint in the progress callback; single-file analysis jobs can be
+paused/stopped before the inference starts, and a running inference is never cut. The fixed-header job strip polls `GET /v1/jobs/active/all` — 1 s while a job runs, 5 s when idle, immediate on tab
+focus — and shows the phase, percentage, elapsed time, current file, a linear remaining estimate and a count of the running jobs. A one-shot job waiting for a warm child reports a ``queued`` badge
+with a stop control (0.118.0). While a job is paused its record stays busy; a paused writer still blocks other writers with `409 JOB_BUSY`, and one-shot jobs beyond the cap get `429 TOO_MANY_JOBS`.
 
-**Inference isolation.** Analysis endpoints run heavy local model code in a separate child
-process by default (`api.inference_executor=subprocess`); `504 INFERENCE_TIMEOUT` on
-`api.inference_timeout_seconds` (default 600 s), `503 INFERENCE_CRASH` on a signal/bad exit,
-`X-Request-ID` correlation on responses. A bounded pool of `api.inference_workers`
-(default 2) warm children serves many requests without a model load per request, so
-one-shot jobs run in parallel up to the pool size and queue on the pool beyond that; a
-child is recycled when the configuration changes, after
-`api.inference_worker_idle_seconds` (default 900 s) idle, or when it dies. Environments
-that cannot spawn a child process use `api.inference_executor=inline` with identical
-responses.
-**Residual risk:** the enrollment *writer jobs* and the live stream are not isolated.
-`/v1/enrollment/batch`, `/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll`,
-`/v1/data-sources/{source_id}/enroll`, the WebSocket
-emotion branch and `/v1/stream` run VAD + embedding
-in-process, so a native crash (segmentation fault, CUDA abort) during these operations
-takes down the API worker itself instead of a replaceable child — the original
-`ERR_EMPTY_RESPONSE` scenario is still reachable through these routes. The single-file
-`/v1/enrollment`, `/v1/process/enroll` and `/v1/enrollment/gsm-analyze` were moved into
-the child (0.116.16, 0.117.4, 0.117.6); the remaining writer jobs need progress hand-back
-before they can follow. Run the service
-under a supervisor/container restart policy and treat repeated worker restarts during
-enrollment as a model-runtime failure to investigate, not a transient. Routing these
-endpoints through the executor is tracked in `docs/plans/TODO.md`. Details:
-[../architecture/architecture.md](../architecture/architecture.md#inference-isolation-subprocess).
-`api.thread_budget` bounds the local thread pools; while `null` it is detected from the
-container's cgroup/CPU-affinity limit and applied before NumPy loads. Details:
+**Inference isolation.** Analysis endpoints run heavy local model code in a separate child process by default (`api.inference_executor=subprocess`); `504 INFERENCE_TIMEOUT` on
+`api.inference_timeout_seconds` (default 600 s), `503 INFERENCE_CRASH` on a signal/bad exit, `X-Request-ID` correlation on responses. A bounded pool of `api.inference_workers` (default 2) warm
+children serves many requests without a model load per request, so one-shot jobs run in parallel up to the pool size and queue on the pool beyond that; a child is recycled when the configuration
+changes, after `api.inference_worker_idle_seconds` (default 900 s) idle, or when it dies. Environments that cannot spawn a child process use `api.inference_executor=inline` with identical responses.
+**Residual risk:** the enrollment *writer jobs* and the live stream are not isolated. `/v1/enrollment/batch`, `/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll`,
+`/v1/data-sources/{source_id}/enroll`, the WebSocket emotion branch and `/v1/stream` run VAD + embedding in-process, so a native crash (segmentation fault, CUDA abort) during these operations takes
+down the API worker itself instead of a replaceable child — the original `ERR_EMPTY_RESPONSE` scenario is still reachable through these routes. The single-file `/v1/enrollment`, `/v1/process/enroll`
+and `/v1/enrollment/gsm-analyze` were moved into the child (0.116.16, 0.117.4, 0.117.6); the remaining writer jobs need progress hand-back before they can follow. Run the service under a
+supervisor/container restart policy and treat repeated worker restarts during enrollment as a model-runtime failure to investigate, not a transient. Routing these endpoints through the executor is
+tracked in `docs/plans/TODO.md`. Details: [../architecture/architecture.md](../architecture/architecture.md#inference-isolation-subprocess). `api.thread_budget` bounds the local thread pools; while
+`null` it is detected from the container's cgroup/CPU-affinity limit and applied before NumPy loads. Details:
 [../architecture/architecture.md](../architecture/architecture.md#resource-budget-threads).
 
 ## Live telephone stream
 
-On WebSocket open the server announces the expected shape in a `ready` message. The client
-sends binary parts of full 4-byte stereo frames. `{"type":"process"}` wraps the buffer into a
-WAV container, resamples to 16 kHz and processes both channels; the buffer is cleared after
-the result. `{"type":"reset"}` clears without processing, `{"type":"close"}` ends the
-session. This release accepts chunks, but inference runs in batch on `process`.
+On WebSocket open the server announces the expected shape in a `ready` message. The client sends binary parts of full 4-byte stereo frames. `{"type":"process"}` wraps the buffer into a WAV container,
+resamples to 16 kHz and processes both channels; the buffer is cleared after the result. `{"type":"reset"}` clears without processing, `{"type":"close"}` ends the session. This release accepts chunks,
+but inference runs in batch on `process`.
 
-HTTP middleware never runs for WebSocket connections, so the stream applies the API policy
-itself. With `api.auth_required: true` the handshake must carry
-`Authorization: Bearer <token>` or a `?token=<token>` query parameter (browsers cannot set
-headers on a WebSocket handshake); an unauthorized socket is answered with one
-`{"type":"error","error":"UNAUTHORIZED"}` message and closed with code `4401`. The query
-form is a deliberate tradeoff for browser clients: query strings are recorded in access and
-proxy logs, so with authentication on, treat the server's access logs as secret and have
-non-browser clients send the `Authorization` header instead. Each
-connection also counts against the per-IP rate limit (`api.rate_limit_requests`); a limited
-socket receives `{"type":"error","error":"RATE_LIMITED","retryAfterSeconds":…}` and close
-code `4429`.
+HTTP middleware never runs for WebSocket connections, so the stream applies the API policy itself. With `api.auth_required: true` the handshake must carry `Authorization: Bearer <token>` or a
+`?token=<token>` query parameter (browsers cannot set headers on a WebSocket handshake); an unauthorized socket is answered with one `{"type":"error","error":"UNAUTHORIZED"}` message and closed with
+code `4401`. The query form is a deliberate tradeoff for browser clients: query strings are recorded in access and proxy logs, so with authentication on, treat the server's access logs as secret and
+have non-browser clients send the `Authorization` header instead. Each connection also counts against the per-IP rate limit (`api.rate_limit_requests`); a limited socket receives
+`{"type":"error","error":"RATE_LIMITED","retryAfterSeconds":…}` and close code `4429`.
 
 ## Settings endpoints
 
@@ -468,46 +349,32 @@ code `4429`.
 - `POST /v1/config/apply`: builds the new services and swaps them atomically.
 - `POST /v1/config/save`: applies and persists to `.gui-local.json` (gitignored).
 
-The same three actions exist on the settings page as `validate` / `apply` / `save`
-buttons (`POST /ui/admin/settings`), sharing the same atomic write as the JSON API.
-Validation always runs first; a rejected form keeps the operator's values and names the
-guilty key (422). The fields derive from the `ApplicationConfig` schema
-(`ui/advanced_settings.py`), and each notice reports how many keys the action changed
-(`{changed}`), including through the no-JavaScript redirect (`?notice=…&changed=…`).
+The same three actions exist on the settings page as `validate` / `apply` / `save` buttons (`POST /ui/admin/settings`), sharing the same atomic write as the JSON API. Validation always runs first; a
+rejected form keeps the operator's values and names the guilty key (422). The fields derive from the `ApplicationConfig` schema (`ui/advanced_settings.py`), and each notice reports how many keys the
+action changed (`{changed}`), including through the no-JavaScript redirect (`?notice=…&changed=…`).
 
-`app.mode` is **not offered** in the form but stays in the schema: no code path reads it and
-strict validation rejects unknown keys, so withheld-and-saved is safer than deleting it.
-Four YAML files ship (`config/base.yaml`, `config/application-docker.yaml`,
-`config/application-callcenter.yaml`, `config/demo.yaml` — the authoritative list is in
-[../architecture/configuration.md](../architecture/configuration.md)); older profile
-names are CLI `--set` override sets on `base.yaml`. `extends: base.yaml`
-still works with deep-merged mappings and wholesale list/scalar replacement.
+`app.mode` is **not offered** in the form but stays in the schema: no code path reads it and strict validation rejects unknown keys, so withheld-and-saved is safer than deleting it. Four YAML files
+ship (`config/base.yaml`, `config/application-docker.yaml`, `config/application-callcenter.yaml`, `config/demo.yaml` — the authoritative list is in
+[../architecture/configuration.md](../architecture/configuration.md)); older profile names are CLI `--set` override sets on `base.yaml`. `extends: base.yaml` still works with deep-merged mappings and
+wholesale list/scalar replacement.
 
-`api.allowed_data_roots` (default `data/`) bounds what can be registered as a source;
-`api.allow_local_file_dialog` (default on) gates the "open folders" picker — close it when
-the UI is exposed to an untrusted network. `api.playback_ttl_seconds` (default 1800) sets the
-upload retention for re-listening, and `api.playback_max_entries` (default 64) caps how many
-uploads are retained at once: the least recently inserted entry is evicted to make room and
-expired entries are swept lazily on every retain, so the store cannot grow without bound
-between restarts. All four apply immediately via Apply/Save.
+`api.allowed_data_roots` (default `data/`) bounds what can be registered as a source; `api.allow_local_file_dialog` (default on) gates the "open folders" picker — close it when the UI is exposed to an
+untrusted network. `api.playback_ttl_seconds` (default 1800) sets the upload retention for re-listening, and `api.playback_max_entries` (default 64) caps how many uploads are retained at once: the
+least recently inserted entry is evicted to make room and expired entries are swept lazily on every retain, so the store cannot grow without bound between restarts. All four apply immediately via
+Apply/Save.
 
-The main profile uses CAM++ and `embedding.device=auto` (CUDA when the same Python
-environment can actually use it, else CPU). Changing the embedding model rebuilds the index
-from the compatible SQLite profiles of the new model; when none are compatible the change
-still applies, the index starts empty, and the response says `requiresEnrollment=true`.
-Embeddings are never converted between model spaces.
+The main profile uses CAM++ and `embedding.device=auto` (CUDA when the same Python environment can actually use it, else CPU). Changing the embedding model rebuilds the index from the compatible
+SQLite profiles of the new model; when none are compatible the change still applies, the index starts empty, and the response says `requiresEnrollment=true`. Embeddings are never converted between
+model spaces.
 
-The `emotion` group manages SER, the Base/Large profile, the device and the sliding windows.
-Emotion2Vec scores are not text sentiment; the four-state sentiment derives from them.
+The `emotion` group manages SER, the Base/Large profile, the device and the sliding windows. Emotion2Vec scores are not text sentiment; the four-state sentiment derives from them.
 
-When `.gui-local.json` exists it is preferred automatically on the next start; explicit
-`SPEAKER_CONFIG` always wins.
+When `.gui-local.json` exists it is preferred automatically on the next start; explicit `SPEAKER_CONFIG` always wins.
 
 ## External JSON contract
 
-Python models use `snake_case`, HTTP responses `camelCase`. Raw audio and embedding are never
-logged. Every request carries an `X-Request-ID`. The pipeline collects audio load,
-preprocessing, VAD, diarization, embedding, search, decision and total durations.
+Python models use `snake_case`, HTTP responses `camelCase`. Raw audio and embedding are never logged. Every request carries an `X-Request-ID`. The pipeline collects audio load, preprocessing, VAD,
+diarization, embedding, search, decision and total durations.
 
 ## Error mapping
 
@@ -522,8 +389,6 @@ preprocessing, VAD, diarization, embedding, search, decision and total durations
 
 ## Security boundary
 
-No browser session-cookie authentication or role enforcement at this stage. The `/v1/*` API
-keeps the bearer-token contract while `api.auth_required` is on (default off in dev/demo);
-the browser UI is exempt from that token and relies on the network boundary. Before exposing
-the UI to the internet: TLS, audit retention/access policy, upload malware checks and a
-biometric-data retention policy are required.
+No browser session-cookie authentication or role enforcement at this stage. The `/v1/*` API keeps the bearer-token contract while `api.auth_required` is on (default off in dev/demo); the browser UI is
+exempt from that token and relies on the network boundary. Before exposing the UI to the internet: TLS, audit retention/access policy, upload malware checks and a biometric-data retention policy are
+required.

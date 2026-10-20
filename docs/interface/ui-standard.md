@@ -2,11 +2,9 @@
 
 Status verified: 0.116.13 working tree (2026-10-17)
 
-**Status:** this is the governing UI document. The operator/admin UI described here is
-implemented and live; this file records the rules it must keep obeying, not a proposal.
+**Status:** this is the governing UI document. The operator/admin UI described here is implemented and live; this file records the rules it must keep obeying, not a proposal.
 
-**Audience:** 5–10 operators per company install, at most ~32. Not a consumer product, not
-multi-tenant. Every rule below follows from that number.
+**Audience:** 5–10 operators per company install, at most ~32. Not a consumer product, not multi-tenant. Every rule below follows from that number.
 
 ## 1. The stack (decided, implemented, non-negotiable)
 
@@ -24,8 +22,7 @@ multi-tenant. Every rule below follows from that number.
 | Jobs | FastAPI `BackgroundTasks` + multi-slot `JobManager` (one catalog writer + bounded one-shot jobs) | Durable snapshots in `JobStore`. |
 | Build step | **none** | No `npm`, no `node_modules`, no Vite/Webpack/esbuild, no `package.json`. |
 
-All five browser libraries load from a CDN. Vendoring is an open resilience decision
-(see §6), not current behaviour.
+All five browser libraries load from a CDN. Vendoring is an open resilience decision (see §6), not current behaviour.
 
 ## 2. Hard rules
 
@@ -106,9 +103,7 @@ All five browser libraries load from a CDN. Vendoring is an open resilience deci
 
 ## 3. Layering — engines vs. control layer
 
-**Current state.** The `sa_*` packages below exist and `sa_app` is the only control layer. The
-rules are enforced mechanically by `tests/unit/test_architecture_boundaries.py`, not by
-convention.
+**Current state.** The `sa_*` packages below exist and `sa_app` is the only control layer. The rules are enforced mechanically by `tests/unit/test_architecture_boundaries.py`, not by convention.
 
 The UI is a **client of the app layer**, never of engine internals:
 
@@ -146,58 +141,35 @@ sa_core        audio I/O, VAD, diarization, shared types, exceptions, utils
 | S3 / MinIO | Not planned. Local disk is sufficient at this scale. |
 | Vendored frontend assets | Open decision (§6). |
 
-A container image (`Dockerfile` + `config/application-docker.yaml`) is shipped and
-documented, with path relocation via `SPEAKER_DATA_DIR` / `SPEAKER_MODEL_DIR`.
+A container image (`Dockerfile` + `config/application-docker.yaml`) is shipped and documented, with path relocation via `SPEAKER_DATA_DIR` / `SPEAKER_MODEL_DIR`.
 
 ## 4a. Localisation (delivered, `0.58.0`)
 
-The operator interface ships in **Turkish (default) and English**. The contract is
-deliberately narrow, because rule 10 draws a line the UI must not cross.
+The operator interface ships in **Turkish (default) and English**. The contract is deliberately narrow, because rule 10 draws a line the UI must not cross.
 
-**Translated — presentation only.** Navigation, page and section headings, form labels and
-their help text, buttons, table headers, status and empty-state copy, error and success
-notices, `aria-label` / `title` / `alt` text, duration units (`sn`/`dk`/`sa` versus
-`s`/`min`/`h`), and the strings `app.js` writes into the page (job strip, theme toggle,
-timeline labels, the path-picker status line).
+**Translated — presentation only.** Navigation, page and section headings, form labels and their help text, buttons, table headers, status and empty-state copy, error and success notices, `aria-label`
+/ `title` / `alt` text, duration units (`sn`/`dk`/`sa` versus `s`/`min`/`h`), and the strings `app.js` writes into the page (job strip, theme toggle, timeline labels, the path-picker status line).
 
-**Not translated — machine-facing surface.** API route paths, request and response field
-names, configuration keys and their values (`folder`, `database`, `numpy`, `faiss`,
-`cosine`, `l2`, `hamming`, `hybrid`, `subprocess`, `inline`), job `kind` and `state` values,
-speaker types (`HUMAN`, `ROBOT`), CSV headers, and every identifier in code. These are read
-by scripts, logs and API clients; translating them would break those readers. Operator-supplied
-*data* — source display names, file paths, speaker display names — is likewise shown as
-entered, never machine-translated.
+**Not translated — machine-facing surface.** API route paths, request and response field names, configuration keys and their values (`folder`, `database`, `numpy`, `faiss`, `cosine`, `l2`, `hamming`,
+`hybrid`, `subprocess`, `inline`), job `kind` and `state` values, speaker types (`HUMAN`, `ROBOT`), CSV headers, and every identifier in code. These are read by scripts, logs and API clients;
+translating them would break those readers. Operator-supplied *data* — source display names, file paths, speaker display names — is likewise shown as entered, never machine-translated.
 
-**Mechanism, and why it is server-side.** The catalogue lives in
-`src/sa_app/ui/i18n.py` as `CATALOG: {key: {"tr": …, "en": …}}`. Turkish is the
-source language: lookup falls back to `tr`, then to the key, so a missing entry degrades to
-readable Turkish rather than a raw key or an exception. Templates call `t('key')`; the router
-uses `translate(key, locale)` for the notices and errors it builds itself.
+**Mechanism, and why it is server-side.** The catalogue lives in `src/sa_app/ui/i18n.py` as `CATALOG: {key: {"tr": …, "en": …}}`. Turkish is the source language: lookup falls back to `tr`, then to the
+key, so a missing entry degrades to readable Turkish rather than a raw key or an exception. Templates call `t('key')`; the router uses `translate(key, locale)` for the notices and errors it builds
+itself.
 
-Translation happens on the server rather than by swapping strings in the browser, for three
-reasons: rule 6 makes the server-rendered HTML the single source of truth; a client-side swap
-would leave the page half-translated wherever JavaScript is absent; and it would need a shared
-client store, which rule 4 forbids. The progressive enhancements in `app.js` read the
-resolved catalogue from a `<script type="application/json" id="ui-strings">` blob that both
-the shell and the HTMX-swapped job partial inject, with a small Turkish fallback map so a
-missing blob cannot surface a raw key.
+Translation happens on the server rather than by swapping strings in the browser, for three reasons: rule 6 makes the server-rendered HTML the single source of truth; a client-side swap would leave
+the page half-translated wherever JavaScript is absent; and it would need a shared client store, which rule 4 forbids. The progressive enhancements in `app.js` read the resolved catalogue from a
+`<script type="application/json" id="ui-strings">` blob that both the shell and the HTMX-swapped job partial inject, with a small Turkish fallback map so a missing blob cannot surface a raw key.
 
-**Switching.** The switch in the left panel is two plain links to `GET /ui/lang/{locale}?next=…`.
-It sets the `sesatlas-lang` cookie (one year, `SameSite=Lax`) and 303-redirects back to the
-page the operator came from, so it works with JavaScript disabled (rules 1 and 2) and survives
-a reload without any client state. `next` is validated as a same-origin absolute path; an
-external or protocol-relative target is discarded in favour of `/ui/workspace`. The link embeds
-the current page's address percent-encoded, because a raw query string would otherwise have every
-parameter after the first `&` parsed as a sibling of the switch's own query and lost on the
-redirect; a page opened through a filtered link such as `?operation=verify&source=…` therefore
-returns to exactly that state. With no cookie the locale falls back to the first supported tag in
-`Accept-Language`, then to Turkish.
+**Switching.** The switch in the left panel is two plain links to `GET /ui/lang/{locale}?next=…`. It sets the `sesatlas-lang` cookie (one year, `SameSite=Lax`) and 303-redirects back to the page the
+operator came from, so it works with JavaScript disabled (rules 1 and 2) and survives a reload without any client state. `next` is validated as a same-origin absolute path; an external or
+protocol-relative target is discarded in favour of `/ui/workspace`. The link embeds the current page's address percent-encoded, because a raw query string would otherwise have every parameter after
+the first `&` parsed as a sibling of the switch's own query and lost on the redirect; a page opened through a filtered link such as `?operation=verify&source=…` therefore returns to exactly that
+state. With no cookie the locale falls back to the first supported tag in `Accept-Language`, then to Turkish.
 
-**Keeping it honest.** `tests/unit/test_ui_i18n.py` walks the templates and `app.js` and fails
-if either references a key absent from the catalogue, if any key lacks a `tr` or `en` value,
-if an English entry still contains Turkish characters, and if the route would redirect
-off-site. A Playwright test switches the language and checks the shell, a second page and the
-persisted choice.
+**Keeping it honest.** `tests/unit/test_ui_i18n.py` walks the templates and `app.js` and fails if either references a key absent from the catalogue, if any key lacks a `tr` or `en` value, if an
+English entry still contains Turkish characters, and if the route would redirect off-site. A Playwright test switches the language and checks the shell, a second page and the persisted choice.
 
 ## 5. Known capability limits (do not design around these silently)
 
@@ -227,29 +199,21 @@ persisted choice.
   in [../plans/TODO.md](../plans/TODO.md), not here. (The core text-to-speech screen shipped as
   `/ui/tts` and is documented in [api-and-ui.md](api-and-ui.md).)
 
-**Decided since:** primary navigation is a fixed left panel (`0.63.0`); since `0.69.0` it is
-the shell's only chrome, carrying the brand, the live job/readiness status, the language
-switch and the theme toggle. It is built from the `_NAV_ITEMS` inventory in
-`api/routers/ui.py` (a test fails if an entry points at a missing route), pairs an inline SVG
-with a visible label, marks the active entry with `aria-current`, keeps a 44px tap target,
-and collapses to a horizontal strip below 900px. The two operation entries (Speech to text,
-Emotion) deep-link into the analysis form with `?operation=` preselected and mark *themselves*
-current.
+**Decided since:** primary navigation is a fixed left panel (`0.63.0`); since `0.69.0` it is the shell's only chrome, carrying the brand, the live job/readiness status, the language switch and the
+theme toggle. It is built from the `_NAV_ITEMS` inventory in `api/routers/ui.py` (a test fails if an entry points at a missing route), pairs an inline SVG with a visible label, marks the active entry
+with `aria-current`, keeps a 44px tap target, and collapses to a horizontal strip below 900px. The two operation entries (Speech to text, Emotion) deep-link into the analysis form with `?operation=`
+preselected and mark *themselves* current.
 
 ## 7. When a build step would be justified
 
-Only with **drag-and-drop multi-step audio annotation**, **multi-track editing with many
-interdependent client states**, or **multiple frontend developers** for whom the HTMX
-approach stops scaling. Even then: keep FastAPI and all inference in Python, and require an
-owner-approved plan plus a migration path for the no-JS guarantee before introducing a build
-step.
+Only with **drag-and-drop multi-step audio annotation**, **multi-track editing with many interdependent client states**, or **multiple frontend developers** for whom the HTMX approach stops scaling.
+Even then: keep FastAPI and all inference in Python, and require an owner-approved plan plus a migration path for the no-JS guarantee before introducing a build step.
 
 ## 8. Delivered scope and verification
 
 Status: **complete for the approved presentation scope** (`0.50.0`, 2026-09-25).
 
-The route inventory and per-screen behaviour are in [api-and-ui.md](api-and-ui.md). What is
-delivered shares one contract with the API:
+The route inventory and per-screen behaviour are in [api-and-ui.md](api-and-ui.md). What is delivered shares one contract with the API:
 
 - Source registration and source-file analysis use the same workflow helpers as the `/v1/*`
   endpoints.
@@ -266,17 +230,12 @@ delivered shares one contract with the API:
   JavaScript modules and their string-level tests were removed in `0.50.0`. The retired
   `/ui/admin/settings/advanced` tab is a 307 redirect to `/ui/admin/settings`.
 
-**Verification baseline.** Deterministic route, workflow, job, sanitizer and retirement
-tests; the existing API/integration suite; Playwright coverage of the source → registration →
-analysis path and responsive layout; Ruff and mypy; and wheel inspection confirming the
-packaged assets are present and the retired Python presentation modules are absent.
+**Verification baseline.** Deterministic route, workflow, job, sanitizer and retirement tests; the existing API/integration suite; Playwright coverage of the source → registration → analysis path and
+responsive layout; Ruff and mypy; and wheel inspection confirming the packaged assets are present and the retired Python presentation modules are absent.
 
-**Explicitly outside the UI scope.** These are separate follow-up work, not unfinished
-presentation items: benchmark execution controls beyond history, detail and re-running
-a stored configuration (the UI manages those three only), browser session-cookie
-authentication and role enforcement (the existing bearer API behaviour is unchanged; the UI
-itself is exempt from the bearer token and relies on the network boundary),
-and broader API/service decomposition.
+**Explicitly outside the UI scope.** These are separate follow-up work, not unfinished presentation items: benchmark execution controls beyond history, detail and re-running a stored configuration
+(the UI manages those three only), browser session-cookie authentication and role enforcement (the existing bearer API behaviour is unchanged; the UI itself is exempt from the bearer token and relies
+on the network boundary), and broader API/service decomposition.
 
 ## 9. Related documents
 

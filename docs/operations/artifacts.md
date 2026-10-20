@@ -1,9 +1,7 @@
 # Model and data artifact inventory
 
-This file keeps the reproducible record of the large model/data files that are not
-committed to Git. The real artifacts stay under `models/` and `data/raw/`; both folders are
-in `.gitignore`. The checkpoint licence and the training-data licence are not the same
-thing; `THIRD_PARTY_LICENSES.md` must be reviewed separately.
+This file keeps the reproducible record of the large model/data files that are not committed to Git. The real artifacts stay under `models/` and `data/raw/`; both folders are in `.gitignore`. The
+checkpoint licence and the training-data licence are not the same thing; `THIRD_PARTY_LICENSES.md` must be reviewed separately.
 
 ## Model snapshots
 
@@ -31,11 +29,9 @@ Download examples:
 .\.venv\Scripts\python.exe scripts\download_models.py antalia_mini
 ```
 
-The downloader writes the hashes of every downloaded file into the local
-`models/model-manifest.json`. `install_project.py` invokes the default install's CAM++,
-Emotion2Vec+ Base and FireRedVAD files automatically; it does not re-download them when a
-valid manifest and hashes exist. That detailed manifest is ignored together with the run
-cache; this document keeps the distribution-critical revisions and main-weight hashes.
+The downloader writes the hashes of every downloaded file into the local `models/model-manifest.json`. `install_project.py` invokes the default install's CAM++, Emotion2Vec+ Base and FireRedVAD files
+automatically; it does not re-download them when a valid manifest and hashes exist. That detailed manifest is ignored together with the run cache; this document keeps the distribution-critical
+revisions and main-weight hashes.
 
 ## Google FLEURS Turkish
 
@@ -53,8 +49,7 @@ cache; this document keeps the distribution-critical revisions and main-weight h
 | `test.tsv` | 447,909 bytes | `52adb452a258976a2428da88fe7ac4d9bce27d4c10f9358ba3acf48a9b59577a` |
 | `dev.tsv` | 191,300 bytes | `4b2ee8cac0eef03788fbb433d8568ac41ef5c2b037968737095ff6ab1e80ec6f` |
 
-The FLEURS TSV does not provide a verified speaker ID; it is not used as speaker-identification
-ground truth.
+The FLEURS TSV does not provide a verified speaker ID; it is not used as speaker-identification ground truth.
 
 ## VoxForge Turkish
 
@@ -64,9 +59,8 @@ ground truth.
 - The URL and SHA-256 value of every downloaded `.tgz` is kept in the local
   `data/raw/voxforge-turkish/download-manifest.json`.
 
-The full archive manifest is ignored together with the data; instead of carrying contributor
-handles and dozens of archive hashes into the source repo, the downloader regenerates the
-manifest on every download.
+The full archive manifest is ignored together with the data; instead of carrying contributor handles and dozens of archive hashes into the source repo, the downloader regenerates the manifest on every
+download.
 
 ## LibriSpeech
 

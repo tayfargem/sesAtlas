@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.120.3] - 2026-10-20
+
+- docs: Reflow the markdown documentation to the 200-character wrap limit. Join prose hard-wrapped at ~88 characters and re-wrap every paragraph up to 200 characters across AGENTS.md, the root guides and all documents under docs/, keeping each long row and table cell on a single physical line; whitespace-only, with tables, code blocks, headings, lists, blockquotes and hard breaks left byte-for-byte untouched.
+
 ## [0.120.2] - 2026-10-20
 
 - docs: Consolidate the VAD docs into one capability file. Merge the VAD sections of audio-and-vad.md into vad-providers.md; rename audio-and-vad.md to audio.md (audio pipeline only) and vad-providers.md to vad.md (all VAD), de-duplicate channel/timeline content with diarization.md, and repoint all cross-references and source doc comments.

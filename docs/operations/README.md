@@ -1,7 +1,6 @@
 # Operations
 
-Running, measuring and maintaining the system, plus the honest record of what is currently
-unfinished.
+Running, measuring and maintaining the system, plus the honest record of what is currently unfinished.
 
 | Document | Covers |
 |---|---|
@@ -13,8 +12,7 @@ unfinished.
 | [lessons-learned.md](lessons-learned.md) | Engineering conclusions worth not rediscovering: service lifecycle, catalog resilience, stereo semantics, inference isolation, cache thread safety |
 | [bug-scan-2026-10-08.md](bug-scan-2026-10-08.md) | Full backend/frontend bug scan of 0.95.2: findings, evidence and the fix order; fixed items are marked in `ISSUES.md` Session 2 |
 
-[known-limitations.md](known-limitations.md) is the place to record newly discovered debt.
-[lessons-learned.md](lessons-learned.md) is for conclusions that are *not* bugs — rules that
-should shape the next design. Do not mix the two.
+[known-limitations.md](known-limitations.md) is the place to record newly discovered debt. [lessons-learned.md](lessons-learned.md) is for conclusions that are *not* bugs — rules that should shape the
+next design. Do not mix the two.
 
 The live task list is `docs/plans/TODO.md`, not a document in this cluster.

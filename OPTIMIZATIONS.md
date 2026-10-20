@@ -1,7 +1,6 @@
 # SesAtlas Optimization & Pipeline Design Log
 
-Cross-session optimization log maintained by the review plan. Tracks profiling observations,
-hardware utilization bottlenecks, algorithmic redundancies, and prioritized pipeline proposals.
+Cross-session optimization log maintained by the review plan. Tracks profiling observations, hardware utilization bottlenecks, algorithmic redundancies, and prioritized pipeline proposals.
 
 ---
 

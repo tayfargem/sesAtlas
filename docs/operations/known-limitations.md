@@ -1,14 +1,10 @@
 # Known limitations and open technical debt
 
-This file collects the application's **still valid** open technical debt and limitations in
-one place, with context. The list of unfinished work is in `docs/plans/TODO.md`; the history
-of resolved findings lives in git history; the code and module documents are the authority
-for implementation details.
+This file collects the application's **still valid** open technical debt and limitations in one place, with context. The list of unfinished work is in `docs/plans/TODO.md`; the history of resolved
+findings lives in git history; the code and module documents are the authority for implementation details.
 
-Status verified: 0.118.2 working tree (2026-10-19); the inference-isolation and `JobManager`
-entries were re-checked against the executor-routing and queued-state changes. The security and
-data-governance section was re-checked for the resolved decision backlog. The per-release
-history of earlier checks lives in git.
+Status verified: 0.118.2 working tree (2026-10-19); the inference-isolation and `JobManager` entries were re-checked against the executor-routing and queued-state changes. The security and
+data-governance section was re-checked for the resolved decision backlog. The per-release history of earlier checks lives in git.
 
 ## Security and data governance
 
@@ -124,7 +120,5 @@ history of earlier checks lives in git.
   (`docs/interface/api-and-ui.md`), kept.
 - No dead CSS classes, dead JS selectors, or orphan templates were found at audit time.
 
-Domain calibration, folder-benchmark data leakage, stereo-threshold measurement, a richer
-quality measure, window sampling, Hybrid ablation and SER frame-level fusion were not moved
-into the default behaviour. For the detailed risk list and the recommended verification
-matrix: [docs/operations/benchmark-and-datasets.md](benchmark-and-datasets.md).
+Domain calibration, folder-benchmark data leakage, stereo-threshold measurement, a richer quality measure, window sampling, Hybrid ablation and SER frame-level fusion were not moved into the default
+behaviour. For the detailed risk list and the recommended verification matrix: [docs/operations/benchmark-and-datasets.md](benchmark-and-datasets.md).

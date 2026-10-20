@@ -10,23 +10,17 @@ For two embeddings the cosine similarity is:
 cos(x, y) = (x · y) / (||x||₂ ||y||₂)
 ```
 
-When the vectors are pre-normalized with L2, `||x||₂ = ||y||₂ = 1` and the formula reduces to
-the `x · y` inner product. This is why NumPy and FAISS perform the same underlying
-computation.
+When the vectors are pre-normalized with L2, `||x||₂ = ||y||₂ = 1` and the formula reduces to the `x · y` inner product. This is why NumPy and FAISS perform the same underlying computation.
 
-Although the theoretical range is `[-1, 1]`, the practical distribution of speaker embedding
-scores depends on the model and the data domain. A `0.92` does not mean "92% correct" or "92%
-confidence". The `92.0 score` on the web screen is only a readability presentation of
-`0.9200 × 100`; the raw score is shown alongside it.
+Although the theoretical range is `[-1, 1]`, the practical distribution of speaker embedding scores depends on the model and the data domain. A `0.92` does not mean "92% correct" or "92% confidence".
+The `92.0 score` on the web screen is only a readability presentation of `0.9200 × 100`; the raw score is shown alongside it.
 
-The official FAISS documentation likewise recommends normalizing the vectors first and using
-`METRIC_INNER_PRODUCT` for cosine search:
-[FAISS metric and distance documentation](https://github.com/facebookresearch/faiss/wiki/MetricType-and-distances).
+The official FAISS documentation likewise recommends normalizing the vectors first and using `METRIC_INNER_PRODUCT` for cosine search: [FAISS metric and distance
+documentation](https://github.com/facebookresearch/faiss/wiki/MetricType-and-distances).
 
 ## L2 normalization
 
-`utils/normalization.py` rejects zero vectors and returns `float32` unit vectors.
-Normalization is applied to:
+`utils/normalization.py` rejects zero vectors and returns `float32` unit vectors. Normalization is applied to:
 
 - registered profiles,
 - the query embedding,
@@ -37,17 +31,13 @@ These repetitions are defensive: an adapter bug must not corrupt the score space
 
 ## The four similarity metrics
 
-`search.metric` selects how a query is compared against catalog vectors. Three metrics
-compare the float embeddings directly; `hybrid` — the default — combines two complementary
-views of the same vectors.
+`search.metric` selects how a query is compared against catalog vectors. Three metrics compare the float embeddings directly; `hybrid` — the default — combines two complementary views of the same
+vectors.
 
-**Cosine** is the primary signal: the inner product of the L2-normalized float vectors, exact
-in both backends.
+**Cosine** is the primary signal: the inner product of the L2-normalized float vectors, exact in both backends.
 
-**L2** is derived from cosine (on unit vectors, Euclidean distance is
-`sqrt(2 − 2·cos)`), then mapped back to a similarity through `search.l2_transform`:
-`linear` (`1 − d/2`, the default), `exponential` (`exp(−d)`, sharper separation) or
-`squared` (`1 − (d/2)²`, punishes large distances more).
+**L2** is derived from cosine (on unit vectors, Euclidean distance is `sqrt(2 − 2·cos)`), then mapped back to a similarity through `search.l2_transform`: `linear` (`1 − d/2`, the default),
+`exponential` (`exp(−d)`, sharper separation) or `squared` (`1 − (d/2)²`, punishes large distances more).
 
 **Hamming** compares a compact binary sketch of the embeddings instead of the floats.
 
@@ -55,17 +45,12 @@ in both backends.
 
 ### SimHash binary codes
 
-Every embedding is also converted to a binary representation: it is projected onto a fixed
-matrix of `search.simhash_bits` (256) random Gaussian hyperplanes — generated from
-`search.simhash_seed` (default `1701`), so the same vector always produces the same code
-across processes and restarts — and the sign of each projection becomes one bit. The result
-is a 256-bit code per vector (`simhash_codes` in `sa_speaker/matching.py`).
+Every embedding is also converted to a binary representation: it is projected onto a fixed matrix of `search.simhash_bits` (256) random Gaussian hyperplanes — generated from `search.simhash_seed`
+(default `1701`), so the same vector always produces the same code across processes and restarts — and the sign of each projection becomes one bit. The result is a 256-bit code per vector
+(`simhash_codes` in `sa_speaker/matching.py`).
 
-The binary code is a lossy sketch of the embedding: comparing codes is cheap, FAISS indexes
-them natively in binary indexes, and the sign pattern is less sensitive to small
-perturbations of individual dimensions. The price is granularity — vectors that land on the
-same side of every hyperplane become indistinguishable — which is why hamming alone is a weak
-metric and serves as the secondary signal.
+The binary code is a lossy sketch of the embedding: comparing codes is cheap, FAISS indexes them natively in binary indexes, and the sign pattern is less sensitive to small perturbations of individual
+dimensions. The price is granularity — vectors that land on the same side of every hyperplane become indistinguishable — which is why hamming alone is a weak metric and serves as the secondary signal.
 
 Hamming similarity is the fraction of agreeing bits, in `[0, 1]`:
 
@@ -75,26 +60,19 @@ hamming = 1 − (Hamming distance / simhash_bits)
 
 ### The hybrid score
 
-Cosine lives in `[-1, 1]` and hamming in `[0, 1]`, so cosine is first mapped onto the same
-scale and the two are mixed with configurable weights:
+Cosine lives in `[-1, 1]` and hamming in `[0, 1]`, so cosine is first mapped onto the same scale and the two are mixed with configurable weights:
 
 ```text
 hybrid_score = cosine_weight × ((cosine + 1) / 2) + hamming_weight × hamming
 ```
 
-Defaults are `search.hybrid.cosine_weight = 0.8` and `search.hybrid.hamming_weight = 0.2`
-(they must sum to 1). The float view carries most of the discriminative power; the binary
-view contributes a robust, cheap-to-verify second opinion. Tuning the weights and the
-evidence weights against a labelled validation set is an open item
-([../operations/known-limitations.md](../operations/known-limitations.md)); replacing the
-hand-picked random projections with learned codes is tracked there too.
+Defaults are `search.hybrid.cosine_weight = 0.8` and `search.hybrid.hamming_weight = 0.2` (they must sum to 1). The float view carries most of the discriminative power; the binary view contributes a
+robust, cheap-to-verify second opinion. Tuning the weights and the evidence weights against a labelled validation set is an open item
+([../operations/known-limitations.md](../operations/known-limitations.md)); replacing the hand-picked random projections with learned codes is tracked there too.
 
-Both backends evaluate the same formula. The FAISS backend keeps two physical indexes — the
-float index and a binary index over the SimHash codes — and when one metric's neighbours are
-missing for a reference (an approximate-index miss), the other metric's mean is used alone on
-a comparable scale (`hybrid_retrieval_score`). The NumPy backend computes both metrics from
-the exact matrices, so the two backends can deviate slightly in edge cases; the multi-window
-parity test pins top-1 and score convergence.
+Both backends evaluate the same formula. The FAISS backend keeps two physical indexes — the float index and a binary index over the SimHash codes — and when one metric's neighbours are missing for a
+reference (an approximate-index miss), the other metric's mean is used alone on a comparable scale (`hybrid_retrieval_score`). The NumPy backend computes both metrics from the exact matrices, so the
+two backends can deviate slightly in edge cases; the multi-window parity test pins top-1 and score convergence.
 
 ## NumPy backend
 
@@ -104,9 +82,8 @@ Profiles are held in a matrix and the query is computed as:
 scores = normalized_profile_matrix @ normalized_query
 ```
 
-Scores are ordered with a stable descending sort. It gives exact results, needs no extra
-dependency and is simple for small/medium PoC catalogs. It is rebuilt from the SQLite
-profiles on every service start.
+Scores are ordered with a stable descending sort. It gives exact results, needs no extra dependency and is simple for small/medium PoC catalogs. It is rebuilt from the SQLite profiles on every service
+start.
 
 ## FAISS backend
 
@@ -123,15 +100,10 @@ The default layout uses `IndexFlatIP + IndexIDMap2`:
 - in sub-center mode, every profile's sub-centres are added to the centroid index with
   negative IDs
 
-The `scoring_version=3` above versions the **retrieval index format** (what the on-disk
-index contains and how it is queried). It is a different counter from the calibration
-artifact's `scoringVersion` (3, aligned with the retrieval counter when S-norm cohort
-normalization entered the calibration scope in 0.99.0; artifacts written before that
-carry 2 and are re-calibrated), which versions the **threshold-calibration fingerprint**
-(windowing, evidence weights, simhash parameters, rerank depth, calibration profiles). The
-two are checked at different moments — index compatibility at every search, calibration
-compatibility at engine startup — and are bumped independently, so they can drift apart
-again.
+The `scoring_version=3` above versions the **retrieval index format** (what the on-disk index contains and how it is queried). It is a different counter from the calibration artifact's
+`scoringVersion` (3, aligned with the retrieval counter when S-norm cohort normalization entered the calibration scope in 0.99.0; artifacts written before that carry 2 and are re-calibrated), which
+versions the **threshold-calibration fingerprint** (windowing, evidence weights, simhash parameters, rerank depth, calibration profiles). The two are checked at different moments — index compatibility
+at every search, calibration compatibility at engine startup — and are bumped independently, so they can drift apart again.
 
 `search.faiss.index_type` takes three values; the binary side follows the float selection:
 
@@ -141,32 +113,21 @@ again.
 | `ivf_flat` | `IndexIVFFlat` (IP) | `IndexBinaryIVF` | approximate; `nlist` clusters, `nprobe` clusters probed per query |
 | `hnsw` | `IndexHNSWFlat` (IP) | `IndexBinaryFlat` | approximate; graph-based |
 
-For approximate types, `nlist` is clamped to the catalog size, and a rebuild with no data to
-add falls back to a flat placeholder because approximation would be meaningless. IVF-backed
-indexes enable the direct map after add so `load()` can read vectors back (`reconstruct`).
-The `index_type` is written to the metadata; when the configuration changes, the on-disk
-index reports the mismatch with `SearchIndexMismatchError` and is rebuilt under
-`search.on_mismatch=rebuild` with the new type. Hybrid scoring stays the same; approximate
-indexes only narrow candidate selection (recall).
+For approximate types, `nlist` is clamped to the catalog size, and a rebuild with no data to add falls back to a flat placeholder because approximation would be meaningless. IVF-backed indexes enable
+the direct map after add so `load()` can read vectors back (`reconstruct`). The `index_type` is written to the metadata; when the configuration changes, the on-disk index reports the mismatch with
+`SearchIndexMismatchError` and is rebuilt under `search.on_mismatch=rebuild` with the new type. Hybrid scoring stays the same; approximate indexes only narrow candidate selection (recall).
 
-At startup, if the SQLite revision and profile count disagree, `search.on_mismatch=fail`
-raises; with `rebuild` selected, the index is rebuilt from the compatible SQLite profiles
-only. When `profile_mode` differs from the mode the on-disk index was built for (for example
-a centroid→sub_center transition), the index is rebuilt the same way. Sub-centres added later
-are read back with `centroid_index.reconstruct` and order is preserved (no partial rewrite is
-needed).
+At startup, if the SQLite revision and profile count disagree, `search.on_mismatch=fail` raises; with `rebuild` selected, the index is rebuilt from the compatible SQLite profiles only. When
+`profile_mode` differs from the mode the on-disk index was built for (for example a centroid→sub_center transition), the index is rebuilt the same way. Sub-centres added later are read back with
+`centroid_index.reconstruct` and order is preserved (no partial rewrite is needed).
 
-The FAISS documentation states that `IndexFlatIP` is exact cosine search on normalized
-vectors: [FAISS index types](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes).
+The FAISS documentation states that `IndexFlatIP` is exact cosine search on normalized vectors: [FAISS index types](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes).
 
 ## Candidate retrieval and evidence rerank
 
-Both backends use a **weighted average** (not a max) when determining candidate speakers,
-which limits the risk of a single outlier window corrupting the ranking. Retrieval asks the
-backend for up to `search.reference_top_k` reference vectors and `search.centroid_top_k`
-centroid vectors per query, and at most `search.max_candidate_speakers` candidate speakers
-survive. The survivors are those with the highest combined candidate score; ties break by
-speaker id, so the truncation is deterministic for a given catalog.
+Both backends use a **weighted average** (not a max) when determining candidate speakers, which limits the risk of a single outlier window corrupting the ranking. Retrieval asks the backend for up to
+`search.reference_top_k` reference vectors and `search.centroid_top_k` centroid vectors per query, and at most `search.max_candidate_speakers` candidate speakers survive. The survivors are those with
+the highest combined candidate score; ties break by speaker id, so the truncation is deterministic for a given catalog.
 
 Both backends share one combined candidate formula:
 
@@ -176,25 +137,18 @@ cen_term(speaker) = the centroid column's score (sub-center mode: the best sub-c
 candidate_score   = w_ref × ref_term + w_cen × cen_term
 ```
 
-`w_ref` / `w_cen` are the `search.reference_evidence_weight` and
-`centroid_evidence_weight` settings, so candidate ranking shares the same evidence weights as
-the `score_speaker` rerank formula.
+`w_ref` / `w_cen` are the `search.reference_evidence_weight` and `centroid_evidence_weight` settings, so candidate ranking shares the same evidence weights as the `score_speaker` rerank formula.
 
-In sub-center mode (`enrollment.aggregation=sub_center`) the stored sub-centres are added to
-the centroid index as candidate vectors and merged back into their speaker; the centroid
-evidence is the highest score over all of the speaker's sub-centres and the main centroid:
+In sub-center mode (`enrollment.aggregation=sub_center`) the stored sub-centres are added to the centroid index as candidate vectors and merged back into their speaker; the centroid evidence is the
+highest score over all of the speaker's sub-centres and the main centroid:
 
 ```text
 cen_term(speaker) = max(profile_centroid_score, best_sub_center_score)
 ```
 
-The same formulation is shared inside `score_speaker` through the `sub_centers` parameter:
-when a profile's sub-centres are provided, each is scored like the main centroid and the
-maximum is taken. Separated references produce higher evidence than a single centroid; for
-profiles that fall back to one centre the result equals centroid mode. FAISS indexes these
-vectors with negative int64 IDs (`-(internal_id × 16) − sub_index − 1`) and resolves them to
-the speaker through the `_sub_center_by_id` mapping; the NumPy backend appends the
-sub-centre columns to the same matrix.
+The same formulation is shared inside `score_speaker` through the `sub_centers` parameter: when a profile's sub-centres are provided, each is scored like the main centroid and the maximum is taken.
+Separated references produce higher evidence than a single centroid; for profiles that fall back to one centre the result equals centroid mode. FAISS indexes these vectors with negative int64 IDs
+(`-(internal_id × 16) − sub_index − 1`) and resolves them to the speaker through the `_sub_center_by_id` mapping; the NumPy backend appends the sub-centre columns to the same matrix.
 
 ## Reference quality weights
 
@@ -205,26 +159,19 @@ ref_weight = quality_score × min(speech_duration / D_sat, 1.0) × (1 − clippi
              × vad_factor × snr_factor
 ```
 
-`D_sat` is synchronized directly from `enrollment.duration_saturation_seconds` (the factory
-writes it into `search.duration_saturation_seconds`); the default is 10 s. Long, clean,
-high-quality references carry more weight in the average. `vad_factor` and `snr_factor` blend
-in the optional `search.vad_activity_weight` (speech-activity ratio) and `search.snr_weight`
-(SNR, saturating at `search.snr_saturation_db`) contributions; at weight `0` the existing
-quality/duration/clipping behaviour is preserved. Per-reference `snr_db` is stored in the
-database and appears in API responses as `snrDb`. The weights are normalized to an average of
-1 so absolute scores stay on the same scale.
+`D_sat` is synchronized directly from `enrollment.duration_saturation_seconds` (the factory writes it into `search.duration_saturation_seconds`); the default is 10 s. Long, clean, high-quality
+references carry more weight in the average. `vad_factor` and `snr_factor` blend in the optional `search.vad_activity_weight` (speech-activity ratio) and `search.snr_weight` (SNR, saturating at
+`search.snr_saturation_db`) contributions; at weight `0` the existing quality/duration/clipping behaviour is preserved. Per-reference `snr_db` is stored in the database and appears in API responses as
+`snrDb`. The weights are normalized to an average of 1 so absolute scores stay on the same scale.
 
-Within `score_speaker`, only each query window's best `search.rerank_top_m` references are
-averaged (weighted by `ref_weight`), and the window results are averaged with the query
-window weights — one outlier window or one weak reference cannot dominate the speaker score.
-The final score is the evidence blend
+Within `score_speaker`, only each query window's best `search.rerank_top_m` references are averaged (weighted by `ref_weight`), and the window results are averaged with the query window weights — one
+outlier window or one weak reference cannot dominate the speaker score. The final score is the evidence blend
 
 ```text
 score = w_ref × reference_evidence + w_cen × centroid_evidence
 ```
 
-followed by the Platt calibration of the selected metric. The per-metric components are
-returned alongside in `SpeakerScore.components`.
+followed by the Platt calibration of the selected metric. The per-metric components are returned alongside in `SpeakerScore.components`.
 
 ## Score calibration
 
@@ -234,27 +181,18 @@ returned alongside in `SpeakerScore.components`.
 calibrated = 1 / (1 + exp(−(a × score + b)))
 ```
 
-It is disabled by default. `search.score_calibration.metric_profiles` keeps separate
-Platt slope/intercept values for the `cosine`, `l2`, `hamming` and `hybrid` metrics; during
-matching the calibration of the selected metric is taken from its profile, and the legacy
-global `enabled`, `sigmoid_a` and `sigmoid_b` fields remain as backward-compatible defaults.
-These settings are included in the calibration fingerprint.
+It is disabled by default. `search.score_calibration.metric_profiles` keeps separate Platt slope/intercept values for the `cosine`, `l2`, `hamming` and `hybrid` metrics; during matching the
+calibration of the selected metric is taken from its profile, and the legacy global `enabled`, `sigmoid_a` and `sigmoid_b` fields remain as backward-compatible defaults. These settings are included in
+the calibration fingerprint.
 
 ## Threshold calibration artifact
 
-`scripts/calibrate_threshold.py` writes `paths.calibration` (default
-`data/calibration/matching.json`) from a `left_path,right_path,is_same` trials CSV at a
-target FAR: per-metric EER and target-FAR thresholds, plus a fingerprint of the scoring
-configuration (`calibration_scope`, scoring version 3 — windowing, evidence weights, simhash
-parameters, rerank depth, calibration profiles).
+`scripts/calibrate_threshold.py` writes `paths.calibration` (default `data/calibration/matching.json`) from a `left_path,right_path,is_same` trials CSV at a target FAR: per-metric EER and target-FAR
+thresholds, plus a fingerprint of the scoring configuration (`calibration_scope`, scoring version 3 — windowing, evidence weights, simhash parameters, rerank depth, calibration profiles).
 
-At engine startup `apply_calibration` (`sa_speaker/calibration.py`) loads this artifact: when
-the fingerprint matches the active configuration and model key, the calibrated target-FAR
-thresholds replace the per-metric identification and verification thresholds (the cosine
-top-level fields are mirrored too, because cosine reads them). The script never rewrites
-YAML; the artifact is applied at runtime only. With `search.require_calibration=true` a
-missing or stale artifact fails startup with `SearchIndexMismatchError`; the default `false`
-simply skips the application.
+At engine startup `apply_calibration` (`sa_speaker/calibration.py`) loads this artifact: when the fingerprint matches the active configuration and model key, the calibrated target-FAR thresholds
+replace the per-metric identification and verification thresholds (the cosine top-level fields are mirrored too, because cosine reads them). The script never rewrites YAML; the artifact is applied at
+runtime only. With `search.require_calibration=true` a missing or stale artifact fails startup with `SearchIndexMismatchError`; the default `false` simply skips the application.
 
 ## When to use which backend?
 
@@ -284,11 +222,9 @@ simply skips the application.
 
 ## How is the threshold chosen?
 
-The default `0.70` is only a starting point, and every metric has its own profile (see
-[identification-and-verification.md](identification-and-verification.md)). The production
-threshold must be determined on a same/different trial manifest for the target domain; the
-calibration artifact above is the mechanism that carries it into the running service. When
-telephone, microphone, language or noise change, the threshold must be measured again.
+The default `0.70` is only a starting point, and every metric has its own profile (see [identification-and-verification.md](identification-and-verification.md)). The production threshold must be
+determined on a same/different trial manifest for the target domain; the calibration artifact above is the mechanism that carries it into the running service. When telephone, microphone, language or
+noise change, the threshold must be measured again.
 
 ## Adjustable matching parameters
 
@@ -319,10 +255,8 @@ All matching weights are configurable through YAML:
 | `search.faiss.nlist` | 64 | IVFFlat/IndexBinaryIVF cluster count |
 | `search.faiss.nprobe` | 4 | IVF clusters probed per query |
 
-Automatic tuning (grid search / Bayesian optimization) is not implemented, but every weight
-can be tuned by the user against validation data.
+Automatic tuning (grid search / Bayesian optimization) is not implemented, but every weight can be tuned by the user against validation data.
 
 ## Package boundary
 
-See [README.md](README.md#package-boundary-and-the-speakerengine-facade) for the
-`sa_speaker` package boundary and the `SpeakerEngine` facade.
+See [README.md](README.md#package-boundary-and-the-speakerengine-facade) for the `sa_speaker` package boundary and the `SpeakerEngine` facade.

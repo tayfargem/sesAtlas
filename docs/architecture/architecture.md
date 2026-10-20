@@ -4,15 +4,12 @@ Status verified: 0.119.0 working tree (2026-10-20)
 
 ## Design goal
 
-The application is an operations/development release that runs as a single Python process,
-with providers switchable through configuration. The REST API, the web UI, the CLI and the
-benchmark all use the same service factory and the same domain models. Model adapters are
-not imported until needed.
+The application is an operations/development release that runs as a single Python process, with providers switchable through configuration. The REST API, the web UI, the CLI and the benchmark all use
+the same service factory and the same domain models. Model adapters are not imported until needed.
 
 ## Layers
 
-The application is split into `sa_*` packages: each package carries a single responsibility
-and dependencies point one way only. The boundaries are machine-verified by
+The application is split into `sa_*` packages: each package carries a single responsibility and dependencies point one way only. The boundaries are machine-verified by
 `tests/unit/test_architecture_boundaries.py`:
 
 ```text
@@ -59,39 +56,25 @@ The order below explains the layers and today's target packages together:
 12. `api/` (REST + FastAPI web UI), `ui/` (Jinja templates and static assets), `cli/`,
     `benchmark/` (`sa_app`): the external surfaces.
 
-`sa_app.streaming.live_stream` (the telephony/IVR frame handler) cannot stay in `sa_core`:
-it drives both the speaker pipeline and the emotion service, so it belongs to the host
-layer. `sa_core` imports no other `sa_*` package.
+`sa_app.streaming.live_stream` (the telephony/IVR frame handler) cannot stay in `sa_core`: it drives both the speaker pipeline and the emotion service, so it belongs to the host layer. `sa_core`
+imports no other `sa_*` package.
 
 ## Layout and merge decisions
 
-The source layout was simplified in 0.13.1: `pipeline.py` and `identification.py` became
-single root modules; the web UI assets moved from `api/*_ui.py` into the top-level `ui/`
-package; the `vad`, `diarization` and `emotion` factories moved into the package `__init__`;
-`config/fingerprint.py` into `config.models`; `enrollment/aggregation.py` + `sub_centers.py`
-into `enrollment/centroids.py`; `management/dedup.py` under `enrollment/`;
-`benchmark/metrics.py` into `runner.py`. `config/loader.py` stays separate as the
-schema/loading split.
+The source layout was simplified in 0.13.1: `pipeline.py` and `identification.py` became single root modules; the web UI assets moved from `api/*_ui.py` into the top-level `ui/` package; the `vad`,
+`diarization` and `emotion` factories moved into the package `__init__`; `config/fingerprint.py` into `config.models`; `enrollment/aggregation.py` + `sub_centers.py` into `enrollment/centroids.py`;
+`management/dedup.py` under `enrollment/`; `benchmark/metrics.py` into `runner.py`. `config/loader.py` stays separate as the schema/loading split.
 
-The operator interface is now served by FastAPI routes in `api/routers/ui.py`, Jinja
-templates in `ui/templates/` and CDN-independent package assets in `ui/static/`. This
-presentation layer does not rewrite `DataSourceRegistry`, `JobStore` or the `/v1/*`
-services; shared behaviour such as source listing goes through `api/source_inventory.py`.
-The old Python string pages, inline asset routes and legacy presentation modules were
-removed in 0.50.0; old URLs are kept only as 307 redirects to the new pages.
+The operator interface is now served by FastAPI routes in `api/routers/ui.py`, Jinja templates in `ui/templates/` and CDN-independent package assets in `ui/static/`. This presentation layer does not
+rewrite `DataSourceRegistry`, `JobStore` or the `/v1/*` services; shared behaviour such as source listing goes through `api/source_inventory.py`. The old Python string pages, inline asset routes and
+legacy presentation modules were removed in 0.50.0; old URLs are kept only as 307 redirects to the new pages.
 
-The REST surface follows the same layout: `/v1/*` routes are defined in topical routers
-under `api/routers/` (`analysis`, `enrollment`, `speakers`, `sources`, `system`, `stt`,
-`playback`) and each route reads its run-time state (`service_state`, `job_manager`,
-`job_store`, `data_sources`, `playback`) from `app.state`; routers do not close over
-locals from the composition root. `api/app.py` is only the composition root:
-`ServiceState`, middlewares, lifespan and the `include_router` calls. The runtime lease
-opened per HTTP request is shared through the `request_lease` context variable in
-`api/runtime.py`; connections that do not pass through middleware (like websockets) open
-their own lease.
+The REST surface follows the same layout: `/v1/*` routes are defined in topical routers under `api/routers/` (`analysis`, `enrollment`, `speakers`, `sources`, `system`, `stt`, `playback`) and each
+route reads its run-time state (`service_state`, `job_manager`, `job_store`, `data_sources`, `playback`) from `app.state`; routers do not close over locals from the composition root. `api/app.py` is
+only the composition root: `ServiceState`, middlewares, lifespan and the `include_router` calls. The runtime lease opened per HTTP request is shared through the `request_lease` context variable in
+`api/runtime.py`; connections that do not pass through middleware (like websockets) open their own lease.
 
-The following modules are kept **deliberately separate**; they are not duplicates of each
-other:
+The following modules are kept **deliberately separate**; they are not duplicates of each other:
 
 - `sa_app/api/playback.py`: a server-side store that keeps loaded audio under a short-lived
   token. `sa_app/ui/static/app.js`: the presentation layer that keeps native audio
@@ -130,19 +113,13 @@ ApplicationConfig
  └─ EnrollmentService
 ```
 
-The **Apply** action on the web settings screen first builds the new service tree
-completely. On success it swaps the old service atomically; on failure the running service
-is preserved.
+The **Apply** action on the web settings screen first builds the new service tree completely. On success it swaps the old service atomically; on failure the running service is preserved.
 
 ## Inference isolation (subprocess)
 
-The analysis endpoints (`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/diarize`,
-`/v1/emotion`, `/v1/transcribe`, `/v1/embed`, `/v1/synthesize` and the data-source `/process`)
-and the single-file enrollment endpoints (`/v1/enrollment`, `/v1/process/enroll`,
-`/v1/enrollment/gsm-analyze`)
-by default do **not** run heavy local model code (native onnxruntime / sherpa-onnx /
-ctranslate2) in the API process. When `api.inference_executor=subprocess`, every analysis request flows like
-this:
+The analysis endpoints (`/v1/identify`, `/v1/verify`, `/v1/process`, `/v1/diarize`, `/v1/emotion`, `/v1/transcribe`, `/v1/embed`, `/v1/synthesize` and the data-source `/process`) and the single-file
+enrollment endpoints (`/v1/enrollment`, `/v1/process/enroll`, `/v1/enrollment/gsm-analyze`) by default do **not** run heavy local model code (native onnxruntime / sherpa-onnx / ctranslate2) in the API
+process. When `api.inference_executor=subprocess`, every analysis request flows like this:
 
 1. The API process only does the `data_sources` safety validation, the temporary upload and
    `JobManager` scheduling.
@@ -170,35 +147,22 @@ this:
    of files (LRU), and is dropped with the child on recycle, so a configuration change or a
    new engine always starts from an empty cache.
 
-A segfault or CUDA abort can only kill the child process; the API worker stays up and
-keeps serving later requests normally (this closes the root of the `ERR_EMPTY_RESPONSE`
-scenario). `api.inference_executor=inline` (active in the demo profile, for tests and
-environments that cannot spawn a child process) keeps the historical in-process behaviour and
-uses the existing `ServiceState` service tree instead of `create_services`; the two modes
-share the same `run_operation` dispatch, so responses are identical.
+A segfault or CUDA abort can only kill the child process; the API worker stays up and keeps serving later requests normally (this closes the root of the `ERR_EMPTY_RESPONSE` scenario).
+`api.inference_executor=inline` (active in the demo profile, for tests and environments that cannot spawn a child process) keeps the historical in-process behaviour and uses the existing
+`ServiceState` service tree instead of `create_services`; the two modes share the same `run_operation` dispatch, so responses are identical.
 
-Single-file enrollment is now isolated like analysis: `/v1/enrollment` (0.116.16),
-`/v1/process/enroll` (0.117.4) and `/v1/enrollment/gsm-analyze` (0.117.6) run the whole
-operation — VAD, embedding and (for process-enroll) the analysis re-run — in the child. The
-remaining faces of enrollment are the progress-reporting writer jobs (`/v1/enrollment/batch`,
-`/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll`, `/v1/data-sources/{source_id}/enroll`)
-plus the live `WS /v1/stream` emotion branch; they still run VAD + embedding in the API
-process because they are multi-file jobs that must hand progress back, or a streaming
-channel, whose shapes do not fit the one-shot `run_operation` dispatch yet, so a native
-crash on these routes takes the API worker down rather than a replaceable child. The residual
-risk and its mitigations are stated in
-[../interface/api-and-ui.md](../interface/api-and-ui.md); routing them through the executor
-is tracked in `docs/plans/TODO.md`. Diarization is the only stage that runs on the whole file
-without bounds, so it is capped with `diarization.max_stream_seconds` (see
-`docs/engines/diarization.md`).
+Single-file enrollment is now isolated like analysis: `/v1/enrollment` (0.116.16), `/v1/process/enroll` (0.117.4) and `/v1/enrollment/gsm-analyze` (0.117.6) run the whole operation — VAD, embedding
+and (for process-enroll) the analysis re-run — in the child. The remaining faces of enrollment are the progress-reporting writer jobs (`/v1/enrollment/batch`, `/v1/enrollment/recording`,
+`/v1/enrollment/gsm-enroll`, `/v1/data-sources/{source_id}/enroll`) plus the live `WS /v1/stream` emotion branch; they still run VAD + embedding in the API process because they are multi-file jobs
+that must hand progress back, or a streaming channel, whose shapes do not fit the one-shot `run_operation` dispatch yet, so a native crash on these routes takes the API worker down rather than a
+replaceable child. The residual risk and its mitigations are stated in [../interface/api-and-ui.md](../interface/api-and-ui.md); routing them through the executor is tracked in `docs/plans/TODO.md`.
+Diarization is the only stage that runs on the whole file without bounds, so it is capped with `diarization.max_stream_seconds` (see `docs/engines/diarization.md`).
 
 ## Resource budget (threads)
 
-`os.cpu_count()` reports the host's core count; the Docker `--cpus` / `--cpuset-cpus` limit
-is visible only as a cgroup quota or CPU affinity. `sa_app.resources` detects the core budget
-from these signals (cgroup v2 `cpu.max` → v1 `quota/period` → affinity → `cpu_count`),
-reports the memory budget in MiB, and removes the need to pass machine-specific
-`--workers`/thread arguments to the run command:
+`os.cpu_count()` reports the host's core count; the Docker `--cpus` / `--cpuset-cpus` limit is visible only as a cgroup quota or CPU affinity. `sa_app.resources` detects the core budget from these
+signals (cgroup v2 `cpu.max` → v1 `quota/period` → affinity → `cpu_count`), reports the memory budget in MiB, and removes the need to pass machine-specific `--workers`/thread arguments to the run
+command:
 
 - `api/__init__.py` exports the automatic thread budget (`detect_thread_budget`: the
   container cores minus `headroom`) as `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`,
@@ -210,22 +174,15 @@ reports the memory budget in MiB, and removes the need to pass machine-specific
 - The `resources` field of the `/v1/version` response reports `cpuBudget`, `memoryBudgetMb`
   and `threadBudget`.
 
-Heavy work is no longer serialized on a single job slot: one catalog writer (benchmark or
-enrollment) runs alongside a bounded number of shared one-shot jobs, and the warm-child pool
-serves them in parallel (`docs/plans/multi-job-scheduling.md`). Native thread budgets may
-therefore oversubscribe the cores when the pool is saturated; the goal remains that one
-uvicorn process plus its inference children share the cores while the API stays
-responsive.
+Heavy work is no longer serialized on a single job slot: one catalog writer (benchmark or enrollment) runs alongside a bounded number of shared one-shot jobs, and the warm-child pool serves them in
+parallel (`docs/plans/multi-job-scheduling.md`). Native thread budgets may therefore oversubscribe the cores when the pool is saturated; the goal remains that one uvicorn process plus its inference
+children share the cores while the API stays responsive.
 
 ## Shared data-source flow
 
-`DataSourceRegistry` keeps a control plane separate from the application database, holding
-only source id, type, path, active state and summary statistics in
-`data/data-sources.db`. The old `data-sources.json` in the same directory is migrated
-automatically when an empty database opens (the file is archived as `.migrated`, quarantined
-as `.corrupt` if broken). WAL mode and `busy_timeout` let several uvicorn workers share the
-registry concurrently. It does not copy audio files. Active folder sources are exposed to
-three consumers:
+`DataSourceRegistry` keeps a control plane separate from the application database, holding only source id, type, path, active state and summary statistics in `data/data-sources.db`. The old
+`data-sources.json` in the same directory is migrated automatically when an empty database opens (the file is archived as `.migrated`, quarantined as `.corrupt` if broken). WAL mode and `busy_timeout`
+let several uvicorn workers share the registry concurrently. It does not copy audio files. Active folder sources are exposed to three consumers:
 
 1. Bulk enrollment processes all/first N/selected speakers by treating the first folder
    level as `speaker_id`.
@@ -234,10 +191,8 @@ three consumers:
 3. Single audio operations use the registry id + relative path. The server verifies the
    resolved path stays under the registered root and carries a supported audio extension.
 
-SQLite source transfer only imports compatible centroid profiles of the active embedding
-model. Records with a different `model_key` are not converted and are reported as
-`INCOMPATIBLE_MODEL`. Transfer does not re-generate raw reference audio or the reference
-embedding history.
+SQLite source transfer only imports compatible centroid profiles of the active embedding model. Records with a different `model_key` are not converted and are reported as `INCOMPATIBLE_MODEL`.
+Transfer does not re-generate raw reference audio or the reference embedding history.
 
 ## The `process` flow
 
@@ -255,10 +210,8 @@ embedding history.
 10. The threshold and the Top1–Top2 margin produce the MATCH/UNKNOWN decision.
 11. Stage durations and decisions are returned as a structured result.
 
-When SER is enabled, independent 10-second sliding emotion windows are also produced with the
-same pre-processing/VAD/channel decision. Mono diarization labels or stereo channel labels
-are carried onto the emotion tracks. This branch is independent of the speaker embedding and
-the identity decision.
+When SER is enabled, independent 10-second sliding emotion windows are also produced with the same pre-processing/VAD/channel decision. Mono diarization labels or stereo channel labels are carried
+onto the emotion tracks. This branch is independent of the speaker embedding and the identity decision.
 
 ## Deliberate scope limits
 
@@ -283,6 +236,5 @@ the identity decision.
 
 ## Extension points
 
-New providers implement one of the `SpeakerEmbedder`, `VoiceActivityDetector`,
-`SpeakerDiarizer` or `SpeakerSearchBackend` ABCs and are added to the matching factory. The
-pipeline is unaffected by this change.
+New providers implement one of the `SpeakerEmbedder`, `VoiceActivityDetector`, `SpeakerDiarizer` or `SpeakerSearchBackend` ABCs and are added to the matching factory. The pipeline is unaffected by
+this change.

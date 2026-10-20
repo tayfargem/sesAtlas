@@ -47,7 +47,8 @@ On Windows PowerShell:
 .\.venv\Scripts\python.exe scripts\install_project.py
 ```
 
-The installer adds the `full` and `dev` dependency groups, configures Git hooks, and downloads the default CAM++ and Emotion2Vec+ Base snapshots (pinned revisions, SHA-256 verified). For upgrades and troubleshooting see [INSTALL.md](INSTALL.md).
+The installer adds the `full` and `dev` dependency groups, configures Git hooks, and downloads the default CAM++ and Emotion2Vec+ Base snapshots (pinned revisions, SHA-256 verified). For upgrades and
+troubleshooting see [INSTALL.md](INSTALL.md).
 
 Start the API:
 
@@ -84,7 +85,8 @@ Profiles are thin: they override only what differs from `base.yaml`. Anything ca
 --set app.device=cpu --set diarization.enabled=true --set embedding.provider=redimnet2
 ```
 
-Lists use commas (`--set search.metric=cosine,l2`). Custom files may declare `extends: base.yaml`. Deep-merge semantics are documented in [docs/architecture/configuration.md](docs/architecture/configuration.md).
+Lists use commas (`--set search.metric=cosine,l2`). Custom files may declare `extends: base.yaml`. Deep-merge semantics are documented in
+[docs/architecture/configuration.md](docs/architecture/configuration.md).
 
 Embeddings from different models or dimensions are never mixed. Switching provider requires re-enrollment; old vectors cannot be converted.
 
@@ -114,7 +116,8 @@ Common commands (all accept `--config config/base.yaml`):
 - `POST /v1/config/{validate,apply,save}`, `POST /v1/index/rebuild`.
 - `WS /v1/stream` — live 8 kHz PCM16LE stereo, one speaker per channel.
 
-The API is **single-worker only** (process-local lock) and native thread budgets are auto-detected from the container, so no `--workers`/thread argument is needed — Uvicorn runs one process by default. See [docs/README.md](docs/README.md) for the full reference.
+The API is **single-worker only** (process-local lock) and native thread budgets are auto-detected from the container, so no `--workers`/thread argument is needed — Uvicorn runs one process by
+default. See [docs/README.md](docs/README.md) for the full reference.
 
 ## Docker
 
@@ -134,8 +137,7 @@ A `/models` bind mount hides baked weights; omit it when running the self-contai
 
 ## Models
 
-Defaults: **CAM++** for embeddings, **Emotion2Vec+ Base** for emotion.
-Optional: ReDimNet2-B2, SpeechBrain ECAPA, Emotion2Vec+ Large, sherpa-onnx diarization, faster-whisper STT.
+Defaults: **CAM++** for embeddings, **Emotion2Vec+ Base** for emotion. Optional: ReDimNet2-B2, SpeechBrain ECAPA, Emotion2Vec+ Large, sherpa-onnx diarization, faster-whisper STT.
 
 ```bash
 python scripts/download_models.py redimnet2   # one provider
@@ -143,8 +145,7 @@ python scripts/download_models.py all         # every supported model
 python scripts/download_models.py --list-revisions
 ```
 
-Revisions are pinned to immutable commits and verified on subsequent runs.
-`models/model-manifest.json` records every resolved revision and file hash.
+Revisions are pinned to immutable commits and verified on subsequent runs. `models/model-manifest.json` records every resolved revision and file hash.
 
 ## Tests and quality
 
@@ -168,15 +169,14 @@ make version-bump BUMP=patch TYPE=fix \
   DETAILS="Use the metric-specific calibrated threshold in verification."
 ```
 
-SesAtlas is in active development with **no 1.0 release yet**, so MAJOR stays `0`: breaking
-changes bump MINOR (pre-1.0), features bump MINOR, fixes bump PATCH. A `1.0.0` release can
-only be set on explicit owner approval by running the bump with `SESATLAS_APPROVE_MAJOR=1`;
-`scripts/bump_version.py` refuses a `major` bump without it. Pull requests targeting `main`
-must include a version greater than `main`'s current version.
+SesAtlas is in active development with **no 1.0 release yet**, so MAJOR stays `0`: breaking changes bump MINOR (pre-1.0), features bump MINOR, fixes bump PATCH. A `1.0.0` release can only be set on
+explicit owner approval by running the bump with `SESATLAS_APPROVE_MAJOR=1`; `scripts/bump_version.py` refuses a `major` bump without it. Pull requests targeting `main` must include a version greater
+than `main`'s current version.
 
 ## Privacy
 
-Speaker embeddings are biometric-like data. Raw audio and vectors are neither logged nor returned by default; enrollment audio is not stored. This is a single-process PoC with **no authentication, no encryption at rest, and no rate limiting**. Do not expose it directly to an untrusted network — put it behind a reverse proxy or private boundary.
+Speaker embeddings are biometric-like data. Raw audio and vectors are neither logged nor returned by default; enrollment audio is not stored. This is a single-process PoC with **no authentication, no
+encryption at rest, and no rate limiting**. Do not expose it directly to an untrusted network — put it behind a reverse proxy or private boundary.
 
 ## Documentation
 

@@ -2,14 +2,11 @@
 
 Status verified: 0.105.0 working tree (2026-10-16)
 
-The system holds a biometric catalog: speaker identities, embedding profiles and reference
-metadata (each reference records the source file and speech ranges it was built from) under
-`data/`. This runbook covers what to back up, how to take a consistent backup,
-how to restore it, and the symptom→cause→action table for storage failures.
+The system holds a biometric catalog: speaker identities, embedding profiles and reference metadata (each reference records the source file and speech ranges it was built from) under `data/`. This
+runbook covers what to back up, how to take a consistent backup, how to restore it, and the symptom→cause→action table for storage failures.
 
-The SQLite catalog (`paths.database`) is the **source of truth**. The FAISS search index
-is regenerable from it; every other artifact is either an operational record or
-recreatable. Back up around the database, not the index.
+The SQLite catalog (`paths.database`) is the **source of truth**. The FAISS search index is regenerable from it; every other artifact is either an operational record or recreatable. Back up around the
+database, not the index.
 
 ## What to back up
 
@@ -29,8 +26,7 @@ recreatable. Back up around the database, not the index.
 
 ## Backup procedure
 
-The only fully consistent backup is taken while the instance is stopped: the lease guard
-guarantees a single writer, and a stopped writer means no in-flight WAL frames.
+The only fully consistent backup is taken while the instance is stopped: the lease guard guarantees a single writer, and a stopped writer means no in-flight WAL frames.
 
 1. Stop the instance (container or process).
 2. Copy the paths marked "Yes" above, plus whichever operational records your retention
@@ -39,8 +35,7 @@ guarantees a single writer, and a stopped writer means no in-flight WAL frames.
    must print `ok`.
 4. Restart and confirm `/ready` returns 200.
 
-When stopping is not possible, take a hot snapshot with SQLite's backup API instead of
-copying the file — it produces a consistent image without the `-wal`/`-shm` sidecars:
+When stopping is not possible, take a hot snapshot with SQLite's backup API instead of copying the file — it produces a consistent image without the `-wal`/`-shm` sidecars:
 
 ```bash
 sqlite3 data/database/speakers.db ".backup '/backup/speakers.db'"
@@ -64,10 +59,8 @@ sqlite3 data/database/speakers.db ".backup '/backup/speakers.db'"
 
 ## Corruption detection
 
-A damaged `speakers.db` fails at startup as `DatabaseCorruptionError`: the message names
-the database path, a best-effort `PRAGMA integrity_check` verdict and the restore steps
-above. Locks, permissions and busy timeouts are runtime conditions, not corruption, and
-keep their own errors.
+A damaged `speakers.db` fails at startup as `DatabaseCorruptionError`: the message names the database path, a best-effort `PRAGMA integrity_check` verdict and the restore steps above. Locks,
+permissions and busy timeouts are runtime conditions, not corruption, and keep their own errors.
 
 ## Troubleshooting
 

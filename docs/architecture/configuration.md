@@ -17,24 +17,16 @@ Both forms are supported (recommend `--set` for scripts, sugar for ad-hoc shells
 --set benchmark.models=a,b,c     # lists as comma-separated; also accepts YAML [a, b]
 ```
 
-`app.mode` is an inert legacy key: it stays in the schema only so old saved configs keep
-loading, and **no code path reads it**. It does not select a profile or a pipeline stage;
-do not use it in launch commands (the real switches are the per-section keys such as
-`search.metric`, `diarization.enabled`, `embedding.provider`).
+`app.mode` is an inert legacy key: it stays in the schema only so old saved configs keep loading, and **no code path reads it**. It does not select a profile or a pipeline stage; do not use it in
+launch commands (the real switches are the per-section keys such as `search.metric`, `diarization.enabled`, `embedding.provider`).
 
-Nested mappings are deep-merged; lists/scalars are replaced before Pydantic `ApplicationConfig`
-validation (`src/sa_app/config/loader.py: _apply_overrides`). Types are inferred via
-`yaml.safe_load` (`true`/`false`, ints, floats, `null`). Unknown dotted keys fail with
-`extra="forbid"`.
+Nested mappings are deep-merged; lists/scalars are replaced before Pydantic `ApplicationConfig` validation (`src/sa_app/config/loader.py: _apply_overrides`). Types are inferred via `yaml.safe_load`
+(`true`/`false`, ints, floats, `null`). Unknown dotted keys fail with `extra="forbid"`.
 
-All wrappers (`sesatlas`, `scripts/rebuild_index.py`, `scripts/calibrate_threshold.py`,
-`scripts/prepare_dataset.py`) accept `--set` / sugar plus `--config` (default `config/base.yaml`).
-`SPEAKER_CONFIG` still selects a file; `.gui-local.json` (UI “Save and apply”) is auto-preferred
-unless `SPEAKER_CONFIG` is set (`loader.py: _resolve_default_config`). The default config path
-is CWD-relative first (a local override), with a fallback to the checkout root's
-`config/base.yaml` so `uvicorn` works from any directory in a source tree. The writable
-`.gui-local.json` and the CLI's `reports/…` outputs stay CWD-relative; relocate data and model
-paths with `paths.*` / `SPEAKER_DATA_DIR` / `SPEAKER_MODEL_DIR` rather than by changing CWD.
+All wrappers (`sesatlas`, `scripts/rebuild_index.py`, `scripts/calibrate_threshold.py`, `scripts/prepare_dataset.py`) accept `--set` / sugar plus `--config` (default `config/base.yaml`).
+`SPEAKER_CONFIG` still selects a file; `.gui-local.json` (UI “Save and apply”) is auto-preferred unless `SPEAKER_CONFIG` is set (`loader.py: _resolve_default_config`). The default config path is
+CWD-relative first (a local override), with a fallback to the checkout root's `config/base.yaml` so `uvicorn` works from any directory in a source tree. The writable `.gui-local.json` and the CLI's
+`reports/…` outputs stay CWD-relative; relocate data and model paths with `paths.*` / `SPEAKER_DATA_DIR` / `SPEAKER_MODEL_DIR` rather than by changing CWD.
 
 ## Call-center profile
 
@@ -51,12 +43,9 @@ paths with `paths.*` / `SPEAKER_DATA_DIR` / `SPEAKER_MODEL_DIR` rather than by c
 - `diarization.enabled: true`, `min_speakers: 2`, `max_speakers: 6` — speakers in every
   recording are separated with diarization; there is no per-channel identity assumption.
 
-The `analysis_window_*`, `max_duration_seconds`/`over_duration_policy` and
-`min_file_duration_seconds`/`min_file_size_bytes`/`skip_policy` values in this profile apply
-only during **speaker enrollment**; single-file inference and emotion analysis process the
-whole file without these rules, and a benchmark applies them only to its own enrollment
-phase — its inference/test phase reads the whole file. The benchmark examples below set
-`audio.max_duration_seconds=25` for exactly that reason: to shorten the enrollment phase.
+The `analysis_window_*`, `max_duration_seconds`/`over_duration_policy` and `min_file_duration_seconds`/`min_file_size_bytes`/`skip_policy` values in this profile apply only during **speaker
+enrollment**; single-file inference and emotion analysis process the whole file without these rules, and a benchmark applies them only to its own enrollment phase — its inference/test phase reads the
+whole file. The benchmark examples below set `audio.max_duration_seconds=25` for exactly that reason: to shorten the enrollment phase.
 
 Equivalent one-liner:
 
@@ -117,20 +106,12 @@ sesatlas --config config/base.yaml \
 
 ### Demo (deterministic fake providers, for tests)
 
-`config/demo.yaml` swaps VAD, diarization, embedding and emotion for their
-deterministic fake providers, so the whole pipeline runs without any model
-weights or optional runtimes. It also sets `api.inference_executor: inline` so
-every analysis runs in-process — deterministic tests stay fast and hermetic,
-without spawning child processes; production profiles (base/application-*) keep
-the default `subprocess` isolation. The provider values accept `fake` in validation
-only; the settings page deliberately no longer lists them — the demo profile is
-the supported way to get a fake run.
+`config/demo.yaml` swaps VAD, diarization, embedding and emotion for their deterministic fake providers, so the whole pipeline runs without any model weights or optional runtimes. It also sets
+`api.inference_executor: inline` so every analysis runs in-process — deterministic tests stay fast and hermetic, without spawning child processes; production profiles (base/application-*) keep the
+default `subprocess` isolation. The provider values accept `fake` in validation only; the settings page deliberately no longer lists them — the demo profile is the supported way to get a fake run.
 
-The profile pins the weight-free operational switches too: `app.device=cpu`, the
-NumPy search backend (`cosine`, `on_mismatch=rebuild`), relaxed audio/enrollment
-gates for short demo files, and the `data/database/demo.db` /
-`data/indexes/demo.faiss` catalog so a demo run never touches the production one.
-That makes it a one-liner — `make run-demo` (UI) or:
+The profile pins the weight-free operational switches too: `app.device=cpu`, the NumPy search backend (`cosine`, `on_mismatch=rebuild`), relaxed audio/enrollment gates for short demo files, and the
+`data/database/demo.db` / `data/indexes/demo.faiss` catalog so a demo run never touches the production one. That makes it a one-liner — `make run-demo` (UI) or:
 
 ```bash
 sesatlas --config config/demo.yaml identify sample.wav
@@ -199,8 +180,7 @@ The container profile is hardened deliberately, unlike the local-first `base.yam
 
 ### GUI persistence
 
-`POST /v1/config/save` → `.gui-local.json` (gitignored). Next `uvicorn` without `SPEAKER_CONFIG`
-loads `.gui-local.json` → `base.yaml`. To ignore UI state: `rm .gui-local.json` or
+`POST /v1/config/save` → `.gui-local.json` (gitignored). Next `uvicorn` without `SPEAKER_CONFIG` loads `.gui-local.json` → `base.yaml`. To ignore UI state: `rm .gui-local.json` or
 `SPEAKER_CONFIG=config/base.yaml uvicorn sa_app.api.app:app`.
 
 ## Makefile targets
@@ -225,10 +205,8 @@ exec python -m sa_app.cli.main --config config/base.yaml \
 
 ## `embedding.model` and provider snapshots
 
-`embedding.model` now reaches **every** provider. Previously only ReDimNet2 consumed this
-value while CAM++ and ECAPA hard-coded their own snapshots, so a configured value was
-silently ignored. The matching folder is the snapshot downloaded with
-`scripts/download_models.py`:
+`embedding.model` now reaches **every** provider. Previously only ReDimNet2 consumed this value while CAM++ and ECAPA hard-coded their own snapshots, so a configured value was silently ignored. The
+matching folder is the snapshot downloaded with `scripts/download_models.py`:
 
 | Provider | `embedding.model` | Snapshot folder | `model_key` |
 |---|---|---|---|
@@ -236,19 +214,14 @@ silently ignored. The matching folder is the snapshot downloaded with
 | `campplus` | `3dspeaker_16k` (default) | `campplus/iic-speech_campplus_sv_zh-cn_16k-common` | `campplus_3dspeaker_16k` |
 | `ecapa` | `speechbrain_voxceleb` (default) | `ecapa/speechbrain-spkrec-ecapa-voxceleb` | `ecapa_speechbrain_voxceleb` |
 
-`config/base.yaml` and previously saved local settings may still carry `model:
-campplus_cn_common` or a raw snapshot folder name; both resolve to the **default variant**
-because they point at the same model, so setup does not break. An unknown value is not
-silently ignored: it raises an error naming the valid values and the
-`python scripts/download_models.py <provider>` command.
+`config/base.yaml` and previously saved local settings may still carry `model: campplus_cn_common` or a raw snapshot folder name; both resolve to the **default variant** because they point at the same
+model, so setup does not break. An unknown value is not silently ignored: it raises an error naming the valid values and the `python scripts/download_models.py <provider>` command.
 
-Because `model_key` is derived from the variant name, two different snapshots cannot share
-the same key; saved profiles across users therefore stay valid.
+Because `model_key` is derived from the variant name, two different snapshots cannot share the same key; saved profiles across users therefore stay valid.
 
 ## Enrollment profiling mode and sub-center settings
 
-`enrollment.aggregation` takes three values (Pydantic + the `config/base.yaml` default is
-`multi_reference`, a select box on the Settings screen):
+`enrollment.aggregation` takes three values (Pydantic + the `config/base.yaml` default is `multi_reference`, a select box on the Settings screen):
 
 ```yaml
 enrollment:
@@ -257,57 +230,38 @@ enrollment:
   sub_center_split_threshold: 0.15  # cosine distance (0–1); splitting stops at the partition diameter
 ```
 
-`aggregation=multi_reference` and `sub_center` store the reference embeddings; `centroid`
-keeps only the single speech-duration-weighted centroid. `sub_center` mode deterministically
-produces at most `max_sub_centers` sub-centers from the active references and adds them to
-the search index. Mode changes are detected at service start: missing sub-centers are
-regenerated for sub_center (`ensure_profile_sub_centers`), stored sub-centers are cleared on
-return to other modes, and the FAISS index is automatically rebuilt on a `profile_mode`
-mismatch. Invalid combinations (`centroid` + out-of-range sub-center parameters) are
-rejected by Pydantic validation; API responses return the active `aggregation` and its
-parameters.
+`aggregation=multi_reference` and `sub_center` store the reference embeddings; `centroid` keeps only the single speech-duration-weighted centroid. `sub_center` mode deterministically produces at most
+`max_sub_centers` sub-centers from the active references and adds them to the search index. Mode changes are detected at service start: missing sub-centers are regenerated for sub_center
+(`ensure_profile_sub_centers`), stored sub-centers are cleared on return to other modes, and the FAISS index is automatically rebuilt on a `profile_mode` mismatch. Invalid combinations (`centroid` +
+out-of-range sub-center parameters) are rejected by Pydantic validation; API responses return the active `aggregation` and its parameters.
 
 ## Owner-anchored folder layout
 
-A folder data source carries a `folderLayout` field (`flat` | `owner` | `gsm` | `auto`); the
-`owner` value treats every first-level folder as one owner whose recordings may also hold
-other parties. Each recording is diarized, the persona voiceprints are clustered across the
-whole folder, and the cluster present in the most recordings is taken as the owner; the other
-clusters are reported as skipped in the run warnings. Clusters are joined at
-`enrollment.owner_cluster_similarity` (default `0.5`); persona minimums and the persona cap
-reuse `registration_min_persona_speech_seconds` and `registration_max_personas`. See
-[../engines/enrollment-and-persistence.md](../engines/enrollment-and-persistence.md#data-source-integration-folderlayout).
+A folder data source carries a `folderLayout` field (`flat` | `owner` | `gsm` | `auto`); the `owner` value treats every first-level folder as one owner whose recordings may also hold other parties.
+Each recording is diarized, the persona voiceprints are clustered across the whole folder, and the cluster present in the most recordings is taken as the owner; the other clusters are reported as
+skipped in the run warnings. Clusters are joined at `enrollment.owner_cluster_similarity` (default `0.5`); persona minimums and the persona cap reuse `registration_min_persona_speech_seconds` and
+`registration_max_personas`. See [../engines/enrollment-and-persistence.md](../engines/enrollment-and-persistence.md#data-source-integration-folderlayout).
 
 ## Similarity threshold precedence
 
-`identification.similarity_threshold` and `verification.similarity_threshold`
-(`config/base.yaml`, default 0.7) bind **only the cosine metric**. Every other metric
-reads its own profile instead: `identification.metric_profiles.<metric>.similarity_threshold`
-and `verification.metric_profiles.<metric>.similarity_threshold`. The default
-`search.metric: hybrid` therefore uses `metric_profiles.hybrid.similarity_threshold`
-(default 0.82), not the headline 0.7 — an operator tuning the headline knob sees no effect
-on the default pipeline. Tuning a non-cosine pipeline means tuning (or threshold-calibrating)
-that metric's profile; `scripts/calibrate_threshold.py` writes the profile of the metric
-it measures. `min_top1_top2_margin` follows the same precedence.
+`identification.similarity_threshold` and `verification.similarity_threshold` (`config/base.yaml`, default 0.7) bind **only the cosine metric**. Every other metric reads its own profile instead:
+`identification.metric_profiles.<metric>.similarity_threshold` and `verification.metric_profiles.<metric>.similarity_threshold`. The default `search.metric: hybrid` therefore uses
+`metric_profiles.hybrid.similarity_threshold` (default 0.82), not the headline 0.7 — an operator tuning the headline knob sees no effect on the default pipeline. Tuning a non-cosine pipeline means
+tuning (or threshold-calibrating) that metric's profile; `scripts/calibrate_threshold.py` writes the profile of the metric it measures. `min_top1_top2_margin` follows the same precedence.
 
-Because the effective bar differs per metric, a raw similarity is not comparable across
-runs that used different metrics, and a score alone does not say whether a match was
-close to the bar. Identification results therefore carry the applied threshold
-(`SpeakerResult.threshold`), and the analyze form names the metric a run will score with
-instead of offering an "automatic" choice that would only resolve back to the same value.
+Because the effective bar differs per metric, a raw similarity is not comparable across runs that used different metrics, and a score alone does not say whether a match was close to the bar.
+Identification results therefore carry the applied threshold (`SpeakerResult.threshold`), and the analyze form names the metric a run will score with instead of offering an "automatic" choice that
+would only resolve back to the same value.
 
-A match at 0.84 therefore says nothing on its own: under cosine the bar is 0.7 and the
-match is clear, while under the default hybrid the bar is 0.82 and 0.84 clears it by
-0.02. Confirm the metric and threshold on the result before treating a score as a match.
+A match at 0.84 therefore says nothing on its own: under cosine the bar is 0.7 and the match is clear, while under the default hybrid the bar is 0.82 and 0.84 clears it by 0.02. Confirm the metric and
+threshold on the result before treating a score as a match.
 
 ## Frozen trees, the effective tree, and runtime changes
 
-Every settings model inherits `StrictModel`, which is `frozen`: once validated, a
-configuration tree can never be written to. There is no in-place tuning of a running
-system — not in tests, not in the engine factory, not in threshold calibration.
+Every settings model inherits `StrictModel`, which is `frozen`: once validated, a configuration tree can never be written to. There is no in-place tuning of a running system — not in tests, not in the
+engine factory, not in threshold calibration.
 
-What can look like mutation is **adoption of the effective tree**. When the service tree
-is built, the speaker engine derives two things as new immutable trees:
+What can look like mutation is **adoption of the effective tree**. When the service tree is built, the speaker engine derives two things as new immutable trees:
 
 - `search.duration_saturation_seconds` inherits the enrollment knob's value, so matching
   and enrollment agree on what "long enough" means (and the calibration fingerprint sees
@@ -316,25 +270,18 @@ is built, the speaker engine derives two things as new immutable trees:
   similarity thresholds (see "Similarity threshold precedence" above for where each
   metric reads its bar).
 
-`state.apply` — the admin settings and apply-configuration endpoints — validates a whole
-new tree, swaps it in atomically under the service lock, and adopts the replacement's
-effective tree as the shared view, so `state.config` always shows what the runtime is
-actually running with. Old trees are retired when the last request lease on them ends.
+`state.apply` — the admin settings and apply-configuration endpoints — validates a whole new tree, swaps it in atomically under the service lock, and adopts the replacement's effective tree as the
+shared view, so `state.config` always shows what the runtime is actually running with. Old trees are retired when the last request lease on them ends.
 
-Code that needs a variant (benchmark profiles, smoke runs, test fixtures) builds it with
-`overlay_config(base, section={"field": value, ...})` from `sa_app.config.assembly` —
-one level of per-section overlays — or `model_copy(update=...)` for deeper rewrites.
-An assignment into a settings tree raises a `ValidationError` at runtime.
+Code that needs a variant (benchmark profiles, smoke runs, test fixtures) builds it with `overlay_config(base, section={"field": value, ...})` from `sa_app.config.assembly` — one level of per-section
+overlays — or `model_copy(update=...)` for deeper rewrites. An assignment into a settings tree raises a `ValidationError` at runtime.
 
 ## Importing audio from outside the data sources
 
-An operator can bring in a file they already have (a browser upload) or one behind a link,
-without first registering a folder for it. Both are **staged** under `paths.imports`
-(default `data/imports`), which is registered as an ordinary folder data source. That is
-the design in one sentence: the inference executor only ever receives a filesystem path,
-and `DataSourceRegistry.resolve_audio` only accepts a relative path inside a registered
-folder, so staging an import as a managed source makes it analysable, enrollable and
-re-runnable with **no new job type and no retention token**.
+An operator can bring in a file they already have (a browser upload) or one behind a link, without first registering a folder for it. Both are **staged** under `paths.imports` (default
+`data/imports`), which is registered as an ordinary folder data source. That is the design in one sentence: the inference executor only ever receives a filesystem path, and
+`DataSourceRegistry.resolve_audio` only accepts a relative path inside a registered folder, so staging an import as a managed source makes it analysable, enrollable and re-runnable with **no new job
+type and no retention token**.
 
 ```yaml
 paths:
@@ -352,52 +299,36 @@ audio:
   transcoder: sndfile              # sndfile | ffmpeg
 ```
 
-**An import is staged, not analysed.** The response (and the UI redirect) names the
-`sourceId` / `relativePath` pair the Analysis screen already accepts, so the operation,
-metric and speaker controls stay the single path into a run and the run is recorded like
-any other. A rejected import re-renders the Analysis screen with a named error rather
-than dropping the operator somewhere else.
+**An import is staged, not analysed.** The response (and the UI redirect) names the `sourceId` / `relativePath` pair the Analysis screen already accepts, so the operation, metric and speaker controls
+stay the single path into a run and the run is recorded like any other. A rejected import re-renders the Analysis screen with a named error rather than dropping the operator somewhere else.
 
 ### `audio.transcoder` — why an import can need transcoding
 
-The analysis path decodes with libsndfile alone, which covers WAV, FLAC, MP3 and
-OGG/Vorbis/Opus. It does **not** cover AAC-in-MP4 (`.m4a`, the iPhone default) or WebM.
-An import in one of those containers is normalised **once, at import time**, to FLAC, so
-the hot analysis path stays dependency-free.
+The analysis path decodes with libsndfile alone, which covers WAV, FLAC, MP3 and OGG/Vorbis/Opus. It does **not** cover AAC-in-MP4 (`.m4a`, the iPhone default) or WebM. An import in one of those
+containers is normalised **once, at import time**, to FLAC, so the hot analysis path stays dependency-free.
 
 | `transcoder` | behaviour |
 | --- | --- |
 | `sndfile` (default) | No transcoding. A file libsndfile cannot read is refused with a message naming `audio.transcoder`. |
 | `ffmpeg` | Transcodes through the `ffmpeg` binary, which must be on `PATH`. |
 
-Selecting `ffmpeg` when the binary is absent raises `ModelUnavailableError` at the point
-of use, not at import time — the same convention as the VAD, diarization and search
-backends. Note this also **fixes `.m4a`**, which has always been in `AUDIO_SUFFIXES` but
-is unreadable by libsndfile: with `transcoder: ffmpeg` such a file now works everywhere,
-not only on import.
+Selecting `ffmpeg` when the binary is absent raises `ModelUnavailableError` at the point of use, not at import time — the same convention as the VAD, diarization and search backends. Note this also
+**fixes `.m4a`**, which has always been in `AUDIO_SUFFIXES` but is unreadable by libsndfile: with `transcoder: ffmpeg` such a file now works everywhere, not only on import.
 
 ### URL import is SSRF-screened and on by default
 
-`api.import_url_enabled` is **true** by default: fetching a user-supplied URL is a
-server-side request on the operator's behalf, so it is screened before anything is
-fetched. Set it to **false** to refuse URL imports entirely. `reject_private_url`
-accepts only `http`/`https`, resolves the host and refuses any address that is not
-globally routable — which blocks loopback, RFC1918 private ranges, link-local, and cloud metadata
-endpoints such as `169.254.169.254`. A literal address is checked without a DNS lookup;
-a hostname is checked by its **resolved** address, so DNS rebinding does not bypass it.
-Only a single item is ever fetched: `noplaylist` plus `playlist_items=1` in the
-downloader, and an explicit refusal of playlist/tab extractors, so a channel URL cannot
-fan out into an unbounded import. Size and duration are capped by `api.max_upload_bytes`
-and `api.import_url_max_duration_seconds`, and the size limit is enforced from yt-dlp's
-progress hook so an oversized transfer aborts mid-download rather than after the fact.
+`api.import_url_enabled` is **true** by default: fetching a user-supplied URL is a server-side request on the operator's behalf, so it is screened before anything is fetched. Set it to **false** to
+refuse URL imports entirely. `reject_private_url` accepts only `http`/`https`, resolves the host and refuses any address that is not globally routable — which blocks loopback, RFC1918 private ranges,
+link-local, and cloud metadata endpoints such as `169.254.169.254`. A literal address is checked without a DNS lookup; a hostname is checked by its **resolved** address, so DNS rebinding does not
+bypass it. Only a single item is ever fetched: `noplaylist` plus `playlist_items=1` in the downloader, and an explicit refusal of playlist/tab extractors, so a channel URL cannot fan out into an
+unbounded import. Size and duration are capped by `api.max_upload_bytes` and `api.import_url_max_duration_seconds`, and the size limit is enforced from yt-dlp's progress hook so an oversized transfer
+aborts mid-download rather than after the fact.
 
-`url-import` is an optional extra (`pip install '.[url-import]'`); without it the
-endpoints return an actionable 503 naming both the extra and the setting to turn off.
+`url-import` is an optional extra (`pip install '.[url-import]'`); without it the endpoints return an actionable 503 naming both the extra and the setting to turn off.
 
 ## Duplicate speaker detection and merge settings
 
-The thresholds of the "Find duplicates…" tool on the Library → Catalog tab live in the
-`speaker_management` section (Settings → Operations → Speaker management):
+The thresholds of the "Find duplicates…" tool on the Library → Catalog tab live in the `speaker_management` section (Settings → Operations → Speaker management):
 
 ```yaml
 speaker_management:
@@ -408,16 +339,12 @@ speaker_management:
   dedup_top_k: 20                  # nearest candidates scanned per person
 ```
 
-`duplicate_score_threshold` must be at least `suggestion_score_threshold`. The scan uses the
-current search backend (hence the same `search.metric` scale); scores are raw similarities,
-not probabilities while calibration is off.
+`duplicate_score_threshold` must be at least `suggestion_score_threshold`. The scan uses the current search backend (hence the same `search.metric` scale); scores are raw similarities, not
+probabilities while calibration is off.
 
-`dedup_metric` is a deprecated no-op and is withheld from the settings form. The
-duplicate scan always scores with `search.metric`, because the two thresholds are single
-values rather than per-metric profiles: scoring them on another metric's scale would
-compare `0.95` against the wrong score distribution. The key stays in the schema so saved
-configurations keep loading, and a load-time warning names `search.metric` as the control to
-change instead.
+`dedup_metric` is a deprecated no-op and is withheld from the settings form. The duplicate scan always scores with `search.metric`, because the two thresholds are single values rather than per-metric
+profiles: scoring them on another metric's scale would compare `0.95` against the wrong score distribution. The key stays in the schema so saved configurations keep loading, and a load-time warning
+names `search.metric` as the control to change instead.
 
 ## Decision records (config design)
 

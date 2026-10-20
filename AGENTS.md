@@ -2,9 +2,8 @@
 
 ## Session start
 
-Before planning or editing, run `git status --short`, `git log --oneline -10`, and
-`make version-check`. Re-read the relevant source, tests, configuration, and documentation
-from disk. Preserve unrelated user changes.
+Before planning or editing, run `git status --short`, `git log --oneline -10`, and `make version-check`. Re-read the relevant source, tests, configuration, and documentation from disk. Preserve
+unrelated user changes.
 
 ## Repository map
 
@@ -42,6 +41,8 @@ from disk. Preserve unrelated user changes.
   dependency rule appears, add a case there instead of only writing it down here.
 - Put user-selectable behavior in typed configuration; avoid hard-coded paths and model IDs.
 - Use `pathlib.Path`, type every public signature, and avoid mutable global state.
+- Markdown docs: wrap prose at up to 200 characters and keep every logical line on a single
+  physical line — never break a table row or a long row onto a new line for readability.
 - An assembled configuration is immutable in-process: `StrictModel` is frozen, so a
   settings tree can never be written to after validation. `state.apply` swaps whole
   trees atomically and adopts the runtime's effective tree (calibrated thresholds,
@@ -88,8 +89,7 @@ Bias toward caution over speed. Use judgment on trivial tasks.
 
 ## Versioning and commits
 
-Bump versions with `scripts/bump_version.py bump` (or `make version-bump`): it synchronizes
-`pyproject.toml`, `src/sa_app/__init__.py`, and the CHANGELOG, and enforces the rules below.
+Bump versions with `scripts/bump_version.py bump` (or `make version-bump`): it synchronizes `pyproject.toml`, `src/sa_app/__init__.py`, and the CHANGELOG, and enforces the rules below.
 
 - Semantic Versioning; MAJOR stays 0 until the 1.0.0 release, which needs explicit owner
   approval via `SESATLAS_APPROVE_MAJOR=1`.
@@ -102,9 +102,8 @@ Bump versions with `scripts/bump_version.py bump` (or `make version-bump`): it s
 
 ## Verification
 
-Run checks from the repository root with the `make` targets; they use the project virtual
-environment when one exists and otherwise the interpreter on `PATH` (`.venv\Scripts\python.exe`
-on Windows, `.venv/bin/python` elsewhere):
+Run checks from the repository root with the `make` targets; they use the project virtual environment when one exists and otherwise the interpreter on `PATH` (`.venv\Scripts\python.exe` on Windows,
+`.venv/bin/python` elsewhere):
 
 - Unit tests (deterministic): `make test-unit`
 - Unit tests plus the API/pipeline/benchmark/faiss-parity smoke subset: `make test`

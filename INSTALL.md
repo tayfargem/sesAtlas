@@ -18,8 +18,7 @@ On Debian/Ubuntu install them with:
 sudo apt-get install -y libsndfile1 ffmpeg git
 ```
 
-The installer automatically checks for these packages and prints a warning if any are
-missing.
+The installer automatically checks for these packages and prints a warning if any are missing.
 
 ## Fresh install
 

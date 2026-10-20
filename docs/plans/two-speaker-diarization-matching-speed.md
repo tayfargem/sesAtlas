@@ -2,8 +2,7 @@
 
 ## Goal
 
-In the call-center profile (`config/application-callcenter.yaml`: mono downmix + diarization) a
-two-speaker recording sometimes misses the second speaker or matches them incorrectly. Targets:
+In the call-center profile (`config/application-callcenter.yaml`: mono downmix + diarization) a two-speaker recording sometimes misses the second speaker or matches them incorrectly. Targets:
 
 1. Maximise second-speaker detection, measurably.
 2. Make similarity scores and MATCH / UNKNOWN decisions consistent, reproducible and calibrated.
@@ -97,14 +96,11 @@ flowchart LR
 
 ## Delivered vs open
 
-**Delivered:** the phase-0 measurement harness, the phase 1–2 diarization / windowing refinements,
-the phase-3 matching work (cohort normalisation, one-to-one assignment, batched query embedding)
-and the phase-4 C2/C3/C5 speed work, plus the C4 stage cache (per-engine, bounded, keyed by
-`(file sha256, config fingerprint)`) — see the status note above.
+**Delivered:** the phase-0 measurement harness, the phase 1–2 diarization / windowing refinements, the phase-3 matching work (cohort normalisation, one-to-one assignment, batched query embedding) and
+the phase-4 C2/C3/C5 speed work, plus the C4 stage cache (per-engine, bounded, keyed by `(file sha256, config fingerprint)`) — see the status note above.
 
-**Open** (tracked in `docs/plans/TODO.md`): C6 Simhash key; and the phase-3
-ablations — hybrid / cosine / hamming weights, margin and threshold on a calibrated scale, and
-the embedding-model comparison (campplus / redimnet2 / ecapa).
+**Open** (tracked in `docs/plans/TODO.md`): C6 Simhash key; and the phase-3 ablations — hybrid / cosine / hamming weights, margin and threshold on a calibrated scale, and the embedding-model
+comparison (campplus / redimnet2 / ecapa).
 
 ## Verification
 
