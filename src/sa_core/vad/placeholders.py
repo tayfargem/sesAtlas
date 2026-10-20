@@ -7,7 +7,7 @@ of them still loads. Neither runtime is wired up yet: choosing one raises an act
 rather than importing a heavyweight dependency or silently falling back to another
 backend and producing results the operator did not ask for.
 
-See ``docs/engines/vad-providers.md`` for what each backend would bring and why it is
+See ``docs/engines/vad.md`` for what each backend would bring and why it is
 still a placeholder.
 """
 

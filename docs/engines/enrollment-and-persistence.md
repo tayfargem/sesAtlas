@@ -209,7 +209,7 @@ skip, not an error).
 `CROSSTALK` recordings are not dropped: both channels carry the same conversation, so there
 is no side to separate — the channel index is `None`, the entry is appended to the
 `{phone}_mono` speaker, and `AudioPreprocessor.streams` merges the tied channels to mono (see
-[audio-and-vad.md](audio-and-vad.md)). `MONO` and `ERROR` recordings are not enrolled.
+[audio.md](audio.md)). `MONO` and `ERROR` recordings are not enrolled.
 
 CSV report columns: `phone_number,file,direction,left_energy,right_energy,
 left_speech_seconds,right_speech_seconds,correlation,status,vote,left_role,right_role,note`

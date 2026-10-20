@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.120.2] - 2026-10-20
+
+- docs: Consolidate the VAD docs into one capability file. Merge the VAD sections of audio-and-vad.md into vad-providers.md; rename audio-and-vad.md to audio.md (audio pipeline only) and vad-providers.md to vad.md (all VAD), de-duplicate channel/timeline content with diarization.md, and repoint all cross-references and source doc comments.
+
 ## [0.120.1] - 2026-10-20
 
 - docs: Track the best Awesome-VAD alternatives in the VAD comparison. Add a "Candidates worth tracking (from Awesome-VAD, not selectable)" section to vad-providers.md documenting Brouhaha, FSMN VAD, TEN VAD and Picovoice Cobra with licensing and runtime-fit caveats; advisory only, no provider changes.

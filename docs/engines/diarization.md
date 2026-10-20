@@ -1,6 +1,6 @@
 # Diarization and multiple speakers
 
-Status verified: 0.106.2 working tree (2026-10-16)
+Status verified: 0.120.2 working tree (2026-10-20)
 
 ## Purpose
 
@@ -72,11 +72,11 @@ This is deterministic but loses the real overlap information.
 
 ## Stereo channel separation
 
-`channel_mode=auto` with exactly two channels and `prefer_channel_separation=true` processes
-each channel as a separate speaker stream and skips diarization. On recordings where the
-separate microphone/telephone sides are correctly written to the channels, this is more
-reliable than clustering. On mixed stereo music or shared-room microphones the assumption may
-not hold.
+When the channel decision splits stereo into per-channel streams (the mechanism is in
+[audio.md](audio.md#channel-decision)) diarization is skipped — the channels are already a
+physical speaker separation. Where the two microphone/telephone sides are correctly written to
+the channels this is more reliable than clustering; on mixed stereo music or shared-room
+microphones the assumption may not hold.
 
 For call-center recordings the recommended path is the opposite — see the
 [call-center profile](../architecture/configuration.md), which disables channel separation,

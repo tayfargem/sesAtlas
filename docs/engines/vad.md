@@ -1,13 +1,24 @@
-# VAD providers compared
+# Voice activity detection (VAD)
 
-Status verified: 0.120.1 working tree (2026-10-20)
+Status verified: 0.120.2 working tree (2026-10-20)
 
-This document compares the voice-activity-detection backend options that `vad.provider`
-can select in SesAtlas, and the web benchmark results behind the trade-offs. It is the
-deeper companion to [audio-and-vad.md](audio-and-vad.md), which covers the internal audio
-format, the robustness/retry policy and how VAD interacts with diarization.
+This document is the single place for how SesAtlas detects speech: what VAD decides, the
+`vad.provider` backends and the web benchmark data behind the default, the automatic
+robustness/retry policy, and calibration advice. The audio pipeline that feeds VAD
+(format, transcoding, channel decision) lives in [audio.md](audio.md); how VAD's speech
+intervals are combined with diarization is in [diarization.md](diarization.md).
 
-Selectable providers today:
+## What VAD decides
+
+Voice Activity Detection makes a **speech present/absent** decision on every mono stream and
+produces a list of `SpeechSegment(start_seconds, end_seconds)`. VAD does not say who is
+speaking or how many people there are. It limits how much silence and long noise corrupt the
+embedding centroid and avoids unnecessary model computation.
+
+## Selectable backends
+
+`vad.provider` selects the backend and defaults to `firered`; the factory in `vad/__init__.py`
+routes each value.
 
 | `vad.provider` | Backend | Status in SesAtlas |
 |---|---|---|
@@ -22,6 +33,27 @@ settings surface are in place, but the actual engine is not integrated yet, so c
 them raises an actionable `ModelUnavailableError` pointing at the work that remains rather
 than silently misbehaving. See the `PlaceholderVoiceActivityDetector` in
 `sa_core/vad/placeholders.py`.
+
+### Backend wiring and configuration effects
+
+- `firered` (`vad/firered_vad.py`) loads the `fireredvad` package's non-streaming model from
+  the pinned snapshot under `vad.model_dir` (default `models/fireredvad/VAD`; download it with
+  `python scripts/download_models.py fireredvad`). It is a **16 kHz-only** backend: assembly
+  rejects a non-16 kHz target rate when `firered` is selected, and the float stream is
+  converted to int16 PCM for the model's Kaldi fbank. One model instance is lazily built per
+  threshold so the retry ladder below can reuse it.
+- `silero` (`vad/silero_vad.py`) loads the official `silero-vad` package with `onnx=True`.
+  Because the pipeline has already converted the audio to 16 kHz, the sample rate the model
+  expects is supplied; the official project supports 8 and 16 kHz.
+
+Configuration effects:
+
+- `threshold` (default `0.5`): speech probability threshold. Raising it may reduce false
+  positives, but quiet or noisy speech can be lost.
+- `min_speech_duration_ms`: very short activations do not count as speech.
+- `min_silence_duration_ms`: the silence required to separate adjacent speech chunks.
+- `smooth_window_size` (firered only, default `5`): the smoothing window over frame posteriors.
+- `enabled=false`: `PassThroughVad` accepts the whole stream as a single speech segment.
 
 ## Simplest decision
 
@@ -50,6 +82,33 @@ that neither is wired up yet.
 | **Silero VAD** (`silero`) | Well-established ONNX model (~0.3 M params); the engine SesAtlas shipped before FireRedVAD. | Mature, widely deployed, lightweight, supports streaming 32 ms chunks and 8/16 kHz; strong domain ROC-AUC (v5/v6 lead on the Silero multi-domain table). | Slightly below FireRedVAD on FLEURS-VAD-102 F1 and miss-rate; higher false-alarm than FireRed (9.41% there). Choose for maturity and broad ecosystem support. |
 | **pyannote.audio** (`pyannote`) | Segmentation model (~1.5 M params) used for voice/speaker activity, tuned with speech-change detection; close to the diarization ecosystem. | Highest F1 on noisy third-party VoxConverse runs; near-zero miss rate in some reports; a single model powering VAD and diarization. | Not designed for streaming/realtime by default; historically expected a GPU and was slow on short clips; **gated Hugging Face model** (agree to a licence) and a heavier dependency; high false-alarm (≈50% FAR on a noisy third-party set) means it over-predicts speech. Choose on GPU-backed, offline, non-streaming pipelines that already use pyannote for diarization. |
 | **WebRTC VAD** (`webrtc`) | Classic lightweight, pitch/dithering-based VAD, originally for realtime telephony. | Extremely fast and tiny; practical for telephone audio; no model download. | Poor speech/noise separation on music or noisy audio; fixed frame rules and aggressiveness levels; very low F1 (52.30% on FLEURS-VAD-102) and high miss rate. Choose only for constrained realtime telephony-style flows. |
+
+## Automatic VAD robustness
+
+The default `vad.robustness` policy inspects the audio level before VAD, on a copy used only
+for the decision. Peak, total RMS, the 95th percentile of 20 ms frame RMS and the clipping
+ratio are measured. When the frame level is below `-23 dBFS`, at most `+20 dB` of gain is
+applied; the result is bounded by the `-1 dBFS` ceiling. This ceiling caps the boosted
+**decision copy** only: the stream that reaches the embedder is not modified.
+
+If the first call returns nothing and the recording is not silent, the selected backend is
+retried at the `0.40` and `0.30` thresholds in that order. This is not a VAD bypass: the
+recording must still satisfy the minimum speech duration condition. No retry happens for real
+silence below `-60 dBFS` frame level.
+
+Empty results are returned in the 422 response under `diagnostics` with peak/RMS, clipping,
+applied gain, the thresholds tried, the attempt count, the segment count and a reason code;
+the same information is logged with the request id.
+
+## Calibration advice
+
+The VAD threshold is independent of the speaker-recognition threshold. On clean studio,
+telephone, far-microphone and noisy sets, measure separately:
+
+- how many seconds of real speech are lost
+- how much non-speech is accepted
+- the net effect on the embedding/identification result
+- the real-time factor and CPU cost
 
 ## Web benchmark results
 
@@ -124,31 +183,22 @@ Reading this table:
   dataset effect (verified by the authors against exact Kaldi features), not an
   implementation error.
 
-## What this means for SeSAtlas
+## Tracked alternatives (not selectable)
 
-The default `firered` backend matches the decision table: a small, fast, multilingual
-neural VAD with the best published accuracy-to-cost ratio, licensed to download a pinned,
-reviewed snapshot. The robustness/retry policy in `audio-and-vad.md` is provider-agnostic
-and applies unchanged to `firered`, `silero`, and eventually the two placeholders.
+Reviewed against the [Awesome-VAD](https://github.com/bigcash/awesome-vad) list plus other
+ideas. These are tracked for future consideration, **not** selectable `vad.provider` values
+today — adding one means implementing a real backend behind the existing VAD interface plus a
+model downloader. Licensing and runtime fit are the main gate, which is why none is wired up
+yet:
 
-If a target deployment is constrained to a classic realtime telephony path you might
-eventually want `webrtc`; if it already runs pyannote for diarization on a GPU and is
-offline/non-streaming, `pyannote` is the natural fit. Neither is implemented yet — both
-selectable providers raise a `ModelUnavailableError` until the real backends land.
-
-## Candidates worth tracking (from Awesome-VAD, not selectable)
-
-Reviewed against the [Awesome-VAD](https://github.com/bigcash/awesome-vad) list. These are
-tracked for future consideration, **not** selectable `vad.provider` values today — adding
-one means implementing a real backend behind the existing VAD interface plus a model
-downloader. Licensing and runtime fit are the main gate, which is why none is wired up yet;
-
-| Candidate | What it is | Why consider it for SeSAtlas | Gate / caveat |
+| Alternative | What it is | Why consider it | Gate / caveat |
 |---|---|---|---|
 | **Brouhaha** (`marianne-m/brouhaha-vad`, 2023) | SpeechBrain multi-task model predicting VAD **plus** SNR and C50 reverberation from one pass. MIT licensed. | Robust to the call-center background noise our Turkish audio has; matches the existing `speechbrain` dependency; the extra SNR/C50 outputs are free diagnostics. | Segment-based (whole 10 s files), not streaming; pulls in more of the SpeechBrain/pyannote surface than the current ONNX paths. |
 | **FSMN VAD** (`iic/speech_fsmn_vad_zh-cn-16k-common`) | Deep-FSMN VAD from Alibaba DAMO, same neural family as FireRedVAD; integrated with FunASR/ModelScope, which SesAtlas already depends on. | Natural ASR-integrated option if FunASR becomes the ASR path; streaming variant available; ONNX export exists. | Licensing is model-card dependent: the ONNX export is marked Apache-2.0, but the PyTorch/FunASR path uses Alibaba's Model License Agreement. Corpus is mostly SIL-derived Chinese; needs Turkish/noise calibration. |
 | **TEN VAD** (`ten-framework/ten-vad`) | Tiny (≈324 KB onnx) ultra-low-latency VAD by Agora; already appears in the FLEURS table above (95.19 F1, RTF advantage class). | Best lightweight/low-latency candidate outside the neural defaults; trivial footprint on the same runtime. | **License is the blocker:** "Apache-2.0 with additional conditions" that restrict competing with Agora, redistributing derivatives, and hosting on end-user devices — source-available, not permissive enough to adopt freely. |
 | **Picovoice Cobra** | Commercial on-device VAD (Picovoice V2-quality). | Polished on-device behavior on constrained hardware. | Proprietary/commercial with a limited free tier; conflicts with SesAtlas's open, self-hosted model philosophy, so low priority. |
+| NVIDIA **MarbleNet** | Small 1D separable-convolution VAD, compatible with NeMo diarization. | Strong publication record in the NeMo ecosystem. | The NeMo dependency may be too heavy for this CPU PoC. |
+| Energy/RMS threshold | Simple level-based speech/noise split. | Dependency-free and explainable. | Fragile when noise changes; for production only in a controlled environment. |
 
 Also in the Awesome-VAD list but deliberately **not** tracked: older/academic projects
 (VADNet, CNN-VAD, GPV), small single-maintainer tools (jtkim, techlord-rnd), and
@@ -167,4 +217,7 @@ questions are resolved.
 - [Silero VAD quality-metrics wiki](https://github.com/snakers4/silero-vad/wiki/Quality-Metrics) — multi-domain ROC-AUC.
 - [speech-swift VAD benchmark](https://github.com/soniqo/speech-swift/blob/main/docs/benchmarks/vad-detection.md) — VoxConverse numbers and RTF.
 - [pyannote.audio](https://github.com/pyannote/pyannote-audio) — the segmentation model this document only plans to use.
-- [Awesome-VAD](https://github.com/bigcash/awesome-vad) — the VAD list behind the tracked candidates section.
+- [Awesome-VAD](https://github.com/bigcash/awesome-vad) — the VAD list behind the tracked alternatives section.
+- [Silero VAD official repository](https://github.com/snakers4/silero-vad) — the real `silero` backend.
+- [NVIDIA NeMo](https://docs.nvidia.com/nemo/speech/nightly/asr/speech_classification/models.html) — MarbleNet model documentation.
+- [pyannote.audio paper](https://arxiv.org/abs/1911.01255) — the segmentation approach the `pyannote` placeholder and diarization rely on.

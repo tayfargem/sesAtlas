@@ -1,7 +1,7 @@
 # Test Coverage Report
 
-Generated: 2026-10-20 10:17 (local) — line coverage, worst first within each group.
-Branch-aware total: 85.5%.
+Generated: 2026-10-20 21:38 (local) — line coverage, worst first within each group.
+Branch-aware total: 85.6%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
 
@@ -10,9 +10,9 @@ Overall line coverage per package:
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | sa_emotion | 284 | 330 | 86.1% |
-| sa_app | 6783 | 7879 | 86.1% |
+| sa_app | 6785 | 7881 | 86.1% |
 | sa_speaker | 3523 | 3904 | 90.2% |
-| sa_core | 877 | 954 | 91.9% |
+| sa_core | 963 | 1047 | 92.0% |
 | sa_stt | 192 | 208 | 92.3% |
 | sa_tts | 164 | 167 | 98.2% |
 
@@ -134,13 +134,13 @@ Overall line coverage per package:
 | record_filters.py | 40 | 40 | 100.0% |
 | versions.py | 5 | 5 | 100.0% |
 
-### config — 92.4%
+### config — 92.5%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | config/loader.py | 120 | 136 | 88.2% |
 | config/__init__.py | 3 | 3 | 100.0% |
-| config/assembly.py | 69 | 69 | 100.0% |
+| config/assembly.py | 71 | 71 | 100.0% |
 | config/models.py | 3 | 3 | 100.0% |
 
 ### ui — 93.8%
@@ -211,15 +211,17 @@ Overall line coverage per package:
 | persistence/speaker_repository.py | 338 | 349 | 96.8% |
 | persistence/__init__.py | 2 | 2 | 100.0% |
 
-## sa_core — 91.9%
+## sa_core — 92.0%
 
-### vad — 72.7%
+### vad — 81.6%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | vad/silero_vad.py | 60 | 88 | 68.2% |
 | vad/base.py | 8 | 10 | 80.0% |
-| vad/__init__.py | 12 | 12 | 100.0% |
+| vad/__init__.py | 16 | 18 | 88.9% |
+| vad/firered_vad.py | 65 | 70 | 92.9% |
+| vad/placeholders.py | 15 | 15 | 100.0% |
 
 ### media — 86.6%
 
@@ -268,7 +270,7 @@ Overall line coverage per package:
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| config/models.py | 85 | 87 | 97.7% |
+| config/models.py | 87 | 89 | 97.8% |
 | config/__init__.py | 2 | 2 | 100.0% |
 
 ### sa_core — 100.0%

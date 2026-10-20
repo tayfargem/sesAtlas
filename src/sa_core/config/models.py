@@ -104,7 +104,7 @@ class VadConfig(StrictModel):
     #: Selectable VAD backend. ``firered`` (FireRedVAD) and ``silero`` are wired
     #: up; ``pyannote`` and ``webrtc`` are selectable placeholders that raise an
     #: actionable error when chosen (see ``sa_core/vad/__init__.py`` and
-    #: ``docs/engines/vad-providers.md``); ``fake`` is the dependency-free
+    #: ``docs/engines/vad.md``); ``fake`` is the dependency-free
     #: pass-through used by the demo profile and tests.
     provider: Literal["firered", "silero", "pyannote", "webrtc", "fake"] = "firered"
     threshold: float = Field(0.5, ge=0, le=1)
