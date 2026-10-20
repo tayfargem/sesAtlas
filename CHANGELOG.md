@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.119.0] - 2026-10-20
+
+- feat: Stage cache for the speaker re-query methods. Memoise the decoded streams and per-stream VAD/diarization segments behind a bounded, per-engine (service-scoped) cache keyed by (file sha256, config fingerprint), reused across identify_metrics, detected_speaker_clips, diarize and embed_query.
+
 ## [0.118.5] - 2026-10-19
 
 - docs: Drop the retired refinement plan from the plans index. refinement-gui-dedup.md was deleted on delivery; the README table still linked to it. Moved it to the retired-plans sentence.

@@ -1,7 +1,7 @@
 # Test Coverage Report
 
-Generated: 2026-10-18 00:15 (local) — line coverage, worst first within each group.
-Branch-aware total: 85.6%.
+Generated: 2026-10-20 10:17 (local) — line coverage, worst first within each group.
+Branch-aware total: 85.5%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
 
@@ -10,8 +10,8 @@ Overall line coverage per package:
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | sa_emotion | 284 | 330 | 86.1% |
-| sa_app | 6756 | 7831 | 86.3% |
-| sa_speaker | 3474 | 3851 | 90.2% |
+| sa_app | 6783 | 7879 | 86.1% |
+| sa_speaker | 3523 | 3904 | 90.2% |
 | sa_core | 877 | 954 | 91.9% |
 | sa_stt | 192 | 208 | 92.3% |
 | sa_tts | 164 | 167 | 98.2% |
@@ -30,7 +30,7 @@ Overall line coverage per package:
 | __init__.py | 7 | 7 | 100.0% |
 | types.py | 31 | 31 | 100.0% |
 
-## sa_app — 86.3%
+## sa_app — 86.1%
 
 ### cli — 61.1%
 
@@ -57,7 +57,7 @@ Overall line coverage per package:
 |---|---:|---:|---:|
 | api/routers/ui.py | 1501 | 1884 | 79.7% |
 | api/routers/analysis.py | 278 | 344 | 80.8% |
-| api/routers/enrollment.py | 214 | 249 | 85.9% |
+| api/routers/enrollment.py | 187 | 218 | 85.8% |
 | api/routers/sources.py | 164 | 184 | 89.1% |
 | api/routers/speakers.py | 212 | 236 | 89.8% |
 | api/routers/system.py | 142 | 157 | 90.4% |
@@ -77,6 +77,35 @@ Overall line coverage per package:
 | application/benchmark_config.py | 24 | 24 | 100.0% |
 | application/benchmark_sources.py | 15 | 15 | 100.0% |
 
+### api — 89.8%
+
+| File | Covered | Statements | Coverage |
+|---|---:|---:|---:|
+| api/__init__.py | 8 | 15 | 53.3% |
+| api/instance_guard.py | 57 | 77 | 74.0% |
+| api/benchmark_runs.py | 152 | 201 | 75.6% |
+| api/inference_worker.py | 147 | 180 | 81.7% |
+| api/helpers.py | 44 | 52 | 84.6% |
+| api/workflows.py | 166 | 194 | 85.6% |
+| api/reruns.py | 134 | 155 | 86.5% |
+| api/local_path_picker.py | 26 | 29 | 89.7% |
+| api/exception_handlers.py | 61 | 68 | 89.7% |
+| api/inference_executor.py | 248 | 270 | 91.9% |
+| api/jobs.py | 260 | 278 | 93.5% |
+| api/decision_audit.py | 70 | 74 | 94.6% |
+| api/app.py | 196 | 205 | 95.6% |
+| api/job_configs.py | 168 | 174 | 96.6% |
+| api/serializers.py | 34 | 35 | 97.1% |
+| api/playback.py | 73 | 75 | 97.3% |
+| api/analysis.py | 64 | 65 | 98.5% |
+| api/persistent_jobs.py | 67 | 68 | 98.5% |
+| api/audit.py | 12 | 12 | 100.0% |
+| api/auth.py | 18 | 18 | 100.0% |
+| api/catalog_gate.py | 36 | 36 | 100.0% |
+| api/rate_limit.py | 21 | 21 | 100.0% |
+| api/runtime.py | 32 | 32 | 100.0% |
+| api/source_inventory.py | 20 | 20 | 100.0% |
+
 ### orchestration — 89.8%
 
 | File | Covered | Statements | Coverage |
@@ -91,35 +120,6 @@ Overall line coverage per package:
 |---|---:|---:|---:|
 | streaming/live_stream.py | 100 | 111 | 90.1% |
 | streaming/__init__.py | 0 | 0 | 100.0% |
-
-### api — 90.5%
-
-| File | Covered | Statements | Coverage |
-|---|---:|---:|---:|
-| api/__init__.py | 8 | 15 | 53.3% |
-| api/instance_guard.py | 57 | 77 | 74.0% |
-| api/benchmark_runs.py | 152 | 201 | 75.6% |
-| api/inference_worker.py | 104 | 131 | 79.4% |
-| api/helpers.py | 44 | 52 | 84.6% |
-| api/workflows.py | 166 | 194 | 85.6% |
-| api/reruns.py | 134 | 155 | 86.5% |
-| api/local_path_picker.py | 26 | 29 | 89.7% |
-| api/exception_handlers.py | 61 | 68 | 89.7% |
-| api/inference_executor.py | 241 | 258 | 93.4% |
-| api/decision_audit.py | 70 | 74 | 94.6% |
-| api/app.py | 196 | 205 | 95.6% |
-| api/job_configs.py | 168 | 174 | 96.6% |
-| api/serializers.py | 34 | 35 | 97.1% |
-| api/playback.py | 73 | 75 | 97.3% |
-| api/analysis.py | 64 | 65 | 98.5% |
-| api/jobs.py | 256 | 260 | 98.5% |
-| api/persistent_jobs.py | 67 | 68 | 98.5% |
-| api/audit.py | 12 | 12 | 100.0% |
-| api/auth.py | 18 | 18 | 100.0% |
-| api/catalog_gate.py | 36 | 36 | 100.0% |
-| api/rate_limit.py | 21 | 21 | 100.0% |
-| api/runtime.py | 32 | 32 | 100.0% |
-| api/source_inventory.py | 20 | 20 | 100.0% |
 
 ### sa_app — 92.2%
 
@@ -191,11 +191,11 @@ Overall line coverage per package:
 | search/numpy_search.py | 97 | 102 | 95.1% |
 | search/__init__.py | 2 | 2 | 100.0% |
 
-### sa_speaker — 95.0%
+### sa_speaker — 94.9%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| speaker_engine.py | 224 | 258 | 86.8% |
+| speaker_engine.py | 273 | 311 | 87.8% |
 | matching.py | 151 | 159 | 95.0% |
 | config.py | 231 | 241 | 95.9% |
 | __init__.py | 12 | 12 | 100.0% |

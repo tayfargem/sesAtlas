@@ -16,10 +16,6 @@ security sections are recorded in `docs/operations/known-limitations.md` and
       `/v1/enrollment` (0.116.16), `/v1/process/enroll` (0.117.4) and
       `/v1/enrollment/gsm-analyze` (0.117.6) are done. The writer jobs need progress hand-back;
       the streaming surfaces need a channel-mode protocol extension.
-- [ ] Stage cache (two-speaker plan C4): key `identify_metrics`,
-      `detected_speaker_clips`, `diarize`, `embed_query` on `(file sha256, config
-      fingerprint)` so the same file is not re-VADed/re-diarized from scratch; bounded and
-      service-scoped (no global state).
 
 ## Matching quality — needs a labelled validation set
 

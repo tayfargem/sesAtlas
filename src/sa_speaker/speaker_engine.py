@@ -13,9 +13,11 @@ about (emotion, speech-to-text, HTTP) on top of it.
 """
 
 import logging
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
+from threading import RLock
 from time import perf_counter
 from typing import Any
 
@@ -38,11 +40,17 @@ from sa_core.types import (
     SpeechSegment,
     StageTiming,
 )
+from sa_core.utils import file_sha256
 from sa_core.utils.request_context import request_id_context
 from sa_core.vad import create_vad
 from sa_core.vad.base import VoiceActivityDetector
 from sa_speaker.calibration import apply_calibration
-from sa_speaker.config import SpeakerSettings, copy_settings
+from sa_speaker.config import (
+    SpeakerSettings,
+    compute_fingerprint,
+    copy_settings,
+    extract_extraction_config,
+)
 from sa_speaker.embedding import create_embedder
 from sa_speaker.embedding.base import SpeakerEmbedder
 from sa_speaker.embedding.windowing import (
@@ -66,6 +74,81 @@ from sa_speaker.types import (
 logger = logging.getLogger("sa_speaker.engine")
 
 
+@dataclass
+class _StageEntry:
+    """One decoded analysis stage, shared across the re-query methods.
+
+    ``audio`` and ``streams`` are the result of :meth:`SpeakerEngine._load`
+    (decode + preprocess); ``segments`` memoises the per-stream VAD + diarization
+    result keyed by ``(stream label, allow_diarization, is_multichannel)``. Callers
+    treat these as read-only (segregated clipped slices are already copied by
+    :func:`sa_core.audio.slice_samples`), so a warm entry can be handed back to
+    several re-query methods without re-running the expensive native stages.
+    """
+
+    audio: Any
+    streams: list[AudioStream]
+    segments: dict[tuple[str, bool, bool], list[DiarizedSegment]] = field(default_factory=dict)
+
+
+class _StageCache:
+    """Bounded, thread-safe, per-engine LRU of decoded analysis stages.
+
+    Keyed by ``(file sha256, config fingerprint)`` so the same file under the same
+    configuration is not decoded, VAD'd and diarized from scratch on every re-query
+    (``identify_metrics``, ``detected_speaker_clips``, ``embed_query`` and
+    ``diarize``). Service-scoped: one instance lives on one ``SpeakerEngine``, so a
+    sibling engine never sees another caller's entries and there is no global state.
+    A config change rebuilds the engine (and thus a fresh cache); the config
+    fingerprint in the key is belt-and-braces against a reused engine.
+    """
+
+    def __init__(self, max_entries: int) -> None:
+        if max_entries < 1:
+            max_entries = 1
+        self._max_entries = max_entries
+        self._lock = RLock()
+        self._entries: OrderedDict[tuple[str, str], _StageEntry] = OrderedDict()
+
+    def load(self, key: tuple[str, str], builder: Any) -> tuple[_StageEntry, bool]:
+        """Return ``(entry, was_hit)`` for ``key``.
+
+        ``entry`` is the cached stage when present (``was_hit`` True); otherwise a
+        freshly built entry is inserted and returned (``was_hit`` False). ``builder``
+        is a zero-argument callable returning ``(audio, streams)``.
+        """
+        with self._lock:
+            hit = self._entries.get(key)
+            if hit is not None:
+                self._entries.move_to_end(key)
+                return hit, True
+            audio, streams = builder()
+            entry = _StageEntry(audio=audio, streams=streams)
+            self._entries[key] = entry
+            self._entries.move_to_end(key)
+            while len(self._entries) > self._max_entries:
+                self._entries.popitem(last=False)
+            return entry, False
+
+    def segments(
+        self,
+        entry: _StageEntry,
+        stream: AudioStream,
+        allow_diarization: bool,
+        *,
+        is_multichannel: bool,
+        builder: Any,
+    ) -> list[DiarizedSegment]:
+        """Return cached or freshly computed VAD/diarization for one stream."""
+        subkey = (stream.label, allow_diarization, is_multichannel)
+        cached = entry.segments.get(subkey)
+        if cached is not None:
+            return list(cached)
+        segments = builder()
+        entry.segments[subkey] = list(segments)
+        return segments
+
+
 class SpeakerEngine:
     def __init__(
         self,
@@ -80,6 +163,7 @@ class SpeakerEngine:
         *,
         search: SpeakerSearchBackend | None = None,
         enrollment: EnrollmentService | None = None,
+        stage_cache_max_entries: int = 8,
     ):
         self.config = config
         self.preprocessor = preprocessor
@@ -91,6 +175,8 @@ class SpeakerEngine:
         self.repository = repository
         self.search = search
         self.enrollment = enrollment
+        self._stage_cache = _StageCache(stage_cache_max_entries)
+        self._config_fingerprint = compute_fingerprint(extract_extraction_config(config))
 
     def _load(self, path: str | Path, timing: StageTiming):
         start = perf_counter()
@@ -170,6 +256,43 @@ class SpeakerEngine:
         return [
             DiarizedSegment(item.start_seconds, item.end_seconds, stream.label) for item in speech
         ]
+
+    def _cached_load(self, path: str | Path, timing: StageTiming) -> _StageEntry:
+        """Decode + preprocess ``path`` once per (sha256, config), then reuse it.
+
+        Falls back to a non-cached decode when the file cannot be hashed (a
+        synthetic path, a still-streaming upload, or an unreadable file): the
+        analysis is then exactly the uncached path, just wrapped so callers share
+        one code path. Only a file we can fingerprint participates in the cache.
+        """
+        try:
+            digest = file_sha256(path)
+        except OSError:
+            audio, streams = self._load(path, timing)
+            return _StageEntry(audio=audio, streams=streams)
+        key = (digest, self._config_fingerprint)
+        entry, _was_hit = self._stage_cache.load(key, lambda: self._load(path, timing))
+        return entry
+
+    def _cached_segments(
+        self,
+        entry: _StageEntry,
+        stream: AudioStream,
+        allow_diarization: bool,
+        timing: StageTiming,
+        *,
+        is_multichannel: bool = False,
+    ) -> list[DiarizedSegment]:
+        """Return VAD/diarization segments for one stream, cached per decode entry."""
+        return self._stage_cache.segments(
+            entry,
+            stream,
+            allow_diarization,
+            is_multichannel=is_multichannel,
+            builder=lambda: self._segments(
+                stream, allow_diarization, timing, is_multichannel=is_multichannel
+            ),
+        )
 
     def _embed_group(
         self, stream: AudioStream, segments: list[DiarizedSegment], timing: StageTiming
@@ -375,12 +498,13 @@ class SpeakerEngine:
         Raises ``KeyError`` when no speaker produced ``speaker_label``.
         """
         timing = StageTiming()
-        _audio, streams = self._load(path, timing)
+        entry = self._cached_load(path, timing)
+        streams = entry.streams
         diarization_used = self.config.diarization.enabled and len(streams) == 1
         is_multichannel = len(streams) > 1
         for stream in streams:
-            segments = self._segments(
-                stream, diarization_used, timing, is_multichannel=is_multichannel
+            segments = self._cached_segments(
+                entry, stream, diarization_used, timing, is_multichannel=is_multichannel
             )
             groups: dict[str, list[DiarizedSegment]] = defaultdict(list)
             for item in segments:
@@ -402,13 +526,14 @@ class SpeakerEngine:
     def identify_metrics(self, path: str | Path, metrics: list[str]) -> list[SpeakerResult]:
         """Preprocess and embed once, then evaluate the same query with every metric."""
         timing = StageTiming()
-        _, streams = self._load(path, timing)
+        entry = self._cached_load(path, timing)
+        streams = entry.streams
         diarization_used = self.config.diarization.enabled and len(streams) == 1
         is_multichannel = len(streams) > 1
         queries = []
         for stream in streams:
-            segments = self._segments(
-                stream, diarization_used, timing, is_multichannel=is_multichannel
+            segments = self._cached_segments(
+                entry, stream, diarization_used, timing, is_multichannel=is_multichannel
             )
             groups: dict[str, list[DiarizedSegment]] = defaultdict(list)
             for item in segments:
@@ -420,18 +545,21 @@ class SpeakerEngine:
             raise InvalidAudioError(
                 "Identify expects one speaker stream; use /v1/process for multi-speaker audio"
             )
-        embedding, label, segments = queries[0]
-        return [self.identifier.identify(embedding, label, segments, metric) for metric in metrics]
+        embedding, label, query_segments = queries[0]
+        return [
+            self.identifier.identify(embedding, label, query_segments, metric) for metric in metrics
+        ]
 
     def embed_file(self, path: str | Path) -> np.ndarray:
         return self.embed_query(path).centroid
 
     def embed_query(self, path: str | Path):
         timing = StageTiming()
-        _, streams = self._load(path, timing)
+        entry = self._cached_load(path, timing)
+        streams = entry.streams
         if len(streams) != 1:
             raise ValueError("Single embedding operations require one audio stream")
-        segments = self._segments(streams[0], False, timing)
+        segments = self._cached_segments(entry, streams[0], False, timing)
         return self._embed_group(streams[0], segments, timing)
 
     def verify(
@@ -446,12 +574,13 @@ class SpeakerEngine:
 
     def diarize(self, path: str | Path) -> list[DiarizedSegment]:
         timing = StageTiming()
-        _, streams = self._load(path, timing)
+        entry = self._cached_load(path, timing)
+        streams = entry.streams
         if len(streams) > 1:
             return [
                 DiarizedSegment(0.0, stream.duration_seconds, stream.label) for stream in streams
             ]
-        return self._segments(streams[0], True, timing)
+        return self._cached_segments(entry, streams[0], True, timing)
 
     def identify(self, path: str | Path, metric: str | None = None) -> SpeakerResult:
         """Identify a single-speaker recording; see `process` for multi-speaker audio."""

@@ -15,8 +15,10 @@ two-speaker recording sometimes misses the second speaker or matches them incorr
 > query embedding (`0.99.0`), and the candidate rerank matrix and diarization-intersection
 > optimisations (`0.98.1`). A3's forced two-cluster rerun was redesigned: re-clustering runs only
 > when the detected count exceeds `max_speakers`, and the merge/split decision is validated by
-> embeddings (`src/sa_core/diarization/refine.py`). Still open: C4 (stage cache), C6 (Simhash key
-> — partly; the cache is now sample-scoped and bounded) and the phase-3 ablation decisions (hybrid
+> embeddings (`src/sa_core/diarization/refine.py`). C4 (stage cache) is now delivered: the re-query
+> methods share one bounded, service-scoped decode/VAD/diarization cache keyed by `(file sha256,
+> config fingerprint)` in `speaker_engine.py`. Still open: C6 (Simhash key — partly; the cache is
+> now sample-scoped and bounded) and the phase-3 ablation decisions (hybrid
 > weights, default embedding model), tracked in `docs/plans/TODO.md` under "Matching quality".
 > "No tuning without measurement" still applies.
 
@@ -66,7 +68,7 @@ flowchart LR
 | C1 | The second diarization pass in A3. | `sherpa_diarizer.py` |
 | C2 | `score_speaker` rebuilds the reference matrix and **hamming codes** per candidate with `np.stack` (the precomputed index codes are unused), and retrieval computes the same scores again. | `src/sa_speaker/matching.py`, `src/sa_speaker/search/numpy_search.py` |
 | C3 | `intersect_diarization` is O(n·m); `resolve_overlaps` is O(B·n). | `src/sa_core/diarization/postprocess.py` |
-| C4 | `identify_metrics`, `detected_speaker_clips`, `diarize` and `embed_query` rerun VAD + diarization from scratch for the same file. | `speaker_engine.py` |
+| C4 | `identify_metrics`, `detected_speaker_clips`, `diarize` and `embed_query` rerun VAD + diarization from scratch for the same file. | `speaker_engine.py` — delivered (stage cache, bounded, per-engine) |
 | C5 | One embedding batch per label; could be a single batch. | `_embed_group` |
 | C6 | `SimhashCoder`'s cache key is `vector.tobytes()`, expensive on large matrices. | `src/sa_speaker/matching.py` |
 
@@ -97,10 +99,10 @@ flowchart LR
 
 **Delivered:** the phase-0 measurement harness, the phase 1–2 diarization / windowing refinements,
 the phase-3 matching work (cohort normalisation, one-to-one assignment, batched query embedding)
-and the phase-4 C2/C3/C5 speed work — see the status note above.
+and the phase-4 C2/C3/C5 speed work, plus the C4 stage cache (per-engine, bounded, keyed by
+`(file sha256, config fingerprint)`) — see the status note above.
 
-**Open** (tracked in `docs/plans/TODO.md`): C4 stage cache keyed by `(file sha256, config
-fingerprint)`, bounded and service-scoped (no global state); C6 Simhash key; and the phase-3
+**Open** (tracked in `docs/plans/TODO.md`): C6 Simhash key; and the phase-3
 ablations — hybrid / cosine / hamming weights, margin and threshold on a calibrated scale, and
 the embedding-model comparison (campplus / redimnet2 / ecapa).
 

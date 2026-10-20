@@ -79,7 +79,7 @@ class _Identifier:
         )
 
 
-def _pipeline(config, vad, diarizer):
+def _pipeline(config, vad, diarizer, *, stage_cache_max_entries: int = 8):
     return SpeakerEngine(
         config=config,
         preprocessor=_Preprocessor(),
@@ -89,6 +89,7 @@ def _pipeline(config, vad, diarizer):
         identifier=_Identifier(),
         verifier=object(),
         repository=object(),
+        stage_cache_max_entries=stage_cache_max_entries,
     )
 
 
@@ -254,3 +255,94 @@ def test_diarization_runs_when_stream_within_cap(demo_config, monkeypatch):
     assert diarizer.calls == 1
     assert result.warnings == []
     assert [speaker.speaker_label for speaker in result.speakers] == ["DIARIZED"]
+
+
+def test_stage_cache_reuses_decode_and_segments_for_same_file(demo_config, monkeypatch, tmp_path):
+    """Same file + config is not re-decoded or re-VADed/diarized on re-query."""
+    loaded = {"count": 0}
+
+    def counting_load(path):
+        loaded["count"] += 1
+        return AudioData(np.ones((1, 16000), dtype=np.float32), 16000)
+
+    monkeypatch.setattr(engine_module, "load_audio", counting_load)
+    audio_file = tmp_path / "q.wav"
+    audio_file.write_bytes(b"fake-wav-bytes")
+
+    demo_config = updated(
+        demo_config,
+        diarization={"enabled": True, "max_stream_seconds": 5.0},
+    )
+    diarizer = _Diarizer()
+    pipeline = _pipeline(
+        demo_config,
+        _Vad([SpeechSegment(0.0, 0.9)]),
+        diarizer,
+    )
+
+    pipeline.diarize(audio_file)
+    pipeline.diarize(audio_file)
+
+    # Audio decoded once across both calls; diarization runs once.
+    assert loaded["count"] == 1
+    assert diarizer.calls == 1
+
+
+def test_stage_cache_misses_on_different_file(demo_config, monkeypatch, tmp_path):
+    """A different file (different sha256) is decoded independently."""
+    loaded = {"count": 0}
+
+    def counting_load(path):
+        loaded["count"] += 1
+        return AudioData(np.ones((1, 16000), dtype=np.float32), 16000)
+
+    monkeypatch.setattr(engine_module, "load_audio", counting_load)
+    file_a = tmp_path / "a.wav"
+    file_b = tmp_path / "b.wav"
+    file_a.write_bytes(b"content-a")
+    file_b.write_bytes(b"content-b")
+
+    demo_config = updated(
+        demo_config,
+        diarization={"enabled": True, "max_stream_seconds": 5.0},
+    )
+    diarizer = _Diarizer()
+    pipeline = _pipeline(demo_config, _Vad([SpeechSegment(0.0, 0.9)]), diarizer)
+
+    pipeline.diarize(file_a)
+    pipeline.diarize(file_b)
+
+    assert loaded["count"] == 2
+    assert diarizer.calls == 2
+
+
+def test_stage_cache_bounded(demo_config, monkeypatch, tmp_path):
+    """The stage cache is bounded: evicting the LRU entry re-decodes on reuse."""
+    loaded = {"count": 0}
+
+    def counting_load(path):
+        loaded["count"] += 1
+        return AudioData(np.ones((1, 16000), dtype=np.float32), 16000)
+
+    monkeypatch.setattr(engine_module, "load_audio", counting_load)
+    files = [tmp_path / f"f{i}.wav" for i in range(3)]
+    for index, path in enumerate(files):
+        path.write_bytes(f"content-{index}".encode())
+
+    demo_config = updated(demo_config, diarization={"enabled": True, "max_stream_seconds": 5.0})
+    vad = _Vad([SpeechSegment(0.0, 0.9)])
+    pipeline = _pipeline(
+        demo_config,
+        vad,
+        _Diarizer(),
+        stage_cache_max_entries=2,
+    )
+
+    # Two files fit; the third evicts the least-recently-used entry.
+    pipeline.diarize(files[0])
+    pipeline.diarize(files[1])
+    pipeline.diarize(files[2])
+    # files[0] was evicted, so revisiting it re-decodes.
+    pipeline.diarize(files[0])
+
+    assert loaded["count"] == 4

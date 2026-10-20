@@ -1,6 +1,6 @@
 # Architecture and the processing pipeline
 
-Status verified: 0.118.2 working tree (2026-10-19)
+Status verified: 0.119.0 working tree (2026-10-20)
 
 ## Design goal
 
@@ -161,6 +161,14 @@ this:
    (`/v1/config/apply`), after `api.inference_worker_idle_seconds` (default 900 s)
    without a request, or when it dies; the next request then pays one replacement
    spawn and model load.
+5. Because the warm child's service tree (and so its `SpeakerEngine`) persists across
+   requests, the re-query methods (`identify_metrics`, `detected_speaker_clips`,
+   `diarize`, `embed_query`) share a bounded, per-engine **stage cache** keyed by
+   `(file sha256, config fingerprint)`: a file already decoded, VAD'd and diarized on
+   this child is not re-run from scratch when a later request re-queries it (the two-speaker
+   plan C4). It is service-scoped instance state, never global, holds a small bounded number
+   of files (LRU), and is dropped with the child on recycle, so a configuration change or a
+   new engine always starts from an empty cache.
 
 A segfault or CUDA abort can only kill the child process; the API worker stays up and
 keeps serving later requests normally (this closes the root of the `ERR_EMPTY_RESPONSE`
