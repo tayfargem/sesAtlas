@@ -7,7 +7,7 @@ The other files here are **designed but not implemented** (and [issues.md](issue
 | Plan | Scope | State |
 |---|---|---|
 | [multi-job-scheduling.md](multi-job-scheduling.md) | Concurrent long + one-shot jobs, warm-worker pool, catalog-mutation gating | Delivered in 0.102.0 and, as Phase 2, 0.107.0–0.111.1; kept as the decision record |
-| [executor-routing.md](executor-routing.md) | Route the remaining four enrollment writer jobs and the `/v1/stream` + WS emotion surfaces through the inference executor, via progress-hand-back and channel-mode protocol extensions | Open, tracked in TODO.md under Maintenance |
+| [executor-routing.md](executor-routing.md) | Route the remaining four enrollment writer jobs and the `/v1/stream` + WS emotion surfaces through the inference executor, via progress hand-back and a per-request `channel_mode` routing knob | Open, tracked in TODO.md under Maintenance |
 | [issues.md](issues.md) | Documentation claims that the repository does not satisfy; each needs an owner decision | Open |
 | [two-speaker-diarization-matching-speed.md](two-speaker-diarization-matching-speed.md) | Second-speaker recall, score consistency, speed for call-center recordings | Phases 0–3 + C2/C3/C5 delivered (0.98.0–0.99.0); ablations and C4/C6 open, tracked in TODO.md |
 

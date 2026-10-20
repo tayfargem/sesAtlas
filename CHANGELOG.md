@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.119.2] - 2026-10-20
+
+- docs: Refine the executor-routing streaming slices to per-request one-shot routing. Rewrite Slice 6-7 to drop the channel-mode streaming protocol: validated that /v1/stream 'process' and each emotion window are one-shot SpeakerEngine.process / emotion.analyze_audio path calls, so they route via the ordinary one-shot dispatch plus a per-request channelMode envelope knob; only the WS lifecycle stays in the API process. Updated TODO/index wording; design-only.
+
 ## [0.119.1] - 2026-10-20
 
 - docs: Plan for routing remaining enrollment and streaming surfaces through the inference executor. Slice-by-slice plan (docs/plans/executor-routing.md) for maintenance item #1: progress hand-back + channel-mode protocol extensions, the four writer jobs /v1/enrollment/{batch,recording,gsm-enroll} and /v1/data-sources/{source_id}/enroll, and /v1/stream + WS emotion. Linked from the TODO and plans index; designed, not implemented.

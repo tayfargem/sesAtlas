@@ -20,12 +20,13 @@ The current gap is stated in two places that must be updated as the slices land:
 - `docs/operations/known-limitations.md` — the residual-risk note for these routes (it is stamped
   0.118.2), plus its reference into `docs/interface/api-and-ui.md`.
 
-## Why the two remaining groups do not fit `run_operation` yet
+## What the two remaining groups still need before they fit `run_operation`
 
 The child protocol is **one-shot and call-and-return**: the parent writes one newline-delimited
 JSON ``envelope`` to the child's stdin, the child runs a single `run_operation` dispatch to
 completion and answers with exactly one newline-delimited JSON `outcome` on stdout. That fits
-analysis and single-file enrollment, but breaks for two shapes the remaining faces need:
+analysis and single-file enrollment. The remaining faces need one genuine protocol addition and one
+small routing knob:
 
 1. **Progress hand-back (writer jobs).** `/v1/enrollment/batch`, `/v1/enrollment/recording`,
    `/v1/enrollment/gsm-enroll` and `/v1/data-sources/{source_id}/enroll` are multi-file jobs
@@ -33,14 +34,21 @@ analysis and single-file enrollment, but breaks for two shapes the remaining fac
    is still running. There is currently **no child→parent progress channel**: the child answers
    only at the very end, so a writer job could not update its handle until it finished — which
    would lose the whole reason these routes stay in-process today.
-2. **Channel-mode streaming (`/v1/stream`, WS emotion).** The stream is a long-lived WebSocket
+2. **Per-request channel mode (`/v1/stream`, WS emotion).** The stream is a long-lived WebSocket
    that feeds PCM windows continuously (per-window `process`/`reset` dialect via
-   `TelephonyLiveStreamHandler`) and scores emotion per window where `emotion=true`. The current
-   protocol is a single path-in/path-out request; there is no way to keep a request open across
-   many windows, push a partial result mid-request, or tell the child which channel mode to use.
+   `TelephonyLiveStreamHandler`) and scores emotion per window where `emotion=true`. There is no
+   continuous native operation involved, though: each `process` is one `SpeakerEngine.process(path,
+   metric)` on a buffered temp wav (then `reset`), and each emotion window is one
+   `EmotionAnalysisService.analyze_audio(path, channel_mode="split_channels")`. What the stream
+   needs is (a) to tell the child per request which channel mode to use — today the route builds a
+   *copied* pipeline whose audio config forces `channel_mode="split_channels"` and
+   `prefer_channel_separation=True`, and the child builds its engine once from a config snapshot —
+   and (b) to bridge many one-shot requests over one long-lived connection. It does **not** need a
+   bespoke streaming protocol or a child handler held open across windows.
 
-Everything below is gated on adding those two protocol capabilities first; the job-surface slices
-then reuse them.
+The writer-job slices are gated on adding progress hand-back (Slice 1). The streaming slices are
+gated only on a per-request `channel_mode` knob (Slice 6) and otherwise reuse the ordinary one-shot
+dispatch that the warm-worker pool already serves without re-paying model loads.
 
 ---
 
@@ -173,48 +181,57 @@ keep passing.
 
 ---
 
-## Slice 6 — Protocol: channel-mode streaming dispatch
+## Slice 6 — Routing knob: per-request `channel_mode` (streaming)
 
-**Problem.** `/v1/stream` and its emotion branch cannot use the one-shot call-and-return protocol:
-they are long-lived, windowed and must return per-window results and keep the connection open.
+**Problem.** The stream and its emotion branch are genuinely one-shot file-path operations, but they
+must tell the child to use `split_channels`. Today the route builds a *copied* pipeline whose audio
+config forces `channel_mode="split_channels"` and `prefer_channel_separation=True`; the child builds
+its engine once from a config snapshot, so that variant has to travel per request.
 
 **Do.**
-- Add a **channel-mode request capability** to the executor: an `InferenceRequest` variant (or a
-  dedicated streaming call) whose dispatch does not expect a single final outcome but instead
-  streams results as they are produced.
-- The child keeps a long-lived handler (mirroring `TelephonyLiveStreamHandler` + the window
-  `process`/`reset`/`close` dialect) and the parent streams window outcomes back on the progress
-  channel from Slice 1 (or a sibling stream channel). Channel mode is selected by a new request
-  field (e.g. `request.mode == "channel"`) so the existing one-shot operations are unaffected.
-- Preserve the WS auth/rate-limit middleware-equivalent checks that `live_stream` already applies
-  by hand (browser-token fallback, `4401`/`4429` close codes) — those stay in the API process and
-  are not part of the routed operation.
+- Add a `channelMode` field to the request envelope / `InferenceRequest` (the envelope already
+  carries `mode`; add `channelMode` alongside it). The child applies it by building the stream
+  variant of the pipeline *inside the child* (the same `config.audio.model_copy(...)` the route does
+  today) rather than in the API process.
+- Add a small `stream_process` dispatch (or extend `process`) that accepts the temp-wav path the WS
+  writes, applies the request `channel_mode`, runs one `SpeakerEngine.process`, and returns the same
+  payload the in-process handler returns. Emotion already has a one-shot `emotion` operation —
+  extend it (or reuse it) to honour `channelMode="split_channels"` when present.
+- **No** long-lived child handler and **no** stream-out channel: each WS window becomes an ordinary
+  one-shot `run()`. Warm workers already persist across requests, so repeated per-window calls pay
+  no model load.
+- Preserve the WS auth/rate-limit middleware-equivalent checks that `live_stream` already applies by
+  hand (browser-token fallback, `4401`/`4429` close codes) — those stay in the API process and are
+  not part of the routed operation.
 
-**Success check.** A deterministic test drives a small sequence of windows through the routing
-layer and asserts the child returns per-window outs (not one final outcome) and that `process` /
-`reset` semantics match the in-process handler. The existing `/v1/stream` behaviour tests keep
-passing in inline mode (identical output).
+**Success check.** A deterministic test asserts that a `channelMode="split_channels"` envelope makes
+the child produce the same payload as the in-process copied-pipeline handler, and that a plain
+(unset) `channel_mode` leaves the existing one-shot operations byte-identical.
 
 ---
 
-## Slice 7 — Stream: route `/v1/stream` + the WS emotion branch
+## Slice 7 — Stream: bridge `/v1/stream` + the WS emotion branch
 
 **Do.**
-- Wire the WebSocket handler to check a child out in channel mode for the connection's lifetime
-  (hold the worker across windows, release + recycle on `close`/disconnect, including
-  `WebSocketDisconnect`).
-- The **emotion branch** (`emotion=true`, gated on `state.config.emotion.enabled`) moves from the
-  in-process `emotion_worker` task to the child's channel-mode dispatch, passing
-  `channel_mode="split_channels"` and per-window `startSeconds`/`endSeconds`/`sequence`/
-  `droppedWindows` in and out, preserving the `emotion_queue` backpressure (currently a maxsize-1
-  queue so a slow backend drops rather than starves the worker).
-- Keep `send_lock` (ordering) and the generation guard (`handler.generation`) in the API process;
-  only the window scoring moves to the child.
+- Keep the WS lifecycle in the API process: `TelephonyLiveStreamHandler` buffering, the
+  `emotion_queue` maxsize-1 backpressure, the generation guard (`handler.generation`) and
+  `send_lock`. Only the native calls move out; no worker is held across windows.
+- `process` command: the route writes the buffered PCM to a temp wav (as `handler.process` does
+  today), issues a one-shot `stream_process` request with `channelMode="split_channels"` and the
+  metric, and sends back `{"type": "result", ...}` from the child payload. Each `process`/emotion
+  window is an independent `run()`.
+- **Emotion branch:** the `emotion_worker` task keeps its backpressure/generation logic but, for each
+  window, issues a one-shot `emotion` request with `channelMode="split_channels"` (round-tripping the
+  window `startSeconds`/`endSeconds`/`sequence`) rather than calling `runtime.emotion.analyze_audio`
+  in-process.
+- Keep the lease guard in the API process; a mid-stream child crash or timeout surfaces as the
+  existing WS `{"type": "error", ...}` / close path (mapped from
+  `InferenceCrashError`/`InferenceTimeoutError`), never downing the API worker.
 
-**Success check.** A subprocess-mode integration test (marker-gated; see Slice 0 verification
-note) drives `process` then `emotion` windows and asserts the child-served results equal the
-in-process ones; inline mode stays byte-identical. Confirm a mid-stream child crash surfaces as
-the WS error/close path rather than killing the API worker.
+**Success check.** A subprocess-mode integration test (marker-gated) drives `process` then `emotion`
+windows and asserts the child-served results equal the in-process ones; inline mode stays
+byte-identical. Confirm a mid-stream child crash maps to the WS error/close path rather than killing
+the API worker.
 
 ---
 
@@ -223,7 +240,8 @@ the WS error/close path rather than killing the API worker.
 **Do.**
 - Update `docs/architecture/architecture.md` §"Inference isolation (subprocess)": move the four
   writer jobs and `/v1/stream` + emotion from "still run in-process" to "routed through the
-  child" (with the progress and channel-mode protocol notes), and refresh the stamp.
+  child" (with the progress hand-back and per-request `channel_mode` routing notes), and refresh
+  the stamp.
 - Update `docs/operations/known-limitations.md` and its reference in
   `docs/interface/api-and-ui.md` to drop the now-routed residual risk; refresh stamps.
 - Remove the completed item from `docs/plans/TODO.md` **in the same commit** that finishes the
@@ -239,8 +257,8 @@ coverage` all green; `docs/plans/TODO.md` no longer lists the item; stamps refre
 1. **Slice 0** (dispatcher table) — prerequisite refactor, no new surface.
 2. **Slice 1** (progress protocol) — prerequisite for all four writer jobs.
 3. **Slice 2 → 5** (writer jobs) — small-to-large; each depends only on Slices 0+1.
-4. **Slice 6** (channel-mode protocol) — prerequisite for Slice 7.
-5. **Slice 7** (stream + WS emotion) — depends on Slice 6.
+4. **Slice 6** (per-request `channel_mode` knob) — prerequisite for Slice 7.
+5. **Slice 7** (stream + WS emotion bridge) — depends on Slice 6.
 6. **Slice 8** (docs/TODO/plan retirement) — last.
 
 ## Explicit non-goals

@@ -15,8 +15,8 @@ security sections are recorded in `docs/operations/known-limitations.md` and
       `/v1/data-sources/{source_id}/enroll`, plus `/v1/stream` and the WS emotion branch.
       `/v1/enrollment` (0.116.16), `/v1/process/enroll` (0.117.4) and
       `/v1/enrollment/gsm-analyze` (0.117.6) are done. The writer jobs need progress hand-back;
-      the streaming surfaces need a channel-mode protocol extension. Slice-by-slice plan:
-      `docs/plans/executor-routing.md`.
+      the streaming surfaces route through the child via a per-request `channel_mode` knob.
+      Slice-by-slice plan: `docs/plans/executor-routing.md`.
 
 ## Matching quality — needs a labelled validation set
 
