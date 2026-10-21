@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.126.7] - 2026-10-21
+
+- fix: Restore database-source profile import and green the failing gates. Data-source enrollment regressed in the executor-routing migration: op_enroll_data_source parsed the database source's SQLite file as a batch-enrollment CSV, so profile import failed with a UTF-8 decode error surfaced as a 422. The child-side op now copies profiles read-only from the source database again (model-key match, dimension check, upsert + index rebuild), covered by a new unit test that fails on the pre-fix code. Also fixes the environment-sensitive fireredvad missing-package test, the missing progress_cb keyword on the InferenceExecutor ABC, the mypy dict-item/assignment errors and the ruff F401/F841 leftovers in the executor-routing slices.
+
 ## [0.126.6] - 2026-10-21
 
 - docs: Correct the stale job-model, executor and engine facts from the docs audit. Job slots, executor isolation, VAD backends, STT model key, metrics and thresholds now match the code; stamps refreshed and coverage artifacts regenerated.

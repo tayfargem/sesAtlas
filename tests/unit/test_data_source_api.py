@@ -264,3 +264,47 @@ def test_enroll_from_flat_source_honors_saved_record_filters(demo_config, tmp_pa
     assert result["status"] == "COMPLETED"
     assert result["items"][0]["fileCount"] == 1
     assert any("short.wav" in warning for warning in result["items"][0]["warnings"])
+
+
+def test_enroll_from_database_source_imports_profiles(demo_config, tmp_path, tone_factory):
+    clip = tone_factory("database-source.wav", 220.0, duration=1.0)
+
+    source_config = updated(
+        demo_config,
+        paths={"database": tmp_path / "source.db", "index": tmp_path / "source.faiss"},
+    )
+    with make_client(source_config) as source_client:
+        enrolled = source_client.post(
+            "/v1/enrollment",
+            data={"speaker_id": "DB_001", "display_name": "Veritabanı Kaydı"},
+            files=[("audio_files", (clip.name, clip.read_bytes(), "audio/wav"))],
+        )
+        assert enrolled.status_code == 200, enrolled.text
+
+    active_config = updated(
+        demo_config,
+        paths={"database": tmp_path / "active.db", "index": tmp_path / "active.faiss"},
+    )
+    with make_client(active_config) as client:
+        added = client.post(
+            "/v1/data-sources",
+            json={
+                "name": "Kaynak DB",
+                "path": str(source_config.paths.database),
+                "sourceType": "database",
+            },
+        )
+        assert added.status_code == 200, added.text
+        source_id = added.json()["source"]["id"]
+
+        inventory = client.get(f"/v1/data-sources/{source_id}/inventory").json()
+        assert [item["speakerId"] for item in inventory["items"]] == ["DB_001"]
+
+        imported = client.post(f"/v1/data-sources/{source_id}/enroll", json={"selection": "all"})
+        assert imported.status_code == 200, imported.text
+        assert imported.json()["status"] == "COMPLETED"
+        assert imported.json()["items"] == [{"speakerId": "DB_001", "status": "ENROLLED"}]
+
+        speakers = client.get("/v1/speakers").json()["speakers"]
+        assert [item["externalId"] for item in speakers] == ["DB_001"]
+        assert speakers[0]["models"][0]["profileCount"] == 1

@@ -28,7 +28,6 @@ from sa_app.api.job_configs import (
 )
 from sa_app.api.jobs import JobHandle, JobManager
 from sa_app.api.runtime import current_services, execute_request
-from sa_app.api.serializers import serialize
 from sa_app.api.workflows import (
     _checkpoint_advance,
     _checkpoint_update,
@@ -258,7 +257,6 @@ async def _run_batch_enrollment(
 
         if source_type == "directory":
             entries = entries_from_directory(root, fixed_channel_index)
-            source = "directory-upload"
         else:
             if manifest_file is None:
                 raise EnrollmentValidationError(
@@ -297,7 +295,6 @@ async def _run_batch_enrollment(
                 raise EnrollmentValidationError(
                     "Manifest audio paths must stay within the selected upload directory"
                 )
-            source = manifest_file.filename or "manifest-upload"
 
         handle.update(done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll")
         result = await run_in_threadpool(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import tempfile
 from dataclasses import asdict
 from pathlib import Path
@@ -160,7 +161,6 @@ def op_enroll_data_source(
         enroll_batch,
         enroll_owner_batch,
         entries_from_directory,
-        entries_from_manifest,
         gsm_inventory,
         register_gsm_recordings_split,
     )
@@ -307,31 +307,52 @@ def op_enroll_data_source(
         return serialize(result)
 
     if source["sourceType"] == "database":
-        entries = [
-            item
-            for item in entries_from_manifest(
-                Path(source["path"]),
-                payload.get("fixedChannelIndex"),
-            )
-        ]
-        # apply selection filter
         available = [str(i["speakerId"]) for i in registry.inventory(source_id)]
         selected = set(selected_speaker_ids(payload, available))
-        entries = [e for e in entries if e.speaker_id in selected]
-        if not entries:
-            raise ValueError("No selected speaker has audio files in this source")
-        result = enroll_batch(
-            enrollment,
-            entries,
-            source["path"],
-            progress_cb=_checkpoint,
-            recorder=recorder,
-            source_context=source_context,
-            run_settings=run_settings,
-            source_kind="data_source",
-            max_workers=config.api.intra_job_workers,
+        connection = sqlite3.connect(
+            f"file:{Path(source['path']).resolve()}?mode=ro", uri=True, timeout=5.0
         )
-        return serialize(result)
+        connection.row_factory = sqlite3.Row
+        imported: list[dict[str, Any]] = []
+        total = len(selected)
+        try:
+            for done, speaker_id in enumerate(sorted(selected), start=1):
+                row = connection.execute(
+                    """SELECT s.external_id, s.display_name, p.embedding, p.dimension,
+                              p.reference_count
+                       FROM speakers s JOIN speaker_profiles p ON p.speaker_id=s.id
+                       WHERE s.external_id=? AND s.active=1 AND p.model_key=?""",
+                    (speaker_id, runtime.embedder.model_key),
+                ).fetchone()
+                if row is None:
+                    imported.append({"speakerId": speaker_id, "status": "INCOMPATIBLE_MODEL"})
+                else:
+                    embedding = np.frombuffer(row["embedding"], dtype="<f4").copy()
+                    if embedding.size != int(row["dimension"]):
+                        imported.append({"speakerId": speaker_id, "status": "INVALID_VECTOR"})
+                    else:
+                        runtime.repository.upsert_profile(
+                            speaker_id,
+                            row["display_name"],
+                            runtime.embedder.model_key,
+                            embedding,
+                            int(row["reference_count"]),
+                            [],
+                        )
+                        imported.append({"speakerId": speaker_id, "status": "ENROLLED"})
+                if progress_cb:
+                    progress_cb(done, total, speaker_id, "")
+        finally:
+            connection.close()
+        enrollment.rebuild_search_index()
+        enrolled = sum(item["status"] == "ENROLLED" for item in imported)
+        return {
+            "status": "COMPLETED" if enrolled == len(imported) else "PARTIAL",
+            "totalSpeakers": len(imported),
+            "enrolledCount": enrolled,
+            "failedCount": len(imported) - enrolled,
+            "items": imported,
+        }
 
     raise ValueError("Enrollment is not supported for this source type")
 
@@ -380,7 +401,7 @@ def op_gsm_enroll(
 
     if directory is None:
         directory = str((payload or {}).get("directory", ""))
-    directory = ensure_allowed_data_path(directory, runtime.config.api.allowed_data_roots)
+    directory = str(ensure_allowed_data_path(directory, runtime.config.api.allowed_data_roots))
 
     enrollment_config = runtime.config.enrollment
     split = bool((payload or {}).get("split", False))
@@ -440,7 +461,6 @@ def op_enroll_batch(
 ) -> dict[str, Any]:
     from pathlib import Path
 
-    from sa_app.api.helpers import ensure_allowed_data_path
     from sa_app.api.serializers import serialize
     from sa_app.api.workflows import (
         _intra_job_workers,

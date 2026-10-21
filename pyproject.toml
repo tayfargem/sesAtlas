@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sesatlas-poc"
-version = "0.126.6"
+version = "0.126.7"
 description = "SesAtlas speaker recognition and voice analysis platform"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"

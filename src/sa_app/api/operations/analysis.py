@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -69,9 +70,7 @@ def op_process(
         pipeline.preprocessor = AudioPreprocessor(stream_audio_config)
     if hasattr(pipeline, "process_with_tracks"):
         result, tracks = pipeline.process_with_tracks(path, metric)
-        compute_emotion = (
-            include_emotion is not False and runtime.emotion is not None
-        )
+        compute_emotion = include_emotion is not False and runtime.emotion is not None
         emotion = (
             runtime.emotion.analyze_audio(
                 path,
@@ -140,7 +139,7 @@ def op_embed(
     return payload
 
 
-OPERATIONS = {
+OPERATIONS: dict[str, Callable[..., dict[str, Any]]] = {
     "identify_metrics": op_identify_metrics,
     "identify": op_identify,
     "verify": op_verify,

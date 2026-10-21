@@ -106,7 +106,12 @@ class InferenceExecutor(ABC):
 
     @abstractmethod
     def run(
-        self, request: InferenceRequest, *, config: ApplicationConfig, handle: Any = None
+        self,
+        request: InferenceRequest,
+        *,
+        config: ApplicationConfig,
+        handle: Any = None,
+        progress_cb: Any = None,
     ) -> dict[str, Any]: ...
 
 

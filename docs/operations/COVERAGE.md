@@ -1,7 +1,7 @@
 # Test Coverage Report
 
-Generated: 2026-10-21 10:09 (local) — line coverage, worst first within each group.
-Branch-aware total: 84.8%.
+Generated: 2026-10-21 10:36 (local) — line coverage, worst first within each group.
+Branch-aware total: 84.7%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
 
@@ -9,10 +9,10 @@ Overall line coverage per package:
 
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| sa_app | 6886 | 8109 | 84.9% |
+| sa_app | 6892 | 8121 | 84.9% |
 | sa_emotion | 284 | 330 | 86.1% |
 | sa_speaker | 3523 | 3904 | 90.2% |
-| sa_core | 1055 | 1146 | 92.1% |
+| sa_core | 1057 | 1146 | 92.2% |
 | sa_stt | 192 | 208 | 92.3% |
 | sa_tts | 164 | 167 | 98.2% |
 
@@ -44,22 +44,22 @@ Overall line coverage per package:
 | benchmark/runner.py | 154 | 160 | 96.2% |
 | benchmark/__init__.py | 3 | 3 | 100.0% |
 
-### api/operations — 82.1%
+### api/operations — 82.0%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| api/operations/enrollment.py | 157 | 207 | 75.8% |
+| api/operations/enrollment.py | 175 | 221 | 79.2% |
 | api/operations/synthesis.py | 8 | 10 | 80.0% |
+| api/operations/analysis.py | 53 | 60 | 88.3% |
 | api/operations/__init__.py | 15 | 15 | 100.0% |
-| api/operations/analysis.py | 59 | 59 | 100.0% |
 
-### api/routers — 82.6%
+### api/routers — 82.4%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | api/routers/ui.py | 1502 | 1886 | 79.6% |
 | api/routers/analysis.py | 289 | 358 | 80.7% |
-| api/routers/enrollment.py | 192 | 228 | 84.2% |
+| api/routers/enrollment.py | 186 | 225 | 82.7% |
 | api/routers/sources.py | 164 | 184 | 89.1% |
 | api/routers/speakers.py | 212 | 236 | 89.8% |
 | api/routers/system.py | 142 | 157 | 90.4% |
@@ -220,16 +220,16 @@ Overall line coverage per package:
 | persistence/speaker_repository.py | 338 | 349 | 96.8% |
 | persistence/__init__.py | 2 | 2 | 100.0% |
 
-## sa_core — 92.1%
+## sa_core — 92.2%
 
-### vad — 85.3%
+### vad — 86.0%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | vad/silero_vad.py | 60 | 88 | 68.2% |
 | vad/base.py | 8 | 10 | 80.0% |
-| vad/firered_vad.py | 63 | 70 | 90.0% |
 | vad/__init__.py | 19 | 21 | 90.5% |
+| vad/firered_vad.py | 65 | 70 | 92.9% |
 | vad/ten_vad.py | 91 | 96 | 94.8% |
 | vad/placeholders.py | 15 | 15 | 100.0% |
 

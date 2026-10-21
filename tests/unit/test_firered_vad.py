@@ -118,7 +118,9 @@ def test_missing_snapshot_raises_actionable_error(monkeypatch, tmp_path):
 
 
 def test_missing_package_raises_actionable_error(model_dir, monkeypatch):
-    monkeypatch.delitem(sys.modules, "fireredvad", raising=False)
+    # ``None`` in sys.modules makes ``import fireredvad`` raise ImportError even
+    # when the package is installed, so the test is deterministic either way.
+    monkeypatch.setitem(sys.modules, "fireredvad", None)
     detector = FireRedVoiceActivityDetector(VadConfig(model_dir=model_dir))
     with pytest.raises(ModelUnavailableError, match="firered"):
         detector._create_model(0.5)
