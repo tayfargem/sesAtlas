@@ -129,3 +129,25 @@ the first poll proves nothing about the fallback *staying* up: the pre-existing 
 millisecond job. Degradation paths need a workload that spans several degradation cycles — the regression test slows the enrollment so the card must be re-rendered by poll after poll to ever reach
 `completed`.
 
+
+## Executor routing: progress hand-back and per-request channel mode
+
+The multi-file enrollment writer jobs and the `/v1/stream` emotion branch were the last native-inference
+surfaces running in the API process. Routing them through the executor required two protocol additions:
+
+- **Progress hand-back.** The child writes `{"__progress__": true, "done": n, "total": m, "current": "...",
+  "phase": "..."}` lines to stdout; the parent's `_drain_stdout` detects the `__progress__` preamble
+  and calls `handle.update(...)` instead of enqueuing the line. A `handle` is threaded through
+  `execute_request` → `executor.run` → `_warm_run` → `pool.acquire` so a saturated pool flips the
+  job to `queued` (not `running`) until a worker is acquired. Inline and subprocess modes stay
+  identical because `run_operation` is shared by both.
+- **Per-request `channel_mode`.** `InferenceRequest` carries an optional `channel_mode`; the
+  envelope passes it as `channelMode`, and `op_process` / `op_emotion` apply it by building the
+  split-channels pipeline variant inside the child (`config.audio.model_copy(...)`). A plain (unset)
+  value leaves existing one-shot operations byte-identical. The `/v1/stream` `process` command and
+  each emotion window become ordinary one-shot `run()` calls with `channelMode=split_channels`; the
+  WS lifecycle, backpressure, generation guards and auth stay in the API process.
+- **Non-goals (preserved).** Upload/manifest materialization, inventory walking, WS auth/rate-limit
+  policy and temp-file cleanup stay in the API process; only native inference moves to the child.
+  `InlineExecutor` and `SubprocessExecutor` stay byte-identical by construction. All slices shipped
+  in 0.121.1–0.126.0.

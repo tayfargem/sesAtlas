@@ -12,8 +12,8 @@ recorded in `docs/operations/known-limitations.md` and `docs/architecture/config
       `/v1/enrollment/gsm-enroll`, `/v1/enrollment/gsm-analyze`,
       `/v1/data-sources/{source_id}/enroll`, `/v1/process/enroll` and the `WS /v1/stream`
       emotion branch all run VAD + embedding in the child. Native crash isolation now covers
-      every inference route.
-      Slice-by-slice plan: `docs/plans/executor-routing.md`.
+      every inference route. Plan retired; its design decisions live in
+      `docs/operations/lessons-learned.md` and `docs/architecture/architecture.md`.
 
 ## Matching quality — needs a labelled validation set
 
