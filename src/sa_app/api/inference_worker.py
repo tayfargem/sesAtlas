@@ -64,183 +64,17 @@ from .serializers import (
 )
 
 
-def run_operation(
-    operation: str,
-    runtime: ApplicationServices,
-    path: str | Path | None = None,
-    *,
-    metric: str | None = None,
-    speaker_id: str | None = None,
-    filename: str | None = None,
-    include_embedding: bool = False,
-    text: str | None = None,
-    paths: list[str] | tuple[str, ...] | None = None,
-    display_name: str | None = None,
-    mode: str | None = None,
-    speaker_label: str | None = None,
-    directory: str | None = None,
-    csv_output: str | None = None,
-) -> dict[str, Any]:
+def run_operation(*args, **kwargs):
     """Run one analysis operation and return a JSON-safe response payload.
 
-    Shared by the inline executor (in-process) and the subprocess worker so both
-    modes produce byte-for-byte identical payloads.
+    Thin wrapper around the per-family dispatch table in
+    ``sa_app.api.operations``. Shared by the inline executor (in-process) and
+    the subprocess worker so both modes produce byte-for-byte identical
+    payloads.
     """
-    if isinstance(path, str):
-        path = Path(path)
-    if operation == "synthesize":
-        if runtime.synthesis is None:
-            raise ModelUnavailableError("Speech synthesis is disabled")
-        speech_result, speech_artifacts = runtime.synthesis.synthesize(text or "")
-        return synthesis_payload(speech_result, speech_artifacts)
-    if operation == "enroll":
-        enroll_paths = [Path(item) for item in (paths or [])]
-        generated = False
-        effective_display: str | None
-        if mode == "newPerson":
-            label = (display_name or speaker_id or "").strip()
-            if not label:
-                raise ValueError("A display name or speaker id is required in newPerson mode")
-            external_id = generate_unique_speaker_id(label, runtime.repository.has_speaker)
-            effective_display = label
-            generated = True
-        else:
-            external_id = speaker_id or ""
-            effective_display = display_name
-        enroll_result = runtime.enrollment.enroll(external_id, enroll_paths, effective_display)
-        result_payload = (
-            serialize({**asdict(enroll_result), "generatedId": True})
-            if generated
-            else serialize(enroll_result)
-        )
-        return result_payload
-    if operation == "gsm_analyze":
-        if directory is None:
-            raise ValueError("directory is required")
-        enrollment_config = runtime.config.enrollment
-        if enrollment_config.gsm_use_channel_sides:
-            report = analyze_gsm_folder(
-                directory,
-                preprocessor=runtime.enrollment.preprocessor,
-                vad=runtime.enrollment.vad,
-                max_correlation=enrollment_config.gsm_max_correlation,
-                min_energy=enrollment_config.gsm_min_channel_energy,
-            )
-        else:
-            report = analyze_named_gsm_folder(directory)
-        if csv_output:
-            csv_path = write_gsm_csv_report(report, csv_output)
-        else:
-            default_csv = Path(runtime.config.paths.reports) / (
-                f"gsm-analysis-{datetime.now(UTC):%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}.csv"
-            )
-            default_csv.parent.mkdir(parents=True, exist_ok=True)
-            csv_path = write_gsm_csv_report(report, default_csv)
-        return serialize({"csv_output": str(csv_path), **serialize_gsm_report(report)})
-    if operation == "enroll_detected":
-        if path is None:
-            raise ValueError("An audio path is required")
-        label = speaker_label or ""
-        try:
-            extracted = runtime.pipeline.detected_speaker_clips(path, label)
-        except KeyError as exc:
-            raise EnrollmentValidationError(
-                f"No speaker labelled '{label}' was found in the analysis. "
-                "Re-run the analysis if the result is stale."
-            ) from exc
-        clips = extracted["clips"]
-        if not clips:
-            raise EnrollmentValidationError("The selected speaker has no audio segments")
-        sample_rate = extracted["sample_rate"]
-        disp = (display_name or "").strip() or None
-        generated = False
-        sid = ""
-        with tempfile.TemporaryDirectory(prefix="sesatlas-enroll-") as temporary:
-            clip_paths = [Path(temporary) / "speaker.wav"]
-            sf.write(
-                clip_paths[0],
-                np.concatenate([np.asarray(samples, dtype=np.float32) for samples in clips]),
-                sample_rate,
-            )
-            if mode == "existing":
-                sid = speaker_id or ""
-                if not sid:
-                    raise ValueError("speakerId is required in existing mode")
-                enroll_result = runtime.enrollment.enroll(
-                    sid, clip_paths, disp, apply_hard_filter=False
-                )
-            else:
-                gen_label = disp or label
-                sid = generate_unique_speaker_id(gen_label, runtime.repository.has_speaker)
-                enroll_result = runtime.enrollment.enroll(
-                    sid, clip_paths, gen_label, apply_hard_filter=False
-                )
-                generated = True
-        response = serialize(asdict(enroll_result))
-        response["generatedId"] = generated
-        response["clipCount"] = len(clips)
-        return response
-    if path is None:
-        raise ValueError(f"Operation {operation} requires an audio path")
-    if operation == "identify_metrics":
-        results = runtime.pipeline.identify_metrics(path, ["hybrid", "cosine", "l2", "hamming"])
-        return {"results": serialize(results)}
-    if operation == "identify":
-        result = runtime.pipeline.process(path, metric)
-        if len(result.speakers) != 1:
-            raise InvalidAudioError(
-                "Identify expects one speaker stream; use /v1/process for multi-speaker audio"
-            )
-        return serialize(result.speakers[0])
-    if operation == "verify":
-        if not speaker_id:
-            raise ValueError("speakerId is required for verification")
-        return serialize(runtime.pipeline.verify(path, speaker_id, metric))
-    if operation == "process":
-        if hasattr(runtime.pipeline, "process_with_tracks"):
-            result, tracks = runtime.pipeline.process_with_tracks(path, metric)
-            emotion = (
-                runtime.emotion.analyze_audio(
-                    path, precomputed_tracks=tracks, sample_rate=result.sample_rate
-                )
-                if runtime.emotion
-                else None
-            )
-        else:
-            result = runtime.pipeline.process(path, metric)
-            emotion = runtime.emotion.analyze_audio(path) if runtime.emotion else None
-        # Uploads arrive as server-side temp files; report the client's
-        # original filename instead of the temp name in the payload.
-        if filename:
-            result = replace(result, file=Path(filename).name)
-            if emotion is not None:
-                emotion = replace(emotion, file=Path(filename).name)
-        return processing_payload(result, emotion)
-    if operation == "diarize":
-        return {"segments": serialize(runtime.pipeline.diarize(path))}
-    if operation == "emotion":
-        if runtime.emotion is None:
-            raise ModelUnavailableError("Emotion analysis is disabled")
-        emotion_result = runtime.emotion.analyze_audio(path)
-        if filename:
-            emotion_result = replace(emotion_result, file=Path(filename).name)
-        return serialize(emotion_result)
-    if operation == "transcribe":
-        if runtime.transcription is None:
-            raise ModelUnavailableError("Speech-to-text is disabled")
-        stt_result, artifacts = runtime.transcription.transcribe(path, filename or "audio")
-        return transcription_payload(stt_result, artifacts)
-    if operation == "embed":
-        vector = runtime.pipeline.embed_file(path)
-        payload: dict[str, Any] = {
-            "embeddingModel": runtime.embedder.model_key,
-            "dimension": int(vector.size),
-            "normalized": True,
-        }
-        if include_embedding:
-            payload["embedding"] = vector.tolist()
-        return payload
-    raise ValueError(f"Unsupported operation: {operation}")
+    from sa_app.api.operations import run_operation as _run_operation
+
+    return _run_operation(*args, **kwargs)
 
 
 def _json_default(value: Any) -> Any:
@@ -288,10 +122,22 @@ def _error_envelope(exc: Exception) -> dict[str, Any]:
     }
 
 
-def _serve_one(runtime: ApplicationServices, line: str) -> dict[str, Any]:
+def _serve_one(runtime: ApplicationServices, line: str, protocol: TextIO | None = None) -> dict[str, Any]:
     try:
         envelope = json.loads(line)
         request_id_context.set(str(envelope.get("requestId") or ""))
+        progress_cb = None
+        if protocol is not None:
+            def _emit_progress(done: int, total: int, current: str, phase: str) -> None:
+                _write_line(protocol, {
+                    "__progress__": True,
+                    "done": done,
+                    "total": total,
+                    "current": current,
+                    "phase": phase,
+                })
+
+            progress_cb = _emit_progress
         payload = run_operation(
             envelope["operation"],
             runtime,
@@ -307,6 +153,7 @@ def _serve_one(runtime: ApplicationServices, line: str) -> dict[str, Any]:
             speaker_label=envelope.get("speakerLabel"),
             directory=envelope.get("directory"),
             csv_output=envelope.get("csvOutput"),
+            progress_cb=progress_cb,
         )
         return {"ok": True, "payload": payload}
     except Exception as exc:  # noqa: BLE001 - the parent maps every failure mode
@@ -336,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
         for line in sys.stdin:
             stripped = line.strip()
             if stripped:
-                _write_line(protocol, _serve_one(runtime, stripped))
+                _write_line(protocol, _serve_one(runtime, stripped, protocol))
     finally:
         runtime.close()
     return 0

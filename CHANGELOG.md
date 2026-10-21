@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.121.1] - 2026-10-21
+
+- maint: Refactor run_operation into a per-family dispatch table (Slice 0). Extracted the if-chain body of run_operation into sa_app/api/operations/{analysis,enrollment,synthesis}.py, keyed by operation name in a dict. run_operation is now a thin lookup. No behaviour change; all 30 inference dispatch tests pass unchanged.
+
 ## [0.121.0] - 2026-10-20
 
 - feat: Add TEN VAD as a real, selectable `vad.provider`. Wire a `ten-vad`-backed `TenVadVoiceActivityDetector` behind the existing VAD interface and factory, with the model bundled in the wheel (no download), 16 kHz-only, honouring the shared robustness retry ladder and segment hysteresis; add the `ten` extra, config/factory wiring, deterministic unit tests, and the provider documentation in the VAD comparison.

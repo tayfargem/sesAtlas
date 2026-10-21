@@ -214,6 +214,7 @@ class _WarmWorker:
         # Set by kill()/shutdown(): a retired worker is never handed out
         # again, even before the reader thread has observed the EOF.
         self._retired = False
+        self._progress_cb = None
         self.last_used = time.monotonic()
         self._reader = threading.Thread(target=self._drain_stdout, daemon=True)
         self._reader.start()
@@ -241,6 +242,15 @@ class _WarmWorker:
         try:
             assert self._proc.stdout is not None
             for line in self._proc.stdout:
+                try:
+                    obj = json.loads(line)
+                    if isinstance(obj, dict) and obj.get("__progress__"):
+                        cb = self._progress_cb
+                        if cb is not None:
+                            cb(obj)
+                        continue
+                except (json.JSONDecodeError, ValueError, TypeError):
+                    pass
                 self._responses.put(line)
         finally:
             self._dead = True
@@ -463,6 +473,7 @@ def _warm_run(
     idle_seconds: float,
     max_workers: int,
     handle: Any = None,
+    progress_cb: Any = None,
 ) -> dict[str, Any]:
     """Serve one request through the process-wide warm-child pool, recycling
     workers when the command, the config, or the idle budget demands it."""
@@ -483,9 +494,11 @@ def _warm_run(
             f"Inference worker kept dying before serving {request.operation} "
             f"({request.path}); request_id={request_id_context.get()}"
         )
+    worker._progress_cb = progress_cb
     try:
         return worker.run(request, timeout_seconds=timeout_seconds)
     finally:
+        worker._progress_cb = None
         pool.release(worker)
 
 
@@ -520,7 +533,12 @@ class SubprocessExecutor(InferenceExecutor):
         self._worker_command = list(worker_command)
 
     def run(
-        self, request: InferenceRequest, *, config: ApplicationConfig, handle: Any = None
+        self,
+        request: InferenceRequest,
+        *,
+        config: ApplicationConfig,
+        handle: Any = None,
+        progress_cb: Any = None,
     ) -> dict[str, Any]:
         return _warm_run(
             request,
@@ -530,6 +548,7 @@ class SubprocessExecutor(InferenceExecutor):
             idle_seconds=self.idle_seconds,
             max_workers=self.max_workers,
             handle=handle,
+            progress_cb=progress_cb,
         )
 
     def _child_env(self, config: ApplicationConfig) -> dict[str, str]:
@@ -543,7 +562,12 @@ class InlineExecutor(InferenceExecutor):
         self._services = services
 
     def run(
-        self, request: InferenceRequest, *, config: ApplicationConfig, handle: Any = None
+        self,
+        request: InferenceRequest,
+        *,
+        config: ApplicationConfig,
+        handle: Any = None,
+        progress_cb: Any = None,
     ) -> dict[str, Any]:
         runtime = self._services()
         return run_operation(
@@ -561,6 +585,7 @@ class InlineExecutor(InferenceExecutor):
             speaker_label=request.speaker_label,
             directory=request.directory,
             csv_output=request.csv_output,
+            progress_cb=progress_cb,
         )
 
 

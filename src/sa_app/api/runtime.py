@@ -50,11 +50,11 @@ def current_services(state: ServiceState) -> ApplicationServices:
 
 
 def execute_request(
-    state: ServiceState, request: InferenceRequest, handle: Any = None
+    state: ServiceState, request: InferenceRequest, handle: Any = None, progress_cb: Any = None
 ) -> dict[str, Any]:
     """Run one analysis request through the configured (isolated) executor."""
     executor = create_inference_executor(state.config, services=partial(current_services, state))
-    return executor.run(request, config=state.config, handle=handle)
+    return executor.run(request, config=state.config, handle=handle, progress_cb=progress_cb)
 
 
 def run_inference(
