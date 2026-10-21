@@ -143,6 +143,7 @@ def _serve_one(
             mapping_name=envelope.get("mappingName"),
             fixed_channel_index=envelope.get("fixedChannelIndex"),
             channel_mode=envelope.get("channelMode"),
+            include_emotion=envelope.get("includeEmotion"),
             progress_cb=progress_cb,
         )
         return {"ok": True, "payload": payload}

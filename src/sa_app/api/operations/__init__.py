@@ -44,6 +44,7 @@ def run_operation(
     mapping_name: str | None = None,
     fixed_channel_index: int | None = None,
     channel_mode: str | None = None,
+    include_emotion: bool | None = None,
     progress_cb: Any = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
@@ -79,6 +80,7 @@ def run_operation(
         mapping_name=mapping_name,
         fixed_channel_index=fixed_channel_index,
         channel_mode=channel_mode,
+        include_emotion=include_emotion,
         progress_cb=progress_cb,
         **kwargs,
     )

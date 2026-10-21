@@ -53,6 +53,7 @@ def op_process(
     metric: str | None = None,
     filename: str | None = None,
     channel_mode: str | None = None,
+    include_emotion: bool | None = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
     pipeline = runtime.pipeline
@@ -68,6 +69,9 @@ def op_process(
         pipeline.preprocessor = AudioPreprocessor(stream_audio_config)
     if hasattr(pipeline, "process_with_tracks"):
         result, tracks = pipeline.process_with_tracks(path, metric)
+        compute_emotion = (
+            include_emotion is not False and runtime.emotion is not None
+        )
         emotion = (
             runtime.emotion.analyze_audio(
                 path,
@@ -75,14 +79,15 @@ def op_process(
                 sample_rate=result.sample_rate,
                 channel_mode=channel_mode or "auto",
             )
-            if runtime.emotion
+            if compute_emotion
             else None
         )
     else:
         result = pipeline.process(path, metric)
+        compute_emotion = include_emotion is not False and runtime.emotion is not None
         emotion = (
             runtime.emotion.analyze_audio(path, channel_mode=channel_mode or "auto")
-            if runtime.emotion
+            if compute_emotion
             else None
         )
     if filename:

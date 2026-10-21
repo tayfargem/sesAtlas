@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.126.2] - 2026-10-21
+
+- fix: Gate emotion computation in op_process on include_emotion. op_process now accepts include_emotion (default None = auto, i.e. compute when runtime.emotion is available). When include_emotion is False the child skips emotion analysis, so the /v1/stream process command can request process-only work without a redundant emotion pass. Existing callers (run_analysis_batch, etc.) are unaffected because the default preserves the previous behaviour.
+
 ## [0.126.1] - 2026-10-21
 
 - docs: Record executor-routing delivery in architecture, known-limitations and plan docs. architecture.md now states all enrollment routes and the WS /v1/stream emotion branch are routed through the child. known-limitations.md drops the residual-risk note. executor-routing.md status updated to delivered (0.121.1-0.126.0). README.md and TODO.md updated. Native crash isolation now covers every inference route.
