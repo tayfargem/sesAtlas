@@ -152,11 +152,10 @@ A segfault or CUDA abort can only kill the child process; the API worker stays u
 `ServiceState` service tree instead of `create_services`; the two modes share the same `run_operation` dispatch, so responses are identical.
 
 Single-file enrollment is now isolated like analysis: `/v1/enrollment` (0.116.16), `/v1/process/enroll` (0.117.4) and `/v1/enrollment/gsm-analyze` (0.117.6) run the whole operation — VAD, embedding
-and (for process-enroll) the analysis re-run — in the child. The remaining faces of enrollment are the progress-reporting writer jobs (`/v1/enrollment/batch`, `/v1/enrollment/recording`,
-`/v1/enrollment/gsm-enroll`, `/v1/data-sources/{source_id}/enroll`) plus the live `WS /v1/stream` emotion branch; they still run VAD + embedding in the API process because they are multi-file jobs
-that must hand progress back, or a streaming channel, whose shapes do not fit the one-shot `run_operation` dispatch yet, so a native crash on these routes takes the API worker down rather than a
-replaceable child. The residual risk and its mitigations are stated in [../interface/api-and-ui.md](../interface/api-and-ui.md); routing them through the executor is tracked in `docs/plans/TODO.md`.
-Diarization is the only stage that runs on the whole file without bounds, so it is capped with `diarization.max_stream_seconds` (see `docs/engines/diarization.md`).
+and (for process-enroll) the analysis re-run — in the child. The multi-file writer jobs (`/v1/enrollment/batch`, `/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll`, `/v1/data-sources/{source_id}/enroll`) are now also routed through the executor (0.122.0–0.124.0): the upload and manifest
+materialisation stay in the API process (bounded, not native inference) while VAD + embedding run in the child, with per-file progress hand-back over the newline-JSON protocol. The live `WS /v1/stream`
+emotion branch is routed through the executor as well (0.126.0): each `process` command and each emotion window becomes an ordinary one-shot `run()` with `channelMode=split_channels`, so a mid-stream
+child crash or timeout surfaces as the existing WS `{"type": "error", ...}` / close path instead of killing the API worker. Every native-inference route now survives a child failure.
 
 ## Resource budget (threads)
 

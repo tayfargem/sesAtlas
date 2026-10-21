@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.126.1] - 2026-10-21
+
+- docs: Record executor-routing delivery in architecture, known-limitations and plan docs. architecture.md now states all enrollment routes and the WS /v1/stream emotion branch are routed through the child. known-limitations.md drops the residual-risk note. executor-routing.md status updated to delivered (0.121.1-0.126.0). README.md and TODO.md updated. Native crash isolation now covers every inference route.
+
 ## [0.126.0] - 2026-10-21
 
 - feat: Route the /v1/stream process command through the inference executor (Slice 7). The process command now writes the accumulated PCM to a temp wav and runs the process operation in the child with channel_mode=split_channels (the child builds the split-channels pipeline variant). The emotion branch writes each window to a temp wav and runs the emotion operation in the child. Temp wavs are cleaned up in finally. WS lifecycle, backpressure, generation guards and auth stay in the API process. 74 tests pass.

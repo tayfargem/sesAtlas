@@ -1,8 +1,8 @@
 # Plan: Route the remaining enrollment and streaming surfaces through the inference executor
 
-> **Status: designed, not implemented.** This file records intent and reasoning only; nothing
-> here describes current behaviour. The live item is tracked in `docs/plans/TODO.md` under
-> **Maintenance**. It graduates into code across the slices below.
+> **Status: delivered in 0.121.1–0.126.0.** This file records the design and reasoning; the
+> shipped behaviour is documented in `docs/architecture/architecture.md` (inference
+> isolation), `docs/operations/known-limitations.md` and `docs/interface/api-and-ui.md`.
 
 ## Goal
 

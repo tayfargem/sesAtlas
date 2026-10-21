@@ -7,14 +7,12 @@ recorded in `docs/operations/known-limitations.md` and `docs/architecture/config
 
 ## Maintenance
 
-- [ ] Route the remaining enrollment surfaces through the inference executor (Option B,
-
-      whole operation in the child): the writer jobs `/v1/enrollment/batch`,
-      `/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll` and
-      `/v1/data-sources/{source_id}/enroll`, plus `/v1/stream` and the WS emotion branch.
-      `/v1/enrollment` (0.116.16), `/v1/process/enroll` (0.117.4) and
-      `/v1/enrollment/gsm-analyze` (0.117.6) are done. The writer jobs need progress hand-back;
-      the streaming surfaces route through the child via a per-request `channel_mode` knob.
+- [x] Route all enrollment and streaming surfaces through the inference executor (0.116.16–0.126.0):
+      `/v1/enrollment`, `/v1/enrollment/recording`, `/v1/enrollment/batch`,
+      `/v1/enrollment/gsm-enroll`, `/v1/enrollment/gsm-analyze`,
+      `/v1/data-sources/{source_id}/enroll`, `/v1/process/enroll` and the `WS /v1/stream`
+      emotion branch all run VAD + embedding in the child. Native crash isolation now covers
+      every inference route.
       Slice-by-slice plan: `docs/plans/executor-routing.md`.
 
 ## Matching quality — needs a labelled validation set

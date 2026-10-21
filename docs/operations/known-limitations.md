@@ -57,15 +57,14 @@ data-governance section was re-checked for the resolved decision backlog. The pe
   Heavy JSON API jobs still run as synchronous requests. Execution parallelism is bounded by
   the warm-child pool (`api.inference_workers`); native thread budgets are not divided per
   child, so a saturated pool can oversubscribe the CPU budget (documented tradeoff).
-- The enrollment *writer jobs* are not yet covered by the subprocess inference isolation:
-  `/v1/enrollment/batch`, `/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll`,
-  `/v1/data-sources/{source_id}/enroll`, the WebSocket emotion branch
-  and the live stream run VAD + embedding in the API process, so a native crash there
-  takes the worker down (the analysis endpoints and the single-file `/v1/enrollment`,
-  `/v1/process/enroll` and `/v1/enrollment/gsm-analyze` survive the same crash in a child). The
-  residual risk and mitigations are documented in
-  [../interface/api-and-ui.md](../interface/api-and-ui.md); routing these routes through
-  the executor is tracked in `docs/plans/TODO.md`.
+- All enrollment routes and the live stream are now covered by the subprocess inference
+  isolation: `/v1/enrollment`, `/v1/enrollment/recording`, `/v1/enrollment/batch`,
+  `/v1/enrollment/gsm-enroll`, `/v1/enrollment/gsm-analyze`,
+  `/v1/data-sources/{source_id}/enroll` and `/v1/process/enroll` run VAD + embedding in the
+  child, and the `WS /v1/stream` emotion branch routes each window through the child as an
+  ordinary one-shot `run()` with `channelMode=split_channels` (0.126.0). A mid-stream child
+  crash or timeout surfaces as the existing WS `{"type": "error", ...}` / close path instead
+  of killing the API worker. Native crash isolation now covers every inference route.
 - On Windows each logical inference worker shows up as **two** OS processes:
   `.venv\Scripts\python.exe` is a launcher shim that re-executes the base interpreter
   (`Python312\python.exe`) with an identical command line. Killing the shim also terminates
