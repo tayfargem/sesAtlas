@@ -96,6 +96,8 @@ class InferenceRequest:
     manifest_name: str | None = None
     mapping_name: str | None = None
     fixed_channel_index: int | None = None
+    # Streaming fields (used by the ``process`` and ``emotion`` operations).
+    channel_mode: str | None = None
 
 
 class InferenceExecutor(ABC):
@@ -297,6 +299,7 @@ class _WarmWorker:
                 "manifestName": request.manifest_name,
                 "mappingName": request.mapping_name,
                 "fixedChannelIndex": request.fixed_channel_index,
+                "channelMode": request.channel_mode,
             }
             try:
                 assert self._proc.stdin is not None
@@ -609,6 +612,7 @@ class InlineExecutor(InferenceExecutor):
             manifest_name=request.manifest_name,
             mapping_name=request.mapping_name,
             fixed_channel_index=request.fixed_channel_index,
+            channel_mode=request.channel_mode,
             progress_cb=progress_cb,
         )
 

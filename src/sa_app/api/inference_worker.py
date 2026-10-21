@@ -142,6 +142,7 @@ def _serve_one(
             manifest_name=envelope.get("manifestName"),
             mapping_name=envelope.get("mappingName"),
             fixed_channel_index=envelope.get("fixedChannelIndex"),
+            channel_mode=envelope.get("channelMode"),
             progress_cb=progress_cb,
         )
         return {"ok": True, "payload": payload}

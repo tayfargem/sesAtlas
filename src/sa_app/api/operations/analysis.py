@@ -52,20 +52,39 @@ def op_process(
     path: Any = None,
     metric: str | None = None,
     filename: str | None = None,
+    channel_mode: str | None = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
-    if hasattr(runtime.pipeline, "process_with_tracks"):
-        result, tracks = runtime.pipeline.process_with_tracks(path, metric)
+    pipeline = runtime.pipeline
+    if channel_mode == "split_channels":
+        from copy import copy
+
+        from sa_core.audio.preprocessor import AudioPreprocessor
+
+        stream_audio_config = pipeline.config.audio.model_copy(
+            update={"channel_mode": "split_channels", "prefer_channel_separation": True}
+        )
+        pipeline = copy(pipeline)
+        pipeline.preprocessor = AudioPreprocessor(stream_audio_config)
+    if hasattr(pipeline, "process_with_tracks"):
+        result, tracks = pipeline.process_with_tracks(path, metric)
         emotion = (
             runtime.emotion.analyze_audio(
-                path, precomputed_tracks=tracks, sample_rate=result.sample_rate
+                path,
+                precomputed_tracks=tracks,
+                sample_rate=result.sample_rate,
+                channel_mode=channel_mode or "auto",
             )
             if runtime.emotion
             else None
         )
     else:
-        result = runtime.pipeline.process(path, metric)
-        emotion = runtime.emotion.analyze_audio(path) if runtime.emotion else None
+        result = pipeline.process(path, metric)
+        emotion = (
+            runtime.emotion.analyze_audio(path, channel_mode=channel_mode or "auto")
+            if runtime.emotion
+            else None
+        )
     if filename:
         result = replace(result, file=Path(filename).name)
         if emotion is not None:
@@ -78,11 +97,16 @@ def op_diarize(runtime: Any, *, path: Any = None, **kwargs: Any) -> dict[str, An
 
 
 def op_emotion(
-    runtime: Any, *, path: Any = None, filename: str | None = None, **kwargs: Any
+    runtime: Any,
+    *,
+    path: Any = None,
+    filename: str | None = None,
+    channel_mode: str | None = None,
+    **kwargs: Any,
 ) -> dict[str, Any]:
     if runtime.emotion is None:
         raise ModelUnavailableError("Emotion analysis is disabled")
-    emotion_result = runtime.emotion.analyze_audio(path)
+    emotion_result = runtime.emotion.analyze_audio(path, channel_mode=channel_mode or "auto")
     if filename:
         emotion_result = replace(emotion_result, file=Path(filename).name)
     return serialize(emotion_result)

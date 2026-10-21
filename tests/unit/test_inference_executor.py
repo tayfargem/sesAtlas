@@ -475,7 +475,7 @@ def test_dispatch_transcribe_serializes_result_and_artifacts():
 
 def test_dispatch_emotion_enabled():
     emotion = SimpleNamespace(
-        analyze_audio=lambda path: EmotionSummary(
+        analyze_audio=lambda path, channel_mode=None: EmotionSummary(
             dominant_emotion="neutral",
             dominant_emotion_score=0.5,
             emotion_scores={},
@@ -489,7 +489,7 @@ def test_dispatch_emotion_enabled():
 
 def test_dispatch_process_includes_emotion_when_available():
     emotion = SimpleNamespace(
-        analyze_audio=lambda path: EmotionSummary(
+        analyze_audio=lambda path, channel_mode=None: EmotionSummary(
             dominant_emotion="happy",
             dominant_emotion_score=0.6,
             emotion_scores={"happy": 0.6},

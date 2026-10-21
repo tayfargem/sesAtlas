@@ -43,6 +43,7 @@ def run_operation(
     manifest_name: str | None = None,
     mapping_name: str | None = None,
     fixed_channel_index: int | None = None,
+    channel_mode: str | None = None,
     progress_cb: Any = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
@@ -77,6 +78,7 @@ def run_operation(
         manifest_name=manifest_name,
         mapping_name=mapping_name,
         fixed_channel_index=fixed_channel_index,
+        channel_mode=channel_mode,
         progress_cb=progress_cb,
         **kwargs,
     )

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.125.0] - 2026-10-21
+
+- feat: Add per-request channel_mode knob to the inference protocol (Slice 6). InferenceRequest gains a channel_mode field threaded through the envelope and the dispatch table. The process and emotion operations apply it by building the split-channels pipeline variant inside the child, mirroring the route's existing behaviour. A plain (unset) channel_mode leaves all existing one-shot operations byte-identical. 35 tests pass.
+
 ## [0.124.0] - 2026-10-21
 
 - feat: Route GSM enrollment through the inference executor (Slice 5). gsm_enroll_endpoint builds an InferenceRequest(operation='gsm_enroll') and calls execute_request; the child handles directory validation, GSM inventory, split/roles enrollment with progress reporting. state.apply runs after subprocess enrollment. 36 tests pass.
