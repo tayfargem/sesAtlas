@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.124.0] - 2026-10-21
+
+- feat: Route GSM enrollment through the inference executor (Slice 5). gsm_enroll_endpoint builds an InferenceRequest(operation='gsm_enroll') and calls execute_request; the child handles directory validation, GSM inventory, split/roles enrollment with progress reporting. state.apply runs after subprocess enrollment. 36 tests pass.
+
 ## [0.123.0] - 2026-10-21
 
 - feat: Route batch enrollment through the inference executor (Slice 4). enroll_batch_endpoint keeps upload staging and manifest materialization in the API process (bounded, not native inference) and hands the resolved upload root to a new enroll_batch operation in the child that enumerates entries and enrols each with the progress callback. state.apply runs after subprocess enrollment. 130 tests pass.

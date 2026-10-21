@@ -91,6 +91,11 @@ class InferenceRequest:
     payload: dict[str, Any] | None = None
     # Recording enrollment fields (used by the ``enroll_recording`` operation).
     recording_id: str | None = None
+    # Batch enrollment fields (used by the ``enroll_batch`` operation).
+    source_type: str | None = None
+    manifest_name: str | None = None
+    mapping_name: str | None = None
+    fixed_channel_index: int | None = None
 
 
 class InferenceExecutor(ABC):
@@ -288,6 +293,10 @@ class _WarmWorker:
                 "sourceId": request.source_id,
                 "payload": request.payload,
                 "recordingId": request.recording_id,
+                "sourceType": request.source_type,
+                "manifestName": request.manifest_name,
+                "mappingName": request.mapping_name,
+                "fixedChannelIndex": request.fixed_channel_index,
             }
             try:
                 assert self._proc.stdin is not None
@@ -596,6 +605,10 @@ class InlineExecutor(InferenceExecutor):
             source_id=request.source_id,
             payload=request.payload,
             recording_id=request.recording_id,
+            source_type=request.source_type,
+            manifest_name=request.manifest_name,
+            mapping_name=request.mapping_name,
+            fixed_channel_index=request.fixed_channel_index,
             progress_cb=progress_cb,
         )
 

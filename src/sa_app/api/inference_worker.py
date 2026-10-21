@@ -30,38 +30,14 @@ import faulthandler
 import json
 import os
 import sys
-import tempfile
-import uuid
-from dataclasses import asdict, replace
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
 
 import numpy as np
-import soundfile as sf
 
 from sa_app.config import ApplicationConfig
 from sa_app.orchestration.services import ApplicationServices, create_services
-from sa_core.exceptions import (
-    EnrollmentValidationError,
-    InvalidAudioError,
-    ModelUnavailableError,
-)
 from sa_core.utils.request_context import request_id_context
-from sa_core.utils.speaker_ids import generate_unique_speaker_id
-from sa_speaker.enrollment import (
-    analyze_gsm_folder,
-    analyze_named_gsm_folder,
-    serialize_gsm_report,
-    write_gsm_csv_report,
-)
-
-from .serializers import (
-    processing_payload,
-    serialize,
-    synthesis_payload,
-    transcription_payload,
-)
 
 
 def run_operation(*args, **kwargs):
@@ -122,20 +98,26 @@ def _error_envelope(exc: Exception) -> dict[str, Any]:
     }
 
 
-def _serve_one(runtime: ApplicationServices, line: str, protocol: TextIO | None = None) -> dict[str, Any]:
+def _serve_one(
+    runtime: ApplicationServices, line: str, protocol: TextIO | None = None
+) -> dict[str, Any]:
     try:
         envelope = json.loads(line)
         request_id_context.set(str(envelope.get("requestId") or ""))
         progress_cb = None
         if protocol is not None:
+
             def _emit_progress(done: int, total: int, current: str, phase: str) -> None:
-                _write_line(protocol, {
-                    "__progress__": True,
-                    "done": done,
-                    "total": total,
-                    "current": current,
-                    "phase": phase,
-                })
+                _write_line(
+                    protocol,
+                    {
+                        "__progress__": True,
+                        "done": done,
+                        "total": total,
+                        "current": current,
+                        "phase": phase,
+                    },
+                )
 
             progress_cb = _emit_progress
         payload = run_operation(
@@ -156,6 +138,10 @@ def _serve_one(runtime: ApplicationServices, line: str, protocol: TextIO | None 
             source_id=envelope.get("sourceId"),
             payload=envelope.get("payload"),
             recording_id=envelope.get("recordingId"),
+            source_type=envelope.get("sourceType"),
+            manifest_name=envelope.get("manifestName"),
+            mapping_name=envelope.get("mappingName"),
+            fixed_channel_index=envelope.get("fixedChannelIndex"),
             progress_cb=progress_cb,
         )
         return {"ok": True, "payload": payload}

@@ -39,6 +39,10 @@ def run_operation(
     source_id: str | None = None,
     payload: dict[str, Any] | None = None,
     recording_id: str | None = None,
+    source_type: str | None = None,
+    manifest_name: str | None = None,
+    mapping_name: str | None = None,
+    fixed_channel_index: int | None = None,
     progress_cb: Any = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
@@ -69,6 +73,10 @@ def run_operation(
         source_id=source_id,
         payload=payload,
         recording_id=recording_id,
+        source_type=source_type,
+        manifest_name=manifest_name,
+        mapping_name=mapping_name,
+        fixed_channel_index=fixed_channel_index,
         progress_cb=progress_cb,
         **kwargs,
     )
