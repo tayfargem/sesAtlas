@@ -3,7 +3,7 @@
 This file collects the application's **still valid** open technical debt and limitations in one place, with context. The list of unfinished work is in `docs/plans/TODO.md`; the history of resolved
 findings lives in git history; the code and module documents are the authority for implementation details.
 
-Status verified: 0.118.2 working tree (2026-10-19); the inference-isolation and `JobManager` entries were re-checked against the executor-routing and queued-state changes. The security and
+Status verified: 0.126.4 working tree (2026-10-21); the inference-isolation and `JobManager` entries were re-checked against the executor-routing and queued-state changes. The security and
 data-governance section was re-checked for the resolved decision backlog. The per-release history of earlier checks lives in git.
 
 ## Security and data governance

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.126.5] - 2026-10-21
+
+- docs: Refresh architecture doc stamps and drop the stale Layers status column. Removed the now-meaningless 'Status' column from the Layers table (it carried only an old re-organisation 'Moved' marker). Refreshed 'Status verified' stamps on architecture.md and configuration.md to 0.126.4, and known-limitations.md to 0.126.4. No behaviour or content changes beyond the stale column.
+
 ## [0.126.4] - 2026-10-21
 
 - docs: Remove the completed inference-executor item and update VAD alternatives. The inference-executor routing item is done (0.116.16-0.126.0) and is removed from TODO.md. The VAD-alternatives item now notes that FireRedVAD and TEN VAD shipped as selectable backends in 0.120.0. Remaining items need labelled corpora or real call recordings.

@@ -1,6 +1,6 @@
 # Architecture and the processing pipeline
 
-Status verified: 0.119.0 working tree (2026-10-20)
+Status verified: 0.126.4 working tree (2026-10-21)
 
 ## Design goal
 
@@ -18,14 +18,14 @@ sa_speaker / sa_stt / sa_emotion / sa_tts  →  sa_core
 sa_core  →  (no other sa_* package)
 ```
 
-| Package       | Ownership                                                                                                                                                                                                                                         | Status |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| `sa_core`     | Shared primitives: `audio` (reading, duration limits, resampling, channel decision, G.711), `vad` (speech intervals), `diarization` (temporary speaker segments), `utils`, `exceptions`, `types`, `config` (paths/audio/vad/diarization/logging sections) | Moved  |
-| `sa_app`      | Host/orchestration layer: `api/` (FastAPI + routers), `ui/` (Jinja templates and static assets), `cli/`, `benchmark/`, `application/`, `orchestration/` (`create_services`), `config/` (`assembly.py` + `loader.py`), `streaming/` (telephony/IVR), `data_sources.py`, `resources.py`, `versions.py`, `_assets/` | Moved |
-| `sa_speaker`  | Speaker engine: `embedding`, `search`, `matching`, `calibration`, `identification`, `enrollment`, `persistence`, result types (`types.py`), configuration sections (`config.py`) and the `SpeakerEngine` facade class in `speaker_engine.py` | Moved |
-| `sa_stt`      | Speech-to-text: the engine ABC, provider adapters, the artifact-writing service, the `stt` configuration section | Moved |
-| `sa_emotion`  | Acoustic emotion and sentiment: the engine ABC, Emotion2Vec/fake analyzers, the window service, result types (`types.py`), the `emotion` configuration section | Moved |
-| `sa_tts`      | Text-to-speech: the engine ABC, the `antalia-mini` (Antalia-2 Mini) adapter, the artifact-writing service, the `tts` configuration section | Moved |
+| Package       | Ownership                                                                                                                                                                                                                                         |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sa_core`     | Shared primitives: `audio` (reading, duration limits, resampling, channel decision, G.711), `vad` (speech intervals), `diarization` (temporary speaker segments), `utils`, `exceptions`, `types`, `config` (paths/audio/vad/diarization/logging sections) |
+| `sa_app`      | Host/orchestration layer: `api/` (FastAPI + routers), `ui/` (Jinja templates and static assets), `cli/`, `benchmark/`, `application/`, `orchestration/` (`create_services`), `config/` (`assembly.py` + `loader.py`), `streaming/` (telephony/IVR), `data_sources.py`, `resources.py`, `versions.py`, `_assets/` |
+| `sa_speaker`  | Speaker engine: `embedding`, `search`, `matching`, `calibration`, `identification`, `enrollment`, `persistence`, result types (`types.py`), configuration sections (`config.py`) and the `SpeakerEngine` facade class in `speaker_engine.py` |
+| `sa_stt`      | Speech-to-text: the engine ABC, provider adapters, the artifact-writing service, the `stt` configuration section |
+| `sa_emotion`  | Acoustic emotion and sentiment: the engine ABC, Emotion2Vec/fake analyzers, the window service, result types (`types.py`), the `emotion` configuration section |
+| `sa_tts`      | Text-to-speech: the engine ABC, the `antalia-mini` (Antalia-2 Mini) adapter, the artifact-writing service, the `tts` configuration section |
 
 The order below explains the layers and today's target packages together:
 
