@@ -1,6 +1,6 @@
 # Voice activity detection (VAD)
 
-Status verified: 0.121.0 working tree (2026-10-20)
+Status verified: 0.126.5 working tree (2026-10-21)
 
 This document is the single place for how SesAtlas detects speech: what VAD decides, the `vad.provider` backends and the web benchmark data behind the default, the automatic robustness/retry policy,
 and calibration advice. The audio pipeline that feeds VAD (format, transcoding, channel decision) lives in [audio.md](audio.md); how VAD's speech intervals are combined with diarization is in
@@ -55,7 +55,8 @@ Configuration effects:
 
 ## Simplest decision
 
-All five real/planned engines are viable on CPU. FireRedVAD is the default because it is currently the strongest published accuracy-to-cost ratio on a multilingual benchmark and is the fastest of the
+All five real/planned engines run on CPU — though `pyannote` only reaches its published speed on a GPU (see the benchmark table). FireRedVAD is the default because it is currently the strongest
+published accuracy-to-cost ratio on a multilingual benchmark and is the fastest of the
 neural options:
 
 - **Highest published F1** on the 102-language FLEURS-VAD-102 benchmark (97.57% F1,

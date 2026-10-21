@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.118.2 working tree (2026-10-19)
+Status verified: 0.126.5 working tree (2026-10-21)
 
 ## Persistent background jobs
 
@@ -10,12 +10,14 @@ key. Pause/resume/cancel run on the existing controls; cancelled jobs report `ca
 
 Several jobs run at once. Up to `api.max_writer_jobs` catalog *writers* (benchmark or enrollment jobs) may be active concurrently alongside up to `api.max_concurrent_jobs` *shared* one-shot jobs
 (single-file or batch analysis, TTS, STT), with intra-job work parallelized across `api.intra_job_workers` / `enrollment.workers` threads. A writer beyond `api.max_writer_jobs` is refused with `409
-JOB_BUSY`; a shared job beyond the cap with `429 TOO_MANY_JOBS`. The legacy `GET /v1/jobs/active` reports the primary job (the newest writer when one runs, else the newest); `GET /v1/jobs/active/all`
-lists every running job and `POST /v1/jobs/{jobId}/pause|resume|stop` control one specific job. Every slot is watched: a handle whose owning thread has died is released at the next `begin` or progress
+JOB_BUSY`; a shared job beyond the cap with `429 TOO_MANY_JOBS`. The legacy `GET /v1/jobs/active` reports the primary job (a running catalog writer when one runs, else the newest job);
+`GET /v1/jobs/active/all` lists every running job and `POST /v1/jobs/{jobId}/pause|resume|stop` control one specific job. Every slot is watched: a handle whose owning thread has died is released at
+the next `begin` or progress
 poll and reported `failed`, so a lost worker cannot wedge a slot. Async endpoints hand the handle to the worker thread that runs the heavy work (`JobHandle.claim_ownership`, a no-op when already
 owned), so the watched owner is the thread that can actually die mid-job. Still-running rows left by a previous process are marked `failed` when the store opens after a restart.
 
-Catalog mutations (merge, auto-merge, bulk delete/restore, delete, purge, reference removal, index rebuild) are gated against the writer job. They proceed while one-shot readers (analysis, TTS, STT)
+Catalog mutations (merge, auto-merge, bulk delete/restore, delete, purge, reference removal, index rebuild) are gated against the running writer jobs.
+They proceed while one-shot readers (analysis, TTS, STT)
 run, but are refused with `409 CATALOG_BUSY` while an enrollment runs. While a benchmark runs they are refused with `409 BENCHMARK_ACTIVE` unless the request carries `acceptBenchmarkRisk` (a JSON
 field on merge/auto-merge, a query parameter elsewhere): the benchmark is then paused at its next checkpoint, the mutation applied, and the benchmark resumed automatically. A benchmark that does not
 park within `api.catalog_maintenance_timeout_seconds` degrades the request to `409 CATALOG_BUSY` with nothing mutated.
@@ -47,7 +49,7 @@ checks the originating request applied before queueing a fresh job — the UI re
 redirect landing back on the screen that shows the job. It can also be edited through `?edit={jobId}` on the originating screen (`/ui/analyze`, `/ui/enroll`, `/ui/admin/benchmarks`), which reopens
 that form pre-filled and labels itself: a notice names the job being edited, links to it and offers a fresh form, so a prefilled form is never mistaken for a new one; JSON API launches map back where
 their stored values line up with a form (source enrollment and benchmarks). An edit link that names a missing, mismatched, unmappable or invalid job is ignored and the form renders fresh. Running and
-paused jobs show their configuration read-only, because their worker is still live; a re-run that would collide with the writer slot is refused with the existing busy error. Job cards offer exactly
+paused jobs show their configuration read-only, because their worker is still live; a re-run beyond the writer cap is refused with the existing busy error. Job cards offer exactly
 what the surface can honor: Re-run wherever the stored launch can replay — upload launches consumed their files with their request and offer neither action — and Edit only where a form matches.
 
 JSON clients re-run their launches through `POST /v1/jobs/{jobId}/rerun`, which answers `202` with the fresh job's snapshot. The stored payload is untrusted input, so it is re-validated through the
@@ -205,7 +207,7 @@ operation rather than at the hosting screen. Unknown `?operation=` values are ig
 
 **Language switch:** links to `GET /ui/lang/{locale}?next=…` — contract in [ui-standard.md](ui-standard.md) §4a.
 
-**Busy writer slot:** a second catalog writer (benchmark or enrollment) is rejected with a clear 409. The UI shows which job fills the writer slot instead of the English `JobBusyError` text, and the
+**Writer cap reached:** a catalog writer beyond `api.max_writer_jobs` is rejected with a clear 409. The UI names the running writers instead of the English `JobBusyError` text, and the
 job strip carries the "concurrent jobs" note plus a count of the running jobs. One-shot jobs beyond `api.max_concurrent_jobs` are refused with 429; the warm-worker pool queues accepted jobs it cannot
 yet serve.
 
@@ -271,7 +273,7 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `POST /v1/benchmarks/run` | Runs the test on the selected dataset with temporary metric/threshold overrides. CSV datasets run every manifest row exactly once (`testRuns`/`warmupRuns` ignored, warmup forced to 0); only `datasetPath=__builtin_smoke__` still reads them (default 0/4). |
 | `GET /v1/jobs` | Durable job records for the history screen, newest first. |
 | `GET /v1/jobs/{jobId}` | One durable job record; the result view reads this. |
-| `GET /v1/jobs/active` | Live snapshot of the primary running job (`{"active":false}` when idle): the catalog writer when one runs, else the newest job. `state` = `queued\|running\|paused\|cancelled`, `phase` = `upload`/`enroll`/`analyze` (the counted unit), `controllable` = checkpoints are taken, so pause/stop can take effect; playable records carry `currentAudioUrl`; `jobClass` = `writer`\|`shared`. |
+| `GET /v1/jobs/active` | Live snapshot of the primary running job (`{"active":false}` when idle): a running catalog writer when one runs, else the newest job. `state` = `queued\|running\|paused\|cancelled`, `phase` = `upload`/`enroll`/`analyze` (the counted unit), `controllable` = checkpoints are taken, so pause/stop can take effect; playable records carry `currentAudioUrl`; `jobClass` = `writer`\|`shared`. |
 | `GET /v1/jobs/active/all` | Every running job in the same snapshot shape (`{"active":bool,"jobs":[…]}`, writer first). |
 | `GET /v1/audit/decisions` | Newest identity-decision records, newest first (`?limit=`, default 50). Empty when `api.decision_audit` is off. |
 | `POST /v1/jobs/pause` | Keeps a controllable running job waiting at the next checkpoint; 409 when none is busy, the job is not `running`, or it is not controllable. |
@@ -313,28 +315,33 @@ fields auto-fill from the selected metric's stored profile; edits update only th
 multipart/JSON, `/v1/data-sources/{id}/process-batch`, `/v1/library/process`) checkpoint between items: pause holds, resume continues, stop closes with `409 JOB_CANCELLED`; completed items stay
 enrolled. Recording enrollment checkpoints between diarized speakers (personas already embedded but not yet committed are dropped on cancel). `/v1/enrollment/batch` moves through `phase=upload →
 enroll`; uploading batch analysis through `phase=upload → analyze`; per-file failures do not stop the job. Benchmark runs checkpoint in the progress callback; single-file analysis jobs can be
-paused/stopped before the inference starts, and a running inference is never cut. The fixed-header job strip polls `GET /v1/jobs/active/all` — 1 s while a job runs, 5 s when idle, immediate on tab
-focus — and shows the phase, percentage, elapsed time, current file, a linear remaining estimate and a count of the running jobs. A one-shot job waiting for a warm child reports a ``queued`` badge
-with a stop control (0.118.0). While a job is paused its record stays busy; a paused writer still blocks other writers with `409 JOB_BUSY`, and one-shot jobs beyond the cap get `429 TOO_MANY_JOBS`.
+paused/stopped before the inference starts, and a running inference is never cut. The fixed-header job strip polls `GET /v1/jobs/active/all` every 5 s and shows the phase, percentage, elapsed time,
+current file, a linear remaining estimate and a count of the running jobs. A one-shot job waiting for a warm child reports a ``queued`` badge
+with a stop control (0.118.0). While a job is paused its record stays busy; a paused writer still holds one of the `api.max_writer_jobs` writer slots, and one-shot jobs beyond the cap
+get `429 TOO_MANY_JOBS`.
 
 **Inference isolation.** Analysis endpoints run heavy local model code in a separate child process by default (`api.inference_executor=subprocess`); `504 INFERENCE_TIMEOUT` on
-`api.inference_timeout_seconds` (default 600 s), `503 INFERENCE_CRASH` on a signal/bad exit, `X-Request-ID` correlation on responses. A bounded pool of `api.inference_workers` (default 2) warm
+`api.inference_timeout_seconds` (default 600 s), `503 INFERENCE_CRASH` on a signal/bad exit, `X-Request-ID` correlation on responses. A bounded pool of `api.inference_workers` (default 4) warm
 children serves many requests without a model load per request, so one-shot jobs run in parallel up to the pool size and queue on the pool beyond that; a child is recycled when the configuration
 changes, after `api.inference_worker_idle_seconds` (default 900 s) idle, or when it dies. Environments that cannot spawn a child process use `api.inference_executor=inline` with identical responses.
-**Residual risk:** the enrollment *writer jobs* and the live stream are not isolated. `/v1/enrollment/batch`, `/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll`,
-`/v1/data-sources/{source_id}/enroll`, the WebSocket emotion branch and `/v1/stream` run VAD + embedding in-process, so a native crash (segmentation fault, CUDA abort) during these operations takes
-down the API worker itself instead of a replaceable child — the original `ERR_EMPTY_RESPONSE` scenario is still reachable through these routes. The single-file `/v1/enrollment`, `/v1/process/enroll`
-and `/v1/enrollment/gsm-analyze` were moved into the child (0.116.16, 0.117.4, 0.117.6); the remaining writer jobs need progress hand-back before they can follow. Run the service under a
-supervisor/container restart policy and treat repeated worker restarts during enrollment as a model-runtime failure to investigate, not a transient. Routing these endpoints through the executor is
-tracked in `docs/plans/TODO.md`. Details: [../architecture/architecture.md](../architecture/architecture.md#inference-isolation-subprocess). `api.thread_budget` bounds the local thread pools; while
+**Every native-inference route is now isolated:** the single-file `/v1/enrollment`, `/v1/process/enroll` and `/v1/enrollment/gsm-analyze` (0.116.16, 0.117.4, 0.117.6), the enrollment writer jobs
+`/v1/enrollment/batch`, `/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll` and `/v1/data-sources/{source_id}/enroll` (0.122.0–0.124.0; upload and manifest materialisation stay in the API
+process while VAD + embedding run in the child, with per-file progress hand-back), and the live `WS /v1/stream` process/emotion commands (0.126.0) as per-window one-shot runs with
+`channelMode=split_channels`, so a mid-stream child failure surfaces on the existing WS error/close path. A native crash (segmentation fault, CUDA abort) now takes down a replaceable child, not the
+API worker itself — the original `ERR_EMPTY_RESPONSE` scenario is no longer reachable through these routes. Run the service under a supervisor/container restart policy and treat repeated child
+restarts during enrollment as a model-runtime failure to investigate, not a transient. Details:
+[../architecture/architecture.md](../architecture/architecture.md#inference-isolation-subprocess). `api.thread_budget` bounds the local thread pools; while
 `null` it is detected from the container's cgroup/CPU-affinity limit and applied before NumPy loads. Details:
 [../architecture/architecture.md](../architecture/architecture.md#resource-budget-threads).
 
 ## Live telephone stream
 
-On WebSocket open the server announces the expected shape in a `ready` message. The client sends binary parts of full 4-byte stereo frames. `{"type":"process"}` wraps the buffer into a WAV container,
-resamples to 16 kHz and processes both channels; the buffer is cleared after the result. `{"type":"reset"}` clears without processing, `{"type":"close"}` ends the session. This release accepts chunks,
-but inference runs in batch on `process`.
+On WebSocket open the server announces the expected shape in a `ready` message: the frame format, the supported commands (["process", "reset", "close"]) and, when the emotion engine is active, its
+window metadata. The client sends binary parts of full 4-byte stereo frames. `{"type":"process"}` wraps the buffer into a WAV container, resamples to 16 kHz and runs the whole analysis (VAD, STT,
+embedding) in the sandboxed child process with both channels split (`channelMode=split_channels`), answering `{"type":"result",…}` before clearing the buffer; an inference failure surfaces as a
+`{"type":"error",…}` message on the socket. The process command may carry a `metric` control that selects the matching metric for this run and is validated against `ANALYSIS_METRICS`. With
+`?emotion=true` the connection streams `{"type":"emotion",…}` messages per sliding window (`sequence`, `startSeconds`, `endSeconds`, `droppedWindows`, `tracks`) and the process result carries the
+matched emotion evidence inline. `{"type":"reset"}` clears without processing, `{"type":"close"}` ends the session. This release accepts chunks, but inference runs in batch on `process`.
 
 HTTP middleware never runs for WebSocket connections, so the stream applies the API policy itself. With `api.auth_required: true` the handshake must carry `Authorization: Bearer <token>` or a
 `?token=<token>` query parameter (browsers cannot set headers on a WebSocket handshake); an unauthorized socket is answered with one `{"type":"error","error":"UNAUTHORIZED"}` message and closed with

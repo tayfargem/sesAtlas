@@ -1,6 +1,6 @@
 # Architecture and the processing pipeline
 
-Status verified: 0.126.4 working tree (2026-10-21)
+Status verified: 0.126.5 working tree (2026-10-21)
 
 ## Design goal
 
@@ -105,7 +105,7 @@ ApplicationConfig
  ├─ SpeakerRepository (SQLite)
  ├─ SpeakerEmbedder (ReDimNet2 / CAM++ / ECAPA / fake)
  ├─ SpeakerSearchBackend (NumPy / FAISS)
- ├─ VoiceActivityDetector (Silero / pass-through)
+ ├─ VoiceActivityDetector (FireRedVAD / Silero / TEN VAD / pass-through)
  ├─ SpeakerDiarizer (sherpa-onnx / fake / single-speaker)
  ├─ SpeakerIdentifier + SpeakerVerifier
  ├─ SpeakerEngine (`process`, `diarize`, `verify`, `identify`, `embed`)
@@ -124,7 +124,7 @@ process. When `api.inference_executor=subprocess`, every analysis request flows 
 1. The API process only does the `data_sources` safety validation, the temporary upload and
    `JobManager` scheduling.
 2. `SubprocessExecutor` keeps a bounded pool of warm `sa_app.api.inference_worker`
-   children alive (`api.inference_workers`, default 2; `PYTHONPATH` is set to include the
+   children alive (`api.inference_workers`, default 4; `PYTHONPATH` is set to include the
    package's physical location): each child starts
    with a JSON config snapshot, builds its service tree with `create_services` **once**,
    and then serves newline-delimited JSON requests on stdin, answering with
@@ -152,8 +152,10 @@ A segfault or CUDA abort can only kill the child process; the API worker stays u
 `ServiceState` service tree instead of `create_services`; the two modes share the same `run_operation` dispatch, so responses are identical.
 
 Single-file enrollment is now isolated like analysis: `/v1/enrollment` (0.116.16), `/v1/process/enroll` (0.117.4) and `/v1/enrollment/gsm-analyze` (0.117.6) run the whole operation — VAD, embedding
-and (for process-enroll) the analysis re-run — in the child. The multi-file writer jobs (`/v1/enrollment/batch`, `/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll`, `/v1/data-sources/{source_id}/enroll`) are now also routed through the executor (0.122.0–0.124.0): the upload and manifest
-materialisation stay in the API process (bounded, not native inference) while VAD + embedding run in the child, with per-file progress hand-back over the newline-JSON protocol. The live `WS /v1/stream`
+and (for process-enroll) the analysis re-run — in the child. The multi-file writer jobs (`/v1/enrollment/batch`, `/v1/enrollment/recording`, `/v1/enrollment/gsm-enroll`,
+`/v1/data-sources/{source_id}/enroll`) are now also routed through the executor (0.122.0–0.124.0): the upload and manifest
+materialisation stay in the API process (bounded, not native inference) while VAD + embedding run in the child, with per-file progress hand-back over the newline-JSON protocol. The live
+`WS /v1/stream`
 emotion branch is routed through the executor as well (0.126.0): each `process` command and each emotion window becomes an ordinary one-shot `run()` with `channelMode=split_channels`, so a mid-stream
 child crash or timeout surfaces as the existing WS `{"type": "error", ...}` / close path instead of killing the API worker. Every native-inference route now survives a child failure.
 
@@ -173,8 +175,9 @@ command:
 - The `resources` field of the `/v1/version` response reports `cpuBudget`, `memoryBudgetMb`
   and `threadBudget`.
 
-Heavy work is no longer serialized on a single job slot: one catalog writer (benchmark or enrollment) runs alongside a bounded number of shared one-shot jobs, and the warm-child pool serves them in
-parallel (`docs/plans/multi-job-scheduling.md`). Native thread budgets may therefore oversubscribe the cores when the pool is saturated; the goal remains that one uvicorn process plus its inference
+Heavy work is no longer serialized on a single job slot: up to `api.max_writer_jobs` catalog writers (benchmarks or enrollments) run alongside up to `api.max_concurrent_jobs` shared one-shot jobs, and
+the warm-child pool serves them in parallel (`docs/plans/multi-job-scheduling.md`). Native thread budgets may therefore oversubscribe the cores when the pool is saturated; the goal remains that one
+uvicorn process plus its inference
 children share the cores while the API stays responsive.
 
 ## Shared data-source flow

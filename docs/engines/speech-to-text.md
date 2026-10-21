@@ -1,16 +1,19 @@
 # Turkish speech-to-text (STT)
 
-Status verified: 0.116.0 working tree (2026-10-17)
+Status verified: 0.126.5 working tree (2026-10-21)
 
 STT is optional and ships enabled (`stt.enabled: true`). The API uses the provider and model id selected on the Settings screen. Heavy runtimes load lazily on the first transcription, so boot/recycle
 never pays the model load while STT is idle; a missing backend or broken model surfaces the actionable `ModelUnavailableError` on that first use. Set `stt.enabled: false` to remove the transcription
 surface entirely.
 
-| Provider | Default model | Install | Use |
+| Provider | Suggested model | Install | Use |
 |---|---|---|---|
 | `faster_whisper` | `ogulcanakca/faster-whisper-small-tr` | `pip install -e ".[stt]"` | Balanced default |
 | `wav2vec2` | `mpoyraz/wav2vec2-xls-r-300m-cv7-turkish` | `pip install -e ".[stt-wav2vec]"` | CTC/research |
 | `noisy_whisper` | `Cosmobillian/turkish_whisper_for_noisy_datas_v1` | `pip install -e ".[stt-noisy]"` | Noisy audio |
+
+The ids above are the recommended model per provider, not separate per-provider defaults: `stt.model` is one shared key (default `ogulcanakca/faster-whisper-small-tr`) passed unchanged to whichever
+provider is selected, so set it to the new provider's id when switching providers.
 
 `POST /v1/transcribe` accepts a multipart audio file named `audio_file`. The "Transcribe speech" action in the interface uses the same endpoint. The result contains the full text, timed segments, the
 model id and the processing duration.

@@ -3,7 +3,7 @@
 This file collects the application's **still valid** open technical debt and limitations in one place, with context. The list of unfinished work is in `docs/plans/TODO.md`; the history of resolved
 findings lives in git history; the code and module documents are the authority for implementation details.
 
-Status verified: 0.126.4 working tree (2026-10-21); the inference-isolation and `JobManager` entries were re-checked against the executor-routing and queued-state changes. The security and
+Status verified: 0.126.5 working tree (2026-10-21); the inference-isolation and `JobManager` entries were re-checked against the executor-routing and queued-state changes. The security and
 data-governance section was re-checked for the resolved decision backlog. The per-release history of earlier checks lives in git.
 
 ## Security and data governance
@@ -46,12 +46,12 @@ data-governance section was re-checked for the resolved decision backlog. The pe
   services further is a later maintenance task.
 - The data-source registry uses a SQLite control plane and an in-process `RLock`; this
   security and concurrency boundary must be re-evaluated in a multi-worker deployment.
-- `JobManager` runs multiple concurrent slots with a persistent `JobStore`: one catalog
-  writer (benchmark or enrollment) plus up to `api.max_concurrent_jobs` shared one-shot jobs
+- `JobManager` runs multiple concurrent slots with a persistent `JobStore`: up to `api.max_writer_jobs`
+  catalog writers (benchmarks or enrollments) plus up to `api.max_concurrent_jobs` shared one-shot jobs
   (analysis, TTS, STT), each with progress, pause/resume, cancel and terminal error/result
   snapshots. A shared job that is accepted but waiting for a warm child reports ``queued``
   instead of ``running`` until a worker is acquired (0.118.0). Catalog mutations are gated
-  against the writer (pause → mutate → resume for an accepted-risk benchmark, fail-fast for
+  against the running writers (pause → mutate → resume for an accepted-risk benchmark, fail-fast for
   enrollment). UI jobs start with `BackgroundTasks`; there is no external queue, no
   post-restart worker claim mechanism and no distributed lock.
   Heavy JSON API jobs still run as synchronous requests. Execution parallelism is bounded by

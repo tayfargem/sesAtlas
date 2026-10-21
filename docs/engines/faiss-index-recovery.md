@@ -1,6 +1,6 @@
 # Recovering from a FAISS index mismatch
 
-Status verified: 0.118.1 working tree (2026-10-19)
+Status verified: 0.126.5 working tree (2026-10-21)
 
 ## Symptom
 
@@ -14,7 +14,7 @@ catalog revision or vector count differs between database
 
 This does not mean the speaker data is corrupted. The SQLite database (`paths.database`) is the **source of truth** for speaker profiles and references. The search index is four regenerable files per
 model — `speakers.faiss` (reference float index), `speakers.faiss.centroids` (profile centroid index), `speakers.faiss.binary` (reference binary codes), `speakers.faiss.centroids.binary` (centroid
-binary codes) — plus the `speakers.faiss.json` metadata sidecar that carries the model key, dimension, metric, index type, vector counts, `profile_mode`, `catalog_revision` and `scoring_version=3`.
+binary codes) — plus the `speakers.faiss.json` metadata sidecar (field list in [similarity-and-search.md](similarity-and-search.md#faiss-backend)).
 
 In the example the SQLite catalog revision is 25 while the on-disk index revision is 1; there are also 25 profiles and 276 references against only 4 reference vectors and 1 centroid. These values
 indicate the index files are stale or incomplete.

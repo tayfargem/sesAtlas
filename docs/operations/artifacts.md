@@ -1,5 +1,7 @@
 # Model and data artifact inventory
 
+Status verified: 0.126.5 working tree (2026-10-21)
+
 This file keeps the reproducible record of the large model/data files that are not committed to Git. The real artifacts stay under `models/` and `data/raw/`; both folders are in `.gitignore`. The
 checkpoint licence and the training-data licence are not the same thing; `THIRD_PARTY_LICENSES.md` must be reviewed separately.
 

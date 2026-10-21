@@ -1,6 +1,6 @@
 # Similarity scoring and vector search
 
-Status verified: 0.106.2 working tree (2026-10-16)
+Status verified: 0.126.5 working tree (2026-10-21)
 
 ## Cosine similarity
 
@@ -31,7 +31,8 @@ These repetitions are defensive: an adapter bug must not corrupt the score space
 
 ## The four similarity metrics
 
-`search.metric` selects how a query is compared against catalog vectors. Three metrics compare the float embeddings directly; `hybrid` — the default — combines two complementary views of the same
+`search.metric` selects how a query is compared against catalog vectors. Two metrics compare the float embeddings directly and `hamming` compares a compact binary sketch; `hybrid` — the
+default — combines two complementary views of the same
 vectors.
 
 **Cosine** is the primary signal: the inner product of the L2-normalized float vectors, exact in both backends.
@@ -222,7 +223,8 @@ runtime only. With `search.require_calibration=true` a missing or stale artifact
 
 ## How is the threshold chosen?
 
-The default `0.70` is only a starting point, and every metric has its own profile (see [identification-and-verification.md](identification-and-verification.md)). The production threshold must be
+The identification default of `0.70` (verification defaults to `0.54`) is only a starting point, and every metric has its own profile
+(see [identification-and-verification.md](identification-and-verification.md)). The production threshold must be
 determined on a same/different trial manifest for the target domain; the calibration artifact above is the mechanism that carries it into the running service. When telephone, microphone, language or
 noise change, the threshold must be measured again.
 

@@ -9,11 +9,11 @@ An item graduates from `TODO.md` into a plan file here once it needs more than a
 | Plan | Scope | State |
 |---|---|---|
 | [multi-job-scheduling.md](multi-job-scheduling.md) | Concurrent long + one-shot jobs, warm-worker pool, catalog-mutation gating | Delivered in 0.102.0 and, as Phase 2, 0.107.0–0.111.1; kept as the decision record |
-| [executor-routing.md](executor-routing.md) | Route the remaining four enrollment writer jobs and the `/v1/stream` + WS emotion surfaces through the inference executor, via progress hand-back and a per-request `channel_mode` routing knob | Delivered in 0.121.1–0.126.0; kept as the decision record |
-| [issues.md](issues.md) | Documentation claims that the repository does not satisfy; each needs an owner decision | Open |
+| [issues.md](issues.md) | Documentation claims that the repository does not satisfy; each needs an owner decision | Open (no entries at present) |
 | [two-speaker-diarization-matching-speed.md](two-speaker-diarization-matching-speed.md) | Second-speaker recall, score consistency, speed for call-center recordings | Phases 0–3 + C2/C3/C5 delivered (0.98.0–0.99.0); ablations and C4/C6 open, tracked in TODO.md |
 
 Plans record intent and reasoning, not shipped behaviour. When a plan is executed, move what became true into the matching cluster document and delete the plan. `revizeUI.md` (a rejected React pitch),
 `ui-adoption.md` (its adoption plan), `ui-refresh.md` (delivered in `0.64.0`–`0.66.0`), the frontend cleanup plan, `refinement-gui-dedup.md` (delivered in `0.106.x`–`0.117.1`; declined decisions and
-extraction rules moved to `docs/operations/lessons-learned.md` §"Template and router extraction"), and the session 1–3 audit reports were retired this way — their findings live in
+extraction rules moved to `docs/operations/lessons-learned.md` §"Template and router extraction"), `executor-routing.md` (delivered in `0.121.1`–`0.126.0`; the routing decisions live in
+`docs/architecture/architecture.md` §Inference isolation and `docs/operations/known-limitations.md`), and the session 1–3 audit reports were retired this way — their findings live in
 [`ISSUES.md`](../../ISSUES.md) and [`OPTIMIZATIONS.md`](../../OPTIMIZATIONS.md), and the delivered features in `docs/interface/ui-standard.md` §8 and `docs/interface/api-and-ui.md`.

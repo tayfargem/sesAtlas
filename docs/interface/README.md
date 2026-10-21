@@ -4,7 +4,7 @@ Everything the outside world can reach: the JSON API, the browser screens, the r
 
 | Document | Covers |
 |---|---|
-| [ui-standard.md](ui-standard.md) | **Binding.** The stack, eleven hard rules, engine/app layering boundaries, deliberate absences, the localisation contract (§4a), known capability limits, open decisions |
+| [ui-standard.md](ui-standard.md) | **Binding.** The stack, thirteen hard rules, engine/app layering boundaries, deliberate absences, the localisation contract (§4a), known capability limits, open decisions |
 | [api-and-ui.md](api-and-ui.md) | Background jobs, web screens, endpoint reference, live telephony stream, settings endpoints, external JSON contract, error mapping, security boundary |
 
 Read [ui-standard.md](ui-standard.md) **before** changing any template, static asset or browser behaviour. Its rules are enforced by tests, not by convention.

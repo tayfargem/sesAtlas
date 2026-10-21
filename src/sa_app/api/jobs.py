@@ -14,10 +14,10 @@ changes. ``controllable`` is true only for jobs whose loop calls
 :meth:`JobHandle.checkpoint`, so clients never offer pause/stop controls for an
 operation that cannot act on them.
 
-Several jobs may run at once: one catalog writer (a benchmark or an enrollment)
-plus a bounded number of shared one-shot jobs (analysis, TTS, STT). A second
-writer, or a shared job beyond the cap, is refused with :class:`JobBusyError`
-or :class:`JobLimitError`.
+Several jobs may run at once: up to ``max_writer_jobs`` catalog writers (benchmarks or
+enrollments) plus up to ``max_shared_jobs`` shared one-shot jobs (analysis, TTS, STT). A
+writer beyond the writer cap, or a shared job beyond the shared cap, is refused with
+:class:`JobBusyError` or :class:`JobLimitError`.
 """
 
 from __future__ import annotations

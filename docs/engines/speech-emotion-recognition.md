@@ -1,6 +1,6 @@
 # Acoustic emotion analysis (SER)
 
-Status verified: 0.106.2 working tree (2026-10-16)
+Status verified: 0.126.5 working tree (2026-10-21)
 
 ## Implemented method
 
@@ -22,7 +22,7 @@ python scripts/install_project.py
 python -m sa_app.cli.main --config config/base.yaml emotion call.wav
 ```
 
-This setup downloads the default Emotion2Vec+ Base and CAM++ snapshots together with the SER dependencies. To prepare only the SER models use `--skip-dependencies --models ser`.
+This setup downloads the default Emotion2Vec+ Base, CAM++ and FireRedVAD snapshots together with the SER dependencies. To prepare only the SER models use `--skip-dependencies --models ser`.
 
 To also download the Large model or prepare both profiles:
 

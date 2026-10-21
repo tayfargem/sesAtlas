@@ -1,5 +1,7 @@
 # Benchmark, calibration and datasets
 
+Status verified: 0.126.5 working tree (2026-10-21)
+
 ## How the multi-model benchmark works
 
 `benchmark/comparison.py` groups the enrollment manifest by speaker ID. For every model:

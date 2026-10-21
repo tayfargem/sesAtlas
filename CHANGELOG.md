@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.126.6] - 2026-10-21
+
+- docs: Correct the stale job-model, executor and engine facts from the docs audit. Job slots, executor isolation, VAD backends, STT model key, metrics and thresholds now match the code; stamps refreshed and coverage artifacts regenerated.
+
 ## [0.126.5] - 2026-10-21
 
 - docs: Refresh architecture doc stamps and drop the stale Layers status column. Removed the now-meaningless 'Status' column from the Layers table (it carried only an old re-organisation 'Moved' marker). Refreshed 'Status verified' stamps on architecture.md and configuration.md to 0.126.4, and known-limitations.md to 0.126.4. No behaviour or content changes beyond the stale column.

@@ -1,6 +1,6 @@
 # UI standard — as built
 
-Status verified: 0.116.13 working tree (2026-10-17)
+Status verified: 0.126.5 working tree (2026-10-21)
 
 **Status:** this is the governing UI document. The operator/admin UI described here is implemented and live; this file records the rules it must keep obeying, not a proposal.
 
@@ -19,7 +19,7 @@ Status verified: 0.116.13 working tree (2026-10-17)
 | Charts | Chart.js 4.4.3 | Loaded lazily, guarded against non-finite values. |
 | Real-time | SSE for job progress; HTMX polling as default | WebSocket only for true audio streaming. |
 | Storage | local disk + SQLite | Single host. A Docker image is also shipped (§4). |
-| Jobs | FastAPI `BackgroundTasks` + multi-slot `JobManager` (one catalog writer + bounded one-shot jobs) | Durable snapshots in `JobStore`. |
+| Jobs | FastAPI `BackgroundTasks` + multi-slot `JobManager` (bounded catalog-writer + one-shot job slots) | Durable snapshots in `JobStore`. |
 | Build step | **none** | No `npm`, no `node_modules`, no Vite/Webpack/esbuild, no `package.json`. |
 
 All five browser libraries load from a CDN. Vendoring is an open resilience decision (see §6), not current behaviour.
@@ -181,9 +181,9 @@ English entry still contains Turkish characters, and if the route would redirect
   "Record" entry: a browser mic cannot satisfy the channel contract the endpoint requires, so
   such a screen would render results it cannot produce. Supporting a mono browser capture is
   a backend change to the stream handler, not a UI task, and is not in scope.
-- **The catalog-writer slot is single.** A second benchmark or enrollment is rejected with an
-  explicit busy error, not queued. One-shot jobs run concurrently up to the configured cap;
-  surface both facts clearly; do not build queueing to hide them.
+- **Writer and one-shot slots are bounded.** A catalog writer beyond `api.max_writer_jobs` is
+  rejected with an explicit busy error, and a one-shot job beyond `api.max_concurrent_jobs` with an
+  explicit limit error; neither is queued. Surface both facts clearly; do not build queueing to hide them. The job model contract lives in [api-and-ui.md](api-and-ui.md#persistent-background-jobs).
 - **Word-level timestamps do not exist.** `STTResult` carries segments only, so
   click-to-seek is per *segment*, not per word.
 
