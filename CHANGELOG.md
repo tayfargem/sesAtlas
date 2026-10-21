@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.126.0] - 2026-10-21
+
+- feat: Route the /v1/stream process command through the inference executor (Slice 7). The process command now writes the accumulated PCM to a temp wav and runs the process operation in the child with channel_mode=split_channels (the child builds the split-channels pipeline variant). The emotion branch writes each window to a temp wav and runs the emotion operation in the child. Temp wavs are cleaned up in finally. WS lifecycle, backpressure, generation guards and auth stay in the API process. 74 tests pass.
+
 ## [0.125.0] - 2026-10-21
 
 - feat: Add per-request channel_mode knob to the inference protocol (Slice 6). InferenceRequest gains a channel_mode field threaded through the envelope and the dispatch table. The process and emotion operations apply it by building the split-channels pipeline variant inside the child, mirroring the route's existing behaviour. A plain (unset) channel_mode leaves all existing one-shot operations byte-identical. 35 tests pass.

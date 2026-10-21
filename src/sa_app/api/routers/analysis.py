@@ -47,7 +47,9 @@ from sa_app.api.helpers import (
     temp_upload_file,
 )
 from sa_app.api.inference_executor import (
+    InferenceCrashError,
     InferenceRequest,
+    InferenceTimeoutError,
 )
 from sa_app.api.job_configs import (
     ApiAnalysisBatchConfig,
@@ -56,8 +58,7 @@ from sa_app.api.job_configs import (
     parse_api_job_config,
 )
 from sa_app.api.reruns import prepare_api_rerun
-from sa_app.api.runtime import current_services, run_inference, with_playback
-from sa_app.api.serializers import processing_payload, serialize
+from sa_app.api.runtime import current_services, execute_request, run_inference, with_playback
 from sa_app.api.workflows import (
     analyze_data_source_file,
     begin_analysis_batch,
@@ -620,13 +621,28 @@ async def live_stream(websocket: WebSocket, emotion: bool = False):
                 with state.lease() as runtime:
                     if runtime.emotion is None:
                         continue
-                    audio_window = handler.window_audio(pcm)
+                    # Write the window to a temp wav so the child can read it.
+                    import tempfile as _tf
+                    from pathlib import Path as _P
+
+                    with _tf.NamedTemporaryFile(delete=False, suffix=".wav") as _h:
+                        _path = _P(_h.name)
+                    import wave as _wave
+
+                    with _wave.open(str(_path), "wb") as _out:
+                        _out.setnchannels(handler.channels)
+                        _out.setsampwidth(handler.sample_width_bytes)
+                        _out.setframerate(handler.sample_rate)
+                        _out.writeframes(pcm)
+                    path = _path
                     result = await run_in_threadpool(
-                        partial(
-                            runtime.emotion.analyze_audio,
-                            audio_window,
+                        execute_request,
+                        state,
+                        InferenceRequest(
+                            operation="emotion",
+                            path=str(path),
                             channel_mode="split_channels",
-                        )
+                        ),
                     )
                 if generation != handler.generation:
                     continue
@@ -639,15 +655,10 @@ async def live_stream(websocket: WebSocket, emotion: bool = False):
                         "startSeconds": start,
                         "endSeconds": end,
                         "droppedWindows": dropped,
-                        "tracks": serialize(result.tracks),
+                        "tracks": result.get("tracks", []) if isinstance(result, dict) else [],
                     }
                 )
             except Exception as exc:  # noqa: BLE001 - the worker must survive
-                # Domain errors are expected per window; anything else (an
-                # OSError writing the temp window, a backend RuntimeError)
-                # used to kill the worker, so the windows it took never got
-                # task_done() and the next `process` command blocked forever
-                # on emotion_queue.join(). Report the failure and keep serving.
                 if generation == handler.generation:
                     await send_json(
                         {"type": "error", "error": type(exc).__name__, "detail": str(exc)}
@@ -707,28 +718,43 @@ async def live_stream(websocket: WebSocket, emotion: bool = False):
                     raise InvalidAudioError("Unsupported stream matching metric")
                 if command == "process":
                     await emotion_queue.join()
-                    # Same lease requirement as the emotion worker: the
-                    # stream must not race a config apply onto a closed
-                    # runtime, and must not pin the runtime while idle.
-                    with state.lease() as runtime:
-                        with_emotion = emotion_active and runtime.emotion is not None
-                        if with_emotion:
-                            result, final_emotion = await run_in_threadpool(
-                                handler.process_with_emotion,
-                                runtime.pipeline,
-                                runtime.emotion,
-                                metric,
-                            )
-                        else:
-                            result = await run_in_threadpool(
-                                handler.process, runtime.pipeline, metric
-                            )
-                    if with_emotion:
+                    if not handler._pcm:
                         await send_json(
-                            {"type": "result", **processing_payload(result, final_emotion)}
+                            {
+                                "type": "error",
+                                "error": "InvalidAudioError",
+                                "detail": "No PCM audio has been received",
+                            }
                         )
-                    else:
-                        await send_json({"type": "result", **processing_payload(result)})
+                        continue
+                    path = handler._write_wav(bytes(handler._pcm))
+                    try:
+                        with state.lease() as runtime:
+                            with_emotion = emotion_active and runtime.emotion is not None
+                            result = await run_in_threadpool(
+                                execute_request,
+                                state,
+                                InferenceRequest(
+                                    operation="process",
+                                    path=str(path),
+                                    metric=metric,
+                                    channel_mode="split_channels",
+                                    include_emotion=with_emotion,
+                                ),
+                            )
+                        await send_json({"type": "result", **result})
+                    except (
+                        SpeakerRecognitionError,
+                        ValueError,
+                        InferenceCrashError,
+                        InferenceTimeoutError,
+                    ) as exc:
+                        await send_json(
+                            {"type": "error", "error": type(exc).__name__, "detail": str(exc)}
+                        )
+                    finally:
+                        path.unlink(missing_ok=True)
+                        handler.reset()
                 elif command == "reset":
                     handler.reset()
                     while not emotion_queue.empty():
