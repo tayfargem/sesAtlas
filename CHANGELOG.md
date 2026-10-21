@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.122.1] - 2026-10-21
+
+- maint: Route recording enrollment through the inference executor (Slice 3). enroll_recording_endpoint now saves the upload, builds an InferenceRequest(operation='enroll_recording') and calls execute_request; the child calls runtime.enrollment.enroll_recording with the progress callback. state.apply runs after subprocess enrollment. 100 tests pass.
+
 ## [0.122.0] - 2026-10-21
 
 - feat: Route data-source enrollment through the inference executor (Slice 2). enroll_from_data_source and _run_ui_enrollment now build an InferenceRequest(operation='enroll_data_source') and call execute_request; the child creates its own DataSourceRegistry from the config path, looks up the source, applies overrides, inventories, selects entries and enrolls with the progress callback. state.apply runs after subprocess enrollment. reruns._run_api_ds_enroll updated the same way. 83 tests pass.

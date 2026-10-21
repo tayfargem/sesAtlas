@@ -38,6 +38,7 @@ def run_operation(
     csv_output: str | None = None,
     source_id: str | None = None,
     payload: dict[str, Any] | None = None,
+    recording_id: str | None = None,
     progress_cb: Any = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
@@ -67,6 +68,7 @@ def run_operation(
         csv_output=csv_output,
         source_id=source_id,
         payload=payload,
+        recording_id=recording_id,
         progress_cb=progress_cb,
         **kwargs,
     )

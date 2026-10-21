@@ -348,15 +348,18 @@ async def enroll_recording_endpoint(
             if not effective_id:
                 raise HTTPException(status_code=422, detail="recording_id is required")
             result = await run_in_threadpool(
-                lambda: _run_enroll_recording(
-                    handle,
-                    current_services(state).enrollment,
-                    effective_id,
-                    path,
-                    display_name,
-                )
+                execute_request,
+                state,
+                InferenceRequest(
+                    operation="enroll_recording",
+                    path=str(path),
+                    recording_id=effective_id,
+                    display_name=display_name,
+                ),
             )
-            return serialize(result)
+            if state.config.api.inference_executor != "inline":
+                await run_in_threadpool(state.apply, state.config)
+            return result
     except (EnrollmentValidationError, SpeakerRecognitionError) as exc:
         handle.fail(str(exc))
         raise HTTPException(status_code=422, detail=str(exc)) from exc

@@ -140,8 +140,6 @@ def op_enroll_detected(
     return response
 
 
-
-
 def op_enroll_data_source(
     runtime: Any,
     *,
@@ -226,6 +224,7 @@ def op_enroll_data_source(
             selected_phones = set()
             # _selected_gsm_phones needs the directory
             from sa_app.api.workflows import _selected_gsm_phones
+
             selected_phones = _selected_gsm_phones(payload, Path(source["path"]))
             reports = register_gsm_recordings_split(
                 Path(source["path"]),
@@ -238,6 +237,7 @@ def op_enroll_data_source(
 
         # roles mode (default): extract customer/cc roles
         from sa_app.api.workflows import entries_from_gsm_directory, filter_entries_by_phones
+
         phones, _warnings = gsm_inventory(
             Path(source["path"]),
             preprocessor=enrollment.preprocessor,
@@ -336,9 +336,34 @@ def op_enroll_data_source(
     raise ValueError("Enrollment is not supported for this source type")
 
 
+def op_enroll_recording(
+    runtime: Any,
+    *,
+    path: str | None = None,
+    recording_id: str | None = None,
+    display_name: str | None = None,
+    progress_cb: Any = None,
+    **kwargs: Any,
+) -> dict[str, Any]:
+    if not path:
+        raise ValueError("path is required")
+    if not recording_id:
+        raise ValueError("recording_id is required")
+    result = runtime.enrollment.enroll_recording(
+        recording_id,
+        path,
+        display_name=display_name,
+        progress_cb=progress_cb,
+    )
+    from dataclasses import asdict
+
+    return serialize(asdict(result) if hasattr(result, "__dataclass_fields__") else result)
+
+
 OPERATIONS = {
     "enroll": op_enroll,
     "gsm_analyze": op_gsm_analyze,
     "enroll_detected": op_enroll_detected,
     "enroll_data_source": op_enroll_data_source,
+    "enroll_recording": op_enroll_recording,
 }

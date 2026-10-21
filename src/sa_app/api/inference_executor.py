@@ -89,6 +89,8 @@ class InferenceRequest:
     # Data-source enrollment fields (used by the ``enroll_data_source`` operation).
     source_id: str | None = None
     payload: dict[str, Any] | None = None
+    # Recording enrollment fields (used by the ``enroll_recording`` operation).
+    recording_id: str | None = None
 
 
 class InferenceExecutor(ABC):
@@ -285,6 +287,7 @@ class _WarmWorker:
                 "csvOutput": request.csv_output,
                 "sourceId": request.source_id,
                 "payload": request.payload,
+                "recordingId": request.recording_id,
             }
             try:
                 assert self._proc.stdin is not None
@@ -592,6 +595,7 @@ class InlineExecutor(InferenceExecutor):
             csv_output=request.csv_output,
             source_id=request.source_id,
             payload=request.payload,
+            recording_id=request.recording_id,
             progress_cb=progress_cb,
         )
 

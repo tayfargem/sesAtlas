@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sa_app.api.serializers import serialize, synthesis_payload
-
+from sa_app.api.serializers import synthesis_payload
 
 
 def op_synthesize(runtime: Any, *, text: str | None = None, **kwargs: Any) -> dict[str, Any]:

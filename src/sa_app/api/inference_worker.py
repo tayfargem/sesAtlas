@@ -155,6 +155,7 @@ def _serve_one(runtime: ApplicationServices, line: str, protocol: TextIO | None 
             csv_output=envelope.get("csvOutput"),
             source_id=envelope.get("sourceId"),
             payload=envelope.get("payload"),
+            recording_id=envelope.get("recordingId"),
             progress_cb=progress_cb,
         )
         return {"ok": True, "payload": payload}
