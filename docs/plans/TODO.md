@@ -7,14 +7,6 @@ recorded in `docs/operations/known-limitations.md` and `docs/architecture/config
 
 ## Maintenance
 
-- [x] Route all enrollment and streaming surfaces through the inference executor (0.116.16–0.126.0):
-      `/v1/enrollment`, `/v1/enrollment/recording`, `/v1/enrollment/batch`,
-      `/v1/enrollment/gsm-enroll`, `/v1/enrollment/gsm-analyze`,
-      `/v1/data-sources/{source_id}/enroll`, `/v1/process/enroll` and the `WS /v1/stream`
-      emotion branch all run VAD + embedding in the child. Native crash isolation now covers
-      every inference route. Plan retired; its design decisions live in
-      `docs/operations/lessons-learned.md` and `docs/architecture/architecture.md`.
-
 ## Matching quality — needs a labelled validation set
 
 - [ ] Tune the hybrid metric and evidence weights. Gate: a labelled validation corpus
@@ -49,6 +41,6 @@ recorded in `docs/operations/known-limitations.md` and `docs/architecture/config
 - [ ] Window sampling. Gate: the same real call set as the window-length validation.
 - [ ] Hybrid-metric ablation. Gate: the labelled matching corpus.
 - [ ] Frame-level SER aggregation. Gate: frame- or segment-labelled emotion recordings.
-- [ ] VAD alternatives (FireRedVAD, EEND-VC, VBx, PLDA). Gate: the real call set plus the
-
-      candidate runtimes; compare only after the data exists.
+- [ ] VAD alternatives (EEND-VC, VBx, PLDA). Gate: the real call set plus the
+      candidate runtimes; compare only after the data exists. (FireRedVAD and TEN VAD
+      shipped as selectable backends in 0.120.0.)

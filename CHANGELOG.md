@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.126.4] - 2026-10-21
+
+- docs: Remove the completed inference-executor item and update VAD alternatives. The inference-executor routing item is done (0.116.16-0.126.0) and is removed from TODO.md. The VAD-alternatives item now notes that FireRedVAD and TEN VAD shipped as selectable backends in 0.120.0. Remaining items need labelled corpora or real call recordings.
+
 ## [0.126.3] - 2026-10-21
 
 - docs: Retire the executor-routing plan; move its decisions into proper docs. The plan file is deleted per the plans README convention. Its progress-protocol and channel_mode design decisions move to docs/operations/lessons-learned.md. README.md and TODO.md are updated to reflect the retirement. Native crash isolation now covers every inference route (0.116.16-0.126.0).
