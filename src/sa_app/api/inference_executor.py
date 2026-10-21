@@ -86,6 +86,9 @@ class InferenceRequest:
     speaker_label: str | None = None
     directory: str | None = None
     csv_output: str | None = None
+    # Data-source enrollment fields (used by the ``enroll_data_source`` operation).
+    source_id: str | None = None
+    payload: dict[str, Any] | None = None
 
 
 class InferenceExecutor(ABC):
@@ -280,6 +283,8 @@ class _WarmWorker:
                 "speakerLabel": request.speaker_label,
                 "directory": request.directory,
                 "csvOutput": request.csv_output,
+                "sourceId": request.source_id,
+                "payload": request.payload,
             }
             try:
                 assert self._proc.stdin is not None
@@ -585,6 +590,8 @@ class InlineExecutor(InferenceExecutor):
             speaker_label=request.speaker_label,
             directory=request.directory,
             csv_output=request.csv_output,
+            source_id=request.source_id,
+            payload=request.payload,
             progress_cb=progress_cb,
         )
 

@@ -36,6 +36,8 @@ def run_operation(
     speaker_label: str | None = None,
     directory: str | None = None,
     csv_output: str | None = None,
+    source_id: str | None = None,
+    payload: dict[str, Any] | None = None,
     progress_cb: Any = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
@@ -63,6 +65,8 @@ def run_operation(
         speaker_label=speaker_label,
         directory=directory,
         csv_output=csv_output,
+        source_id=source_id,
+        payload=payload,
         progress_cb=progress_cb,
         **kwargs,
     )

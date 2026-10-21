@@ -32,7 +32,6 @@ from sa_app.api.serializers import serialize
 from sa_app.api.workflows import (
     _checkpoint_advance,
     _checkpoint_update,
-    enroll_data_source,
     run_gsm_enroll,
 )
 from sa_app.application.source_resolution import (
@@ -432,14 +431,18 @@ def enroll_from_data_source(
         ApiDataSourceEnrollConfig.model_construct(source_id=source_id, payload=payload).stored()
     )
     try:
-        return enroll_data_source(
-            current_services(state),
-            request.app.state.data_sources,
-            state.config,
-            source_id,
-            payload,
-            handle,
+        result = execute_request(
+            state,
+            InferenceRequest(
+                operation="enroll_data_source",
+                source_id=source_id,
+                payload=payload,
+            ),
+            handle=handle,
         )
+        if state.config.api.inference_executor != "inline":
+            state.apply(state.config)
+        return result
     except KeyError as exc:
         handle.fail(str(exc))
         raise HTTPException(status_code=404, detail="Data source is unavailable") from exc

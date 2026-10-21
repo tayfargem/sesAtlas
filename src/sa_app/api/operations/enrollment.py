@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import tempfile
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
-import tempfile
 
 import numpy as np
 import soundfile as sf
@@ -13,10 +13,7 @@ import soundfile as sf
 from sa_app.api.serializers import serialize
 from sa_core.exceptions import (
     EnrollmentValidationError,
-    ModelUnavailableError,
-    SpeakerRecognitionError,
 )
-from dataclasses import replace
 from sa_core.utils.speaker_ids import generate_unique_speaker_id
 from sa_speaker.enrollment import (
     analyze_gsm_folder,
@@ -26,7 +23,16 @@ from sa_speaker.enrollment import (
 from sa_speaker.enrollment.gsm import serialize_gsm_report
 
 
-def op_enroll(runtime: Any, *, path: Any = None, paths: list | tuple | None = None, speaker_id: str | None = None, display_name: str | None = None, mode: str | None = None, **kwargs: Any) -> dict[str, Any]:
+def op_enroll(
+    runtime: Any,
+    *,
+    path: Any = None,
+    paths: list | tuple | None = None,
+    speaker_id: str | None = None,
+    display_name: str | None = None,
+    mode: str | None = None,
+    **kwargs: Any,
+) -> dict[str, Any]:
     enroll_paths = [Path(item) for item in (paths or [])]
     generated = False
     effective_display: str | None
@@ -49,7 +55,9 @@ def op_enroll(runtime: Any, *, path: Any = None, paths: list | tuple | None = No
     return result_payload
 
 
-def op_gsm_analyze(runtime: Any, *, directory: str | None = None, csv_output: str | None = None, **kwargs: Any) -> dict[str, Any]:
+def op_gsm_analyze(
+    runtime: Any, *, directory: str | None = None, csv_output: str | None = None, **kwargs: Any
+) -> dict[str, Any]:
     if directory is None:
         raise ValueError("directory is required")
     enrollment_config = runtime.config.enrollment
@@ -67,8 +75,8 @@ def op_gsm_analyze(runtime: Any, *, directory: str | None = None, csv_output: st
         csv_path = write_gsm_csv_report(report, csv_output)
     else:
         from datetime import UTC, datetime
-        from uuid import uuid4
         from pathlib import Path as P
+        from uuid import uuid4
 
         default_csv = P(runtime.config.paths.reports) / (
             f"gsm-analysis-{datetime.now(UTC):%Y%m%d-%H%M%S}-{uuid4().hex[:6]}.csv"
@@ -132,8 +140,205 @@ def op_enroll_detected(
     return response
 
 
+
+
+def op_enroll_data_source(
+    runtime: Any,
+    *,
+    source_id: str | None = None,
+    payload: dict | None = None,
+    progress_cb: Any = None,
+    **kwargs: Any,
+) -> dict[str, Any]:
+    """Enroll selected speakers from a registered source (child-side)."""
+    from sa_app.api.helpers import ensure_allowed_data_path
+    from sa_app.api.serializers import serialize
+    from sa_app.api.workflows import (
+        run_enrollment_overrides,
+        selected_speaker_ids,
+    )
+    from sa_app.data_sources import DataSourceRegistry
+    from sa_speaker.enrollment import (
+        enroll_batch,
+        enroll_owner_batch,
+        entries_from_directory,
+        entries_from_manifest,
+        gsm_inventory,
+        register_gsm_recordings_split,
+    )
+
+    if source_id is None:
+        raise ValueError("source_id is required")
+    if payload is None:
+        payload = {}
+
+    registry = DataSourceRegistry(runtime.config.paths.data_sources)
+    source = registry.get(source_id)
+    ensure_allowed_data_path(source["path"], runtime.config.api.allowed_data_roots)
+
+    config = runtime.config
+    enrollment = runtime.enrollment
+    overrides = run_enrollment_overrides(config, source)
+    if overrides is not None:
+        settings, base_audio = overrides
+        enrollment = enrollment.with_audio_config(base_audio, settings)
+
+    from sa_app.api.workflows import EnrollmentRunRecorder, EnrollmentSourceContext
+
+    recorder = EnrollmentRunRecorder(runtime.repository)
+    run_settings: dict[str, Any] = {
+        "audio": enrollment.preprocessor.config.model_dump(mode="json"),
+        "enrollment": config.enrollment.model_dump(mode="json"),
+        "extractionConfig": enrollment.extraction_config,
+        "extractionFingerprint": enrollment.config_fingerprint,
+    }
+    source_context = EnrollmentSourceContext(
+        root=Path(source["path"]),
+        data_source_id=str(source["id"]),
+        data_source_name=str(source.get("name") or ""),
+    )
+
+    def _checkpoint(done, total, current):
+        if progress_cb:
+            progress_cb(done, total, current, "")
+
+    if source["sourceType"] == "folder" and source.get("folderLayout") == "owner":
+        inventory = registry.inventory(source_id)
+        available = [str(item["speakerId"]) for item in inventory]
+        selected = set(selected_speaker_ids(payload, available))
+        result = enroll_owner_batch(
+            enrollment,
+            Path(source["path"]),
+            speaker_pattern=registry.speaker_pattern(source_id),
+            selected_owners=selected or None,
+            progress_cb=_checkpoint,
+            recorder=recorder,
+            source_context=source_context,
+            run_settings=run_settings,
+            source_kind="data_source",
+            max_workers=config.api.intra_job_workers,
+        )
+        return serialize(result)
+
+    if source["sourceType"] == "folder" and source.get("folderLayout") == "gsm":
+        enrollment_config = config.enrollment
+        if str(payload.get("gsmMode", "roles")) == "split":
+            selected_phones = set()
+            # _selected_gsm_phones needs the directory
+            from sa_app.api.workflows import _selected_gsm_phones
+            selected_phones = _selected_gsm_phones(payload, Path(source["path"]))
+            reports = register_gsm_recordings_split(
+                Path(source["path"]),
+                enrollment,
+                selected_phones=selected_phones or None,
+                progress_cb=_checkpoint,
+                max_workers=config.api.intra_job_workers,
+            )
+            return serialize(reports)
+
+        # roles mode (default): extract customer/cc roles
+        from sa_app.api.workflows import entries_from_gsm_directory, filter_entries_by_phones
+        phones, _warnings = gsm_inventory(
+            Path(source["path"]),
+            preprocessor=enrollment.preprocessor,
+            vad=enrollment.vad,
+            use_channel_sides=enrollment_config.gsm_use_channel_sides,
+            extract_roles=enrollment_config.gsm_extract_roles,
+            max_correlation=enrollment_config.gsm_max_correlation,
+            min_energy=enrollment_config.gsm_min_channel_energy,
+        )
+        available_phones = [str(item["phone"]) for item in phones]
+        selected = set(selected_speaker_ids(payload, available_phones))
+        entries = filter_entries_by_phones(
+            entries_from_gsm_directory(
+                Path(source["path"]),
+                preprocessor=enrollment.preprocessor,
+                vad=enrollment.vad,
+                use_channel_sides=enrollment_config.gsm_use_channel_sides,
+                extract_roles=enrollment_config.gsm_extract_roles,
+                max_correlation=enrollment_config.gsm_max_correlation,
+                min_energy=enrollment_config.gsm_min_channel_energy,
+                customer_label=enrollment_config.gsm_customer_label,
+                cc_label=enrollment_config.gsm_cc_label,
+            ),
+            selected,
+        )
+        if not entries:
+            raise ValueError("No selected phone number has enrollable recordings")
+        result = enroll_batch(
+            enrollment,
+            entries,
+            source["path"],
+            progress_cb=_checkpoint,
+            recorder=recorder,
+            source_context=source_context,
+            run_settings=run_settings,
+            source_kind="data_source",
+            max_workers=config.api.intra_job_workers,
+        )
+        return serialize(result)
+
+    # Flat folder or database source
+    if source["sourceType"] == "folder":
+        available = [str(i["speakerId"]) for i in registry.inventory(source_id)]
+        selected = set(selected_speaker_ids(payload, available))
+        entries = [
+            item
+            for item in entries_from_directory(
+                Path(source["path"]),
+                payload.get("fixedChannelIndex"),
+                registry.speaker_pattern(source_id),
+            )
+            if item.speaker_id in selected
+        ]
+        if not entries:
+            raise ValueError("No selected speaker has audio files in this source")
+        result = enroll_batch(
+            enrollment,
+            entries,
+            source["path"],
+            progress_cb=_checkpoint,
+            recorder=recorder,
+            source_context=source_context,
+            run_settings=run_settings,
+            source_kind="data_source",
+            max_workers=config.api.intra_job_workers,
+        )
+        return serialize(result)
+
+    if source["sourceType"] == "database":
+        entries = [
+            item
+            for item in entries_from_manifest(
+                Path(source["path"]),
+                payload.get("fixedChannelIndex"),
+            )
+        ]
+        # apply selection filter
+        available = [str(i["speakerId"]) for i in registry.inventory(source_id)]
+        selected = set(selected_speaker_ids(payload, available))
+        entries = [e for e in entries if e.speaker_id in selected]
+        if not entries:
+            raise ValueError("No selected speaker has audio files in this source")
+        result = enroll_batch(
+            enrollment,
+            entries,
+            source["path"],
+            progress_cb=_checkpoint,
+            recorder=recorder,
+            source_context=source_context,
+            run_settings=run_settings,
+            source_kind="data_source",
+            max_workers=config.api.intra_job_workers,
+        )
+        return serialize(result)
+
+    raise ValueError("Enrollment is not supported for this source type")
+
+
 OPERATIONS = {
     "enroll": op_enroll,
     "gsm_analyze": op_gsm_analyze,
     "enroll_detected": op_enroll_detected,
+    "enroll_data_source": op_enroll_data_source,
 }

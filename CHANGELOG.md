@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.122.0] - 2026-10-21
+
+- feat: Route data-source enrollment through the inference executor (Slice 2). enroll_from_data_source and _run_ui_enrollment now build an InferenceRequest(operation='enroll_data_source') and call execute_request; the child creates its own DataSourceRegistry from the config path, looks up the source, applies overrides, inventories, selects entries and enrolls with the progress callback. state.apply runs after subprocess enrollment. reruns._run_api_ds_enroll updated the same way. 83 tests pass.
+
 ## [0.121.1] - 2026-10-21
 
 - maint: Refactor run_operation into a per-family dispatch table (Slice 0). Extracted the if-chain body of run_operation into sa_app/api/operations/{analysis,enrollment,synthesis}.py, keyed by operation name in a dict. run_operation is now a thin lookup. No behaviour change; all 30 inference dispatch tests pass unchanged.

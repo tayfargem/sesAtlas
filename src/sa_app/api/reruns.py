@@ -29,6 +29,7 @@ from sa_app.api.benchmark_runs import (
     run_builtin_smoke_benchmark,
 )
 from sa_app.api.helpers import ensure_allowed_data_path
+from sa_app.api.inference_executor import InferenceRequest
 from sa_app.api.job_configs import (
     ApiAnalysisBatchConfig,
     ApiBenchmarkConfig,
@@ -38,11 +39,11 @@ from sa_app.api.job_configs import (
     ApiProcessFileConfig,
 )
 from sa_app.api.jobs import JobHandle, JobManager
+from sa_app.api.runtime import execute_request
 from sa_app.api.serializers import serialize
 from sa_app.api.workflows import (
     analyze_data_source_file,
     begin_analysis_batch,
-    enroll_data_source,
     run_analysis_batch,
     run_gsm_enroll,
 )
@@ -133,10 +134,18 @@ def _run_api_ds_enroll(
     state = app.state.service_state
     manager = app.state.job_manager
     try:
-        with state.lease() as runtime:
-            result = enroll_data_source(
-                runtime, app.state.data_sources, state.config, source_id, payload, handle
+        with state.lease():
+            result = execute_request(
+                state,
+                InferenceRequest(
+                    operation="enroll_data_source",
+                    source_id=source_id,
+                    payload=payload,
+                ),
+                handle=handle,
             )
+        if state.config.api.inference_executor != "inline":
+            state.apply(state.config)
         handle.set_result(serialize(result))
     except Exception as exc:
         handle.fail(str(exc))

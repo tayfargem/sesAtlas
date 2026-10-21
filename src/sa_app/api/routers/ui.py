@@ -62,12 +62,11 @@ from sa_app.api.job_configs import (
 )
 from sa_app.api.jobs import JobBusyError, JobLimitError
 from sa_app.api.reruns import prepare_api_rerun
-from sa_app.api.runtime import run_inference, with_playback
+from sa_app.api.runtime import execute_request, run_inference, with_playback
 from sa_app.api.serializers import serialize, serialize_profile, serialize_reference
 from sa_app.api.source_inventory import available_data_sources, directory_entries
 from sa_app.api.workflows import (
     analyze_data_source_file,
-    enroll_data_source,
     safe_ui_result,
     source_audio_choices,
 )
@@ -1662,15 +1661,18 @@ def _run_ui_enrollment(app: Any, source_id: str, payload: dict[str, Any], handle
     state = app.state.service_state
     manager = app.state.job_manager
     try:
-        with state.lease() as runtime:
-            result = enroll_data_source(
-                runtime,
-                app.state.data_sources,
-                state.config,
-                source_id,
-                payload,
-                handle,
+        with state.lease():
+            result = execute_request(
+                state,
+                InferenceRequest(
+                    operation="enroll_data_source",
+                    source_id=source_id,
+                    payload=payload,
+                ),
+                handle=handle,
             )
+        if state.config.api.inference_executor != "inline":
+            state.apply(state.config)
         cleaned = safe_ui_result(
             serialize(result),
             source_id=source_id,
