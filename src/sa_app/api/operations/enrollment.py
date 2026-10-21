@@ -360,10 +360,151 @@ def op_enroll_recording(
     return serialize(asdict(result) if hasattr(result, "__dataclass_fields__") else result)
 
 
+def op_gsm_enroll(
+    runtime: Any,
+    *,
+    directory: str | None = None,
+    payload: dict | None = None,
+    progress_cb: Any = None,
+    **kwargs: Any,
+) -> dict[str, Any]:
+    from sa_app.api.helpers import ensure_allowed_data_path
+    from sa_app.api.serializers import serialize
+    from sa_app.api.workflows import (
+        _intra_job_workers,
+        _selected_gsm_phones,
+        entries_from_gsm_directory,
+        filter_entries_by_phones,
+    )
+    from sa_speaker.enrollment import enroll_batch, register_gsm_recordings_split
+
+    if directory is None:
+        directory = str((payload or {}).get("directory", ""))
+    directory = ensure_allowed_data_path(directory, runtime.config.api.allowed_data_roots)
+
+    enrollment_config = runtime.config.enrollment
+    split = bool((payload or {}).get("split", False))
+    selected_phones = {str(item) for item in (payload or {}).get("phoneNumbers", []) if str(item)}
+
+    def _cb(done, total, current):
+        if progress_cb:
+            progress_cb(done, total, current, "")
+
+    if split:
+        _selected_gsm_phones(payload or {}, Path(directory))
+        reports = register_gsm_recordings_split(
+            directory,
+            runtime.enrollment,
+            selected_phones=selected_phones or None,
+            progress_cb=_cb,
+            max_workers=_intra_job_workers(runtime.config.api),
+        )
+        return serialize(reports)
+
+    entries = entries_from_gsm_directory(
+        directory,
+        preprocessor=runtime.enrollment.preprocessor,
+        vad=runtime.enrollment.vad,
+        use_channel_sides=enrollment_config.gsm_use_channel_sides,
+        extract_roles=enrollment_config.gsm_extract_roles,
+        max_correlation=enrollment_config.gsm_max_correlation,
+        min_energy=enrollment_config.gsm_min_channel_energy,
+        customer_label=enrollment_config.gsm_customer_label,
+        cc_label=enrollment_config.gsm_cc_label,
+    )
+    entries = filter_entries_by_phones(entries, selected_phones)
+    if not entries:
+        raise ValueError("No phone number selection matches enrollable speakers")
+    return serialize(
+        enroll_batch(
+            runtime.enrollment,
+            entries,
+            directory,
+            progress_cb=_cb,
+            max_workers=_intra_job_workers(runtime.config.api),
+        )
+    )
+
+
+def op_enroll_batch(
+    runtime: Any,
+    *,
+    directory: str | None = None,
+    source_type: str | None = None,
+    relative_paths: list | None = None,
+    manifest_name: str | None = None,
+    mapping_name: str | None = None,
+    fixed_channel_index: int | None = None,
+    progress_cb: Any = None,
+    **kwargs: Any,
+) -> dict[str, Any]:
+    from pathlib import Path
+
+    from sa_app.api.helpers import ensure_allowed_data_path
+    from sa_app.api.serializers import serialize
+    from sa_app.api.workflows import (
+        _intra_job_workers,
+        entries_from_directory,
+    )
+    from sa_speaker.enrollment import (
+        enroll_batch,
+        entries_from_external_mapping,
+        entries_from_manifest,
+    )
+
+    if not directory:
+        raise ValueError("directory is required")
+    root = Path(directory)
+
+    if source_type == "directory" or source_type is None:
+        entries = entries_from_directory(root, fixed_channel_index)
+    else:
+        if not manifest_name:
+            raise ValueError("manifest_file is required when source_type is manifest")
+        manifest_path = root / "batch-enrollment.csv"
+        if not manifest_path.exists():
+            raise ValueError("manifest file not found")
+        if source_type == "external_mapping":
+            if not mapping_name:
+                raise ValueError("mapping_file is required for external_mapping source_type")
+            mapping_path = root / "batch-identity-mapping.csv"
+            if not mapping_path.exists():
+                raise ValueError("mapping file not found")
+            entries = entries_from_external_mapping(manifest_path, mapping_path)
+        else:
+            entries = entries_from_manifest(manifest_path, fixed_channel_index)
+        resolved_root = root.resolve()
+        if any(
+            resolved_root not in audio_path.resolve().parents
+            for entry in entries
+            for audio_path in entry.files
+        ):
+            raise ValueError("Manifest audio paths must stay within the selected upload directory")
+        # source name no longer needed — the child returns the serialized result
+
+    if not entries:
+        raise ValueError("No entries to enroll")
+
+    def _cb(done, total, current):
+        if progress_cb:
+            progress_cb(done, total, current, "")
+
+    result = enroll_batch(
+        runtime.enrollment,
+        entries,
+        str(root),
+        progress_cb=_cb,
+        max_workers=_intra_job_workers(runtime.config.api),
+    )
+    return serialize(result)
+
+
 OPERATIONS = {
     "enroll": op_enroll,
     "gsm_analyze": op_gsm_analyze,
     "enroll_detected": op_enroll_detected,
     "enroll_data_source": op_enroll_data_source,
     "enroll_recording": op_enroll_recording,
+    "gsm_enroll": op_gsm_enroll,
+    "enroll_batch": op_enroll_batch,
 }

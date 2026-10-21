@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.123.0] - 2026-10-21
+
+- feat: Route batch enrollment through the inference executor (Slice 4). enroll_batch_endpoint keeps upload staging and manifest materialization in the API process (bounded, not native inference) and hands the resolved upload root to a new enroll_batch operation in the child that enumerates entries and enrols each with the progress callback. state.apply runs after subprocess enrollment. 130 tests pass.
+
 ## [0.122.1] - 2026-10-21
 
 - maint: Route recording enrollment through the inference executor (Slice 3). enroll_recording_endpoint now saves the upload, builds an InferenceRequest(operation='enroll_recording') and calls execute_request; the child calls runtime.enrollment.enroll_recording with the progress callback. state.apply runs after subprocess enrollment. 100 tests pass.

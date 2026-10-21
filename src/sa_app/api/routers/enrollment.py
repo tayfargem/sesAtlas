@@ -32,7 +32,6 @@ from sa_app.api.serializers import serialize
 from sa_app.api.workflows import (
     _checkpoint_advance,
     _checkpoint_update,
-    run_gsm_enroll,
 )
 from sa_app.application.source_resolution import (
     SourceExpiredError,
@@ -302,14 +301,21 @@ async def _run_batch_enrollment(
 
         handle.update(done=0, total=len(entries), current="Kayıt başlatılıyor…", phase="enroll")
         result = await run_in_threadpool(
-            lambda: _run_enroll_batch(
-                handle,
-                current_services(state).enrollment,
-                entries,
-                source,
-            )
+            execute_request,
+            state,
+            InferenceRequest(
+                operation="enroll_batch",
+                directory=str(root),
+                source_type=source_type,
+                manifest_name=manifest_file.filename if manifest_file is not None else None,
+                mapping_name=mapping_file.filename if mapping_file is not None else None,
+                fixed_channel_index=fixed_channel_index,
+            ),
+            handle,
         )
-        return serialize(result)
+        if state.config.api.inference_executor != "inline":
+            await run_in_threadpool(state.apply, state.config)
+        return result
 
 
 @router.post("/v1/enrollment/recording")
@@ -413,7 +419,18 @@ def gsm_enroll_endpoint(request: Request, payload: Annotated[dict[str, Any], Bod
         ).stored()
     )
     try:
-        return run_gsm_enroll(state.config, current_services(state), payload, handle)
+        result = execute_request(
+            state,
+            InferenceRequest(
+                operation="gsm_enroll",
+                directory=str(payload.get("directory", "")),
+                payload=payload,
+            ),
+            handle=handle,
+        )
+        if state.config.api.inference_executor != "inline":
+            state.apply(state.config)
+        return result
     except (EnrollmentValidationError, OSError, ValueError) as exc:
         handle.fail(str(exc))
         raise HTTPException(status_code=422, detail=str(exc)) from exc
