@@ -346,3 +346,34 @@ def test_stage_cache_bounded(demo_config, monkeypatch, tmp_path):
     pipeline.diarize(files[0])
 
     assert loaded["count"] == 4
+
+
+def test_stage_cache_segments_thread_safe(demo_config, monkeypatch, tmp_path):
+    import concurrent.futures
+
+    from sa_core.types import AudioStream, DiarizedSegment
+    from sa_speaker.speaker_engine import _StageCache, _StageEntry
+
+    cache = _StageCache(max_entries=4)
+    stream = AudioStream(
+        label="channel_0",
+        samples=np.zeros(16000, dtype=np.float32),
+        sample_rate=16000,
+    )
+    entry = _StageEntry(audio=None, streams=[stream])
+
+    def _worker():
+        return cache.segments(
+            entry,
+            stream,
+            allow_diarization=True,
+            is_multichannel=False,
+            builder=lambda: [DiarizedSegment(0.0, 1.0, "spk1")],
+        )
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+        futures = [executor.submit(_worker) for _ in range(20)]
+        results = [f.result() for f in futures]
+
+    assert all(len(r) == 1 and r[0].speaker_label == "spk1" for r in results)
+    assert len(entry.segments) == 1

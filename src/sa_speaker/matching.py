@@ -275,7 +275,12 @@ def calibrate_score(
 ) -> float:
     if not config.enabled:
         return score
-    return 1.0 / (1.0 + exp(-(config.sigmoid_a * score + config.sigmoid_b)))
+    z = -(config.sigmoid_a * score + config.sigmoid_b)
+    if z > 700.0:
+        return 0.0
+    if z < -700.0:
+        return 1.0
+    return 1.0 / (1.0 + exp(z))
 
 
 def hybrid_retrieval_score(

@@ -78,6 +78,9 @@ def run_inference(
         # completion, the same boundary every one-item job honors.
         handle.checkpoint()
         return execute_request(state, request, handle=handle)
+    except Exception as exc:
+        handle.fail(str(exc))
+        raise
     finally:
         job_manager.finish(handle.job_id)
 

@@ -359,6 +359,7 @@ async def enroll_recording_endpoint(
                     recording_id=effective_id,
                     display_name=display_name,
                 ),
+                handle,
             )
             if state.config.api.inference_executor != "inline":
                 await run_in_threadpool(state.apply, state.config)
@@ -366,6 +367,9 @@ async def enroll_recording_endpoint(
     except (EnrollmentValidationError, SpeakerRecognitionError) as exc:
         handle.fail(str(exc))
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        handle.fail(str(exc))
+        raise
     finally:
         job_manager.finish(handle.job_id)
 
@@ -431,6 +435,9 @@ def gsm_enroll_endpoint(request: Request, payload: Annotated[dict[str, Any], Bod
     except (EnrollmentValidationError, OSError, ValueError) as exc:
         handle.fail(str(exc))
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        handle.fail(str(exc))
+        raise
     finally:
         job_manager.finish(handle.job_id)
 

@@ -39,7 +39,7 @@ class PlaceholderVoiceActivityDetector(VoiceActivityDetector):
         )
         raise ModelUnavailableError(
             f"vad.provider={self.provider!r} is a placeholder. {hint} "
-            "Select 'firered' or 'silero' for a working backend."
+            "Select 'firered', 'silero' or 'ten' for a working backend."
         )
 
     def warm_up(self) -> None:

@@ -216,3 +216,14 @@ def test_engine_checks_calibration_after_saturation_normalization(tmp_path):
         )
     finally:
         engine.close()
+
+
+def test_calibrate_score_overflow_and_underflow():
+    from sa_speaker.config import SigmoidCalibrationProfile
+    from sa_speaker.matching import calibrate_score
+
+    profile = SigmoidCalibrationProfile(enabled=True, sigmoid_a=100.0, sigmoid_b=0.0)
+    # Extremely negative score -> z = -(100 * -20) = 2000 -> would overflow math.exp
+    assert calibrate_score(-20.0, profile) == 0.0
+    # Extremely positive score -> z = -(100 * 20) = -2000 -> exp(-2000) underflow
+    assert calibrate_score(20.0, profile) == 1.0

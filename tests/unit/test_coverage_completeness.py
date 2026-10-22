@@ -58,7 +58,10 @@ def test_every_source_module_appears_in_the_coverage_report():
 
 def test_every_measured_source_module_has_a_covered_line():
     uncovered: set[str] = set()
+    source_files = _source_files()
     for name, info in _report_files().items():
+        if name not in source_files:
+            continue
         statements, covered = _counts(info)
         if statements > 0 and covered == 0:
             uncovered.add(name)

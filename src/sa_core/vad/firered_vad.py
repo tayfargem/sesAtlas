@@ -97,8 +97,8 @@ class FireRedVoiceActivityDetector(VoiceActivityDetector):
     def detect_with_diagnostics(self, audio: AudioStream) -> VadDetectionResult:
         if audio.sample_rate != _REQUIRED_SAMPLE_RATE:
             raise ModelUnavailableError(
-                f"FireRedVAD requires {audio.sample_rate} Hz audio at "
-                f"{_REQUIRED_SAMPLE_RATE} Hz; set audio.target_sample_rate to "
+                f"FireRedVAD requires {_REQUIRED_SAMPLE_RATE} Hz audio but received "
+                f"{audio.sample_rate} Hz; set audio.target_sample_rate to "
                 f"{_REQUIRED_SAMPLE_RATE}."
             )
         robustness = self.config.robustness

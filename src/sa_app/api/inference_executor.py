@@ -335,7 +335,15 @@ class _WarmWorker:
                     f"{request.operation} ({request.path}); "
                     f"request_id={request_id_context.get()}. stderr: {self._stderr_tail()}"
                 )
-            outcome = json.loads(response)
+            try:
+                outcome = json.loads(response)
+            except (json.JSONDecodeError, ValueError, TypeError) as exc:
+                self._retired = True
+                self.kill()
+                raise InferenceCrashError(
+                    f"Inference worker returned invalid JSON for {request.operation}: {exc}; "
+                    f"raw output: {response!r}"
+                ) from exc
             if outcome.get("ok"):
                 return outcome["payload"]
             _raise_domain_error(outcome.get("error") or {}, request)
@@ -459,7 +467,9 @@ class _WorkerPool:
                             f"request_id={request_id_context.get()}"
                         )
                     self._prune(command, fingerprint)
-                    worker = self._free.pop() if self._free else spawn()
+                    worker = self._free.pop() if self._free else None
+                if worker is None:
+                    worker = spawn()
                 if worker.retired or not worker.alive:
                     worker.shutdown()
                     continue

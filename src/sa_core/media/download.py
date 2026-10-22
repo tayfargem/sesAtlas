@@ -133,11 +133,11 @@ def download_audio_url(
                 raise DownloadRejectedError(
                     "That URL is a playlist or channel. Paste a link to a single recording."
                 )
-            if info.get("_type") == "playlist":
+            if "entries" in info or info.get("_type") == "multi_video":
                 entries = [entry for entry in (info.get("entries") or []) if entry]
                 if len(entries) > 1:
                     raise DownloadRejectedError(
-                        "That URL is a playlist. Paste a link to a single recording."
+                        "That URL is a playlist or collection. Paste a link to a single recording."
                     )
     except DownloadRejectedError:
         raise

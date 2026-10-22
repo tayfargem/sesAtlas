@@ -141,11 +141,13 @@ class _StageCache:
     ) -> list[DiarizedSegment]:
         """Return cached or freshly computed VAD/diarization for one stream."""
         subkey = (stream.label, allow_diarization, is_multichannel)
-        cached = entry.segments.get(subkey)
-        if cached is not None:
-            return list(cached)
+        with self._lock:
+            cached = entry.segments.get(subkey)
+            if cached is not None:
+                return list(cached)
         segments = builder()
-        entry.segments[subkey] = list(segments)
+        with self._lock:
+            entry.segments[subkey] = list(segments)
         return segments
 
 

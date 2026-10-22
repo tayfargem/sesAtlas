@@ -122,6 +122,16 @@ def test_subprocess_unknown_error_treated_as_crash():
         )
 
 
+def test_subprocess_malformed_json_retires_worker():
+    with pytest.raises(InferenceCrashError, match="invalid JSON"):
+        _run(
+            _script(
+                "import sys; sys.stdin.readline(); "
+                "sys.stdout.write('not-valid-json-response\\n'); sys.stdout.flush()"
+            )
+        )
+
+
 def test_subprocess_hard_crash_without_output():
     with pytest.raises(InferenceCrashError):
         _run(_script("import os; os._exit(3)"))
