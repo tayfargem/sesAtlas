@@ -166,3 +166,33 @@ def test_emotion2vec_predict_batch(tmp_path):
     mock_model.generate.return_value = ["not_a_dict"]
     with pytest.raises(EmotionAnalysisError, match="unexpected payload"):
         analyzer.predict_batch([np.zeros(16000, dtype=np.float32)], 16000)
+
+
+def test_emotion2vec_stereo_downmix_to_mono(tmp_path):
+    analyzer = Emotion2VecEmotionAnalyzer(tmp_path, "cpu")
+    mock_model = MagicMock()
+    analyzer._model = mock_model
+    mock_model.generate.return_value = [{"labels": ["happy"], "scores": [1.0]}]
+
+    stereo_audio = np.ones((2, 16000), dtype=np.float32)
+    res = analyzer.predict(stereo_audio, 16000)
+
+    assert res["happy"] == pytest.approx(1.0)
+    passed_input = mock_model.generate.call_args.kwargs["input"]
+    assert passed_input.shape == (16000,)
+
+
+def test_emotion2vec_predict_batch_stereo_downmix(tmp_path):
+    analyzer = Emotion2VecEmotionAnalyzer(tmp_path, "cpu")
+    mock_model = MagicMock()
+    analyzer._model = mock_model
+    mock_model.generate.return_value = [{"labels": ["happy"], "scores": [1.0]}]
+
+    stereo_audio = np.ones((2, 16000), dtype=np.float32)
+    res = analyzer.predict_batch([stereo_audio], 16000)
+
+    assert len(res) == 1
+    assert res[0]["happy"] == pytest.approx(1.0)
+    passed_chunk = mock_model.generate.call_args.kwargs["input"]
+    assert len(passed_chunk) == 1
+    assert passed_chunk[0].shape == (16000,)

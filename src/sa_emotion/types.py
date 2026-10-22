@@ -27,6 +27,8 @@ class EmotionTrackResult:
     source_channel: int | None
     summary: EmotionSummary | None
     windows: list[EmotionWindowResult] = field(default_factory=list)
+    peak_emotion: str | None = None
+    peak_emotion_score: float = 0.0
 
 
 @dataclass(slots=True)

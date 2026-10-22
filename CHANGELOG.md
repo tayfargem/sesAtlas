@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.126.11] - 2026-10-23
+
+- fix: Harden emotion recognition with multi-channel downmixing, confidence thresholding, and peak tracking. Resolve stereo flattening bug in Emotion2Vec and fake analyzers by downmixing multi-channel audio to mono, prevent uniform distribution bias towards angry/negative in summarize_scores, introduce confidence_threshold to EmotionConfig, add peak_emotion and peak_emotion_score tracking to EmotionTrackResult, and expand unit test suite.
+
 ## [0.126.10] - 2026-10-23
 
 - fix: Harden speaker embedding normalization, matching aggregation, and open-set decision validation. Reject non-finite vectors in L2 normalization, fix zero-weight fallback in matching aggregation, prevent NaN score bypass in decide_identity, and add comprehensive unit tests.

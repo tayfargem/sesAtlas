@@ -28,12 +28,23 @@ SENTIMENT_GROUPS = {
 }
 
 
-def summarize_scores(scores: dict[str, float]) -> EmotionSummary:
+def summarize_scores(
+    scores: dict[str, float],
+    confidence_threshold: float = 0.0,
+) -> EmotionSummary:
     normalized = {label: float(scores.get(label, 0.0)) for label in EMOTION_LABELS}
     total = sum(normalized.values())
     if total > 0:
         normalized = {label: value / total for label, value in normalized.items()}
-        dominant_emotion = max(normalized, key=normalized.__getitem__)
+        values = list(normalized.values())
+        if max(values) - min(values) < 1e-6:
+            dominant_emotion = "unknown"
+        else:
+            cand_emotion = max(normalized, key=normalized.__getitem__)
+            if confidence_threshold > 0.0 and normalized[cand_emotion] < confidence_threshold:
+                dominant_emotion = "unknown"
+            else:
+                dominant_emotion = cand_emotion
     else:
         normalized = {label: 0.0 for label in EMOTION_LABELS}
         dominant_emotion = "unknown"
@@ -41,7 +52,18 @@ def summarize_scores(scores: dict[str, float]) -> EmotionSummary:
         name: float(sum(normalized[label] for label in labels))
         for name, labels in SENTIMENT_GROUPS.items()
     }
-    dominant_sentiment = max(sentiment, key=sentiment.__getitem__) if total > 0 else "uncertain"
+    if total > 0:
+        values = list(normalized.values())
+        if max(values) - min(values) < 1e-6:
+            dominant_sentiment = "uncertain"
+        else:
+            cand_sentiment = max(sentiment, key=sentiment.__getitem__)
+            if confidence_threshold > 0.0 and sentiment[cand_sentiment] < confidence_threshold:
+                dominant_sentiment = "uncertain"
+            else:
+                dominant_sentiment = cand_sentiment
+    else:
+        dominant_sentiment = "uncertain"
     return EmotionSummary(
         dominant_emotion=dominant_emotion,
         dominant_emotion_score=normalized[dominant_emotion],
@@ -221,6 +243,8 @@ class EmotionAnalysisService:
                 )
             )
             score_iter = iter(batch_scores)
+            peak_emotion: str | None = None
+            peak_emotion_score: float = 0.0
             for start, end, speech_seconds, window_wf in pending_specs:
                 if window_wf is None:
                     windows.append(
@@ -228,19 +252,35 @@ class EmotionAnalysisService:
                     )
                     continue
                 scores = next(score_iter)
-                summary = summarize_scores(scores)
+                summary = summarize_scores(scores, self.config.confidence_threshold)
                 windows.append(EmotionWindowResult(start, end, speech_seconds, "analyzed", summary))
                 for emotion, score in summary.emotion_scores.items():
                     weighted[emotion] += score * speech_seconds
                 total_speech += speech_seconds
+                if (
+                    summary.dominant_emotion != "unknown"
+                    and summary.dominant_emotion_score > peak_emotion_score
+                ):
+                    peak_emotion = summary.dominant_emotion
+                    peak_emotion_score = summary.dominant_emotion_score
             aggregate = (
                 summarize_scores(
-                    {label_: score / total_speech for label_, score in weighted.items()}
+                    {label_: score / total_speech for label_, score in weighted.items()},
+                    self.config.confidence_threshold,
                 )
                 if total_speech
                 else None
             )
-            tracks.append(EmotionTrackResult(label, stream.source_channel, aggregate, windows))
+            tracks.append(
+                EmotionTrackResult(
+                    label,
+                    stream.source_channel,
+                    aggregate,
+                    windows,
+                    peak_emotion=peak_emotion,
+                    peak_emotion_score=peak_emotion_score,
+                )
+            )
         return EmotionAnalysisResult(
             file=file_name,
             sample_rate=resolved_sample_rate,

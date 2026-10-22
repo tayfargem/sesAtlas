@@ -55,6 +55,19 @@ def normalize_scores(labels: list[Any], scores: list[Any]) -> dict[str, float]:
     return {label: float(output[label] / total) for label in EMOTION_LABELS}
 
 
+def _prepare_audio(audio: Any) -> np.ndarray:
+    samples = np.asarray(audio, dtype=np.float32)
+    if samples.ndim > 1:
+        if samples.shape[0] <= 8 and samples.shape[0] < samples.shape[1]:
+            samples = np.mean(samples, axis=0)
+        else:
+            samples = np.mean(samples, axis=-1)
+    samples = samples.reshape(-1)
+    if not samples.size or not np.all(np.isfinite(samples)):
+        raise EmotionAnalysisError("Emotion2Vec received empty or invalid audio")
+    return samples
+
+
 class Emotion2VecEmotionAnalyzer(EmotionAnalyzer):
     def __init__(self, model_path: Path, device_preference: str, *, batch_size: int = 16):
         self.model_path = model_path
@@ -100,11 +113,9 @@ class Emotion2VecEmotionAnalyzer(EmotionAnalyzer):
         self._load()
 
     def predict(self, audio: np.ndarray, sample_rate: int) -> dict[str, float]:
-        samples = np.asarray(audio, dtype=np.float32).reshape(-1)
         if sample_rate != 16_000:
             raise EmotionAnalysisError("Emotion2Vec requires 16 kHz audio")
-        if not samples.size or not np.all(np.isfinite(samples)):
-            raise EmotionAnalysisError("Emotion2Vec received empty or invalid audio")
+        samples = _prepare_audio(audio)
         try:
             with self._inference_lock:
                 result = self._load().generate(
@@ -127,12 +138,7 @@ class Emotion2VecEmotionAnalyzer(EmotionAnalyzer):
             return []
         if sample_rate != 16_000:
             raise EmotionAnalysisError("Emotion2Vec requires 16 kHz audio")
-        samples_list: list[np.ndarray] = []
-        for item in audio_list:
-            samples = np.asarray(item, dtype=np.float32).reshape(-1)
-            if not samples.size or not np.all(np.isfinite(samples)):
-                raise EmotionAnalysisError("Emotion2Vec received empty or invalid audio")
-            samples_list.append(samples)
+        samples_list: list[np.ndarray] = [_prepare_audio(item) for item in audio_list]
         model = self._load()
         outputs: list[dict[str, float]] = []
         for start in range(0, len(samples_list), self.batch_size):

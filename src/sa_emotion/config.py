@@ -21,6 +21,7 @@ class EmotionConfig(StrictModel):
     window_seconds: float = Field(10.0, gt=0)
     hop_seconds: float = Field(5.0, gt=0)
     min_speech_seconds: float = Field(1.0, gt=0)
+    confidence_threshold: float = Field(0.0, ge=0.0, le=1.0)
 
     @model_validator(mode="after")
     def validate_windowing(self) -> "EmotionConfig":

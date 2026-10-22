@@ -120,3 +120,67 @@ def test_fake_emotion_service_accepts_precomputed_tracks(demo_config):
     assert len(result.tracks) == 1
     assert result.tracks[0].speaker_label == "SPEAKER_0"
     assert result.sample_rate == 16_000
+
+
+def test_flat_uniform_scores_report_unknown_and_uncertain():
+    # When distribution is uniform across all classes, prevent false positive angry/negative
+    uniform_scores = {label: 1.0 / len(EMOTION_LABELS) for label in EMOTION_LABELS}
+    summary = summarize_scores(uniform_scores)
+
+    assert summary.dominant_emotion == "unknown"
+    assert summary.dominant_sentiment == "uncertain"
+
+
+def test_confidence_threshold_suppresses_low_confidence_predictions():
+    # Low confidence score under threshold falls back to unknown and uncertain
+    scores = {"happy": 0.35, "neutral": 0.30, "sad": 0.20, "angry": 0.15}
+    summary = summarize_scores(scores, confidence_threshold=0.50)
+
+    assert summary.dominant_emotion == "unknown"
+    assert summary.dominant_sentiment == "uncertain"
+
+
+def test_confidence_threshold_accepts_high_confidence_predictions():
+    # High confidence score meeting threshold is kept
+    scores = {"happy": 0.75, "neutral": 0.15, "sad": 0.10}
+    summary = summarize_scores(scores, confidence_threshold=0.50)
+
+    assert summary.dominant_emotion == "happy"
+    assert summary.dominant_emotion_score == pytest.approx(0.75)
+    assert summary.dominant_sentiment == "positive"
+
+
+def test_deterministic_fake_analyzer_validation():
+    from sa_emotion.fake import DeterministicFakeEmotionAnalyzer
+
+    analyzer = DeterministicFakeEmotionAnalyzer()
+
+    # Empty audio
+    with pytest.raises(EmotionAnalysisError, match="empty or non-finite"):
+        analyzer.predict(np.array([], dtype=np.float32), 16_000)
+
+    # Non-finite audio
+    with pytest.raises(EmotionAnalysisError, match="empty or non-finite"):
+        analyzer.predict(np.array([1.0, float("nan")], dtype=np.float32), 16_000)
+
+    # Non-positive sample rate
+    with pytest.raises(EmotionAnalysisError, match="positive"):
+        analyzer.predict(np.ones(100, dtype=np.float32), 0)
+
+    # 2D stereo input downmixes properly without error
+    stereo = np.ones((2, 1000), dtype=np.float32)
+    scores = analyzer.predict(stereo, 16_000)
+    assert set(scores.keys()) == set(EMOTION_LABELS)
+    assert sum(scores.values()) == pytest.approx(1.0)
+
+
+def test_track_peak_emotion_tracks_transient_spikes(demo_config, tone_factory):
+    # A multi-window stream with analyzed windows must record peak_emotion
+    demo_config = updated(demo_config, emotion={"window_seconds": 1.0, "hop_seconds": 1.0})
+    path = tone_factory("long_spikes.wav", 440, duration=3.0)
+    result = create_emotion_service(demo_config).analyze_audio(path)
+
+    track = result.tracks[0]
+    assert track.peak_emotion is not None
+    assert track.peak_emotion_score > 0.0
+    assert len(track.windows) >= 3

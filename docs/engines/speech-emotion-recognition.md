@@ -1,12 +1,13 @@
 # Acoustic emotion analysis (SER)
 
-Status verified: 0.126.5 working tree (2026-10-21)
+Status verified: 0.126.9 working tree (2026-10-23)
 
 ## Implemented method
 
 SesAtlas uses the local Emotion2Vec+ classifier through FunASR. The CPU profile selects the `emotion2vec_plus_base` model, the high-capacity profile `emotion2vec_plus_large`. The external contract
-returns nine classes: `angry`, `disgusted`, `fearful`, `happy`, `neutral`, `other`, `sad`, `surprised`, `unknown`. Because some tokens in the inspected Base snapshot are `unuse_*`, unsupported
-fine-grained classes are normalized under zero/`unknown`. For evaluation requiring a full nine-class separation, the Large profile must be measured separately.
+returns nine classes: `angry`, `disgusted`, `fearful`, `happy`, `neutral`, `other`, `sad`, `surprised`, `unknown`. Because some tokens in the inspected Base and Large snapshots are `unuse_*`, unsupported
+fine-grained classes are normalized under zero/`unknown`. Ambiguous or low-confidence outputs below `emotion.confidence_threshold` (default: 0.0) fall back to `unknown` emotion and `uncertain` sentiment.
+Each track exposes both a time-weighted `summary` and transient `peak_emotion` / `peak_emotion_score` to capture acute emotional spikes.
 
 This output does not prove the opinion in the spoken text or the speaker's real mental state. The `sentiment` field in the API is derived only from this acoustic mapping:
 
