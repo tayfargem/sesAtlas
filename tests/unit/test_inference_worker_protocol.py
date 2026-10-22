@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -207,3 +208,66 @@ def test_worker_boot_failure_reports_domain_error_not_crash(monkeypatch, demo_co
     assert outcome["ok"] is False
     assert outcome["error"]["type"] == "ModelUnavailableError"
     assert "CUDA" in outcome["error"]["message"]
+
+
+def test_json_default_types():
+    assert worker_module._json_default(np.int64(42)) == 42
+    assert isinstance(worker_module._json_default(np.int64(42)), int)
+    assert worker_module._json_default(np.float32(3.14)) == pytest.approx(3.14)
+    assert isinstance(worker_module._json_default(np.float32(3.14)), float)
+    assert worker_module._json_default(np.array([1, 2, 3])) == [1, 2, 3]
+
+    class Unserializable:
+        pass
+
+    with pytest.raises(TypeError, match="not JSON serializable"):
+        worker_module._json_default(Unserializable())
+
+
+def test_error_envelope_custom_attributes():
+    class CustomError(Exception):
+        diagnostics = {"key": "val"}
+        code = "ERR_CUSTOM"
+        reason = "test_reason"
+
+    env = worker_module._error_envelope(CustomError("custom error message"))
+    assert env["ok"] is False
+    assert env["error"]["type"] == "CustomError"
+    assert env["error"]["message"] == "custom error message"
+    assert env["error"]["diagnostics"] == {"key": "val"}
+    assert env["error"]["code"] == "ERR_CUSTOM"
+    assert env["error"]["reason"] == "test_reason"
+
+
+def test_serve_one_emits_progress_via_protocol(monkeypatch):
+    class FakeProtocol:
+        def __init__(self):
+            self.lines: list[str] = []
+
+        def write(self, s: str):
+            self.lines.append(s)
+
+        def flush(self):
+            pass
+
+    protocol = FakeProtocol()
+
+    def fake_run_operation(*args, **kwargs):
+        progress_cb = kwargs.get("progress_cb")
+        if progress_cb:
+            progress_cb(1, 2, "item1", "diarizing")
+        return {"result": "success"}
+
+    monkeypatch.setattr(worker_module, "run_operation", fake_run_operation)
+    line = json.dumps({"operation": "diarize", "path": "test.wav", "requestId": "req1"})
+    res = worker_module._serve_one(MagicMock(), line, protocol)
+
+    assert res["ok"] is True
+    assert res["payload"] == {"result": "success"}
+    assert len(protocol.lines) == 1
+    progress_data = json.loads(protocol.lines[0])
+    assert progress_data["__progress__"] is True
+    assert progress_data["done"] == 1
+    assert progress_data["total"] == 2
+    assert progress_data["current"] == "item1"
+    assert progress_data["phase"] == "diarizing"

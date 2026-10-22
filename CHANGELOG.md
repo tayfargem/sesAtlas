@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.126.9] - 2026-10-22
+
+- test: Expand unit test suite and boost coverage across core engines and CLI. Add comprehensive unit test suites for CLI commands, emotion benchmark, emotion2vec analyzer, Silero VAD lifecycle, and CampPlus, ReDimNet2, and ECAPA embedders, reaching 89.8% line coverage (87.5% branch-aware).
+
 ## [0.126.8] - 2026-10-22
 
 - fix: Fix edge case exceptions, cache concurrency, and job state tracking. Resolve math overflow in matching calibration, race condition in stage cache, worker pool lock contention, worker desynchronization on malformed JSON, and failed job tracking.
