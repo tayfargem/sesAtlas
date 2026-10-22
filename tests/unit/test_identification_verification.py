@@ -145,3 +145,17 @@ def test_verification_rejects_below_threshold():
 
     assert result.decision == "REJECT"
     assert result.similarity == 0.0
+
+
+def test_verification_rejects_non_finite_score(monkeypatch):
+    from sa_speaker.matching import SpeakerScore
+
+    verifier = SpeakerVerifier(VerificationConfig(similarity_threshold=0.5))
+    monkeypatch.setattr(
+        "sa_speaker.identification.score_speaker",
+        lambda *args, **kwargs: SpeakerScore(float("nan"), 0.0, 0.0),
+    )
+
+    result = verifier.verify("A", np.array([1.0, 0.0], dtype=np.float32), _profile())
+
+    assert result.decision == "REJECT"

@@ -477,3 +477,106 @@ def test_numpy_sub_center_indices_do_not_change_profile_candidate_pool():
     backend.rebuild(profiles, 1, references)
     assert backend._sub_center_matrix.shape == (1, 2)
     assert backend._sub_center_speakers == ["A"]
+
+
+@pytest.mark.parametrize("metric", ["cosine", "l2", "hamming", "hybrid"])
+def test_metric_scores_are_symmetric(metric):
+    config = SearchConfig(metric=metric)
+    rng = np.random.default_rng(123)
+    q = rng.standard_normal((1, 32), dtype=np.float32)
+    r = rng.standard_normal((1, 32), dtype=np.float32)
+
+    s1, _ = metric_scores(q, r, metric, config)
+    s2, _ = metric_scores(r, q, metric, config)
+
+    np.testing.assert_allclose(s1, s2, atol=1e-6)
+
+
+def test_metric_scores_raises_for_unsupported_metric():
+    config = SearchConfig()
+    q = np.array([[1.0, 0.0]], dtype=np.float32)
+    r = np.array([[1.0, 0.0]], dtype=np.float32)
+
+    with pytest.raises(ValueError, match="Unsupported metric"):
+        metric_scores(q, r, "unknown_metric", config)
+
+
+def test_score_speaker_zero_quality_weights_fall_back_to_unweighted():
+    config = SearchConfig(
+        metric="cosine",
+        rerank_top_m=2,
+        reference_evidence_weight=1.0,
+        centroid_evidence_weight=0.0,
+    )
+    query = QueryEmbeddingSet(
+        centroid=np.array([1.0, 0.0], dtype=np.float32),
+        windows=np.array([[1.0, 0.0]], dtype=np.float32),
+        weights=np.ones(1, dtype=np.float32),
+    )
+    # References where quality_score is 0.0 -> ref_quality_sum is 0
+    zero_qual_refs = [
+        reference(1, "A", [1.0, 0.0], quality=0.0),
+        reference(2, "A", [0.8, 0.6], quality=0.0),
+    ]
+    result = score_speaker(query, np.array([1.0, 0.0]), zero_qual_refs, "cosine", config)
+    # Should fall back to unweighted mean (1.0 + 0.8) / 2 = 0.9, NOT 0.0!
+    assert result.reference_evidence == pytest.approx(0.9)
+    assert result.score == pytest.approx(0.9)
+
+
+def test_sub_centers_l2_distance_component_picks_minimum():
+    config = SearchConfig(
+        metric="l2",
+        rerank_top_m=1,
+        reference_evidence_weight=0.0,
+        centroid_evidence_weight=1.0,
+    )
+    query = QueryEmbeddingSet(
+        centroid=np.array([1.0, 0.0], dtype=np.float32),
+        windows=np.array([[1.0, 0.0]], dtype=np.float32),
+        weights=np.ones(1, dtype=np.float32),
+    )
+    references = [_scoring_reference(1, "A", [1.0, 0.0])]
+    # Sub-centers: one close ([1, 0], d=0), one far ([0, 1], d=sqrt(2))
+    sub_centers = [
+        np.array([1.0, 0.0], dtype=np.float32),
+        np.array([0.0, 1.0], dtype=np.float32),
+    ]
+    result = score_speaker(
+        query,
+        np.array([0.0, 1.0], dtype=np.float32),
+        references,
+        "l2",
+        config,
+        sub_centers=sub_centers,
+    )
+    # Closest subcenter has distance 0.0 and similarity 1.0
+    assert result.centroid_evidence == pytest.approx(1.0)
+    assert result.components["l2_distance"] == pytest.approx(0.0)
+
+
+def test_aggregate_matrix_clamps_zero_top_m():
+    from sa_speaker.matching import _aggregate_matrix
+
+    matrix = np.array([[0.8, 0.6], [0.9, 0.4]], dtype=np.float32)
+    weights = np.ones(2, dtype=np.float32)
+    # top_m = 0 or negative must clamp to 1 and not raise an IndexError
+    result = _aggregate_matrix(matrix, weights, top_m=0)
+    assert result == pytest.approx((0.8 + 0.9) / 2.0)
+
+
+def test_metric_scores_opposite_and_orthogonal_vectors():
+    config = SearchConfig(metric="hybrid")
+    q = np.array([[1.0, 0.0]], dtype=np.float32)
+    ortho = np.array([[0.0, 1.0]], dtype=np.float32)
+    oppo = np.array([[-1.0, 0.0]], dtype=np.float32)
+
+    cos_ortho, _ = metric_scores(q, ortho, "cosine", config)
+    l2_ortho, _ = metric_scores(q, ortho, "l2", config)
+    assert cos_ortho[0, 0] == pytest.approx(0.0, abs=1e-6)
+    assert l2_ortho[0, 0] == pytest.approx(1.0 - np.sqrt(2.0) / 2.0, abs=1e-6)
+
+    cos_oppo, _ = metric_scores(q, oppo, "cosine", config)
+    l2_oppo, _ = metric_scores(q, oppo, "l2", config)
+    assert cos_oppo[0, 0] == pytest.approx(-1.0, abs=1e-6)
+    assert l2_oppo[0, 0] == pytest.approx(0.0, abs=1e-6)

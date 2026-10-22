@@ -39,9 +39,11 @@ def decide_identity(
     top = candidates[0]
     if not open_set:
         return top.speaker_id, "MATCH", None
-    if top.score < threshold:
+    if not np.isfinite(top.score) or top.score < threshold:
         return None, "UNKNOWN", "BELOW_THRESHOLD"
-    if len(candidates) > 1 and top.score - candidates[1].score < min_margin:
+    if len(candidates) > 1 and (
+        not np.isfinite(candidates[1].score) or (top.score - candidates[1].score < min_margin)
+    ):
         return None, "UNKNOWN", "INSUFFICIENT_MARGIN"
     return top.speaker_id, "MATCH", None
 
@@ -175,9 +177,10 @@ class SpeakerVerifier:
             sub_centers=profile.sub_centers or None,
         )
         threshold = self.config.threshold_for(selected_metric)
+        decision = "ACCEPT" if np.isfinite(scored.score) and scored.score >= threshold else "REJECT"
         return VerificationResult(
             speaker_id=speaker_id,
-            decision="ACCEPT" if scored.score >= threshold else "REJECT",
+            decision=decision,
             similarity=scored.score,
             threshold=threshold,
             metric=selected_metric,

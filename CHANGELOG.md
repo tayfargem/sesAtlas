@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.126.10] - 2026-10-23
+
+- fix: Harden speaker embedding normalization, matching aggregation, and open-set decision validation. Reject non-finite vectors in L2 normalization, fix zero-weight fallback in matching aggregation, prevent NaN score bypass in decide_identity, and add comprehensive unit tests.
+
 ## [0.126.9] - 2026-10-22
 
 - test: Expand unit test suite and boost coverage across core engines and CLI. Add comprehensive unit test suites for CLI commands, emotion benchmark, emotion2vec analyzer, Silero VAD lifecycle, and CampPlus, ReDimNet2, and ECAPA embedders, reaching 89.8% line coverage (87.5% branch-aware).

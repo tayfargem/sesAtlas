@@ -31,3 +31,25 @@ def test_closed_set_returns_top_one():
 
 def test_no_candidates_is_unknown():
     assert decide_identity([], True, 0.7, 0.05) == (None, "UNKNOWN", "NO_CANDIDATES")
+
+
+def test_nan_candidate_score_is_unknown():
+    assert decide_identity([SpeakerCandidate("A", float("nan"))], True, 0.7, 0.05) == (
+        None,
+        "UNKNOWN",
+        "BELOW_THRESHOLD",
+    )
+
+
+def test_inf_candidate_score_is_unknown():
+    assert decide_identity([SpeakerCandidate("A", float("inf"))], True, 0.7, 0.05) == (
+        None,
+        "UNKNOWN",
+        "BELOW_THRESHOLD",
+    )
+
+
+def test_second_candidate_nan_score_is_insufficient_margin():
+    assert decide_identity(
+        [SpeakerCandidate("A", 0.9), SpeakerCandidate("B", float("nan"))], True, 0.7, 0.05
+    ) == (None, "UNKNOWN", "INSUFFICIENT_MARGIN")

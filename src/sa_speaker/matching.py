@@ -90,6 +90,10 @@ def metric_scores(
     coder: SimhashCoder | None = None,
     reference_codes: np.ndarray | None = None,
 ) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+    if metric not in ("cosine", "l2", "hamming", "hybrid"):
+        raise ValueError(
+            f"Unsupported metric {metric!r}. Expected one of ('cosine', 'l2', 'hamming', 'hybrid')"
+        )
     components: dict[str, np.ndarray] = {}
 
     def codes(vectors: np.ndarray) -> np.ndarray:
@@ -151,15 +155,22 @@ def _aggregate_matrix(
     top_m: int,
     reference_weights: np.ndarray | None = None,
 ) -> float:
-    count = min(top_m, matrix.shape[1])
+    count = min(max(1, top_m), matrix.shape[1])
     n_refs = matrix.shape[1]
     top_indices = np.argpartition(matrix, n_refs - count, axis=1)[:, -count:]
     top_scores = np.take_along_axis(matrix, top_indices, axis=1)
     if reference_weights is not None and reference_weights.size == n_refs:
         top_ref_weights = np.take_along_axis(reference_weights[None, :], top_indices, axis=1)
         weight_sums = top_ref_weights.sum(axis=1, keepdims=True)
-        weight_sums = np.maximum(weight_sums, 1e-10)
-        per_query = (top_scores * top_ref_weights).sum(axis=1) / weight_sums.ravel()
+        valid_mask = (weight_sums > 0).ravel()
+        if np.all(valid_mask):
+            per_query = (top_scores * top_ref_weights).sum(axis=1) / weight_sums.ravel()
+        else:
+            per_query = top_scores.mean(axis=1)
+            if np.any(valid_mask):
+                safe_sums = np.maximum(weight_sums.ravel(), 1e-10)
+                weighted = (top_scores * top_ref_weights).sum(axis=1) / safe_sums
+                per_query[valid_mask] = weighted[valid_mask]
     else:
         per_query = top_scores.mean(axis=1)
     weights = np.asarray(query_weights, dtype=np.float32)
@@ -207,7 +218,12 @@ def score_speaker(
         _, sub_matrices = metric_scores(
             query.centroid.reshape(1, -1), sub_matrix, metric, config, coder
         )
-        centroid_values = {name: float(np.max(sub_matrices[name])) for name in sub_matrices}
+        centroid_values = {
+            name: float(
+                np.min(sub_matrices[name]) if name == "l2_distance" else np.max(sub_matrices[name])
+            )
+            for name in sub_matrices
+        }
     else:
         centroid_values = {name: float(centroid_matrices[name][0, 0]) for name in centroid_matrices}
     vad_factor = np.clip(
@@ -248,6 +264,9 @@ def score_speaker(
     ref_quality_sum = float(ref_quality.sum())
     if ref_quality_sum > 0:
         ref_quality = ref_quality / ref_quality_sum * len(ref_quality)
+    else:
+        ref_quality = np.ones(len(references), dtype=np.float32)
+
     aggregated = {
         name: _aggregate_matrix(matrix, query.weights, config.rerank_top_m, ref_quality)
         for name, matrix in matrices.items()
