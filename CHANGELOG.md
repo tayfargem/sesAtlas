@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.126.12] - 2026-10-23
+
+- docs: Add speech emotion recognition research review and validation strategy reports. Add comprehensive scientific evaluation of the SER subsystem covering architecture audit, academic literature (SSL, WavLM, Whisper), benchmark datasets (including Turkish TURK-SER), and a 6-scenario empirical validation protocol.
+
 ## [0.126.11] - 2026-10-23
 
 - fix: Harden emotion recognition with multi-channel downmixing, confidence thresholding, and peak tracking. Resolve stereo flattening bug in Emotion2Vec and fake analyzers by downmixing multi-channel audio to mono, prevent uniform distribution bias towards angry/negative in summarize_scores, introduce confidence_threshold to EmotionConfig, add peak_emotion and peak_emotion_score tracking to EmotionTrackResult, and expand unit test suite.

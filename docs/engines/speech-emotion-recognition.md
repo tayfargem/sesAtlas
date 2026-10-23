@@ -1,6 +1,6 @@
 # Acoustic emotion analysis (SER)
 
-Status verified: 0.126.9 working tree (2026-10-23)
+Status verified: 0.126.12 working tree (2026-10-23)
 
 ## Implemented method
 
@@ -82,6 +82,7 @@ MSP-Podcast baseline and the continuous leaderboard:
 
 SenseVoice offers ASR+SER in the same toolkit, but its official language coverage does not include Turkish. When domain labels are available, Emotion2Vec- or WavLM-based fine-tuning is a more
 meaningful next step than a zero-shot model change.
+For a comprehensive literature review, dataset comparison, and verification benchmark protocols, see [docs/speech-emotion-recognition-review.md](../speech-emotion-recognition-review.md).
 
 ## Package boundary
 
