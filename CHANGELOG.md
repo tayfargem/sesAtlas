@@ -2,6 +2,14 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.127.0] - 2026-10-26
+
+- feat: Add native PyAnnote and NVIDIA NeMo speaker diarization backends. Introduce PyAnnoteDiarizer and NemoDiarizer adapters to sa_core.diarization, expand DiarizationConfig with pyannote and nemo providers, add optional dependency extras, and provide comprehensive unit tests with architecture boundary enforcement.
+
+## [0.127.0] - 2026-10-26
+
+- feat: Integrate score-level fusion with CAM++ and ReDimNet2 as defaults. Introduce ScoreFusionConfig supporting weighted_mean, logistic, min, and max strategies, implement MultiModelEmbedder and QueryEmbeddingSet multi-model queries, integrate FusedSpeakerVerifier and FusedSpeakerIdentifier in SpeakerEngine with isolated FAISS indices, and add comprehensive unit test suite.
+
 ## [0.126.12] - 2026-10-23
 
 - docs: Add speech emotion recognition research review and validation strategy reports. Add comprehensive scientific evaluation of the SER subsystem covering architecture audit, academic literature (SSL, WavLM, Whisper), benchmark datasets (including Turkish TURK-SER), and a 6-scenario empirical validation protocol.

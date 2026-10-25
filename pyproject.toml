@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sesatlas-poc"
-version = "0.126.12"
+version = "0.127.0"
 description = "SesAtlas speaker recognition and voice analysis platform"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
@@ -38,6 +38,8 @@ vad = ["silero-vad>=6.0,<7", "onnxruntime>=1.20,<2"]
 firered = ["fireredvad[cpu]>=0.0.2,<1"]
 ten = ["ten-vad>=1.0,<2"]
 diarization = ["sherpa-onnx>=1.10.28,<2", "onnxruntime>=1.20,<2"]
+diarization-pyannote = ["torch>=2.5,<3", "torchaudio>=2.5,<3", "pyannote.audio>=3.1,<4"]
+diarization-nemo = ["nemo_toolkit>=1.23,<3"]
 ser = [
   "torch>=2.5,<3", "torchaudio>=2.5,<3", "funasr>=1.4.3,<1.5",
   "modelscope>=1.39,<2", "huggingface-hub>=0.30,<2", "psutil>=6,<8",

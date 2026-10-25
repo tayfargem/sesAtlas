@@ -46,6 +46,17 @@ def test_fake_and_local_factories_do_not_load_real_models(tmp_path):
         ),
         FakeAlternatingDiarizer,
     )
+    from sa_core.diarization.nemo_diarizer import NemoDiarizer
+    from sa_core.diarization.pyannote_diarizer import PyAnnoteDiarizer
+
+    assert isinstance(
+        create_diarizer(DiarizationConfig(enabled=True, provider="pyannote"), tmp_path),
+        PyAnnoteDiarizer,
+    )
+    assert isinstance(
+        create_diarizer(DiarizationConfig(enabled=True, provider="nemo"), tmp_path),
+        NemoDiarizer,
+    )
 
 
 def test_vad_factory_selects_firered_without_loading(tmp_path):

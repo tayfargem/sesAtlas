@@ -68,6 +68,7 @@ class AudioConfig(StrictModel):
     analysis_window_seconds: float | None = Field(None, ge=0)
     mono_merge: Literal["mean", "energy_select"] = "mean"
     merge_window_seconds: float = Field(1.0, gt=0)
+    normalization: Literal["peak", "full_peak", "soft_clip", "none"] = "peak"
     # How an imported file the analysis path cannot read is normalised. libsndfile
     # covers WAV/FLAC/MP3/OGG but not AAC-in-MP4 or WebM; "ffmpeg" transcodes those
     # once at import time so the analysis path stays dependency-free.
@@ -121,7 +122,7 @@ class VadConfig(StrictModel):
 
 class DiarizationConfig(StrictModel):
     enabled: bool = False
-    provider: Literal["sherpa_onnx", "fake"] = "sherpa_onnx"
+    provider: Literal["sherpa_onnx", "pyannote", "nemo", "fake"] = "sherpa_onnx"
     expected_speakers: int | None = Field(None, ge=1)
     min_speakers: int = Field(1, ge=1)
     max_speakers: int = Field(4, ge=1)
@@ -134,6 +135,8 @@ class DiarizationConfig(StrictModel):
     # segmentation (no diarization) so an unbounded full-file diarization pass
     # (the heaviest native step) can be capped.
     max_stream_seconds: float = Field(0, ge=0)
+    model: str | None = None
+    hf_token: str | None = None
 
     @model_validator(mode="after")
     def validate_speaker_range(self) -> "DiarizationConfig":

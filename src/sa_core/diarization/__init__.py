@@ -33,6 +33,14 @@ def create_diarizer(
         return SingleSpeakerDiarizer()
     if config.provider == "fake":
         return FakeAlternatingDiarizer()
+    if config.provider == "pyannote":
+        from .pyannote_diarizer import PyAnnoteDiarizer
+
+        return PyAnnoteDiarizer(config, models_dir, device=device, num_threads=num_threads)
+    if config.provider == "nemo":
+        from .nemo_diarizer import NemoDiarizer
+
+        return NemoDiarizer(config, models_dir, device=device, num_threads=num_threads)
     from .sherpa_diarizer import SherpaOnnxDiarizer
 
     return SherpaOnnxDiarizer(config, models_dir, device=device, num_threads=num_threads)
