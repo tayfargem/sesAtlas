@@ -641,7 +641,6 @@ async def live_stream(websocket: WebSocket, emotion: bool = False):
                         InferenceRequest(
                             operation="emotion",
                             path=str(path),
-                            channel_mode="split_channels",
                         ),
                     )
                 if generation != handler.generation:
@@ -738,7 +737,6 @@ async def live_stream(websocket: WebSocket, emotion: bool = False):
                                     operation="process",
                                     path=str(path),
                                     metric=metric,
-                                    channel_mode="split_channels",
                                     include_emotion=with_emotion,
                                 ),
                             )

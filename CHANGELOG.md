@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.128.3] - 2026-10-26
+
+- fix: Remove redundant channel_mode=split_channels overrides across live stream and analysis. Since multi-channel audio directly splits into independent streams by default without correlation downmixing, explicit channel_mode=split_channels parameter overrides in live_stream, router, and op_process are removed.
+
 ## [0.128.2] - 2026-10-26
 
 - fix: Remove L2 distance metric and l2_transform from search configuration. Remove L2 distance metric from MatchingMetric, remove l2_transform from SearchConfig schema, update FAISS float similarity and calibration scope, update benchmark metric select options, and update documentation and tests.

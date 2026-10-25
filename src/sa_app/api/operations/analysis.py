@@ -58,7 +58,15 @@ def op_process(
     **kwargs: Any,
 ) -> dict[str, Any]:
     pipeline = runtime.pipeline
-    if channel_mode == "split_channels":
+    if channel_mode == "mono":
+        from copy import copy
+
+        from sa_core.audio.preprocessor import AudioPreprocessor
+
+        stream_audio_config = pipeline.config.audio.model_copy(update={"channel_mode": "mono"})
+        pipeline = copy(pipeline)
+        pipeline.preprocessor = AudioPreprocessor(stream_audio_config)
+    elif channel_mode == "split_channels":
         from copy import copy
 
         from sa_core.audio.preprocessor import AudioPreprocessor

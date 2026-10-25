@@ -13,4 +13,4 @@ This package also holds the distribution version marker (`__version__`), because
 the host layer is the distribution's entry point.
 """
 
-__version__ = "0.128.2"
+__version__ = "0.128.3"

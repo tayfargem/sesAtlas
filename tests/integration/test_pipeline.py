@@ -32,13 +32,13 @@ def test_stereo_pipeline_bypasses_diarization(demo_config, tone_factory):
     try:
         path = tone_factory("stereo.wav", 300, stereo="identical")
         result = runtime.pipeline.process(path)
-        assert result.diarization_enabled is True
-        assert all(not item.speaker_label.startswith("CHANNEL_") for item in result.speakers)
+        assert result.diarization_enabled is False
+        assert [item.speaker_label for item in result.speakers] == ["CHANNEL_0", "CHANNEL_1"]
     finally:
         runtime.close()
 
 
-def test_explicit_stereo_split_overrides_correlation_guard(demo_config, tone_factory):
+def test_explicit_stereo_split(demo_config, tone_factory):
     demo_config = overlay_config(demo_config, audio={"channel_mode": "split_channels"})
     runtime = create_services(demo_config)
     try:

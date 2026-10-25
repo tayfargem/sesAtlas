@@ -1,13 +1,11 @@
 import json
 import tempfile
 import wave
-from copy import copy
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from sa_core.audio.preprocessor import AudioPreprocessor
 from sa_core.exceptions import InvalidAudioError
 from sa_core.types import AudioData
 
@@ -105,11 +103,7 @@ class TelephonyLiveStreamHandler:
             raise InvalidAudioError("No PCM audio has been received")
         path = self._write_wav(bytes(self._pcm))
         try:
-            stream_pipeline = copy(pipeline)
-            stream_audio_config = pipeline.config.audio.model_copy(
-                update={"channel_mode": "split_channels", "prefer_channel_separation": True}
-            )
-            stream_pipeline.preprocessor = AudioPreprocessor(stream_audio_config)
+            stream_pipeline = pipeline
             try:
                 return stream_pipeline.process(path, metric)
             except TypeError as exc:
@@ -130,18 +124,14 @@ class TelephonyLiveStreamHandler:
             raise InvalidAudioError("No PCM audio has been received")
         path = self._write_wav(bytes(self._pcm))
         try:
-            stream_pipeline = copy(pipeline)
-            stream_audio_config = pipeline.config.audio.model_copy(
-                update={"channel_mode": "split_channels", "prefer_channel_separation": True}
-            )
-            stream_pipeline.preprocessor = AudioPreprocessor(stream_audio_config)
+            stream_pipeline = pipeline
             try:
                 processing = stream_pipeline.process(path, metric)
             except TypeError as exc:
                 if "positional argument" not in str(exc):
                     raise
                 processing = stream_pipeline.process(path)
-            emotion = emotion_service.analyze_audio(path, channel_mode="split_channels")
+            emotion = emotion_service.analyze_audio(path)
             return processing, emotion
         finally:
             path.unlink(missing_ok=True)
