@@ -117,9 +117,10 @@ def metric_scores(
 
     if metric == "l2":
         l2_distance = np.sqrt(np.maximum(0.0, 2.0 - 2.0 * cosine))
-        if config.l2_transform == "exponential":
+        transform = getattr(config, "l2_transform", "linear")
+        if transform == "exponential":
             l2_similarity = np.exp(-l2_distance)
-        elif config.l2_transform == "squared":
+        elif transform == "squared":
             l2_similarity = 1.0 - (l2_distance / 2.0) ** 2
         else:
             l2_similarity = 1.0 - l2_distance / 2.0

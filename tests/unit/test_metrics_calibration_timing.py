@@ -163,20 +163,17 @@ def test_calibration_threshold_override_is_logged(tmp_path, caplog):
 
 
 def test_calibration_scope_tracks_score_scale_settings():
-    """Both score-scale settings must reach the fingerprint: an artifact
-    calibrated under one l2_transform or duration_saturation regime must not
+    """Score-scale settings must reach the fingerprint: an artifact
+    calibrated under one duration_saturation regime must not
     survive a change of the other."""
     config = ApplicationConfig()
     baseline = calibration_fingerprint(config, "model")
-    assert calibration_scope(config, "model")["l2Transform"] == config.search.l2_transform
     assert (
         calibration_scope(config, "model")["durationSaturationSeconds"]
         == config.search.duration_saturation_seconds
     )
 
-    changed = _updated(
-        config, search={"l2_transform": "squared", "duration_saturation_seconds": 42.0}
-    )
+    changed = _updated(config, search={"duration_saturation_seconds": 42.0})
     assert calibration_fingerprint(changed, "model") != baseline
 
 

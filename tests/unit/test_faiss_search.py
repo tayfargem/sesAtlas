@@ -4,8 +4,6 @@ The module imports cleanly without faiss installed (the dependency is loaded
 lazily); the tests below skip when faiss-cpu is unavailable.
 """
 
-import math
-
 import numpy as np
 import pytest
 
@@ -17,9 +15,9 @@ from sa_speaker.search.faiss_search import FaissSearchBackend
 from sa_speaker.types import SpeakerProfile
 
 
-def _backend(tmp_path, l2_transform: str = "exponential", centroid_top_k: int = 1):
+def _backend(tmp_path, centroid_top_k: int = 1):
     pytest.importorskip("faiss")
-    config = SearchConfig(metric="l2", l2_transform=l2_transform, centroid_top_k=centroid_top_k)
+    config = SearchConfig(metric="cosine", centroid_top_k=centroid_top_k)
     return FaissSearchBackend(tmp_path / "speakers.faiss", "model", 4, config)
 
 
@@ -39,8 +37,7 @@ def _profile(internal_id: int, speaker_id: str, embedding: np.ndarray) -> Speake
 def _approximate_backend(tmp_path, index_type: str, nlist: int = 64):
     pytest.importorskip("faiss")
     config = SearchConfig(
-        metric="l2",
-        l2_transform="linear",
+        metric="cosine",
         centroid_top_k=1,
         faiss=FaissConfig(index_type=index_type, nlist=nlist),
     )
@@ -55,7 +52,7 @@ def _three_speakers() -> list[SpeakerProfile]:
     ]
 
 
-def test_centroid_l2_hits_respect_configured_transform(tmp_path):
+def test_centroid_float_hits_score_expected_similarity(tmp_path):
     backend = _backend(tmp_path)
     profile = SpeakerProfile(
         internal_id=1,
@@ -73,13 +70,10 @@ def test_centroid_l2_hits_respect_configured_transform(tmp_path):
     weight_sums: dict[str, float] = {}
     query_centroid = np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32)
     backend._collect_centroid_float_hits(
-        backend._centroid_index, query_centroid, "l2", sums, weight_sums
+        backend._centroid_index, query_centroid, "cosine", sums, weight_sums
     )
 
-    # Inner product is 0.0 -> Euclidean distance sqrt(2); the exponential
-    # transform must be applied, not the default "linear" (which would yield
-    # 1 - sqrt(2)/2).
-    assert sums.get("s1") == pytest.approx(float(np.exp(-math.sqrt(2.0))))
+    assert sums.get("s1") == pytest.approx(0.0)
     assert weight_sums.get("s1") == 1.0
 
 
@@ -106,7 +100,7 @@ def test_ivf_flat_rebuild_and_search(tmp_path):
     # configured nprobe of 4 must clamp to it rather than exceed the index.
     assert faiss.downcast_index(backend._index.index).nprobe == 3
 
-    candidates = backend.search(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32), 1, "l2")
+    candidates = backend.search(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32), 1, "cosine")
     assert [c.speaker_id for c in candidates] == ["s1"]
 
 
@@ -121,7 +115,7 @@ def test_hnsw_rebuild_and_search(tmp_path):
         faiss.downcast_IndexBinary(backend._binary_index.index), faiss.IndexBinaryFlat
     )
 
-    candidates = backend.search(np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32), 1, "l2")
+    candidates = backend.search(np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32), 1, "cosine")
     assert [c.speaker_id for c in candidates] == ["s2"]
 
 
@@ -152,7 +146,7 @@ def test_ivf_flat_save_load_roundtrip(tmp_path):
         np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32),
         atol=1e-6,
     )
-    candidates = loaded.search(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32), 1, "l2")
+    candidates = loaded.search(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32), 1, "cosine")
     assert [c.speaker_id for c in candidates] == ["s1"]
 
 

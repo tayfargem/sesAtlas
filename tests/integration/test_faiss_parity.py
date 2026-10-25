@@ -77,7 +77,7 @@ def test_explicit_model_switch_rebuilds_previous_model_index(tmp_path):
         repository.close()
 
 
-@pytest.mark.parametrize("metric", ["cosine", "l2", "hamming", "hybrid"])
+@pytest.mark.parametrize("metric", ["cosine", "hamming", "hybrid"])
 def test_multi_reference_numpy_faiss_parity_for_all_metrics(tmp_path, metric):
     config = SearchConfig(
         metric=metric,

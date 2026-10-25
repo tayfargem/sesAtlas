@@ -27,7 +27,6 @@ def calibration_scope(config: SpeakerSettings, model_key: str) -> dict:
         "centroidEvidenceWeight": config.search.centroid_evidence_weight,
         "simhashBits": config.search.simhash_bits,
         "simhashSeed": config.search.simhash_seed,
-        "l2Transform": config.search.l2_transform,
         "durationSaturationSeconds": config.search.duration_saturation_seconds,
         "hybridCosineWeight": config.search.hybrid.cosine_weight,
         "hybridHammingWeight": config.search.hybrid.hamming_weight,

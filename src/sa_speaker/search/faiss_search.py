@@ -139,13 +139,9 @@ class FaissSearchBackend(CandidateSearchBackend):
             inner.set_direct_map_type(direct_map.Hashtable)
 
     @staticmethod
-    def _float_similarity(score: float, metric: str, l2_transform: str = "linear") -> float:
+    def _float_similarity(score: float, metric: str) -> float:
         if metric == "l2":
             d = float(np.sqrt(max(0.0, 2.0 - 2.0 * score)))
-            if l2_transform == "exponential":
-                return np.exp(-d)
-            if l2_transform == "squared":
-                return 1.0 - (d / 2.0) ** 2
             return 1.0 - d / 2.0
         if metric == "hybrid":
             return (score + 1.0) / 2.0
@@ -171,7 +167,7 @@ class FaissSearchBackend(CandidateSearchBackend):
                 if int(identifier) < 0:
                     continue
                 key = int(identifier)
-                value = self._float_similarity(float(score), metric, self.config.l2_transform)
+                value = self._float_similarity(float(score), metric)
                 sums[key] = sums.get(key, 0.0) + value * w
                 weight_sums[key] = weight_sums.get(key, 0.0) + w
 
@@ -216,7 +212,7 @@ class FaissSearchBackend(CandidateSearchBackend):
             speaker_id = self._speaker_id_for(int(identifier))
             if speaker_id is None:
                 continue
-            value = self._float_similarity(float(score), metric, self.config.l2_transform)
+            value = self._float_similarity(float(score), metric)
             if speaker_id not in sums or value > sums[speaker_id]:
                 sums[speaker_id] = value
                 weight_sums[speaker_id] = 1.0

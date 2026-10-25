@@ -39,7 +39,7 @@
         <div class="bench-field">
           <label for="bench-metric">{{ t('ana.metric') }}</label>
           <select id="bench-metric" name="metric">
-            {% for metric in ['cosine', 'l2', 'hamming', 'hybrid'] %}
+            {% for metric in ['cosine', 'hamming', 'hybrid'] %}
               <option value="{{ metric }}" {% if metric == (prefill.options.get('metric') if prefill else benchmark_defaults.metric) %}selected{% endif %}>{{ metric | capitalize }}</option>
             {% endfor %}
           </select>

@@ -126,7 +126,7 @@ def test_speaker_rerank_uses_top_m_references_and_centroid():
     assert result.score == pytest.approx(0.925)
 
 
-@pytest.mark.parametrize("metric", ["cosine", "l2", "hamming", "hybrid"])
+@pytest.mark.parametrize("metric", ["cosine", "hamming", "hybrid"])
 def test_numpy_multi_reference_search_supports_every_metric(metric):
     config = SearchConfig(
         metric=metric,
@@ -318,10 +318,14 @@ def test_score_calibration_applies_sigmoid():
 
 @pytest.mark.parametrize("transform", ["linear", "exponential", "squared"])
 def test_l2_transform_variants(transform):
-    config = SearchConfig(metric="l2", l2_transform=transform)
+    class DummyConfig:
+        simhash_bits = 256
+        simhash_seed = 1701
+        l2_transform = transform
+
     query = np.array([[1.0, 0.0]], dtype=np.float32)
     refs = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32)
-    scores, components = metric_scores(query, refs, "l2", config)
+    scores, components = metric_scores(query, refs, "l2", DummyConfig())  # type: ignore[arg-type]
     assert scores[0, 0] == pytest.approx(1.0)
     assert scores[0, 1] > 0.0
     assert scores[0, 1] < 1.0
@@ -330,12 +334,20 @@ def test_l2_transform_variants(transform):
 
 
 def test_l2_exponential_provides_stronger_separation():
-    config_linear = SearchConfig(metric="l2", l2_transform="linear")
-    config_exp = SearchConfig(metric="l2", l2_transform="exponential")
+    class LinearConfig:
+        simhash_bits = 256
+        simhash_seed = 1701
+        l2_transform = "linear"
+
+    class ExpConfig:
+        simhash_bits = 256
+        simhash_seed = 1701
+        l2_transform = "exponential"
+
     query = np.array([[1.0, 0.0]], dtype=np.float32)
     refs = np.array([[0.0, 1.0]], dtype=np.float32)
-    score_linear, _ = metric_scores(query, refs, "l2", config_linear)
-    score_exp, _ = metric_scores(query, refs, "l2", config_exp)
+    score_linear, _ = metric_scores(query, refs, "l2", LinearConfig())  # type: ignore[arg-type]
+    score_exp, _ = metric_scores(query, refs, "l2", ExpConfig())  # type: ignore[arg-type]
     assert float(score_exp[0, 0]) < float(score_linear[0, 0])
 
 
@@ -481,7 +493,7 @@ def test_numpy_sub_center_indices_do_not_change_profile_candidate_pool():
 
 @pytest.mark.parametrize("metric", ["cosine", "l2", "hamming", "hybrid"])
 def test_metric_scores_are_symmetric(metric):
-    config = SearchConfig(metric=metric)
+    config = SearchConfig()
     rng = np.random.default_rng(123)
     q = rng.standard_normal((1, 32), dtype=np.float32)
     r = rng.standard_normal((1, 32), dtype=np.float32)
@@ -526,7 +538,7 @@ def test_score_speaker_zero_quality_weights_fall_back_to_unweighted():
 
 def test_sub_centers_l2_distance_component_picks_minimum():
     config = SearchConfig(
-        metric="l2",
+        metric="cosine",
         rerank_top_m=1,
         reference_evidence_weight=0.0,
         centroid_evidence_weight=1.0,

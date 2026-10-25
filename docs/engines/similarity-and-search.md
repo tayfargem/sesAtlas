@@ -29,16 +29,11 @@ documentation](https://github.com/facebookresearch/faiss/wiki/MetricType-and-dis
 
 These repetitions are defensive: an adapter bug must not corrupt the score space.
 
-## The four similarity metrics
+## The three similarity metrics
 
-`search.metric` selects how a query is compared against catalog vectors. Two metrics compare the float embeddings directly and `hamming` compares a compact binary sketch; `hybrid` — the
-default — combines two complementary views of the same
-vectors.
+`search.metric` selects how a query is compared against catalog vectors: `cosine` compares the float embeddings directly, `hamming` compares a compact binary sketch, and `hybrid` — the default — combines both complementary views.
 
 **Cosine** is the primary signal: the inner product of the L2-normalized float vectors, exact in both backends.
-
-**L2** is derived from cosine (on unit vectors, Euclidean distance is `sqrt(2 − 2·cos)`), then mapped back to a similarity through `search.l2_transform`: `linear` (`1 − d/2`, the default),
-`exponential` (`exp(−d)`, sharper separation) or `squared` (`1 − (d/2)²`, punishes large distances more).
 
 **Hamming** compares a compact binary sketch of the embeddings instead of the floats.
 
@@ -207,8 +202,7 @@ runtime only. With `search.require_calibration=true` a missing or stale artifact
 
 ## Alternative scorers
 
-- **Euclidean/L2:** monotonically related to cosine on normalized vectors; select the
-  transform with `search.l2_transform` (see "The four similarity metrics").
+- **Euclidean/L2:** monotonically related to cosine on normalized vectors ($\sqrt{2-2\cos}$); cosine is preferred directly in search.
 - **PLDA:** can model the speaker embedding distribution; needs training/domain adaptation
   data.
 - **Mahalanobis / metric learning:** a learned distance for the domain; overfit risk on a
@@ -245,7 +239,6 @@ All matching weights are configurable through YAML:
 | `search.duration_saturation_seconds` | 10.0 | reference duration at which the quality weight saturates (synced from `enrollment.duration_saturation_seconds`) |
 | `search.simhash_bits` | 256 | SimHash code length in bits (fixed) |
 | `search.simhash_seed` | 1701 | SimHash hyperplane seed (deterministic codes) |
-| `search.l2_transform` | linear | L2 distance-to-similarity transform (linear/exponential/squared) |
 | `search.vad_activity_weight` | 0.0 | reference speech-activity weight |
 | `search.snr_weight` | 0.0 | reference SNR weight |
 | `search.snr_saturation_db` | 20.0 | SNR saturation level in dB |
