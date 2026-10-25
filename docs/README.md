@@ -35,9 +35,11 @@ fields, config keys, job states, code identifiers) is English and untranslated. 
 |---|---|---|
 | End-to-end architecture | [architecture/architecture.md](architecture/architecture.md) | `sa_speaker/speaker_engine.py`, `sa_core/types.py`, `sa_app/config/` |
 | Configuration profiles and overrides | [architecture/configuration.md](architecture/configuration.md) | `config/`, `sa_app/config/loader.py` |
+| Default parameters and models reference | [architecture/default-parameters-and-models.md](architecture/default-parameters-and-models.md) | `config/base.yaml`, `sa_app/config/assembly.py` |
 | Audio loading, transcoding and channels | [engines/audio.md](engines/audio.md) | `sa_core/audio/` |
 | Voice activity detection (VAD) | [engines/vad.md](engines/vad.md) | `sa_core/vad/` |
 | Speaker embeddings and models | [engines/speaker-embeddings.md](engines/speaker-embeddings.md) | `sa_speaker/embedding/`, `sa_speaker/enrollment/centroids.py` |
+| Speaker embedding pipeline and query architecture | [speaker-embedding-pipeline.md](speaker-embedding-pipeline.md) | `sa_speaker/embedding/`, `sa_speaker/search/`, `sa_speaker/matching.py` |
 | Cosine similarity and vector search | [engines/similarity-and-search.md](engines/similarity-and-search.md) | `sa_speaker/search/`, `sa_core/utils/normalization.py` |
 | Recovering from a stale FAISS index | [engines/faiss-index-recovery.md](engines/faiss-index-recovery.md) | `sa_speaker/search/factory.py` |
 | Identification and verification decisions | [engines/identification-and-verification.md](engines/identification-and-verification.md) | `sa_speaker/identification.py` |

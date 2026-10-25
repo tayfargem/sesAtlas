@@ -1015,6 +1015,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "adm.group.vad": {"tr": "Konuşma algılama (VAD)", "en": "Voice activity detection (VAD)"},
     "adm.group.diarization": {"tr": "Diarization", "en": "Diarization"},
     "adm.group.embedding": {"tr": "Konuşmacı gömümü", "en": "Speaker embedding"},
+    "adm.group.fusion": {"tr": "Skor füzyonu", "en": "Score fusion"},
     "adm.group.emotion": {"tr": "Akustik duygu analizi", "en": "Acoustic emotion analysis"},
     "adm.group.stt": {"tr": "Konuşmayı metne çevirme", "en": "Speech to text"},
     "adm.group.tts": {"tr": "Metinden konuşma üretme", "en": "Text to speech"},

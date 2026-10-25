@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.128.4] - 2026-10-26
+
+- fix: Support scalar dictionary mappings in admin settings and document defaults. Add scalar dictionary handling for configuration sections like fusion weights in advanced settings, add fusion i18n label, and provide comprehensive default parameters and ML models documentation.
+
 ## [0.128.3] - 2026-10-26
 
 - fix: Remove redundant channel_mode=split_channels overrides across live stream and analysis. Since multi-channel audio directly splits into independent streams by default without correlation downmixing, explicit channel_mode=split_channels parameter overrides in live_stream, router, and op_process are removed.

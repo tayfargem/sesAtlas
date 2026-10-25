@@ -42,8 +42,17 @@ def _schema_paths(model: type[BaseModel] = ApplicationConfig, prefix: str = "") 
             paths |= _schema_paths(annotation, f"{path}.")
         elif get_origin(annotation) is dict:
             profile = get_args(annotation)[1]
-            for metric in METRICS:
-                paths |= _schema_paths(profile, f"{path}.{metric}.")
+            if isinstance(profile, type) and issubclass(profile, BaseModel):
+                metrics = (
+                    ("cosine", "hamming", "hybrid")
+                    if path.startswith("search.score_calibration")
+                    else METRICS
+                )
+                for metric in metrics:
+                    paths |= _schema_paths(profile, f"{path}.{metric}.")
+            else:
+                for key in getattr(model(), name, None) or {}:
+                    paths.add(f"{path}.{key}")
         else:
             paths.add(path)
     return paths

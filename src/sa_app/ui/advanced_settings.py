@@ -365,13 +365,17 @@ def _collect(
             # Metric profiles: the metrics are data rather than schema, so the keys of
             # the active configuration decide what the form shows.
             profile_model = get_args(annotation)[1]
-            for metric, profile in (raw or {}).items():
-                _collect(
-                    profile_model,
-                    profile if isinstance(profile, Mapping) else {},
-                    f"{path}.{metric}.",
-                    out,
-                )
+            if isinstance(profile_model, type) and issubclass(profile_model, BaseModel):
+                for metric, profile in (raw or {}).items():
+                    _collect(
+                        profile_model,
+                        profile if isinstance(profile, Mapping) else {},
+                        f"{path}.{metric}.",
+                        out,
+                    )
+            else:
+                for key, val in (raw or {}).items():
+                    out.append(_scalar_field(f"{path}.{key}", profile_model, info, val, False))
             continue
         out.append(_scalar_field(path, annotation, info, raw, nullable))
 
