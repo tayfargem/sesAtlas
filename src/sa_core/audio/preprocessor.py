@@ -50,31 +50,32 @@ class AudioPreprocessor:
             up = self.config.target_sample_rate // common
             down = audio.sample_rate // common
             samples = resample_poly(samples, up, down, axis=1).astype(np.float32)
+        samples = self._normalize_amplitude(samples)
         return AudioData(
-            np.ascontiguousarray(np.clip(samples, -1.0, 1.0), dtype=np.float32),
+            np.ascontiguousarray(samples, dtype=np.float32),
             self.config.target_sample_rate,
             audio.source,
             origin_seconds=origin_seconds,
         )
 
+    def _normalize_amplitude(self, samples: np.ndarray) -> np.ndarray:
+        mode = self.config.normalization
+        if mode == "peak":
+            peak = float(np.max(np.abs(samples))) if samples.size > 0 else 0.0
+            if peak > 1.0:
+                samples = samples / peak
+        elif mode == "full_peak":
+            peak = float(np.max(np.abs(samples))) if samples.size > 0 else 0.0
+            if peak > 1e-8:
+                samples = samples / peak
+        elif mode == "soft_clip":
+            samples = np.tanh(samples)
+        elif mode == "none":
+            pass
+        return samples
+
     def streams(self, audio: AudioData) -> list[AudioStream]:
-        mode = self.config.channel_mode
-        split = mode == "split_channels" or (
-            mode == "auto" and audio.channels == 2 and self.config.prefer_channel_separation
-        )
-        if split and mode == "auto":
-            # Strongly correlated channels are normally a stereo microphone/crosstalk copy,
-            # not two independent speakers. Explicit split_channels remains an override.
-            left = audio.samples[0]
-            right = audio.samples[1]
-            left_energy = float(np.mean(left * left))
-            right_energy = float(np.mean(right * right))
-            if min(left_energy, right_energy) < 1e-8:
-                split = False
-            else:
-                correlation = float(np.corrcoef(left, right)[0, 1])
-                split = not np.isfinite(correlation) or correlation < 0.95
-        if split:
+        if self.config.channel_mode != "mono" and audio.channels > 1:
             return [
                 AudioStream(
                     f"CHANNEL_{channel}",

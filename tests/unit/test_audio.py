@@ -28,6 +28,19 @@ def test_stereo_auto_keeps_antiphase_channels_separate(tone_factory):
     assert [item.label for item in streams] == ["CHANNEL_0", "CHANNEL_1"]
 
 
+def test_stereo_auto_keeps_identical_correlated_channels_separate(tone_factory):
+    audio = load_audio(tone_factory("stereo_identical.wav", 440, stereo="identical"))
+    streams = AudioPreprocessor(AudioConfig()).streams(audio)
+    assert [item.label for item in streams] == ["CHANNEL_0", "CHANNEL_1"]
+
+
+def test_multichannel_auto_keeps_all_channels_separate():
+    samples = np.zeros((3, 16000), dtype=np.float32)
+    audio = AudioData(samples, 16000, None)
+    streams = AudioPreprocessor(AudioConfig()).streams(audio)
+    assert [item.label for item in streams] == ["CHANNEL_0", "CHANNEL_1", "CHANNEL_2"]
+
+
 def test_vad_levelled_copy_raises_quiet_signal_without_changing_source():
     source = AudioStream("mono", np.full(16_000, 0.001, dtype=np.float32), 16_000)
 
@@ -259,3 +272,57 @@ def test_enrollment_scope_is_the_default_enforcing_limits(tone_factory):
         AudioPreprocessor(AudioConfig(min_file_duration_seconds=1.0)).preprocess(
             audio, scope="enrollment"
         )
+
+
+def test_peak_normalization_scales_down_signal_exceeding_unity():
+    raw_samples = np.array([[-2.0, -1.0, 0.0, 1.0, 2.0]], dtype=np.float32)
+    audio = AudioData(raw_samples, 16000, None)
+    config = AudioConfig(normalization="peak")
+    processed = AudioPreprocessor(config).preprocess(audio, scope="inference")
+    assert float(np.max(np.abs(processed.samples))) == pytest.approx(1.0)
+    # Shape is proportionally preserved without clipping distortion
+    np.testing.assert_allclose(processed.samples, raw_samples / 2.0)
+
+
+def test_peak_normalization_leaves_quiet_signal_untouched():
+    raw_samples = np.array([[-0.5, 0.0, 0.5]], dtype=np.float32)
+    audio = AudioData(raw_samples, 16000, None)
+    config = AudioConfig(normalization="peak")
+    processed = AudioPreprocessor(config).preprocess(audio, scope="inference")
+    np.testing.assert_array_equal(processed.samples, raw_samples)
+
+
+def test_full_peak_normalization_scales_signal_to_unity():
+    raw_samples = np.array([[-0.4, 0.2, 0.5]], dtype=np.float32)
+    audio = AudioData(raw_samples, 16000, None)
+    config = AudioConfig(normalization="full_peak")
+    processed = AudioPreprocessor(config).preprocess(audio, scope="inference")
+    assert float(np.max(np.abs(processed.samples))) == pytest.approx(1.0)
+    np.testing.assert_allclose(processed.samples, raw_samples / 0.5)
+
+
+def test_soft_clipping_saturates_without_hard_clip():
+    raw_samples = np.array([[-5.0, -1.0, 0.0, 1.0, 5.0]], dtype=np.float32)
+    audio = AudioData(raw_samples, 16000, None)
+    config = AudioConfig(normalization="soft_clip")
+    processed = AudioPreprocessor(config).preprocess(audio, scope="inference")
+    assert float(np.max(np.abs(processed.samples))) <= 1.0
+    np.testing.assert_allclose(processed.samples, np.tanh(raw_samples))
+
+
+def test_none_normalization_allows_unconstrained_amplitudes():
+    raw_samples = np.array([[-2.5, 0.0, 2.5]], dtype=np.float32)
+    audio = AudioData(raw_samples, 16000, None)
+    config = AudioConfig(normalization="none")
+    processed = AudioPreprocessor(config).preprocess(audio, scope="inference")
+    np.testing.assert_array_equal(processed.samples, raw_samples)
+
+
+def test_loader_does_not_clip_raw_audio(tmp_path):
+    import soundfile as sf
+
+    test_wav = tmp_path / "overshot.wav"
+    raw = np.array([[-1.8, 0.0, 1.8]], dtype=np.float32).T
+    sf.write(test_wav, raw, 16000, subtype="FLOAT")
+    loaded = load_audio(test_wav)
+    assert float(np.max(np.abs(loaded.samples))) > 1.5

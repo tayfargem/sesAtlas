@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.128.1] - 2026-10-26
+
+- fix: Add parametric amplitude normalization and remove hard clipping in audio pipeline. Replace np.clip in AudioPreprocessor and load_audio with parametric amplitude normalization (peak, full_peak, soft_clip, and none) configured via AudioConfig.normalization. Update audio engine documentation and add comprehensive unit tests.
+
 ## [0.128.0] - 2026-10-26
 
 - feat: Integrate score-level fusion with CAM++ and ReDimNet2 as defaults. Introduce ScoreFusionConfig supporting weighted_mean, logistic, min, and max strategies, implement MultiModelEmbedder and QueryEmbeddingSet multi-model queries, integrate FusedSpeakerVerifier and FusedSpeakerIdentifier in SpeakerEngine with isolated FAISS indices, and add comprehensive unit test suite.
