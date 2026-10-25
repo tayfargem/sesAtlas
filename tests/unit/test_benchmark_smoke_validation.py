@@ -6,9 +6,12 @@ handle never failed; it must answer 422 and leave no dangling job.
 
 from __future__ import annotations
 
+from typing import get_args
+
 from fastapi.testclient import TestClient
 
 from sa_app.api.app import create_app
+from sa_speaker.config import MatchingMetric
 
 
 def test_builtin_smoke_rejects_unknown_metric_with_422(demo_config):
@@ -24,7 +27,7 @@ def test_builtin_smoke_rejects_unknown_metric_with_422(demo_config):
 
 def test_builtin_smoke_accepts_every_supported_metric(demo_config):
     with TestClient(create_app(demo_config)) as client:
-        for metric in ("cosine", "l2", "hamming", "hybrid"):
+        for metric in get_args(MatchingMetric):
             response = client.post(
                 "/v1/benchmarks/run",
                 json={

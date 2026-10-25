@@ -2,13 +2,17 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.128.0] - 2026-10-26
+
+- feat: Integrate score-level fusion with CAM++ and ReDimNet2 as defaults. Introduce ScoreFusionConfig supporting weighted_mean, logistic, min, and max strategies, implement MultiModelEmbedder and QueryEmbeddingSet multi-model queries, integrate FusedSpeakerVerifier and FusedSpeakerIdentifier in SpeakerEngine with isolated FAISS indices, and add comprehensive unit test suite.
+
 ## [0.127.0] - 2026-10-26
 
 - feat: Add native PyAnnote and NVIDIA NeMo speaker diarization backends. Introduce PyAnnoteDiarizer and NemoDiarizer adapters to sa_core.diarization, expand DiarizationConfig with pyannote and nemo providers, add optional dependency extras, and provide comprehensive unit tests with architecture boundary enforcement.
 
-## [0.127.0] - 2026-10-26
+## [0.126.13] - 2026-10-26
 
-- feat: Integrate score-level fusion with CAM++ and ReDimNet2 as defaults. Introduce ScoreFusionConfig supporting weighted_mean, logistic, min, and max strategies, implement MultiModelEmbedder and QueryEmbeddingSet multi-model queries, integrate FusedSpeakerVerifier and FusedSpeakerIdentifier in SpeakerEngine with isolated FAISS indices, and add comprehensive unit test suite.
+- fix: Remove L2 distance metric and l2_transform from search configuration. Remove L2 distance metric from MatchingMetric, remove l2_transform from SearchConfig schema, update FAISS float similarity and calibration scope, update benchmark metric select options, and update documentation and tests.
 
 ## [0.126.12] - 2026-10-23
 

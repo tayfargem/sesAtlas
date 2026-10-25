@@ -405,3 +405,4 @@ class QueryEmbeddingSet:
     centroid: np.ndarray
     windows: np.ndarray
     weights: np.ndarray
+    model_query_sets: dict[str, Any] = field(default_factory=dict)

@@ -9,7 +9,7 @@ SesAtlas sistemi, ses girişinden başlayıp konuşmacı profili eşleştirmesin
 1. **Ses Yükleme ve Ön İşleme (`sa_core.audio`)**:
    - Giriş sesi `load_audio` ile okunur ve float32 formatında tensöre dönüştürülür.
    - `AudioPreprocessor.preprocess` metodu ile hedef örnekleme frekansına (varsayılan 16 kHz) dönüştürülür. Bu işlemde yalnızca metaveri değiştirilmez; `scipy.signal.resample_poly` üzerinden rasyonel polifaz resampling uygulanır.
-   - Çok kanallı seslerde kanallar arası korelasyon analiz edilir (korelasyon < 0.95 ise kanallar ayrıştırılır; aksi halde mono mix yapılır).
+   - Çok kanallı seslerde kanallar arası korelasyon analiz edilmeden her bir kanal ayrı bir ses olarak işlenir ve bağımsız akışlara (AudioStream) ayrıştırılır.
    - Genlik değerleri `[-1.0, 1.0]` aralığına sınırlandırılır (`np.clip`).
 
 2. **Ses Aktivite Tespiti (VAD) ve Diarization (`sa_core.vad`, `sa_core.diarization`)**:
@@ -214,7 +214,7 @@ $$P(\text{match} \mid S) = \frac{1}{1 + \exp(-(a \cdot S + b))}$$
 |---|---|---|---|---|
 | **Cosine Similarity** | Birim küre üzerinde doğrudan iç çarpım ($\mathbf{q} \cdot \mathbf{r}$) | En temel ve en kararlı metrik; L2 normalize uzayda açısal ayrımı tam yansıtır. | Çok düşük (BLAS GEMM) | Temel çekirdek olarak kullanılmalı. |
 | **Hybrid (Cosine + SimHash)** | $0.8 \cdot \text{cos} + 0.2 \cdot \text{hamming}$ | Rastgele hiperdüzlem izdüşümü ile gürültüye karşı ikinci bir filtre sunar; FAISS binary indeksleriyle uyumludur. | Düşük (popcount vektörizasyonu) | **Katalog aramasında varsayılan kalmalıdır.** |
-| **L2 Distance / Similarity** | $\sqrt{2 - 2\cos}$ dönüşümü | Cosine ile birebir monoton bağlıdır; ayrım gücü cosine ile özdeştir. | İlave karekök işlemi | Doğrudan cosine tercih edilir. |
+| **L2 Distance / Similarity** | $\sqrt{2 - 2\cos}$ dönüşümü | Cosine ile birebir monoton bağlıdır; ayrım gücü cosine ile özdeştir. | İlave karekök işlemi | Doğrudan cosine tercih edilir; search konfigürasyonundan kaldırılmıştır. |
 | **PLDA (Probabilistic Linear Discriminant Analysis)** | Kanal/ortam değişkenliğini ve konuşmacı değişkenliğini ayıran olasılıksal model ($P(\text{same}) / P(\text{diff})$) | Telefon kanalı ve mikrofon uyumsuzluğunda en yüksek teorik başarıyı sunar. | Ayrı bir arka plan kovaryans matrisi ve domain içi eğitim gerektirir. Model bağımsız değildir. | Büyük etiketli çağrı merkezi verisi olduğunda planlanabilir. |
 
 ---
@@ -300,5 +300,5 @@ $$P(\text{match} \mid S) = \frac{1}{1 + \exp(-(a \cdot S + b))}$$
 ## 12. Kalan işler ve önerilen sonraki adımlar
 
 1. **Telefon Bant Eşik Kalibrasyonu**: Gerçek çağrı merkezi çağrıları toplandığında `scripts/calibrate_threshold.py --target-far 0.01` komutu ile telefon profili oluşturulması.
-2. **Skor Füzyonu (Score Fusion)**: İleride birden fazla model eşzamanlı çalıştırılmak istenirse, embedding vektörlerini uç uca eklemek yerine (boyut ve varyans uyuşmazlığı nedeniyle), CAM++ ve ReDimNet2'nin ürettiği skorların lojistik regresyonla birleştirilmesi (Score-level Fusion) tavsiye edilir.
+2. **Skor Füzyonu (Score Fusion)**: [Tamamlandı] `sa_speaker.fusion` modülü ile skor düzeyinde füzyon sisteme entegre edildi. Varsayılan modeller CAM++ ve ReDimNet2 olarak belirlendi (`weighted_mean`, `logistic`, `min`, `max` stratejileri desteklenmektedir).
 3. **Kayıt Veritabanı Yedekliliği**: SQLite ve FAISS indekslerinin senkronizasyonu mevcut `scripts/rebuild_index.py` ile sağlanmaktadır; katalog büyüdükçe bu adım CI/CD boru hattına entegre edilmelidir.

@@ -8,8 +8,9 @@ from .base import SpeakerEmbedder
 class DeterministicFakeEmbedder(SpeakerEmbedder):
     """Small deterministic feature extractor used only by tests and demo config."""
 
-    def __init__(self, dimension: int = 16):
+    def __init__(self, dimension: int = 16, model_key: str = "fake_deterministic"):
         self._dimension = dimension
+        self._model_key = model_key
 
     @property
     def dimension(self) -> int:
@@ -17,7 +18,7 @@ class DeterministicFakeEmbedder(SpeakerEmbedder):
 
     @property
     def model_key(self) -> str:
-        return "fake_deterministic"
+        return self._model_key
 
     def embed(self, audio: np.ndarray, sample_rate: int) -> np.ndarray:
         samples = np.asarray(audio, dtype=np.float32).reshape(-1)

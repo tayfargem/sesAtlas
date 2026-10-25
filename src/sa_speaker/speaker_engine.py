@@ -51,8 +51,8 @@ from sa_speaker.config import (
     copy_settings,
     extract_extraction_config,
 )
-from sa_speaker.embedding import create_embedder
 from sa_speaker.embedding.base import SpeakerEmbedder
+from sa_speaker.embedding.factory import create_embedder, create_embedder_for_model
 from sa_speaker.embedding.windowing import (
     aggregate_query_windows,
     embedding_windows,
@@ -60,6 +60,7 @@ from sa_speaker.embedding.windowing import (
 )
 from sa_speaker.enrollment import EnrollmentService
 from sa_speaker.enrollment.service import ensure_profile_sub_centers
+from sa_speaker.fusion import FusedSpeakerIdentifier, FusedSpeakerVerifier
 from sa_speaker.identification import SpeakerIdentifier, SpeakerVerifier
 from sa_speaker.persistence import SpeakerRepository
 from sa_speaker.search import create_search_backend
@@ -166,6 +167,13 @@ class SpeakerEngine:
         search: SpeakerSearchBackend | None = None,
         enrollment: EnrollmentService | None = None,
         stage_cache_max_entries: int = 8,
+        fusion_embedders: dict[str, SpeakerEmbedder] | None = None,
+        fusion_backends: dict[str, SpeakerSearchBackend] | None = None,
+        fusion_identifiers: dict[str, SpeakerIdentifier] | None = None,
+        fusion_verifiers: dict[str, SpeakerVerifier] | None = None,
+        fusion_enrollments: dict[str, EnrollmentService] | None = None,
+        fused_identifier: FusedSpeakerIdentifier | None = None,
+        fused_verifier: FusedSpeakerVerifier | None = None,
     ):
         self.config = config
         self.preprocessor = preprocessor
@@ -177,8 +185,22 @@ class SpeakerEngine:
         self.repository = repository
         self.search = search
         self.enrollment = enrollment
+        self.fusion_embedders = fusion_embedders or {}
+        self.fusion_backends = fusion_backends or {}
+        self.fusion_identifiers = fusion_identifiers or {}
+        self.fusion_verifiers = fusion_verifiers or {}
+        self.fusion_enrollments = fusion_enrollments or {}
+        self.fused_identifier = fused_identifier
+        self.fused_verifier = fused_verifier
         self._stage_cache = _StageCache(stage_cache_max_entries)
         self._config_fingerprint = compute_fingerprint(extract_extraction_config(config))
+
+    @property
+    def is_fusion(self) -> bool:
+        return bool(
+            (getattr(self.config, "fusion", None) and self.config.fusion.enabled)
+            or self.config.embedding.provider == "fusion"
+        )
 
     def _load(self, path: str | Path, timing: StageTiming):
         start = perf_counter()
@@ -300,6 +322,59 @@ class SpeakerEngine:
         self, stream: AudioStream, segments: list[DiarizedSegment], timing: StageTiming
     ):
         start = perf_counter()
+        if self.is_fusion and self.fusion_embedders:
+            try:
+                windows, durations = extract_windows(
+                    stream,
+                    segments,
+                    window_seconds=self.config.embedding.window_seconds,
+                    hop_seconds=self.config.embedding.window_hop_seconds,
+                    max_windows=self.config.embedding.max_query_windows,
+                    min_segment_seconds=self.config.embedding.min_segment_seconds,
+                )
+            except ValueError as exc:
+                raise NoSpeechDetectedError(
+                    "Speech was found, but no segment met embedding.min_segment_seconds"
+                ) from exc
+
+            primary_name = next(iter(self.fusion_embedders))
+            primary_emb = self.fusion_embedders[primary_name]
+            if hasattr(primary_emb, "embed_batch"):
+                primary_matrix = np.asarray(
+                    primary_emb.embed_batch(windows, stream.sample_rate), dtype=np.float32
+                )
+            else:
+                primary_matrix = np.stack(
+                    [primary_emb.embed(item, stream.sample_rate) for item in windows]
+                )
+            result = aggregate_query_windows(
+                windows,
+                durations,
+                primary_matrix,
+                segment_aggregation=self.config.embedding.segment_aggregation,
+            )
+            model_query_sets = {primary_name: result}
+            for m_name, emb in self.fusion_embedders.items():
+                if m_name == primary_name:
+                    continue
+                if hasattr(emb, "embed_batch"):
+                    matrix = np.asarray(
+                        emb.embed_batch(windows, stream.sample_rate), dtype=np.float32
+                    )
+                else:
+                    matrix = np.stack([emb.embed(item, stream.sample_rate) for item in windows])
+                model_query_sets[m_name] = aggregate_query_windows(
+                    windows,
+                    durations,
+                    matrix,
+                    segment_aggregation=self.config.embedding.segment_aggregation,
+                )
+            result.model_query_sets = model_query_sets
+            timing.embedding_ms += (perf_counter() - start) * 1000
+            if self.config.embedding.segment_aggregation == "centroid":
+                result.weights = np.ones(result.windows.shape[0], dtype=np.float32)
+            return result
+
         try:
             result = embedding_windows(
                 stream,
@@ -377,21 +452,35 @@ class SpeakerEngine:
 
         # Batched embedding call across all windows from all tracks
         all_matrices: np.ndarray | None = None
+        all_matrices_by_model: dict[str, np.ndarray] = {}
         if all_windows:
             start_embed = perf_counter()
             sample_rate = streams[0].sample_rate
-            if hasattr(self.embedder, "embed_batch"):
-                all_matrices = np.asarray(
-                    self.embedder.embed_batch(all_windows, sample_rate), dtype=np.float32
-                )
+            if self.is_fusion and self.fusion_embedders:
+                for m_name, emb in self.fusion_embedders.items():
+                    if hasattr(emb, "embed_batch"):
+                        batch_res = emb.embed_batch(all_windows, sample_rate)
+                        mat = np.asarray(batch_res, dtype=np.float32)
+                    else:
+                        mat = np.stack([emb.embed(item, sample_rate) for item in all_windows])
+                    if mat.ndim != 2 or mat.shape[0] != len(all_windows):
+                        mat = np.stack([emb.embed(item, sample_rate) for item in all_windows])
+                    all_matrices_by_model[m_name] = mat
+                primary_name = next(iter(self.fusion_embedders))
+                all_matrices = all_matrices_by_model[primary_name]
             else:
-                all_matrices = np.stack(
-                    [self.embedder.embed(item, sample_rate) for item in all_windows]
-                )
-            if all_matrices.ndim != 2 or all_matrices.shape[0] != len(all_windows):
-                all_matrices = np.stack(
-                    [self.embedder.embed(item, sample_rate) for item in all_windows]
-                )
+                if hasattr(self.embedder, "embed_batch"):
+                    all_matrices = np.asarray(
+                        self.embedder.embed_batch(all_windows, sample_rate), dtype=np.float32
+                    )
+                else:
+                    all_matrices = np.stack(
+                        [self.embedder.embed(item, sample_rate) for item in all_windows]
+                    )
+                if all_matrices.ndim != 2 or all_matrices.shape[0] != len(all_windows):
+                    all_matrices = np.stack(
+                        [self.embedder.embed(item, sample_rate) for item in all_windows]
+                    )
             timing.embedding_ms += (perf_counter() - start_embed) * 1000
 
         # Score tracks
@@ -420,9 +509,23 @@ class SpeakerEngine:
                     matrix,
                     segment_aggregation=self.config.embedding.segment_aggregation,
                 )
-                result, search_ms, decision_ms = self.identifier.identify_timed(
-                    embedding, label, list(items), metric
-                )
+                if self.is_fusion and self.fused_identifier:
+                    embedding.model_query_sets = {
+                        m_name: aggregate_query_windows(
+                            windows,
+                            durations,
+                            all_matrices_by_model[m_name][start_i:end_i],
+                            segment_aggregation=self.config.embedding.segment_aggregation,
+                        )
+                        for m_name in self.fusion_embedders
+                    }
+                    result, search_ms, decision_ms = self.fused_identifier.identify_timed(
+                        embedding, label, list(items), metric
+                    )
+                else:
+                    result, search_ms, decision_ms = self.identifier.identify_timed(
+                        embedding, label, list(items), metric
+                    )
                 timing.search_ms += search_ms
                 timing.decision_ms += decision_ms
             results.append(result)
@@ -548,8 +651,12 @@ class SpeakerEngine:
                 "Identify expects one speaker stream; use /v1/process for multi-speaker audio"
             )
         embedding, label, query_segments = queries[0]
+        target_identifier = (
+            self.fused_identifier if (self.is_fusion and self.fused_identifier) else self.identifier
+        )
         return [
-            self.identifier.identify(embedding, label, query_segments, metric) for metric in metrics
+            target_identifier.identify(embedding, label, query_segments, metric)
+            for metric in metrics
         ]
 
     def embed_file(self, path: str | Path) -> np.ndarray:
@@ -568,6 +675,28 @@ class SpeakerEngine:
         self, path: str | Path, speaker_id: str, metric: str | None = None
     ) -> VerificationResult:
         embedding = self.embed_query(path)
+        if self.is_fusion and self.fused_verifier and self.fusion_embedders:
+            profiles = {
+                m: self.repository.get_profile(speaker_id, emb.model_key)
+                for m, emb in self.fusion_embedders.items()
+            }
+            references_by_model = {
+                m: self.repository.list_references(emb.model_key, speaker_id, active_only=True)
+                for m, emb in self.fusion_embedders.items()
+            }
+            valid_profiles = {m: p for m, p in profiles.items() if p is not None}
+            if not valid_profiles:
+                return VerificationResult(
+                    speaker_id=speaker_id,
+                    decision="REJECT",
+                    similarity=0.0,
+                    threshold=self.config.verification.similarity_threshold,
+                    metric=metric or self.config.search.metric,
+                    score_components={},
+                )
+            return self.fused_verifier.verify(
+                speaker_id, embedding, valid_profiles, references_by_model, metric
+            )
         profile = self.repository.get_profile(speaker_id, self.embedder.model_key)
         references = self.repository.list_references(
             self.embedder.model_key, speaker_id, active_only=True
@@ -597,6 +726,13 @@ class SpeakerEngine:
         **options: Any,
     ) -> EnrollmentResult:
         """Enroll a speaker through the engine's own enrollment service."""
+        if self.is_fusion and self.fusion_enrollments:
+            primary_res = None
+            for _m, service in self.fusion_enrollments.items():
+                res = service.enroll(speaker_id, files, display_name, **options)
+                if primary_res is None:
+                    primary_res = res
+            return primary_res  # type: ignore[return-value]
         if self.enrollment is None:
             raise SpeakerRecognitionError(
                 "This SpeakerEngine was built without an enrollment service"
@@ -605,6 +741,10 @@ class SpeakerEngine:
 
     def rebuild_index(self) -> None:
         """Refresh the vector index from the catalog after a write."""
+        if self.is_fusion and self.fusion_enrollments:
+            for service in self.fusion_enrollments.values():
+                service.rebuild_search_index()
+            return
         if self.enrollment is not None:
             self.enrollment.rebuild_search_index()
             return
@@ -642,13 +782,142 @@ def create_speaker_engine(
     )
     repository = SpeakerRepository(config.paths.database)
     try:
+        fusion_enabled = bool(
+            (getattr(config, "fusion", None) and config.fusion.enabled)
+            or config.embedding.provider == "fusion"
+        )
+        if fusion_enabled:
+            fusion_models = (
+                list(config.fusion.models)
+                if getattr(config, "fusion", None) and config.fusion.models
+                else ["campplus", "redimnet2"]
+            )
+            fusion_embedders: dict[str, SpeakerEmbedder] = {}
+            fusion_backends: dict[str, SpeakerSearchBackend] = {}
+            fusion_identifiers: dict[str, SpeakerIdentifier] = {}
+            fusion_verifiers: dict[str, SpeakerVerifier] = {}
+            fusion_enrollments: dict[str, EnrollmentService] = {}
+
+            config = copy_settings(
+                config,
+                update={
+                    "search": config.search.model_copy(
+                        update={
+                            "duration_saturation_seconds": (
+                                config.enrollment.duration_saturation_seconds
+                            )
+                        }
+                    )
+                },
+            )
+            vad = create_vad(config.vad, device=config.embedding.device)
+            diarizer = create_diarizer(
+                config.diarization, config.paths.models, device=config.embedding.device
+            )
+
+            for m in fusion_models:
+                m_provider = f"fake_{m}" if config.embedding.provider == "fake" else m
+                m_embedder = create_embedder_for_model(
+                    m_provider, config.embedding, config.paths.models
+                )
+                fusion_embedders[m] = m_embedder
+
+                m_config, _calibrated = apply_calibration(config, m_embedder.model_key)
+                if m_config.search.backend == "faiss":
+                    m_index_path = m_config.paths.index.with_name(
+                        f"{m_config.paths.index.stem}_{m_embedder.model_key}{m_config.paths.index.suffix}"
+                    )
+                    m_config = copy_settings(
+                        m_config,
+                        update={"paths": m_config.paths.model_copy(update={"index": m_index_path})},
+                    )
+
+                if m_config.enrollment.aggregation == "sub_center":
+                    ensure_profile_sub_centers(
+                        repository,
+                        m_embedder.model_key,
+                        max_sub_centers=m_config.enrollment.max_sub_centers,
+                        split_threshold=m_config.enrollment.sub_center_split_threshold,
+                    )
+                else:
+                    repository.clear_sub_centers(m_embedder.model_key)
+
+                m_search = create_search_backend(
+                    m_config,
+                    repository,
+                    m_embedder.model_key,
+                    m_embedder.dimension,
+                    profile_mode=m_config.enrollment.aggregation,
+                    rebuild_on_mismatch=rebuild_search_index_on_mismatch,
+                )
+                fusion_backends[m] = m_search
+
+                fusion_identifiers[m] = SpeakerIdentifier(
+                    m_search,
+                    m_config.identification,
+                    m_config.search.top_k,
+                    enabled=m_config.identification.enabled and m_config.search.enabled,
+                    default_metric=m_config.search.metric,
+                )
+                fusion_verifiers[m] = SpeakerVerifier(
+                    m_config.verification,
+                    m_config.search,
+                    default_metric=m_config.search.metric,
+                )
+                fusion_enrollments[m] = EnrollmentService(
+                    m_config.enrollment,
+                    enrollment_preprocessor,
+                    vad,
+                    m_embedder,
+                    repository,
+                    m_search,
+                    m_config.paths.enrollment,
+                    m_config.embedding,
+                    m_config,
+                    diarizer=diarizer,
+                    registration_preprocessor=registration_preprocessor,
+                )
+
+            fused_identifier = FusedSpeakerIdentifier(
+                fusion_identifiers,
+                config.fusion,
+                top_k=config.search.top_k,
+                default_metric=config.search.metric,
+                open_set=config.identification.open_set,
+            )
+            fused_verifier = FusedSpeakerVerifier(
+                fusion_verifiers,
+                config.fusion,
+            )
+
+            primary_model = fusion_models[0]
+            primary_embedder = fusion_embedders[primary_model]
+            primary_search = fusion_backends[primary_model]
+            primary_identifier = fusion_identifiers[primary_model]
+            primary_verifier = fusion_verifiers[primary_model]
+            primary_enrollment = fusion_enrollments[primary_model]
+
+            return SpeakerEngine(
+                config,
+                preprocessor,
+                vad,
+                diarizer,
+                primary_embedder,
+                primary_identifier,
+                primary_verifier,
+                repository,
+                search=primary_search,
+                enrollment=primary_enrollment,
+                fusion_embedders=fusion_embedders,
+                fusion_backends=fusion_backends,
+                fusion_identifiers=fusion_identifiers,
+                fusion_verifiers=fusion_verifiers,
+                fusion_enrollments=fusion_enrollments,
+                fused_identifier=fused_identifier,
+                fused_verifier=fused_verifier,
+            )
+
         embedder = create_embedder(config.embedding, config.paths.models)
-        # Matching-time reference weighting must follow the enrollment saturation
-        # knob so both stages agree on what "long enough" means. Applied before
-        # calibration so the fingerprint check sees the effective value. The
-        # settings trees are frozen: the effective values are derived as a new
-        # tree this engine (and everyone who adopts `engine.config`) uses, so
-        # the caller's config object is never written to behind its back.
         config = copy_settings(
             config,
             update={

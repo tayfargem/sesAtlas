@@ -24,7 +24,7 @@ from sa_core.utils.device import DevicePreference
 
 
 class EmbeddingConfig(StrictModel):
-    provider: Literal["redimnet2", "campplus", "ecapa", "fake"] = "campplus"
+    provider: Literal["redimnet2", "campplus", "ecapa", "fake", "fusion"] = "campplus"
     model: str = "campplus_cn_common"
     device: DevicePreference = "auto"
     batch_size: int = Field(8, ge=1)
@@ -40,6 +40,40 @@ class EmbeddingConfig(StrictModel):
     def validate_windowing(self) -> "EmbeddingConfig":
         if self.window_hop_seconds > self.window_seconds:
             raise ValueError("embedding.window_hop_seconds cannot exceed window_seconds")
+        return self
+
+
+class ScoreFusionConfig(StrictModel):
+    enabled: bool = False
+    method: Literal["weighted_mean", "logistic", "min", "max"] = "weighted_mean"
+    models: list[str] = Field(default_factory=lambda: ["campplus", "redimnet2"])
+    weights: dict[str, float] = Field(default_factory=lambda: {"campplus": 0.5, "redimnet2": 0.5})
+    logistic_intercept: float = Field(0.0, description="Intercept beta_0 for logistic fusion")
+    logistic_coefficients: dict[str, float] = Field(
+        default_factory=dict, description="Coefficients beta_m for logistic fusion"
+    )
+
+    @model_validator(mode="after")
+    def validate_fusion_models(self) -> "ScoreFusionConfig":
+        if not self.models:
+            raise ValueError("fusion.models cannot be empty")
+        valid_providers = {"campplus", "redimnet2", "ecapa", "fake"}
+        for m in self.models:
+            if m not in valid_providers:
+                raise ValueError(
+                    f"Unknown fusion model: {m!r}. Expected one of {sorted(valid_providers)}"
+                )
+        if self.method == "weighted_mean":
+            if not self.weights or set(self.weights.keys()) != set(self.models):
+                equal_w = round(1.0 / len(self.models), 6)
+                assigned_weights = {m: equal_w for m in self.models}
+                first_model = self.models[0]
+                assigned_weights[first_model] += round(1.0 - sum(assigned_weights.values()), 6)
+                object.__setattr__(self, "weights", assigned_weights)
+            else:
+                total_w = sum(self.weights.values())
+                if abs(total_w - 1.0) > 1e-4:
+                    raise ValueError(f"fusion.weights must sum to 1.0, got {total_w}")
         return self
 
 
@@ -92,13 +126,13 @@ class ScoreCalibrationConfig(StrictModel):
     sigmoid_b: float = Field(0.0, description="Legacy default Platt scaling intercept")
     metric_profiles: dict[str, SigmoidCalibrationProfile] = Field(
         default_factory=lambda: {
-            metric: SigmoidCalibrationProfile() for metric in ("cosine", "l2", "hamming", "hybrid")
+            metric: SigmoidCalibrationProfile() for metric in ("cosine", "hamming", "hybrid")
         }
     )
 
     @model_validator(mode="after")
     def validate_metric_profiles(self) -> "ScoreCalibrationConfig":
-        missing = {"cosine", "l2", "hamming", "hybrid"} - set(self.metric_profiles)
+        missing = {"cosine", "hamming", "hybrid"} - set(self.metric_profiles)
         if missing:
             raise ValueError(
                 "search.score_calibration.metric_profiles is missing: " + ", ".join(sorted(missing))
@@ -106,7 +140,7 @@ class ScoreCalibrationConfig(StrictModel):
         return self
 
     def for_metric(self, metric: str) -> SigmoidCalibrationProfile:
-        profile = self.metric_profiles[metric]
+        profile = self.metric_profiles.get(metric, SigmoidCalibrationProfile())
         if (
             self.enabled
             and not profile.enabled
@@ -119,7 +153,7 @@ class ScoreCalibrationConfig(StrictModel):
         return profile
 
 
-MatchingMetric = Literal["cosine", "l2", "hamming", "hybrid"]
+MatchingMetric = Literal["cosine", "hamming", "hybrid"]
 L2Transform = Literal["linear", "exponential", "squared"]
 
 
@@ -127,7 +161,6 @@ class SearchConfig(StrictModel):
     enabled: bool = True
     backend: Literal["numpy", "faiss"] = "faiss"
     metric: MatchingMetric = "hybrid"
-    l2_transform: L2Transform = "linear"
     top_k: int = Field(5, ge=1)
     reference_top_k: int = Field(200, ge=1)
     centroid_top_k: int = Field(50, ge=1)
@@ -503,6 +536,9 @@ class SpeakerSettings(Protocol):
 
     @property
     def embedding(self) -> EmbeddingConfig: ...
+
+    @property
+    def fusion(self) -> ScoreFusionConfig: ...
 
     @property
     def search(self) -> SearchConfig: ...

@@ -15,6 +15,7 @@ audio:
   analysis_window_seconds: null
   mono_merge: mean
   merge_window_seconds: 1.0
+  normalization: peak
   # How an imported file the analysis path cannot read is normalised. libsndfile
   # covers WAV/FLAC/MP3/OGG but not AAC-in-M4A or WebM, which is what a phone
   # recording and a YouTube stream arrive as; "ffmpeg" transcodes those once at
@@ -46,6 +47,7 @@ diarization:
   clustering_threshold: 0.5
   max_stream_seconds: 0
 embedding: {provider: campplus, model: campplus_cn_common, device: auto, batch_size: 32, min_segment_seconds: 1.0, segment_aggregation: duration_weighted_centroid, window_seconds: 3.0, window_hop_seconds: 1.5, max_query_windows: 6}
+fusion: {enabled: false, method: weighted_mean, models: [campplus, redimnet2], weights: {campplus: 0.5, redimnet2: 0.5}}
 emotion: {enabled: true, provider: emotion2vec, model: emotion2vec_plus_base, device: auto, window_seconds: 10, hop_seconds: 5, min_speech_seconds: 1}
 stt: {enabled: true, provider: faster_whisper, model: ogulcanakca/faster-whisper-small-tr, device: auto, compute_type: int8, output_directory: data/transcripts, language: tr, beam_size: 5, condition_on_previous_text: true, retention_days: 30}
 tts: {enabled: true, provider: antalia_mini, model: cloud0day3/antalia-mini, model_revision: 8a79528770af2ed5cb6d3b9ac1248d370429f272, model_directory: null, variant: fp32, sample_rate: 48000, device: auto, output_directory: data/speech, max_characters: 2000, steps: 8, cfg: 2.0, speed: 0.95, seed: null, eq: true, retention_days: 30, timeout_seconds: 900}

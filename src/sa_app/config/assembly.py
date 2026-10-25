@@ -29,6 +29,7 @@ from sa_speaker.config import (
     EmbeddingConfig,
     EnrollmentConfig,
     IdentificationConfig,
+    ScoreFusionConfig,
     SearchConfig,
     SpeakerManagementConfig,
     VerificationConfig,
@@ -136,6 +137,7 @@ class ApplicationConfig(StrictModel):
     vad: VadConfig = Field(default_factory=lambda: VadConfig())
     diarization: DiarizationConfig = Field(default_factory=lambda: DiarizationConfig())
     embedding: EmbeddingConfig = Field(default_factory=lambda: EmbeddingConfig())
+    fusion: ScoreFusionConfig = Field(default_factory=lambda: ScoreFusionConfig())
     emotion: EmotionConfig = Field(default_factory=lambda: EmotionConfig())
     stt: STTConfig = Field(default_factory=lambda: STTConfig())
     tts: TTSConfig = Field(default_factory=lambda: TTSConfig())

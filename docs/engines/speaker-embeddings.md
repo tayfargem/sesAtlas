@@ -1,6 +1,6 @@
 # Speaker features and embedding models
 
-Status verified: 0.106.2 working tree (2026-10-16)
+Status verified: 0.126.13 working tree (2026-10-26)
 
 ## How is the "speaker character" extracted?
 
@@ -69,19 +69,31 @@ benchmark runs the same enrollment/test files for every model in an isolated tem
 
 The separation matters: sending a ReDimNet2 query against a CAM++ profile is mathematically and semantically invalid; even with equal dimensions, the embedding spaces are not the same.
 
-## Multi-model alternatives
+## Multi-model fusion: Score-level fusion
 
-### 1. Score-level fusion — the recommended first extension
+As of version 0.126.13, score-level fusion is implemented across acoustic embedding models (`sa_speaker.fusion`), avoiding vector concatenation between incompatible latent spaces.
 
-Each model produces a cosine score against its own profile. On a calibration set the scores are mapped to a common scale and combined with a weighted average / logistic regression.
+The default multi-model configuration pairs CAM++ (ModelScope 3D-Speaker) and ReDimNet2 (PyTorch Hub ConvNeXt), configured with equal weights (0.5 / 0.5) and weighted-mean combination by default.
 
 ```text
-ReDimNet2 score ─┐
-CAM++ score ─────┼─> calibration + weighted fusion ─> final decision
-ECAPA score ─────┘
+ReDimNet2 score (model 1) ─┐
+                           ├─> fusion strategy (weighted_mean / logistic / min / max) ─> final fused score
+CAM++ score (model 2) ─────┘
 ```
 
-The advantage is that it never mixes different embedding dimensions and keeps per-model error observable. The disadvantage is that it requires the enrollment and inference cost of all three models.
+### Supported fusion strategies
+
+1. **`weighted_mean`** (default): $s_{\text{fused}} = \sum_m w_m \cdot s_m$ ($\sum w_m = 1.0$). Missing candidate scores fall back gracefully to each model's minimum observed score or 0.0.
+2. **`logistic`**: $s_{\text{fused}} = \sigma\left(\beta_0 + \sum_m \beta_m \cdot s_m\right)$, providing calibrated posterior probabilities via numerically stable sigmoid.
+3. **`min`** / **`max`**: Conservative intersection ($s_{\text{min}} = \min_m s_m$) or optimistic union ($s_{\text{max}} = \max_m s_m$).
+
+### Architecture & Isolation
+
+- **Isolated Indexing**: Each model maintains its own FAISS index file (`index_{model_key}.faiss`) and SQLite references, avoiding feature dimension collisions.
+- **Components Preserved**: Individual model scores are retained in candidate and verification `score_components` (`score_campplus`, `score_redimnet2`, `fused_score`) for auditability.
+- **Configuration**: Activated via `fusion.enabled: true`, `fusion.models: [campplus, redimnet2]`, `fusion.weights: {campplus: 0.5, redimnet2: 0.5}` in `config/base.yaml` or runtime settings.
+
+## Other multi-model alternatives
 
 ### 2. Embedding concatenation
 
