@@ -323,3 +323,74 @@ def test_evaluate_channel_role_empty_and_helpers() -> None:
     assert empty["selective_accuracy"] is None
     assert empty["binomial_p_value_vs_coin_flip"] is None
     assert "n/a" in render_channel_role_markdown(empty)
+
+
+def test_speaker_engine_process_and_serializer_with_channel_role(tmp_path: Path) -> None:
+    from sa_app.api.serializers import processing_payload
+    from sa_app.config import load_config
+    from sa_app.config.assembly import overlay_config
+    from sa_speaker.speaker_engine import create_speaker_engine
+
+    ref_dir = tmp_path / "ivr_refs"
+    ref_dir.mkdir()
+    ivr = _ivr_voice(4.0)
+    customer = _customer_voice(4.0)
+    sf.write(ref_dir / "ivr_01.wav", ivr, 16000)
+
+    stereo_path = tmp_path / "call_right_ours.wav"
+    sf.write(stereo_path, np.stack([customer, ivr], axis=1), 16000)
+
+    base_demo = load_config("config/demo.yaml")
+    enabled_cfg = overlay_config(
+        base_demo,
+        paths={
+            "database": tmp_path / "speakers.db",
+            "index": tmp_path / "speakers.faiss",
+            "enrollment": tmp_path / "enrollment",
+        },
+        audio={"channel_mode": "split_channels", "prefer_channel_separation": True},
+        channel_role={
+            "enabled": True,
+            "references_dir": ref_dir,
+            "min_score": 0.80,
+            "min_margin": 0.10,
+        },
+    )
+    engine = create_speaker_engine(enabled_cfg)
+    try:
+        standalone = engine.detect_channel_role(stereo_path)
+        assert standalone.decision == "OURS_RIGHT"
+        assert standalone.our_channel == 1
+
+        processed = engine.process(stereo_path)
+        assert processed.channel_mode == "split_channels"
+        assert processed.channel_role is not None
+        assert processed.channel_role.decision == "OURS_RIGHT"
+        assert processed.channel_role.our_channel == 1
+        assert processed.channel_role.customer_channel == 0
+
+        roles_by_label = {item.speaker_label: item.channel_role for item in processed.speakers}
+        assert roles_by_label == {"CHANNEL_0": "customer", "CHANNEL_1": "ours"}
+
+        payload = processing_payload(processed)
+        assert "channelRole" in payload
+        assert payload["channelRole"]["decision"] == "OURS_RIGHT"
+        assert payload["channelRole"]["ourChannel"] == 1
+        assert payload["channelRole"]["customerChannel"] == 0
+        assert payload["channelRole"]["scopeNote"] == "initial_head_pre_transfer"
+        payload_roles = {item["speakerLabel"]: item["channelRole"] for item in payload["speakers"]}
+        assert payload_roles == {"CHANNEL_0": "customer", "CHANNEL_1": "ours"}
+    finally:
+        engine.close()
+
+    # Disabled by default -> omitted from ProcessingResult and API payload
+    disabled_cfg = overlay_config(enabled_cfg, channel_role={"enabled": False})
+    engine_off = create_speaker_engine(disabled_cfg)
+    try:
+        processed_off = engine_off.process(stereo_path)
+        assert processed_off.channel_role is None
+        assert all(item.channel_role is None for item in processed_off.speakers)
+        payload_off = processing_payload(processed_off)
+        assert "channelRole" not in payload_off
+    finally:
+        engine_off.close()

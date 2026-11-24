@@ -8,7 +8,7 @@ report. The audio, segment and timing dataclasses they build on live in
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -19,6 +19,23 @@ from sa_core.types import (
     SpeechSegment,
     StageTiming,
 )
+
+ChannelRoleDecision = Literal["OURS_LEFT", "OURS_RIGHT", "UNDETERMINED"]
+
+
+@dataclass(slots=True, frozen=True)
+class ChannelRoleResult:
+    """Result of identifying our channel from the stereo recording head."""
+
+    decision: ChannelRoleDecision
+    our_channel: int | None
+    customer_channel: int | None
+    reason: str
+    scores: tuple[float | None, ...]
+    margin: float | None
+    head_seconds_analyzed: float
+    matched_window_seconds: tuple[float, float] | None = None
+    scope_note: str = "initial_head_pre_transfer"
 
 
 @dataclass(slots=True, frozen=True)
@@ -52,6 +69,9 @@ class SpeakerResult:
     # The similarity threshold this metric's profile actually applied, so a score
     # can be read against the bar that judged it. `None` when no decision ran.
     threshold: float | None = None
+    # Optional channel side role ("ours" | "customer") when IVR channel-role
+    # detection is enabled and resolved a stereo channel assignment.
+    channel_role: str | None = None
 
 
 @dataclass(slots=True)
@@ -68,6 +88,8 @@ class ProcessingResult:
     # Non-fatal notes surfaced to callers, e.g. "diarization skipped for a stream
     # longer than diarization.max_stream_seconds".
     warnings: list[str] = field(default_factory=list)
+    # Initial stereo channel-role decision when `channel_role.enabled` is true.
+    channel_role: ChannelRoleResult | None = None
 
 
 @dataclass(slots=True)

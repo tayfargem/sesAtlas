@@ -93,6 +93,8 @@ def processing_payload(result: Any, emotion: Any | None = None) -> dict[str, Any
         "timing": serialize(result.timing),
         "warnings": list(getattr(result, "warnings", [])),
     }
+    if getattr(result, "channel_role", None) is not None:
+        payload["channelRole"] = serialize(result.channel_role)
     if emotion is not None:
         payload["emotion"] = serialize(emotion)
     return payload

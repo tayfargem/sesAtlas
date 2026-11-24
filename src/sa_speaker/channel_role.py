@@ -20,9 +20,7 @@ recording head.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 import numpy as np
 
@@ -36,26 +34,10 @@ from sa_core.vad.base import VoiceActivityDetector
 from sa_speaker.config import ChannelRoleConfig
 from sa_speaker.embedding.base import SpeakerEmbedder
 from sa_speaker.persistence import SpeakerRepository
-
-ChannelRoleDecision = Literal["OURS_LEFT", "OURS_RIGHT", "UNDETERMINED"]
+from sa_speaker.types import ChannelRoleDecision, ChannelRoleResult
 
 _MIN_WINDOW_RMS = 1e-4
 _AUDIO_EXTENSIONS = frozenset({".wav", ".flac", ".ogg", ".mp3"})
-
-
-@dataclass(slots=True, frozen=True)
-class ChannelRoleResult:
-    """Result of identifying our channel from the stereo recording head."""
-
-    decision: ChannelRoleDecision
-    our_channel: int | None
-    customer_channel: int | None
-    reason: str
-    scores: tuple[float | None, ...]
-    margin: float | None
-    head_seconds_analyzed: float
-    matched_window_seconds: tuple[float, float] | None = None
-    scope_note: str = "initial_head_pre_transfer"
 
 
 def _normalize_references(reference_embeddings: Sequence[np.ndarray]) -> np.ndarray | None:

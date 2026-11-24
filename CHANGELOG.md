@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.130.0] - 2026-11-24
+
+- feat: Wire IVR channel role detection into SpeakerEngine and /v1/process payload. Run optional IVR channel-role detection in SpeakerEngine.process_with_tracks, expose SpeakerEngine.detect_channel_role, attach channel_role to ProcessingResult and per-channel SpeakerResult (ours/customer), serialize channelRole on /v1/process when enabled, and update API documentation and tests.
+
 ## [0.129.0] - 2026-11-24
 
 - feat: Add IVR-based stereo channel role detection and coin-flip evaluation. Add sa_speaker.channel_role to identify our channel (dynamic TTS IVR + agent) from the un-trimmed stereo recording head with explicit UNDETERMINED abstention, switch application-callcenter.yaml to split_channels, add coin-flip evaluation metrics/CLI, and document the external un-trimmed stereo data request.

@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.126.5 working tree (2026-10-21)
+Status verified: 0.130.0 working tree (2026-11-24)
 
 ## Persistent background jobs
 
@@ -258,7 +258,7 @@ packaged `/ui/assets/app.css` / `/ui/assets/app.js`.
 | `POST /v1/identify` | Single-speaker-stream search; `all_metrics=true` returns all four metrics. |
 | `POST /v1/verify` | ACCEPT/REJECT against the claimed single profile. |
 | `POST /v1/diarize` | Temporary speaker time segments. |
-| `POST /v1/process` | All speaker results and timing after channel/diarization. |
+| `POST /v1/process` | All speaker results and timing after channel/diarization. When `channel_role.enabled` is true, responses also carry top-level `channelRole` (`decision`, `ourChannel`, `customerChannel`, `reason`, `scores`, `margin`, `headSecondsAnalyzed`, `matchedWindowSeconds`, `scopeNote`) and per-speaker `channelRole` (`"ours"` \| `"customer"` \| `null`) while keeping `CHANNEL_0`/`CHANNEL_1` labels unchanged. |
 | `POST /v1/process/enroll` | Enrolls one detected speaker of a multi-speaker analysis (JSON: `source`, `speakerLabel`, `mode`, `displayName?`, `speakerId?`). `source` = `{token}` (single upload), `{token, path}` (folder-upload row) or `{path}` (library store or registered folder source). `mode=newPerson` generates a `slug-xxxx` id; `mode=existing` appends the segments to the current person. Enrollment quality checks apply; the strict filter/window rules do not. Unknown `speakerLabel` → 422, expired token → 410, unrecognised path → 422. |
 | `POST /v1/emotion` | Acoustic emotion timeline and summary scores per channel/diarization. |
 | `POST /v1/transcribe` | Turkish transcript with the selected local STT model and persistent run artifacts. Artifact paths are relative to `stt.output_directory`; date folders older than `stt.retention_days` (default 30) are swept before each run. |

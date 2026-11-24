@@ -35,6 +35,7 @@ from sa_core.exceptions import (
     SpeakerRecognitionError,
 )
 from sa_core.types import (
+    AudioData,
     AudioStream,
     DiarizedSegment,
     SpeechSegment,
@@ -45,6 +46,11 @@ from sa_core.utils.request_context import request_id_context
 from sa_core.vad import create_vad
 from sa_core.vad.base import VoiceActivityDetector
 from sa_speaker.calibration import apply_calibration
+from sa_speaker.channel_role import (
+    detect_our_channel,
+    load_reference_embeddings_from_dir,
+    load_reference_embeddings_from_repository,
+)
 from sa_speaker.config import (
     SpeakerSettings,
     compute_fingerprint,
@@ -66,6 +72,7 @@ from sa_speaker.persistence import SpeakerRepository
 from sa_speaker.search import create_search_backend
 from sa_speaker.search.base import SpeakerSearchBackend
 from sa_speaker.types import (
+    ChannelRoleResult,
     EnrollmentResult,
     ProcessingResult,
     SpeakerResult,
@@ -529,6 +536,13 @@ class SpeakerEngine:
                 timing.search_ms += search_ms
                 timing.decision_ms += decision_ms
             results.append(result)
+        channel_role = self._detect_channel_role(audio)
+        if channel_role is not None and channel_role.our_channel is not None:
+            for item, (stream, *_rest) in zip(results, extracted_tracks, strict=False):
+                if stream.source_channel is not None:
+                    item.channel_role = (
+                        "ours" if stream.source_channel == channel_role.our_channel else "customer"
+                    )
         # Disambiguate duplicate matches across tracks within the same recording
         matched_identities: dict[str, int] = {}
         for index, item in enumerate(results):
@@ -555,6 +569,7 @@ class SpeakerEngine:
                         reference_evidence=results[loser_index].reference_evidence,
                         centroid_evidence=results[loser_index].centroid_evidence,
                         threshold=results[loser_index].threshold,
+                        channel_role=results[loser_index].channel_role,
                     )
                 else:
                     matched_identities[item.identity] = index
@@ -583,9 +598,42 @@ class SpeakerEngine:
                 speakers=results,
                 timing=timing,
                 warnings=warnings,
+                channel_role=channel_role,
             ),
             tracks_for_emotion,
         )
+
+    def _run_channel_role(self, audio: AudioData) -> ChannelRoleResult:
+        cfg = self.config.channel_role
+        if cfg.references_dir is not None:
+            references = load_reference_embeddings_from_dir(
+                cfg.references_dir,
+                self.embedder,
+                target_sample_rate=self.config.audio.target_sample_rate,
+            )
+        else:
+            references = load_reference_embeddings_from_repository(
+                self.repository,
+                self.embedder.model_key,
+                speaker_id=cfg.reference_speaker_id,
+            )
+        return detect_our_channel(
+            audio,
+            references,
+            self.embedder,
+            cfg,
+            vad=self.vad if self.config.vad.enabled else None,
+            target_sample_rate=self.config.audio.target_sample_rate,
+        )
+
+    def _detect_channel_role(self, audio: AudioData) -> ChannelRoleResult | None:
+        if not self.config.channel_role.enabled:
+            return None
+        return self._run_channel_role(audio)
+
+    def detect_channel_role(self, path: str | Path) -> ChannelRoleResult:
+        """Identify our stereo channel from the un-trimmed head of ``path``."""
+        return self._run_channel_role(load_audio(path))
 
     def process(self, path: str | Path, metric: str | None = None) -> ProcessingResult:
         result, _ = self.process_with_tracks(path, metric)
