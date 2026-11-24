@@ -105,6 +105,8 @@ data/transcripts/
 data/bulk-enrollment/
 # Generated synthetic speech (tts.output_directory); never commit model output.
 data/speech/
+# Reference IVR voice clips used by channel-role detection; keep recordings out of Git.
+data/ivr-references/
 data/*.npy
 data/*.npz
 

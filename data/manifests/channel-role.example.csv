@@ -1,0 +1,5 @@
+path,our_channel,split,has_transfer
+data/ses_kayitlari/call_001.wav,0,calib,false
+data/ses_kayitlari/call_002.wav,1,calib,false
+data/ses_kayitlari/call_003.wav,0,test,true
+data/ses_kayitlari/call_004.wav,unusable,test,false

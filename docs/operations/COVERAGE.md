@@ -1,7 +1,7 @@
 # Test Coverage Report
 
-Generated: 2026-10-26 00:48 (local) — line coverage, worst first within each group.
-Branch-aware total: 87.2%.
+Generated: 2026-11-24 16:26 (local) — line coverage, worst first within each group.
+Branch-aware total: 87.3%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
 
@@ -9,14 +9,14 @@ Overall line coverage per package:
 
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| sa_app | 7098 | 8141 | 87.2% |
-| sa_core | 1239 | 1362 | 91.0% |
+| sa_app | 7167 | 8209 | 87.3% |
+| sa_core | 1240 | 1362 | 91.0% |
 | sa_stt | 192 | 208 | 92.3% |
-| sa_speaker | 3928 | 4253 | 92.4% |
+| sa_speaker | 4099 | 4432 | 92.5% |
 | sa_emotion | 346 | 363 | 95.3% |
 | sa_tts | 164 | 167 | 98.2% |
 
-## sa_app — 87.2%
+## sa_app — 87.3%
 
 ### streaming — 80.0%
 
@@ -110,7 +110,16 @@ Overall line coverage per package:
 | record_filters.py | 40 | 40 | 100.0% |
 | versions.py | 5 | 5 | 100.0% |
 
-### benchmark — 92.2%
+### config — 92.6%
+
+| File | Covered | Statements | Coverage |
+|---|---:|---:|---:|
+| config\loader.py | 120 | 136 | 88.2% |
+| config\__init__.py | 3 | 3 | 100.0% |
+| config\assembly.py | 73 | 73 | 100.0% |
+| config\models.py | 3 | 3 | 100.0% |
+
+### benchmark — 93.2%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
@@ -121,22 +130,14 @@ Overall line coverage per package:
 | benchmark\runner.py | 154 | 160 | 96.2% |
 | benchmark\emotion.py | 84 | 87 | 96.6% |
 | benchmark\__init__.py | 3 | 3 | 100.0% |
+| benchmark\channel_role.py | 67 | 67 | 100.0% |
 
-### config — 92.5%
-
-| File | Covered | Statements | Coverage |
-|---|---:|---:|---:|
-| config\loader.py | 120 | 136 | 88.2% |
-| config\__init__.py | 3 | 3 | 100.0% |
-| config\assembly.py | 72 | 72 | 100.0% |
-| config\models.py | 3 | 3 | 100.0% |
-
-### ui — 93.8%
+### ui — 94.2%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| ui\i18n.py | 40 | 43 | 93.0% |
 | ui\advanced_settings.py | 188 | 200 | 94.0% |
+| ui\i18n.py | 41 | 43 | 95.3% |
 | ui\__init__.py | 0 | 0 | 100.0% |
 
 ### cli — 99.1%
@@ -180,13 +181,13 @@ Overall line coverage per package:
 | audio\g711.py | 38 | 38 | 100.0% |
 | audio\slicing.py | 6 | 6 | 100.0% |
 
-### vad — 93.3%
+### vad — 93.7%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | vad\base.py | 8 | 10 | 80.0% |
 | vad\__init__.py | 19 | 21 | 90.5% |
-| vad\firered_vad.py | 64 | 70 | 91.4% |
+| vad\firered_vad.py | 65 | 70 | 92.9% |
 | vad\silero_vad.py | 83 | 88 | 94.3% |
 | vad\ten_vad.py | 91 | 96 | 94.8% |
 | vad\placeholders.py | 15 | 15 | 100.0% |
@@ -232,7 +233,7 @@ Overall line coverage per package:
 | factory.py | 14 | 14 | 100.0% |
 | service.py | 24 | 24 | 100.0% |
 
-## sa_speaker — 92.4%
+## sa_speaker — 92.5%
 
 ### embedding — 87.9%
 
@@ -272,15 +273,16 @@ Overall line coverage per package:
 | search\numpy_search.py | 97 | 102 | 95.1% |
 | search\__init__.py | 2 | 2 | 100.0% |
 
-### sa_speaker — 93.7%
+### sa_speaker — 93.9%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | speaker_engine.py | 367 | 418 | 87.8% |
 | fusion.py | 146 | 161 | 90.7% |
 | matching.py | 162 | 174 | 93.1% |
-| config.py | 256 | 266 | 96.2% |
-| __init__.py | 12 | 12 | 100.0% |
+| channel_role.py | 150 | 158 | 94.9% |
+| config.py | 276 | 286 | 96.5% |
+| __init__.py | 13 | 13 | 100.0% |
 | calibration.py | 52 | 52 | 100.0% |
 | identification.py | 56 | 56 | 100.0% |
 | types.py | 267 | 267 | 100.0% |

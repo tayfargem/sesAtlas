@@ -1,6 +1,6 @@
 # Default Parameters and Models Reference
 
-Status verified: 0.128.4 working tree (2026-10-26)
+Status verified: 0.129.0 working tree (2026-11-24)
 
 This document provides a single consolidated reference for all default configuration parameters and machine learning models across SesAtlas engines and application layers.
 
@@ -274,3 +274,18 @@ Additional decision settings:
 | `intra_job_workers` | `4` | `int` | Worker threads per running batch job. |
 | `catalog_maintenance_timeout_seconds` | `30` | `float` | Pause wait budget for catalog writes during active benchmarks. |
 | `thread_budget` | `null` | `int | null` | Native OpenMP/MKL thread budget (`null` auto-detects CPU count). |
+
+### 2.14 Stereo Channel Role Detection (`channel_role`)
+
+| Parameter | Default Value | Type | Description |
+|---|---|---|---|
+| `enabled` | `false` | `bool` | Enables IVR-based stereo channel role detection (`true` in `application-callcenter.yaml`). |
+| `reference_speaker_id` | `ROBOT` | `string` | Reserved catalog speaker ID holding IVR TTS reference embeddings. |
+| `references_dir` | `null` | `Path \| null` | Optional directory of IVR voice clips used instead of catalog lookup. |
+| `head_seconds` | `30.0` | `float` | Maximum un-trimmed head duration (seconds) scanned for the opening IVR announcement. |
+| `min_speech_seconds` | `1.0` | `float` | Minimum speech duration (seconds) required to score a channel head. |
+| `window_seconds` | `3.0` | `float` | Sliding window length (seconds) for IVR voice embedding extraction. |
+| `window_hop_seconds` | `1.5` | `float` | Sliding window hop (seconds) inside the channel head. |
+| `max_windows` | `6` | `int` | Maximum evenly sampled windows scored per channel. |
+| `min_score` | `0.55` | `float` | Minimum cosine similarity required to assign our channel; lower scores abstain (`UNDETERMINED`). |
+| `min_margin` | `0.10` | `float` | Minimum top-vs-other channel score margin required; narrower margins abstain (`AMBIGUOUS`). |

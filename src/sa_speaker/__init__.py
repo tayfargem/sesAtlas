@@ -21,7 +21,14 @@ the same engine; it does not re-implement any of it.
 """
 
 from .calibration import apply_calibration, calibration_fingerprint, calibration_scope
+from .channel_role import (
+    ChannelRoleResult,
+    detect_our_channel,
+    load_reference_embeddings_from_dir,
+    load_reference_embeddings_from_repository,
+)
 from .config import (
+    ChannelRoleConfig,
     EmbeddingConfig,
     EnrollmentConfig,
     IdentificationConfig,
@@ -51,6 +58,8 @@ from .types import (
 SpeakerPipeline = SpeakerEngine
 
 __all__ = [
+    "ChannelRoleConfig",
+    "ChannelRoleResult",
     "EmbeddingConfig",
     "EnrollmentConfig",
     "EnrollmentResult",
@@ -79,4 +88,7 @@ __all__ = [
     "create_embedder",
     "create_search_backend",
     "create_speaker_engine",
+    "detect_our_channel",
+    "load_reference_embeddings_from_dir",
+    "load_reference_embeddings_from_repository",
 ]

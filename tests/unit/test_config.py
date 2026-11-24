@@ -62,20 +62,28 @@ def test_base_yaml_ships_callcenter_skip_defaults():
     assert config.audio.analysis_window_origin == "full"
 
 
-def test_callcenter_profile_activates_tail_window_and_diarization():
+def test_callcenter_profile_keeps_split_channels_and_enables_channel_role():
     config = load_config("config/application-callcenter.yaml")
-    assert config.audio.channel_mode == "mono"
-    assert config.audio.prefer_channel_separation is False
+    assert config.audio.channel_mode == "split_channels"
+    assert config.audio.prefer_channel_separation is True
     assert config.audio.analysis_window_origin == "tail"
     assert config.audio.analysis_window_seconds == 180.0
-    assert config.audio.mono_merge == "energy_select"
     assert config.audio.max_duration_seconds == 1800.0
     assert config.audio.over_duration_policy == "truncate"
     assert config.audio.min_file_duration_seconds == 60.0
     assert config.audio.min_file_size_bytes == 3145728
+    assert config.channel_role.enabled is True
+    assert config.channel_role.reference_speaker_id == "ROBOT"
     assert config.diarization.enabled is True
     assert config.diarization.min_speakers == 2
     assert config.diarization.max_speakers == 6
+
+
+def test_channel_role_config_rejects_invalid_windowing():
+    with pytest.raises(ValidationError):
+        ApplicationConfig(channel_role={"window_seconds": 2.0, "window_hop_seconds": 3.0})
+    with pytest.raises(ValidationError):
+        ApplicationConfig(channel_role={"head_seconds": 2.0, "min_speech_seconds": 3.0})
 
 
 def test_default_configuration_uses_campplus_with_automatic_device_selection():

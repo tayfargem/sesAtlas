@@ -26,6 +26,7 @@ from sa_core.config.models import (
 )
 from sa_emotion.config import EmotionConfig
 from sa_speaker.config import (
+    ChannelRoleConfig,
     EmbeddingConfig,
     EnrollmentConfig,
     IdentificationConfig,
@@ -148,6 +149,7 @@ class ApplicationConfig(StrictModel):
     speaker_management: SpeakerManagementConfig = Field(
         default_factory=lambda: SpeakerManagementConfig()
     )
+    channel_role: ChannelRoleConfig = Field(default_factory=lambda: ChannelRoleConfig())
     benchmark: BenchmarkConfig = Field(default_factory=lambda: BenchmarkConfig())
     api: ApiConfig = Field(default_factory=lambda: ApiConfig())
     logging: LoggingConfig = Field(default_factory=lambda: LoggingConfig())

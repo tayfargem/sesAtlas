@@ -1,16 +1,20 @@
-# Call-center telephony profile: a robot/IVR answers (or starts) each call,
-# stereo channels may swap or mix during transfers, and a single channel can
-# carry several speakers. Analyze the tail window only, downmix with
-# per-window energy selection, and let diarization separate the speakers.
+# Call-center telephony profile: stereo calls carry our side (dynamic TTS IVR
+# announcement + agent) on one channel and the customer on the other, with
+# left/right assignment randomized per call. Channels are kept separate instead
+# of downmixed; `channel_role` identifies our channel from the un-trimmed head
+# of the recording (initial pre-transfer leg — mid-call transfers may swap or
+# mix channels). Enrollment still uses the tail window to avoid enrolling the
+# opening IVR announcement into human profiles.
 extends: base.yaml
 audio:
-  channel_mode: mono
-  prefer_channel_separation: false
+  channel_mode: split_channels
+  prefer_channel_separation: true
   analysis_window_origin: tail
   analysis_window_seconds: 180.0
-  mono_merge: energy_select
   max_duration_seconds: 1800
   over_duration_policy: truncate
+channel_role:
+  enabled: true
 diarization:
   enabled: true
   min_speakers: 2

@@ -1024,6 +1024,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "adm.group.verification": {"tr": "Doğrulama kararı", "en": "Verification decision"},
     "adm.group.enrollment": {"tr": "Konuşmacı kaydı", "en": "Enrolment"},
     "adm.group.speaker_management": {"tr": "Konuşmacı yönetimi", "en": "Speaker management"},
+    "adm.group.channel_role": {"tr": "Kanal rolü tespiti", "en": "Channel role detection"},
     "adm.group.benchmark": {"tr": "Benchmark", "en": "Benchmark"},
     "adm.group.api": {"tr": "API ve güvenlik", "en": "API and security"},
     "adm.summary": {"tr": "Özet", "en": "Summary"},

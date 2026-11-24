@@ -9,6 +9,7 @@ unchanged; only the owning module moves, so the host layer can assemble
 import json
 import warnings
 from hashlib import sha256
+from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from pydantic import Field, model_validator
@@ -21,6 +22,7 @@ from sa_core.config.models import (
     VadConfig,
 )
 from sa_core.utils.device import DevicePreference
+from sa_core.utils.speaker_tags import ROBOT_SPEAKER_ID
 
 
 class EmbeddingConfig(StrictModel):
@@ -514,6 +516,39 @@ class SpeakerManagementConfig(StrictModel):
         return self
 
 
+class ChannelRoleConfig(StrictModel):
+    """IVR-based stereo channel role detection settings.
+
+    Identifies which stereo channel carries our side (dynamic TTS IVR
+    announcement + agent) versus the customer by scoring sliding windows from
+    the un-trimmed head of each channel against reference embeddings of the IVR
+    voice (the enrolled ``ROBOT`` profile or a directory of IVR voice clips).
+
+    Note: when a call is transferred or forwarded mid-call, stereo channels may
+    swap or mix; this detector determines the initial (pre-transfer) channel
+    assignment from the call head.
+    """
+
+    enabled: bool = False
+    reference_speaker_id: str = ROBOT_SPEAKER_ID
+    references_dir: Path | None = None
+    head_seconds: float = Field(30.0, gt=0)
+    min_speech_seconds: float = Field(1.0, gt=0)
+    window_seconds: float = Field(3.0, gt=0)
+    window_hop_seconds: float = Field(1.5, gt=0)
+    max_windows: int = Field(6, ge=1)
+    min_score: float = Field(0.55, ge=-1.0, le=1.0)
+    min_margin: float = Field(0.10, ge=0.0, le=2.0)
+
+    @model_validator(mode="after")
+    def validate_windowing(self) -> "ChannelRoleConfig":
+        if self.window_hop_seconds > self.window_seconds:
+            raise ValueError("channel_role.window_hop_seconds cannot exceed window_seconds")
+        if self.min_speech_seconds > self.head_seconds:
+            raise ValueError("channel_role.min_speech_seconds cannot exceed head_seconds")
+        return self
+
+
 class SpeakerSettings(Protocol):
     """The configuration surface the speaker engine reads.
 
@@ -554,6 +589,9 @@ class SpeakerSettings(Protocol):
 
     @property
     def speaker_management(self) -> SpeakerManagementConfig: ...
+
+    @property
+    def channel_role(self) -> ChannelRoleConfig: ...
 
     @property
     def paths(self) -> PathsConfig: ...

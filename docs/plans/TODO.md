@@ -37,6 +37,7 @@ recorded in `docs/operations/known-limitations.md` and `docs/architecture/config
 
       train/test, to measure the leakage.
 - [ ] Stereo thresholding. Gate: real stereo call recordings with per-channel ground truth.
+- [ ] Calibrate IVR channel-role thresholds (`channel_role.min_score`, `channel_role.min_margin`) and measure real-world correct/wrong/undetermined rates against coin flip. Gate: external un-trimmed stereo call package specified in `docs/plans/data-request.md`.
 - [ ] Richer quality measure. Gate: labelled segment-quality annotations.
 - [ ] Window sampling. Gate: the same real call set as the window-length validation.
 - [ ] Hybrid-metric ablation. Gate: the labelled matching corpus.

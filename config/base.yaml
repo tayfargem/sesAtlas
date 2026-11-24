@@ -93,6 +93,17 @@ enrollment:
   gsm_use_channel_sides: false
   gsm_extract_roles: [customer]
   workers: 4
+channel_role:
+  enabled: false
+  reference_speaker_id: ROBOT
+  references_dir: null
+  head_seconds: 30.0
+  min_speech_seconds: 1.0
+  window_seconds: 3.0
+  window_hop_seconds: 1.5
+  max_windows: 6
+  min_score: 0.55
+  min_margin: 0.10
 benchmark: {enabled: true, warmup_runs: 5, test_runs: 100, models: [redimnet2_b2, campplus, ecapa], history_directory: reports/benchmark-history}
 api:
   max_upload_bytes: 52428800

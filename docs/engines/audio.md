@@ -1,6 +1,6 @@
 # Audio processing
 
-Status verified: 0.126.13 working tree (2026-10-25)
+Status verified: 0.129.0 working tree (2026-11-24)
 
 This document covers the audio pipeline in `sa_core/audio`: loading, transcoding, the pre-flight/duration/window rules and the channel decision. The speech/non-speech decision that runs on the
 resulting mono streams — the VAD backends, benchmarks, robustness and calibration — is in [vad.md](vad.md).
@@ -56,3 +56,7 @@ Multi-channel audio is directly split into independent `AudioStream` instances b
 
 When channel separation is performed, diarization is skipped; the channels are already a physical speaker separation. Enrollment, embed, identify and verify expect a single stream, so with a
 multi-channel result the user must choose mono or use `/v1/process`.
+
+## Stereo channel role detection (IVR head)
+
+When stereo left/right ownership is randomized per call (one channel carries our dynamic TTS IVR announcement + agent, the other carries the customer), `sa_speaker.channel_role.detect_our_channel` identifies our channel from the un-trimmed head (`[0, channel_role.head_seconds]`) of the raw stereo recording before any tail cropping or downmixing. Sliding windows on each channel are embedded and scored against IVR voice reference embeddings (the enrolled `ROBOT` profile or `channel_role.references_dir`). If confidence (`channel_role.min_score`) or channel separation (`channel_role.min_margin`) is not met — or if the input is non-stereo, silent, too short, or lacks references — the detector abstains with `decision="UNDETERMINED"` instead of guessing. Because mid-call transfers or forwarding can swap or mix channels, the decision applies to the initial pre-transfer leg (`scope_note="initial_head_pre_transfer"`).

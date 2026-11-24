@@ -1,6 +1,6 @@
 # Configuration Profiles (shipped yaml layout)
 
-Status verified: 0.126.4 working tree (2026-10-21)
+Status verified: 0.129.0 working tree (2026-11-24)
 
 > **Shipped files:** `config/base.yaml` (full schema), `config/application-docker.yaml`
 > (Docker env-var relocation via `${SPEAKER_DATA_DIR:-/data}` / `${SPEAKER_MODEL_DIR:-/models}`),
@@ -32,20 +32,13 @@ CWD-relative first (a local override), with a fallback to the checkout root's `c
 
 `config/application-callcenter.yaml` applies these deltas on top of `base.yaml`:
 
-- `audio.channel_mode: mono` + `audio.prefer_channel_separation: false` — channel separation
-  is not trusted; the recording is downmixed to a single stream.
-- `audio.mono_merge: energy_select` — the louder channel is picked in every window; crosstalk
-  is not lost even if channel ownership changes.
-- `audio.analysis_window_origin: tail` + `audio.analysis_window_seconds: 180` — only the last
-  3 minutes are processed, to cut the robot/IVR at the start of the call.
-- `audio.max_duration_seconds: 1800` + `over_duration_policy: truncate` — recordings up to 30
-  minutes; the truncation policy remains the last resort.
-- `diarization.enabled: true`, `min_speakers: 2`, `max_speakers: 6` — speakers in every
-  recording are separated with diarization; there is no per-channel identity assumption.
+- `audio.channel_mode: split_channels` + `audio.prefer_channel_separation: true` — stereo channels are kept separate instead of downmixed to mono.
+- `channel_role.enabled: true` — identifies which stereo channel carries our side (dynamic TTS IVR announcement + agent) by scoring sliding windows from the un-trimmed recording head against IVR voice reference embeddings (the enrolled `ROBOT` profile or `channel_role.references_dir`). Calls with low confidence or narrow channel margin return `UNDETERMINED` rather than guessing. Scope: initial pre-transfer leg (mid-call transfers or forwarding may swap or mix channels).
+- `audio.analysis_window_origin: tail` + `audio.analysis_window_seconds: 180` — enrollment processes only the last 3 minutes, so the opening IVR announcement is not enrolled into human speaker profiles.
+- `audio.max_duration_seconds: 1800` + `over_duration_policy: truncate` — recordings up to 30 minutes; the truncation policy remains the last resort.
+- `diarization.enabled: true`, `min_speakers: 2`, `max_speakers: 6` — applies when a single-stream (mono) recording is processed; split stereo streams skip diarization because channels already separate speakers physically.
 
-The `analysis_window_*`, `max_duration_seconds`/`over_duration_policy` and `min_file_duration_seconds`/`min_file_size_bytes`/`skip_policy` values in this profile apply only during **speaker
-enrollment**; single-file inference and emotion analysis process the whole file without these rules, and a benchmark applies them only to its own enrollment phase — its inference/test phase reads the
-whole file. The benchmark examples below set `audio.max_duration_seconds=25` for exactly that reason: to shorten the enrollment phase.
+The `analysis_window_*`, `max_duration_seconds`/`over_duration_policy` and `min_file_duration_seconds`/`min_file_size_bytes`/`skip_policy` values in this profile apply only during **speaker enrollment**; single-file inference, channel-role detection, emotion analysis and benchmark read the un-trimmed audio head/file without these enrollment rules. The benchmark examples below set `audio.max_duration_seconds=25` for exactly that reason: to shorten the enrollment phase.
 
 Equivalent one-liner:
 

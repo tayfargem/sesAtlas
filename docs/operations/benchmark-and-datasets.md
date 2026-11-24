@@ -1,6 +1,6 @@
 # Benchmark, calibration and datasets
 
-Status verified: 0.126.5 working tree (2026-10-21)
+Status verified: 0.129.0 working tree (2026-11-24)
 
 ## How the multi-model benchmark works
 
@@ -146,3 +146,7 @@ The matrix must be run with a speaker-disjoint calibration/test split; the thres
 
 Speaker embeddings aim to be text-independent, but they are not fully language/domain independent either. A model result on English VoxCeleb/LibriSpeech should not be generalized directly to Turkish
 telephone audio. Turkish clean recordings, the Turkish telephone codec, the far microphone and the noise subsets should be reported separately.
+
+## Stereo channel-role evaluation (IVR vs. coin flip)
+
+`scripts/evaluate_channel_role.py` (backed by `sa_app.benchmark.channel_role`) evaluates `sa_speaker.channel_role.detect_our_channel` on a labelled stereo manifest (`path,our_channel,split,has_transfer`; see `data/manifests/channel-role.example.csv`). It reports correct, wrong, and undetermined rates alongside analytical coin-flip baselines (both full-coverage 50/50 guessing and matched-coverage 50/50 guessing on decided calls), Wilson 95% confidence intervals, an exact one-sided binomial p-value against chance, and an undetermined reason breakdown. Thresholds (`channel_role.min_score`, `channel_role.min_margin`) must be tuned on a `calib` split and reported on a held-out `test` split; see `docs/plans/data-request.md` for the un-trimmed stereo recording requirements.
