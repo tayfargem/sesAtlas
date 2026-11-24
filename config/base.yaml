@@ -101,9 +101,10 @@ channel_role:
   min_speech_seconds: 1.0
   window_seconds: 3.0
   window_hop_seconds: 1.5
-  max_windows: 6
+  max_windows: 12
   min_score: 0.55
   min_margin: 0.10
+  echo_attenuation_db: 15.0
 benchmark: {enabled: true, warmup_runs: 5, test_runs: 100, models: [redimnet2_b2, campplus, ecapa], history_directory: reports/benchmark-history}
 api:
   max_upload_bytes: 52428800

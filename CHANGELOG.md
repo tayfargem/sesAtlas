@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.130.1] - 2026-11-24
+
+- fix: Harden IVR channel-role detection, stereo silent-channel handling, and calibration CLI. Tolerate one silent stereo channel in SpeakerEngine.process_with_tracks, cache channel-role reference embeddings thread-safely, add echo_attenuation_db crosstalk guard, keep earliest head windows (default max_windows=12), window and stereo-select reference clips, add --sweep and by_transfer metrics to evaluate_channel_role.py, and record the review in docs/plans/channel-role-hardening.md.
+
 ## [0.130.0] - 2026-11-24
 
 - feat: Wire IVR channel role detection into SpeakerEngine and /v1/process payload. Run optional IVR channel-role detection in SpeakerEngine.process_with_tracks, expose SpeakerEngine.detect_channel_role, attach channel_role to ProcessingResult and per-channel SpeakerResult (ours/customer), serialize channelRole on /v1/process when enabled, and update API documentation and tests.

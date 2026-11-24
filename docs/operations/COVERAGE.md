@@ -1,7 +1,7 @@
 # Test Coverage Report
 
-Generated: 2026-11-24 16:44 (local) — line coverage, worst first within each group.
-Branch-aware total: 87.3%.
+Generated: 2026-11-24 17:01 (local) — line coverage, worst first within each group.
+Branch-aware total: 87.4%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
 
@@ -9,10 +9,10 @@ Overall line coverage per package:
 
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| sa_app | 7168 | 8211 | 87.3% |
+| sa_app | 7195 | 8240 | 87.3% |
 | sa_core | 1240 | 1362 | 91.0% |
 | sa_stt | 192 | 208 | 92.3% |
-| sa_speaker | 4117 | 4451 | 92.5% |
+| sa_speaker | 4180 | 4514 | 92.6% |
 | sa_emotion | 346 | 363 | 95.3% |
 | sa_tts | 164 | 167 | 98.2% |
 
@@ -129,8 +129,8 @@ Overall line coverage per package:
 | benchmark\comparison.py | 37 | 41 | 90.2% |
 | benchmark\runner.py | 154 | 160 | 96.2% |
 | benchmark\emotion.py | 84 | 87 | 96.6% |
+| benchmark\channel_role.py | 94 | 96 | 97.9% |
 | benchmark\__init__.py | 3 | 3 | 100.0% |
-| benchmark\channel_role.py | 67 | 67 | 100.0% |
 
 ### ui — 93.8%
 
@@ -233,7 +233,7 @@ Overall line coverage per package:
 | factory.py | 14 | 14 | 100.0% |
 | service.py | 24 | 24 | 100.0% |
 
-## sa_speaker — 92.5%
+## sa_speaker — 92.6%
 
 ### embedding — 87.9%
 
@@ -273,15 +273,15 @@ Overall line coverage per package:
 | search\numpy_search.py | 97 | 102 | 95.1% |
 | search\__init__.py | 2 | 2 | 100.0% |
 
-### sa_speaker — 94.0%
+### sa_speaker — 94.2%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| speaker_engine.py | 384 | 436 | 88.1% |
+| speaker_engine.py | 421 | 472 | 89.2% |
 | fusion.py | 146 | 161 | 90.7% |
 | matching.py | 162 | 174 | 93.1% |
-| channel_role.py | 137 | 145 | 94.5% |
-| config.py | 276 | 286 | 96.5% |
+| channel_role.py | 162 | 171 | 94.7% |
+| config.py | 277 | 287 | 96.5% |
 | __init__.py | 13 | 13 | 100.0% |
 | calibration.py | 52 | 52 | 100.0% |
 | identification.py | 56 | 56 | 100.0% |

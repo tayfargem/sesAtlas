@@ -20,6 +20,7 @@ from sa_app.benchmark.channel_role import (
     ChannelRoleTrial,
     evaluate_channel_role,
     render_channel_role_markdown,
+    sweep_channel_role_thresholds,
 )
 from sa_app.config import load_config
 from sa_core.audio import load_audio
@@ -89,6 +90,11 @@ def main() -> None:
         default=None,
         help="Optional manifest split filter (e.g. calib or test)",
     )
+    parser.add_argument(
+        "--sweep",
+        action="store_true",
+        help="Include a (min_score, min_margin) threshold calibration grid in the report",
+    )
     parser.add_argument("--report", default=None, help="Output JSON report destination")
     args = parser.parse_args()
 
@@ -108,6 +114,10 @@ def main() -> None:
             references_dir,
             embedder,
             target_sample_rate=config.audio.target_sample_rate,
+            vad=vad,
+            window_seconds=config.channel_role.window_seconds,
+            window_hop_seconds=config.channel_role.window_hop_seconds,
+            min_speech_seconds=config.channel_role.min_speech_seconds,
         )
         reference_source = str(references_dir)
     else:
@@ -124,13 +134,20 @@ def main() -> None:
 
     rows = load_manifest(manifest_path, split=args.split)
     trials: list[ChannelRoleTrial] = []
+    transfer_groups: dict[str, list[ChannelRoleTrial]] = {}
+    scored_calls: list[tuple[int | None, tuple[float | None, float | None], bool]] = []
     details: list[dict[str, Any]] = []
 
     for row in rows:
         audio_path = Path(row["path"])
         expected, unusable = parse_expected_channel(row.get("our_channel"))
+        transfer_flag = (row.get("has_transfer") or "").strip().lower()
         if unusable:
-            trials.append(ChannelRoleTrial(None, None, reason="UNUSABLE", unusable=True))
+            trial = ChannelRoleTrial(None, None, reason="UNUSABLE", unusable=True)
+            trials.append(trial)
+            scored_calls.append((None, (None, None), True))
+            if transfer_flag in {"true", "false"}:
+                transfer_groups.setdefault(transfer_flag, []).append(trial)
             details.append({"path": str(audio_path), "expected": None, "status": "unusable"})
             continue
 
@@ -143,13 +160,19 @@ def main() -> None:
             vad=vad,
             target_sample_rate=config.audio.target_sample_rate,
         )
-        trials.append(
-            ChannelRoleTrial(
-                expected_channel=expected,
-                predicted_channel=result.our_channel,
-                reason=result.reason,
-            )
+        trial = ChannelRoleTrial(
+            expected_channel=expected,
+            predicted_channel=result.our_channel,
+            reason=result.reason,
         )
+        trials.append(trial)
+        scores_pair = (
+            result.scores[0] if len(result.scores) > 0 else None,
+            result.scores[1] if len(result.scores) > 1 else None,
+        )
+        scored_calls.append((expected, scores_pair, False))
+        if transfer_flag in {"true", "false"}:
+            transfer_groups.setdefault(transfer_flag, []).append(trial)
         details.append(
             {
                 "path": str(audio_path),
@@ -159,6 +182,7 @@ def main() -> None:
                 "reason": result.reason,
                 "scores": list(result.scores),
                 "margin": result.margin,
+                "has_transfer": transfer_flag or None,
                 "matched_window_seconds": (
                     list(result.matched_window_seconds)
                     if result.matched_window_seconds is not None
@@ -176,8 +200,15 @@ def main() -> None:
         "reference_source": reference_source,
         "reference_count": len(references),
         **metrics,
-        "files": details,
     }
+    if transfer_groups:
+        report["by_transfer"] = {
+            key: evaluate_channel_role(group_trials)
+            for key, group_trials in sorted(transfer_groups.items())
+        }
+    if args.sweep:
+        report["threshold_sweep"] = sweep_channel_role_thresholds(scored_calls)
+    report["files"] = details
 
     if args.report:
         report_path = Path(args.report)

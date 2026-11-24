@@ -155,3 +155,55 @@ def render_channel_role_markdown(report: dict[str, Any]) -> str:
         _row("Coin flip (matched coverage)", matched),
     ]
     return "\n".join(lines)
+
+
+def sweep_channel_role_thresholds(
+    scored_calls: Sequence[tuple[int | None, tuple[float | None, float | None], bool]],
+    *,
+    min_scores: Sequence[float] = (0.45, 0.50, 0.55, 0.60, 0.65, 0.70),
+    min_margins: Sequence[float] = (0.05, 0.10, 0.15, 0.20),
+) -> list[dict[str, Any]]:
+    """Evaluate a grid of ``(min_score, min_margin)`` pairs on pre-scored stereo calls.
+
+    Each item in ``scored_calls`` is ``(expected_channel, (score_left, score_right), unusable)``.
+    Useful on a ``calib`` split to inspect the risk-coverage tradeoff without re-embedding.
+    """
+    grid: list[dict[str, Any]] = []
+    for min_score in min_scores:
+        for min_margin in min_margins:
+            trials: list[ChannelRoleTrial] = []
+            for expected, scores, unusable in scored_calls:
+                if unusable or expected is None:
+                    trials.append(ChannelRoleTrial(None, None, reason="UNUSABLE", unusable=True))
+                    continue
+                s0, s1 = scores
+                if s0 is None and s1 is None:
+                    trials.append(ChannelRoleTrial(expected, None, reason="NO_SPEECH_IN_HEAD"))
+                    continue
+                v0 = s0 if s0 is not None else float("-inf")
+                v1 = s1 if s1 is not None else float("-inf")
+                best_ch = 0 if v0 >= v1 else 1
+                best_score = scores[best_ch]
+                assert best_score is not None
+                other = scores[1 - best_ch]
+                effective_other = max(0.0, other) if other is not None else 0.0
+                margin = best_score - effective_other
+                if best_score < min_score:
+                    trials.append(ChannelRoleTrial(expected, None, reason="LOW_CONFIDENCE"))
+                elif margin < min_margin:
+                    trials.append(ChannelRoleTrial(expected, None, reason="AMBIGUOUS"))
+                else:
+                    trials.append(ChannelRoleTrial(expected, best_ch, reason="MATCHED"))
+            summary = evaluate_channel_role(trials)
+            grid.append(
+                {
+                    "min_score": min_score,
+                    "min_margin": min_margin,
+                    "correct_rate": summary["correct_rate"],
+                    "wrong_rate": summary["wrong_rate"],
+                    "undetermined_rate": summary["undetermined_rate"],
+                    "coverage": summary["coverage"],
+                    "selective_accuracy": summary["selective_accuracy"],
+                }
+            )
+    return grid

@@ -201,6 +201,8 @@ class SpeakerEngine:
         self.fused_verifier = fused_verifier
         self._stage_cache = _StageCache(stage_cache_max_entries)
         self._config_fingerprint = compute_fingerprint(extract_extraction_config(config))
+        self._channel_role_ref_lock = RLock()
+        self._channel_role_ref_cache: tuple[Any, list[np.ndarray]] | None = None
 
     @property
     def is_fusion(self) -> bool:
@@ -414,10 +416,21 @@ class SpeakerEngine:
         is_multichannel = len(streams) > 1
 
         track_candidates: list[tuple[AudioStream, str, list[DiarizedSegment]]] = []
+        last_no_speech: NoSpeechDetectedError | None = None
+        active_streams = 0
         for stream in streams:
-            segments = self._segments(
-                stream, diarization_used, timing, warnings, is_multichannel=is_multichannel
-            )
+            try:
+                segments = self._segments(
+                    stream, diarization_used, timing, warnings, is_multichannel=is_multichannel
+                )
+            except NoSpeechDetectedError as exc:
+                if not is_multichannel:
+                    raise
+                last_no_speech = exc
+                warnings.append(f"No speech detected on stream '{stream.label}'")
+                track_candidates.append((stream, stream.label, []))
+                continue
+            active_streams += 1
             groups: dict[str, list[DiarizedSegment]] = defaultdict(list)
             for item in segments:
                 groups[item.speaker_label].append(item)
@@ -430,6 +443,8 @@ class SpeakerEngine:
                     )
                 )
                 track_candidates.append((stream, label, items))
+        if is_multichannel and active_streams == 0 and last_no_speech is not None:
+            raise last_no_speech
 
         # Multi-window query extraction across all tracks
         extracted_tracks: list[
@@ -505,7 +520,7 @@ class SpeakerEngine:
                     similarity=None,
                     speech_duration_seconds=sum(item.duration_seconds for item in items),
                     segments=list(items),
-                    reason="INSUFFICIENT_SPEECH",
+                    reason=("NO_SPEECH" if not items else "INSUFFICIENT_SPEECH"),
                 )
             else:
                 start_i, end_i = slice_range
@@ -603,13 +618,55 @@ class SpeakerEngine:
             tracks_for_emotion,
         )
 
-    def _run_channel_role(self, audio: AudioData) -> ChannelRoleResult:
+    def _cached_channel_role_references(self) -> list[np.ndarray]:
         cfg = self.config.channel_role
+        vad = self.vad if self.config.vad.enabled else None
+        if cfg.references_dir is not None:
+            ref_dir = cfg.references_dir
+            if ref_dir.is_dir():
+                entries: list[tuple[str, int, int]] = []
+                for item in sorted(ref_dir.rglob("*")):
+                    if item.is_file():
+                        st = item.stat()
+                        entries.append(
+                            (item.relative_to(ref_dir).as_posix(), st.st_mtime_ns, st.st_size)
+                        )
+                cache_key: Any = (
+                    "dir",
+                    str(ref_dir.resolve()),
+                    self.embedder.model_key,
+                    self.config.audio.target_sample_rate,
+                    cfg.window_seconds,
+                    cfg.window_hop_seconds,
+                    cfg.min_speech_seconds,
+                    tuple(entries),
+                )
+            else:
+                cache_key = ("dir_missing", str(ref_dir))
+        else:
+            cache_key = (
+                "repo",
+                cfg.reference_speaker_id,
+                self.embedder.model_key,
+                self.repository.catalog_revision,
+            )
+
+        with self._channel_role_ref_lock:
+            if (
+                self._channel_role_ref_cache is not None
+                and self._channel_role_ref_cache[0] == cache_key
+            ):
+                return self._channel_role_ref_cache[1]
+
         if cfg.references_dir is not None:
             references = load_reference_embeddings_from_dir(
                 cfg.references_dir,
                 self.embedder,
                 target_sample_rate=self.config.audio.target_sample_rate,
+                vad=vad,
+                window_seconds=cfg.window_seconds,
+                window_hop_seconds=cfg.window_hop_seconds,
+                min_speech_seconds=cfg.min_speech_seconds,
             )
         else:
             references = load_reference_embeddings_from_repository(
@@ -617,6 +674,14 @@ class SpeakerEngine:
                 self.embedder.model_key,
                 speaker_id=cfg.reference_speaker_id,
             )
+
+        with self._channel_role_ref_lock:
+            self._channel_role_ref_cache = (cache_key, references)
+        return references
+
+    def _run_channel_role(self, audio: AudioData) -> ChannelRoleResult:
+        cfg = self.config.channel_role
+        references = self._cached_channel_role_references()
         return detect_our_channel(
             audio,
             references,

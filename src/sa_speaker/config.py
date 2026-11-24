@@ -536,9 +536,10 @@ class ChannelRoleConfig(StrictModel):
     min_speech_seconds: float = Field(1.0, gt=0)
     window_seconds: float = Field(3.0, gt=0)
     window_hop_seconds: float = Field(1.5, gt=0)
-    max_windows: int = Field(6, ge=1)
+    max_windows: int = Field(12, ge=1)
     min_score: float = Field(0.55, ge=-1.0, le=1.0)
     min_margin: float = Field(0.10, ge=0.0, le=2.0)
+    echo_attenuation_db: float = Field(15.0, ge=0.0, le=60.0)
 
     @model_validator(mode="after")
     def validate_windowing(self) -> "ChannelRoleConfig":

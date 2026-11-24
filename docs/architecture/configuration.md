@@ -43,7 +43,7 @@ The `analysis_window_*`, `max_duration_seconds`/`over_duration_policy` and `min_
 Equivalent one-liner:
 
 ```bash
-sesatlas --config config/application-callcenter.yaml identify sample.wav
+sesatlas --config config/application-callcenter.yaml process sample.wav
 ```
 
 ## One-line launch equivalents

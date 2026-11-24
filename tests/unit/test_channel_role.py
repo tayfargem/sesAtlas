@@ -394,3 +394,156 @@ def test_speaker_engine_process_and_serializer_with_channel_role(tmp_path: Path)
         assert "channelRole" not in payload_off
     finally:
         engine_off.close()
+
+
+def test_detect_our_channel_suppresses_attenuated_echo_crosstalk() -> None:
+    embedder = DeterministicFakeEmbedder(dimension=16)
+    ivr = _ivr_voice(4.0)
+    # -20 dB acoustic echo of the exact same IVR leaking onto channel 1
+    echo = (0.1 * ivr).astype(np.float32)
+    refs = [embedder.embed(ivr, 16000)]
+
+    audio = AudioData(np.stack([ivr, echo]), 16000)
+
+    # Without echo guard, amplitude-invariant embeddings tie -> AMBIGUOUS
+    cfg_no_guard = ChannelRoleConfig(
+        enabled=True, min_score=0.80, min_margin=0.10, echo_attenuation_db=0.0
+    )
+    res_no_guard = detect_our_channel(audio, refs, embedder, cfg_no_guard)
+    assert res_no_guard.decision == "UNDETERMINED"
+    assert res_no_guard.reason == "AMBIGUOUS"
+
+    # With default 15 dB echo guard, attenuated crosstalk is suppressed -> OURS_LEFT
+    cfg_guarded = ChannelRoleConfig(
+        enabled=True, min_score=0.80, min_margin=0.10, echo_attenuation_db=15.0
+    )
+    res_guarded = detect_our_channel(audio, refs, embedder, cfg_guarded)
+    assert res_guarded.decision == "OURS_LEFT"
+    assert res_guarded.our_channel == 0
+    assert res_guarded.scores[1] is None
+
+
+def test_speaker_engine_tolerates_one_silent_stereo_channel(tmp_path: Path) -> None:
+    from sa_app.config import load_config
+    from sa_app.config.assembly import overlay_config
+    from sa_speaker.speaker_engine import create_speaker_engine
+
+    ref_dir = tmp_path / "ivr_refs"
+    ref_dir.mkdir()
+    ivr = _ivr_voice(4.0)
+    sf.write(ref_dir / "ivr_01.wav", ivr, 16000)
+
+    stereo_path = tmp_path / "customer_silent.wav"
+    sf.write(stereo_path, np.stack([ivr, np.zeros_like(ivr)], axis=1), 16000)
+
+    cfg = overlay_config(
+        load_config("config/demo.yaml"),
+        paths={
+            "database": tmp_path / "speakers.db",
+            "index": tmp_path / "speakers.faiss",
+            "enrollment": tmp_path / "enrollment",
+        },
+        audio={"channel_mode": "split_channels", "prefer_channel_separation": True},
+        channel_role={
+            "enabled": True,
+            "references_dir": ref_dir,
+            "min_score": 0.80,
+            "min_margin": 0.10,
+        },
+    )
+    engine = create_speaker_engine(cfg)
+    engine.vad = _StubVad({"CHANNEL_0": [SpeechSegment(0.0, 4.0)], "CHANNEL_1": []})
+    try:
+        processed = engine.process(stereo_path)
+        assert processed.channel_role is not None
+        assert processed.channel_role.decision == "OURS_LEFT"
+        by_label = {item.speaker_label: item for item in processed.speakers}
+        assert by_label["CHANNEL_0"].channel_role == "ours"
+        assert by_label["CHANNEL_1"].channel_role == "customer"
+        assert by_label["CHANNEL_1"].reason == "NO_SPEECH"
+        assert any("CHANNEL_1" in msg for msg in processed.warnings)
+    finally:
+        engine.close()
+
+
+def test_speaker_engine_caches_references_dir_and_invalidates_on_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sa_speaker.speaker_engine as engine_mod
+    from sa_app.config import load_config
+    from sa_app.config.assembly import overlay_config
+    from sa_speaker.speaker_engine import create_speaker_engine
+
+    ref_dir = tmp_path / "ivr_refs"
+    ref_dir.mkdir()
+    ivr = _ivr_voice(4.0)
+    customer = _customer_voice(4.0)
+    sf.write(ref_dir / "ivr_01.wav", ivr, 16000)
+
+    stereo_path = tmp_path / "call.wav"
+    sf.write(stereo_path, np.stack([ivr, customer], axis=1), 16000)
+
+    calls = 0
+    real_loader = engine_mod.load_reference_embeddings_from_dir
+
+    def _counting_loader(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return real_loader(*args, **kwargs)
+
+    monkeypatch.setattr(engine_mod, "load_reference_embeddings_from_dir", _counting_loader)
+
+    cfg = overlay_config(
+        load_config("config/demo.yaml"),
+        paths={
+            "database": tmp_path / "speakers.db",
+            "index": tmp_path / "speakers.faiss",
+            "enrollment": tmp_path / "enrollment",
+        },
+        channel_role={"enabled": True, "references_dir": ref_dir, "min_score": 0.80},
+    )
+    engine = create_speaker_engine(cfg)
+    try:
+        assert engine.detect_channel_role(stereo_path).decision == "OURS_LEFT"
+        assert engine.detect_channel_role(stereo_path).decision == "OURS_LEFT"
+        assert calls == 1
+
+        # Adding a new reference file invalidates the cache
+        sf.write(ref_dir / "ivr_02.wav", ivr, 16000)
+        assert engine.detect_channel_role(stereo_path).decision == "OURS_LEFT"
+        assert calls == 2
+    finally:
+        engine.close()
+
+
+def test_load_reference_embeddings_handles_stereo_and_windowing(tmp_path: Path) -> None:
+    embedder = DeterministicFakeEmbedder(dimension=16)
+    ref_dir = tmp_path / "refs"
+    ref_dir.mkdir()
+    ivr_long = _ivr_voice(6.0)
+    sf.write(
+        ref_dir / "stereo_ref.wav", np.stack([np.zeros_like(ivr_long), ivr_long], axis=1), 16000
+    )
+
+    vecs = load_reference_embeddings_from_dir(
+        ref_dir, embedder, window_seconds=3.0, window_hop_seconds=1.5
+    )
+    assert len(vecs) == 3
+    assert all(v.shape == (16,) for v in vecs)
+
+
+def test_sweep_channel_role_thresholds_grid() -> None:
+    from sa_app.benchmark.channel_role import sweep_channel_role_thresholds
+
+    scored = [
+        (0, (0.85, 0.20), False),
+        (1, (0.30, 0.72), False),
+        (0, (0.60, 0.55), False),  # narrow margin 0.05
+        (None, (None, None), True),
+    ]
+    grid = sweep_channel_role_thresholds(scored, min_scores=(0.50, 0.80), min_margins=(0.04, 0.10))
+    assert len(grid) == 4
+    loose = next(row for row in grid if row["min_score"] == 0.50 and row["min_margin"] == 0.04)
+    strict = next(row for row in grid if row["min_score"] == 0.80 and row["min_margin"] == 0.10)
+    assert loose["coverage"] == pytest.approx(1.0)
+    assert strict["coverage"] == pytest.approx(1 / 3, abs=1e-5)

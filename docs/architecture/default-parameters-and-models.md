@@ -286,6 +286,7 @@ Additional decision settings:
 | `min_speech_seconds` | `1.0` | `float` | Minimum speech duration (seconds) required to score a channel head. |
 | `window_seconds` | `3.0` | `float` | Sliding window length (seconds) for IVR voice embedding extraction. |
 | `window_hop_seconds` | `1.5` | `float` | Sliding window hop (seconds) inside the channel head. |
-| `max_windows` | `6` | `int` | Maximum evenly sampled windows scored per channel. |
+| `max_windows` | `12` | `int` | Maximum earliest sliding windows scored per channel head. |
 | `min_score` | `0.55` | `float` | Minimum cosine similarity required to assign our channel; lower scores abstain (`UNDETERMINED`). |
 | `min_margin` | `0.10` | `float` | Minimum top-vs-other channel score margin required; narrower margins abstain (`AMBIGUOUS`). |
+| `echo_attenuation_db` | `15.0` | `float` | Suppresses windows attenuated by at least this many dB relative to simultaneous audio on the other channel (0 disables). |

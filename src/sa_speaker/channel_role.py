@@ -20,6 +20,7 @@ recording head.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from math import log10
 from pathlib import Path
 
 import numpy as np
@@ -38,6 +39,10 @@ from sa_speaker.types import ChannelRoleDecision, ChannelRoleResult
 
 _MIN_WINDOW_RMS = 1e-4
 _AUDIO_EXTENSIONS = frozenset({".wav", ".flac", ".ogg", ".mp3"})
+
+
+def _rms(samples: np.ndarray) -> float:
+    return float(np.sqrt(np.mean(samples * samples))) if samples.size else 0.0
 
 
 def _normalize_references(reference_embeddings: Sequence[np.ndarray]) -> np.ndarray | None:
@@ -60,37 +65,45 @@ def _extract_head_windows(
     stream: AudioStream,
     segments: Sequence[SpeechSegment],
     config: ChannelRoleConfig,
+    *,
+    other_stream: AudioStream | None = None,
 ) -> list[tuple[float, float, np.ndarray]]:
-    """Extract non-silent sliding windows from speech segments in the head."""
+    """Extract the earliest non-silent, non-echo sliding windows from the head."""
     windows: list[tuple[float, float, np.ndarray]] = []
     for segment in segments:
         if segment.duration_seconds < config.min_speech_seconds:
             continue
         if segment.duration_seconds <= config.window_seconds:
-            waveform = slice_samples(stream, segment.start_seconds, segment.end_seconds)
-            if waveform.size and float(np.sqrt(np.mean(waveform * waveform))) >= _MIN_WINDOW_RMS:
-                windows.append((segment.start_seconds, segment.end_seconds, waveform))
-            continue
-        starts: list[float] = [
-            float(value)
-            for value in np.arange(
-                segment.start_seconds,
-                segment.end_seconds - config.window_seconds + 1e-9,
-                config.window_hop_seconds,
-            )
-        ]
-        final_start = segment.end_seconds - config.window_seconds
-        if not starts or final_start - starts[-1] > 1e-6:
-            starts.append(final_start)
-        for start in starts:
-            end = float(start + config.window_seconds)
-            waveform = slice_samples(stream, float(start), end)
-            if waveform.size and float(np.sqrt(np.mean(waveform * waveform))) >= _MIN_WINDOW_RMS:
-                windows.append((float(start), end, waveform))
+            candidates = [(segment.start_seconds, segment.end_seconds)]
+        else:
+            starts: list[float] = [
+                float(value)
+                for value in np.arange(
+                    segment.start_seconds,
+                    segment.end_seconds - config.window_seconds + 1e-9,
+                    config.window_hop_seconds,
+                )
+            ]
+            final_start = segment.end_seconds - config.window_seconds
+            if not starts or final_start - starts[-1] > 1e-6:
+                starts.append(final_start)
+            candidates = [(float(start), float(start + config.window_seconds)) for start in starts]
 
-    if len(windows) > config.max_windows:
-        indices = np.linspace(0, len(windows) - 1, config.max_windows, dtype=int)
-        windows = [windows[int(idx)] for idx in indices]
+        for start, end in candidates:
+            waveform = slice_samples(stream, start, end)
+            our_rms = _rms(waveform)
+            if our_rms < _MIN_WINDOW_RMS:
+                continue
+            if other_stream is not None and config.echo_attenuation_db > 0.0:
+                other_rms = _rms(slice_samples(other_stream, start, end))
+                if other_rms >= _MIN_WINDOW_RMS:
+                    attenuation_db = 20.0 * log10(other_rms / max(our_rms, 1e-12))
+                    if attenuation_db >= config.echo_attenuation_db:
+                        continue
+            windows.append((start, end, waveform))
+            if len(windows) >= config.max_windows:
+                return windows
+
     return windows
 
 
@@ -100,21 +113,21 @@ def _score_channel_head(
     embedder: SpeakerEmbedder,
     config: ChannelRoleConfig,
     vad: VoiceActivityDetector | None,
+    *,
+    other_stream: AudioStream | None = None,
 ) -> tuple[float | None, tuple[float, float] | None]:
     """Score one channel's head against IVR voice references.
 
     Returns ``(best_cosine_score, (window_start, window_end))`` or ``(None, None)``
-    when the channel head contains no usable speech window.
+    when the channel head contains no usable non-echo speech window.
     """
     if vad is not None:
         segments = vad.detect(stream)
     else:
-        rms = (
-            float(np.sqrt(np.mean(stream.samples * stream.samples))) if stream.samples.size else 0.0
-        )
+        rms = _rms(stream.samples)
         segments = [SpeechSegment(0.0, stream.duration_seconds)] if rms >= _MIN_WINDOW_RMS else []
 
-    windows = _extract_head_windows(stream, segments, config)
+    windows = _extract_head_windows(stream, segments, config, other_stream=other_stream)
     if not windows:
         return None, None
 
@@ -215,16 +228,26 @@ def detect_our_channel(
         )
         head_audio = preprocessor.preprocess(head_audio, scope="inference")
 
-    channel_scores: list[float | None] = []
-    channel_windows: list[tuple[float, float] | None] = []
-    for ch in (0, 1):
-        stream = AudioStream(
+    streams = [
+        AudioStream(
             label=f"CHANNEL_{ch}",
             samples=np.ascontiguousarray(head_audio.samples[ch], dtype=np.float32),
             sample_rate=head_audio.sample_rate,
             source_channel=ch,
         )
-        score, window = _score_channel_head(stream, ref_matrix, embedder, config, vad)
+        for ch in (0, 1)
+    ]
+    channel_scores: list[float | None] = []
+    channel_windows: list[tuple[float, float] | None] = []
+    for ch in (0, 1):
+        score, window = _score_channel_head(
+            streams[ch],
+            ref_matrix,
+            embedder,
+            config,
+            vad,
+            other_stream=streams[1 - ch],
+        )
         channel_scores.append(score)
         channel_windows.append(window)
 
@@ -318,8 +341,19 @@ def load_reference_embeddings_from_dir(
     embedder: SpeakerEmbedder,
     *,
     target_sample_rate: int = 16000,
+    vad: VoiceActivityDetector | None = None,
+    window_seconds: float = 3.0,
+    window_hop_seconds: float = 1.5,
+    min_speech_seconds: float = 1.0,
+    max_windows_per_file: int = 4,
 ) -> list[np.ndarray]:
-    """Embed audio files in ``references_dir`` as IVR voice reference vectors."""
+    """Embed audio files in ``references_dir`` as IVR voice reference vectors.
+
+    For multi-channel reference clips, picks the channel with the highest RMS
+    energy so a silent channel never attenuates the reference. Applies optional
+    VAD and sliding-window extraction so reference embeddings match the window
+    distribution used during channel-role detection.
+    """
     if not references_dir.is_dir():
         return []
 
@@ -334,16 +368,46 @@ def load_reference_embeddings_from_dir(
     preprocessor = AudioPreprocessor(
         AudioConfig(
             target_sample_rate=target_sample_rate,
-            channel_mode="mono",
+            channel_mode="split_channels",
             normalization="peak",
         )
+    )
+    ref_window_cfg = ChannelRoleConfig(
+        min_speech_seconds=min_speech_seconds,
+        window_seconds=window_seconds,
+        window_hop_seconds=window_hop_seconds,
+        max_windows=max_windows_per_file,
+        echo_attenuation_db=0.0,
     )
     vectors: list[np.ndarray] = []
     for path in audio_paths:
         raw = load_audio(path)
         prepared = preprocessor.preprocess(raw, scope="inference")
-        mono = preprocessor.merged_stream(prepared).samples
-        if mono.size == 0 or float(np.sqrt(np.mean(mono * mono))) < _MIN_WINDOW_RMS:
+        if prepared.channels > 1:
+            best_ch = max(range(prepared.channels), key=lambda ch: _rms(prepared.samples[ch]))
+            mono = np.ascontiguousarray(prepared.samples[best_ch], dtype=np.float32)
+        else:
+            mono = np.ascontiguousarray(prepared.samples[0], dtype=np.float32)
+        if _rms(mono) < _MIN_WINDOW_RMS:
             continue
-        vectors.append(normalize_l2(embedder.embed(mono, prepared.sample_rate)))
+
+        stream = AudioStream(label=path.name, samples=mono, sample_rate=prepared.sample_rate)
+        if vad is not None:
+            segments = vad.detect(stream)
+        else:
+            segments = [SpeechSegment(0.0, stream.duration_seconds)]
+
+        windows = _extract_head_windows(stream, segments, ref_window_cfg)
+        if not windows:
+            vectors.append(normalize_l2(embedder.embed(mono, prepared.sample_rate)))
+            continue
+
+        waveforms = [item[2] for item in windows]
+        batch = np.asarray(embedder.embed_batch(waveforms, prepared.sample_rate), dtype=np.float32)
+        if batch.ndim == 1:
+            batch = batch.reshape(1, -1)
+        for row in batch:
+            norm = float(np.linalg.norm(row))
+            if norm > 1e-8 and np.all(np.isfinite(row)):
+                vectors.append(row / norm)
     return vectors
