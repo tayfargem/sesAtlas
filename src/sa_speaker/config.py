@@ -163,6 +163,14 @@ class SearchConfig(StrictModel):
     enabled: bool = True
     backend: Literal["numpy", "faiss"] = "faiss"
     metric: MatchingMetric = "hybrid"
+    # Distance-to-similarity mapping for the L2 scorer (`metric_scores` with
+    # metric="l2"), which the multi-metric analysis comparison still scores and
+    # displays even though `search.metric` no longer selects l2 for a run.
+    # The key also stays in the schema for compatibility: configurations saved
+    # by earlier versions (profiles, .gui-local.json, --set overrides) set it,
+    # and StrictModel forbids unknown keys, so removing it stopped those files
+    # loading rather than silencing a dead option.
+    l2_transform: L2Transform = "linear"
     top_k: int = Field(5, ge=1)
     reference_top_k: int = Field(200, ge=1)
     centroid_top_k: int = Field(50, ge=1)

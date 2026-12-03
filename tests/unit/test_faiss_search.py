@@ -174,6 +174,28 @@ def test_ivf_flat_metadata_mismatch_detects_reindex(tmp_path):
         differing.load()
 
 
+@pytest.mark.parametrize("transform", ["linear", "exponential", "squared"])
+def test_float_similarity_scores_l2_like_numpy_for_every_transform(transform):
+    """Backend parity guard: the multi-metric analysis comparison scores the `l2`
+    component through whichever backend is configured, so `search.l2_transform` must
+    map a cosine score to the same similarity on FAISS as on NumPy. A pinned FAISS
+    branch would report two different `l2` columns for one setting.
+
+    Exercises the pure scorer, so it needs no faiss-cpu install to be meaningful.
+    """
+    from sa_speaker.matching import metric_scores
+
+    config = SearchConfig(metric="cosine", l2_transform=transform)
+    query = np.array([[1.0, 0.0, 0.0, 0.0]], dtype=np.float32)
+    references = np.array([[0.0, 1.0, 0.0, 0.0]], dtype=np.float32)
+    numpy_scores, _ = metric_scores(query, references, "l2", config)
+    cosine, _ = metric_scores(query, references, "cosine", config)
+
+    assert FaissSearchBackend._float_similarity(
+        float(cosine[0, 0]), "l2", config.l2_transform
+    ) == pytest.approx(float(numpy_scores[0, 0]), abs=1e-6)
+
+
 def test_config_rejects_unreachable_nprobe():
     with pytest.raises(ValueError):
         FaissConfig(index_type="ivf_flat", nlist=4, nprobe=8)

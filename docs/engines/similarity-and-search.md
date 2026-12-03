@@ -1,6 +1,6 @@
 # Similarity scoring and vector search
 
-Status verified: 0.126.5 working tree (2026-10-21)
+Status verified: 0.130.2 working tree (2026-12-03)
 
 ## Cosine similarity
 
@@ -38,6 +38,8 @@ These repetitions are defensive: an adapter bug must not corrupt the score space
 **Hamming** compares a compact binary sketch of the embeddings instead of the floats.
 
 **Hybrid** blends cosine and hamming; the construction is described below.
+
+L2 distance itself is no longer a selectable `search.metric`, but it is still scored for the analysis screen's multi-metric comparison (`identify` with all metrics, `identify_metrics` in `sa_speaker/speaker_engine.py`), where the distance is mapped back to a similarity through `search.l2_transform` (see "Alternative scorers").
 
 ### SimHash binary codes
 
@@ -98,7 +100,7 @@ The default layout uses `IndexFlatIP + IndexIDMap2`:
 
 The `scoring_version=3` above versions the **retrieval index format** (what the on-disk index contains and how it is queried). It is a different counter from the calibration artifact's
 `scoringVersion` (3, aligned with the retrieval counter when S-norm cohort normalization entered the calibration scope in 0.99.0; artifacts written before that carry 2 and are re-calibrated), which
-versions the **threshold-calibration fingerprint** (windowing, evidence weights, simhash parameters, rerank depth, calibration profiles). The two are checked at different moments — index compatibility
+versions the **threshold-calibration fingerprint** (windowing, evidence weights, simhash parameters, the L2 transform, rerank depth, calibration profiles). The two are checked at different moments — index compatibility
 at every search, calibration compatibility at engine startup — and are bumped independently, so they can drift apart again.
 
 `search.faiss.index_type` takes three values; the binary side follows the float selection:
@@ -184,7 +186,7 @@ the calibration fingerprint.
 ## Threshold calibration artifact
 
 `scripts/calibrate_threshold.py` writes `paths.calibration` (default `data/calibration/matching.json`) from a `left_path,right_path,is_same` trials CSV at a target FAR: per-metric EER and target-FAR
-thresholds, plus a fingerprint of the scoring configuration (`calibration_scope`, scoring version 3 — windowing, evidence weights, simhash parameters, rerank depth, calibration profiles).
+thresholds, plus a fingerprint of the scoring configuration (`calibration_scope`, scoring version 3 — windowing, evidence weights, simhash parameters, the L2 transform, rerank depth, calibration profiles). The L2 transform is in the scope because the per-metric thresholds were measured on the score scale that transform produced, so switching it re-invalidates the artifact.
 
 At engine startup `apply_calibration` (`sa_speaker/calibration.py`) loads this artifact: when the fingerprint matches the active configuration and model key, the calibrated target-FAR thresholds
 replace the per-metric identification and verification thresholds (the cosine top-level fields are mirrored too, because cosine reads them). The script never rewrites YAML; the artifact is applied at
@@ -202,7 +204,7 @@ runtime only. With `search.require_calibration=true` a missing or stale artifact
 
 ## Alternative scorers
 
-- **Euclidean/L2:** monotonically related to cosine on normalized vectors ($\sqrt{2-2\cos}$); cosine is preferred directly in search.
+- **Euclidean/L2:** monotonically related to cosine on normalized vectors ($\sqrt{2-2\cos}$); cosine is preferred directly in search. The multi-metric analysis comparison still shows the L2 view, mapped to a similarity through `search.l2_transform`: `linear` (`1 − d/2`, the default), `exponential` (`exp(−d)`, sharper separation) or `squared` (`1 − (d/2)²`, punishes large distances more). Both backends apply the same transform to their float hits, so the L2 column does not depend on `search.backend`.
 - **PLDA:** can model the speaker embedding distribution; needs training/domain adaptation
   data.
 - **Mahalanobis / metric learning:** a learned distance for the domain; overfit risk on a
@@ -239,6 +241,7 @@ All matching weights are configurable through YAML:
 | `search.duration_saturation_seconds` | 10.0 | reference duration at which the quality weight saturates (synced from `enrollment.duration_saturation_seconds`) |
 | `search.simhash_bits` | 256 | SimHash code length in bits (fixed) |
 | `search.simhash_seed` | 1701 | SimHash hyperplane seed (deterministic codes) |
+| `search.l2_transform` | linear | L2 distance-to-similarity transform (linear/exponential/squared) for the analysis multi-metric comparison |
 | `search.vad_activity_weight` | 0.0 | reference speech-activity weight |
 | `search.snr_weight` | 0.0 | reference SNR weight |
 | `search.snr_saturation_db` | 20.0 | SNR saturation level in dB |

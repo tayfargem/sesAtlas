@@ -333,6 +333,17 @@ def test_l2_transform_variants(transform):
     assert "l2" in components
 
 
+def test_search_config_l2_transform_reaches_the_l2_scorer():
+    """The declared `search.l2_transform` must reach the L2 scorer, not be read
+    through a getattr default that always fell back to linear."""
+    query = np.array([[1.0, 0.0]], dtype=np.float32)
+    refs = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32)
+    score, _ = metric_scores(query, refs, "l2", SearchConfig(l2_transform="exponential"))
+    linear, _ = metric_scores(query, refs, "l2", SearchConfig(l2_transform="linear"))
+    assert score[0, 0] == pytest.approx(1.0)
+    assert score[0, 1] < linear[0, 1]
+
+
 def test_l2_exponential_provides_stronger_separation():
     class LinearConfig:
         simhash_bits = 256

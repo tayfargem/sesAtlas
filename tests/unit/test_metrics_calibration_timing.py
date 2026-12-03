@@ -177,6 +177,18 @@ def test_calibration_scope_tracks_score_scale_settings():
     assert calibration_fingerprint(changed, "model") != baseline
 
 
+def test_calibration_scope_tracks_l2_transform():
+    """The L2 transform maps the `l2` scores the multi-metric analysis comparison
+    decides on, so an artifact calibrated under one transform must not survive a
+    change of it: the setting reaches the calibration fingerprint."""
+    config = ApplicationConfig()
+    baseline = calibration_fingerprint(config, "model")
+    assert calibration_scope(config, "model")["l2Transform"] == config.search.l2_transform
+
+    changed = _updated(config, search={"l2_transform": "exponential"})
+    assert calibration_fingerprint(changed, "model") != baseline
+
+
 def test_engine_checks_calibration_after_saturation_normalization(tmp_path):
     """The engine derives search.duration_saturation_seconds from the
     enrollment knob; the fingerprint check must see that effective value, not

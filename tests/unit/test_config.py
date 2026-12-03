@@ -402,6 +402,27 @@ def test_gui_json_configuration_is_preferred_on_restart(monkeypatch, tmp_path):
     assert load_config().audio.max_duration_seconds == 900
 
 
+def test_saved_gui_state_with_l2_transform_still_loads(monkeypatch, tmp_path):
+    """Regression for 0.128.2: dropping `search.l2_transform` from the schema made
+    every `.gui-local.json` saved by an earlier version fail validation, so the app
+    refused to start with `Extra inputs are not permitted`. Saved documents must keep
+    loading whatever version wrote them."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SPEAKER_CONFIG", raising=False)
+    Path("config").mkdir(parents=True, exist_ok=True)
+    Path("config/base.yaml").write_text("audio: {max_duration_seconds: 300}\n", encoding="utf-8")
+    Path(".gui-local.json").write_text(
+        json.dumps({"search": {"metric": "hybrid", "l2_transform": "linear"}}), encoding="utf-8"
+    )
+    config = load_config()
+    assert config.search.l2_transform == "linear"
+
+
+def test_l2_transform_rejects_unknown_value():
+    with pytest.raises(ValidationError):
+        ApplicationConfig.model_validate({"search": {"l2_transform": "logarithmic"}})
+
+
 def test_default_config_falls_back_to_the_source_checkout(monkeypatch, tmp_path):
     """Run from an arbitrary directory with no config/: the default resolves
     against the checkout root instead of failing to load."""
