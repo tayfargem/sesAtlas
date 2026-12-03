@@ -31,7 +31,7 @@ only moved, so there is a single name per key on the whole page.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -470,7 +470,12 @@ def _coerce(entry: AdvancedField, submitted: Any) -> Any:
     return text
 
 
-def merge_advanced_form(config: ApplicationConfig, form: Mapping[str, Any]) -> dict[str, Any]:
+def merge_advanced_form(
+    config: ApplicationConfig,
+    form: Mapping[str, Any],
+    *,
+    rendered: Iterable[str] | None = None,
+) -> dict[str, Any]:
     """Overlay a submitted advanced form onto the active configuration.
 
     A browser posts an unticked checkbox as an absent key, so absence is a value
@@ -478,9 +483,16 @@ def merge_advanced_form(config: ApplicationConfig, form: Mapping[str, Any]) -> d
     send and is reported as an error rather than silently reset. The result is a raw
     mapping, and the caller validates it, which is what enforces the cross-field
     rules of the schema.
+
+    A filtered page submits only its own controls. ``rendered`` names those controls:
+    keys outside it keep their current value, while a rendered-but-absent checkbox
+    still means false. Without it the full form keeps the strict all-fields contract.
     """
     merged = config.model_dump(mode="json")
+    offered = None if rendered is None else set(rendered)
     for entry in iter_advanced_fields(merged):
+        if offered is not None and entry.path not in offered:
+            continue
         if entry.kind != KIND_CHECKBOX and entry.path not in form:
             raise ValueError(f"{entry.path} was not submitted")
         _assign(merged, entry.path, _coerce(entry, form.get(entry.path, "")))

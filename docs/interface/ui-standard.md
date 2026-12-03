@@ -1,6 +1,6 @@
 # UI standard — as built
 
-Status verified: 0.126.5 working tree (2026-10-21)
+Status verified: 0.130.3 working tree (2026-12-03)
 
 **Status:** this is the governing UI document. The operator/admin UI described here is implemented and live; this file records the rules it must keep obeying, not a proposal.
 
@@ -78,7 +78,8 @@ All five browser libraries load from a CDN. Vendoring is an open resilience deci
     The remaining keys sit in native `<details>` disclosures grouped by top-level section, each
     showing how many settings it holds. The filter is a `GET` that re-renders a narrowed page
     rather than a client-side hide, so rule 6 holds and it works with scripting unavailable; it
-    is a separate form from the settings form so filtering cannot discard an unsubmitted edit.
+    is a separate form from the settings form so filtering cannot discard an unsubmitted edit. A
+    filtered submit changes only the keys on that page, including unticking a rendered checkbox.
     Validate reports how many keys *would* change, which sizes the edit before the rebuild that
     the apply notice warns about.
 

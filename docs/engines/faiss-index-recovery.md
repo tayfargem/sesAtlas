@@ -1,6 +1,6 @@
 # Recovering from a FAISS index mismatch
 
-Status verified: 0.126.5 working tree (2026-10-21)
+Status verified: 0.130.3 working tree (2026-12-03)
 
 ## Symptom
 
@@ -21,9 +21,9 @@ indicate the index files are stale or incomplete.
 
 ## Safe fix
 
-1. In the Settings screen set the **Index mismatch** field to `rebuild`.
-2. Save and apply the settings. The application rebuilds the FAISS index from the active
-   SQLite profiles that fit the selected embedding model.
+1. In Ayarlar / Settings find `search.on_mismatch` (the settings filter can narrow to that key) and set it to `rebuild`.
+2. Save and apply the settings. A filtered submit now changes only the keys on that filtered page; the application rebuilds the FAISS index from the
+   active SQLite profiles that fit the selected embedding model.
 3. Afterwards you may set the option back to `fail`. The `fail` default is kept because it
    makes unexpected catalog/index differences visible.
 

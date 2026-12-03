@@ -1,6 +1,6 @@
 # Test Coverage Report
 
-Generated: 2026-12-03 12:28 (local) — line coverage, worst first within each group.
+Generated: 2026-12-03 20:01 (local) — line coverage, worst first within each group.
 Branch-aware total: 87.4%.
 Regenerate with `make coverage`; the Coverage CI workflow refreshes these pages
 as an artifact whenever the tests or the source under test change.
@@ -9,7 +9,7 @@ Overall line coverage per package:
 
 | Package | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| sa_app | 7190 | 8240 | 87.3% |
+| sa_app | 7198 | 8244 | 87.3% |
 | sa_core | 1247 | 1362 | 91.6% |
 | sa_stt | 192 | 208 | 92.3% |
 | sa_speaker | 4186 | 4518 | 92.7% |
@@ -34,11 +34,11 @@ Overall line coverage per package:
 | api/operations/analysis.py | 56 | 66 | 84.8% |
 | api/operations/__init__.py | 15 | 15 | 100.0% |
 
-### api/routers — 82.3%
+### api/routers — 82.4%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
-| api/routers/ui.py | 1502 | 1886 | 79.6% |
+| api/routers/ui.py | 1507 | 1887 | 79.9% |
 | api/routers/enrollment.py | 186 | 231 | 80.5% |
 | api/routers/analysis.py | 289 | 358 | 80.7% |
 | api/routers/sources.py | 164 | 184 | 89.1% |
@@ -132,12 +132,12 @@ Overall line coverage per package:
 | benchmark/channel_role.py | 94 | 96 | 97.9% |
 | benchmark/__init__.py | 3 | 3 | 100.0% |
 
-### ui — 93.8%
+### ui — 93.9%
 
 | File | Covered | Statements | Coverage |
 |---|---:|---:|---:|
 | ui/i18n.py | 40 | 43 | 93.0% |
-| ui/advanced_settings.py | 188 | 200 | 94.0% |
+| ui/advanced_settings.py | 191 | 203 | 94.1% |
 | ui/__init__.py | 0 | 0 | 100.0% |
 
 ### cli — 99.1%

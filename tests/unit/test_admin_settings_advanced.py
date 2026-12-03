@@ -196,6 +196,65 @@ def test_filter_without_a_match_says_so(demo_config) -> None:
     assert translate("adm.filter_no_match", "tr") in page.text
 
 
+def _rendered_paths(dumped: dict[str, Any], needle: str) -> list[str]:
+    form = settings_form(dumped, needle=needle)
+    return [field.path for field in form.pinned] + [
+        field.path for group in form.groups for field in group.fields
+    ]
+
+
+def test_filtered_form_applies_only_the_matching_key(demo_config) -> None:
+    """A filtered page posts only its controls, and that submit changes only them."""
+    failing = demo_config.model_copy(
+        update={"search": demo_config.search.model_copy(update={"on_mismatch": "fail"})}
+    )
+    dumped = failing.model_dump(mode="json")
+    rendered = _rendered_paths(dumped, "on_mismatch")
+    assert rendered == ["search.on_mismatch"]
+
+    with TestClient(create_app(failing)) as client:
+        page = client.get("/ui/admin/settings?filter=on_mismatch")
+        assert 'name="_rendered" value="search.on_mismatch"' in page.text
+        assert 'name="filter" value="on_mismatch"' in page.text
+        assert 'action="/ui/admin/settings?filter=on_mismatch"' in page.text
+        assert 'hx-post="/ui/admin/settings?filter=on_mismatch"' in page.text
+        response = client.post(
+            "/ui/admin/settings",
+            data={
+                "action": "apply",
+                "filter": "on_mismatch",
+                "_rendered": rendered,
+                "search.on_mismatch": "rebuild",
+            },
+            follow_redirects=False,
+        )
+        active = client.get("/v1/config").json()["config"]
+
+    assert response.status_code == 303
+    assert response.headers["location"].endswith("&filter=on_mismatch")
+    expected = {**dumped, "search": {**dumped["search"], "on_mismatch": "rebuild"}}
+    assert active == expected
+
+
+def test_filtered_form_can_untick_a_rendered_checkbox(demo_config) -> None:
+    """An absent checkbox is false only when its control was actually on the page."""
+    dumped = demo_config.model_dump(mode="json")
+    rendered = _rendered_paths(dumped, "vad.enabled")
+    assert rendered == ["vad.enabled"]
+
+    with TestClient(create_app(demo_config)) as client:
+        response = client.post(
+            "/ui/admin/settings",
+            data={"action": "apply", "filter": "vad.enabled", "_rendered": rendered},
+            follow_redirects=False,
+        )
+        active = client.get("/v1/config").json()["config"]
+
+    assert response.status_code == 303
+    expected = {**dumped, "vad": {**dumped["vad"], "enabled": False}}
+    assert active == expected
+
+
 def test_promoted_keys_do_not_render_twice(demo_config) -> None:
     """A pinned key appears once on the page: in the promoted tier, not again in
     its section group."""

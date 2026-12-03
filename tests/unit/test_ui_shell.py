@@ -776,6 +776,30 @@ def test_the_duplicate_merge_actions_confirm_first(demo_config) -> None:
         assert "hx-confirm" in attrs, "a duplicate merge does not confirm"
 
 
+def test_a_failed_duplicate_check_still_renders_the_catalog(demo_config, monkeypatch) -> None:
+    """The opt-in cross-check can fail; its missing report must not break the page."""
+    from sa_app.api.routers import ui as ui_router
+
+    original = ui_router.build_coherence_report
+
+    def failing_report(*args, **kwargs):
+        if kwargs.get("checks") == {"duplicates"}:
+            raise RuntimeError("yinelenen arama kullanılamıyor")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(ui_router, "build_coherence_report", failing_report)
+
+    with TestClient(create_app(demo_config), raise_server_exceptions=False) as client:
+        response = client.get("/ui/catalog?duplicates=1")
+
+    assert response.status_code == 200
+    assert "yinelenen arama kullanılamıyor" in response.text
+    card = re.search(r'<section id="duplicates".*?</section>', response.text, re.S)
+    assert card, "the catalog page has no duplicates card"
+    assert translate("cat.dup.failed", "tr") in card.group(0)
+    assert translate("cat.dup.idle", "tr") not in card.group(0)
+
+
 def _is_destructive(action: str) -> bool:
     """Whether a catalog form target removes catalog state rather than restoring it."""
     if "/restore" in action:

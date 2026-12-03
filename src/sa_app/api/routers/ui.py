@@ -3328,6 +3328,7 @@ async def apply_admin_settings(request: Request):
     state = request.app.state.service_state
     hx_request = bool(request.headers.get("HX-Request"))
     action = str(form.get("action", "apply")).strip() or "apply"
+    needle = str(form.get("filter", "")).strip()
 
     def fail(message: str, *, status_code: int = 422, values: dict[str, Any] | None = None) -> Any:
         if hx_request:
@@ -3337,7 +3338,8 @@ async def apply_admin_settings(request: Request):
     if action not in _ADVANCED_ACTIONS:
         return fail(_msg(request, "error.unknown_settings_action"))
     try:
-        merged = merge_advanced_form(state.config, form)
+        rendered = [value for value in form.getlist("_rendered") if isinstance(value, str)]
+        merged = merge_advanced_form(state.config, form, rendered=rendered if needle else None)
     except (TypeError, ValueError) as exc:
         return fail(_config_error(exc))
     try:
@@ -3363,7 +3365,6 @@ async def apply_admin_settings(request: Request):
     if hx_request:
         return _settings_region(request, notice=notice)
     redirect = f"/ui/admin/settings?notice={_ADVANCED_ACTIONS[action]}&changed={changed}"
-    needle = request.query_params.get("filter", "").strip()
     if needle:
         redirect = f"{redirect}&filter={quote(needle)}"
     return RedirectResponse(redirect, status_code=303)

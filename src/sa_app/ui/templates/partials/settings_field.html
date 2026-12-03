@@ -4,6 +4,10 @@
    type. `field` is an AdvancedField; the label is the dotted key, which is what an
    administrator recognises in config/*.yaml and --set key=value. #}
 <div class="advanced-field">
+  {# The server needs to know which controls this submission actually rendered:
+     a filtered page posts only its matches, and an unticked checkbox is otherwise
+     indistinguishable from a field the filter left out. #}
+  <input type="hidden" name="_rendered" value="{{ field.path }}">
   {% if field.kind == 'checkbox' %}
     <label class="choice" for="{{ field.element_id }}"><input type="checkbox" id="{{ field.element_id }}" name="{{ field.path }}" value="1" {% if field.checked %}checked{% endif %}><span>{{ field.path }}{% if field.help %}<small>{{ field.help }}</small>{% endif %}</span></label>
   {% else %}

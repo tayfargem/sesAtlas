@@ -35,12 +35,13 @@
       {% endif %}
     </form>
 
-    <form method="post" action="/ui/admin/settings" class="stack-form"
-          hx-post="/ui/admin/settings"
+    <form method="post" action="/ui/admin/settings{% if settings_form.filtering %}?filter={{ settings_form.needle | urlencode }}{% endif %}" class="stack-form"
+          hx-post="/ui/admin/settings{% if settings_form.filtering %}?filter={{ settings_form.needle | urlencode }}{% endif %}"
           hx-target="#admin-settings-region"
           hx-swap="outerHTML"
           hx-validate="true">
       {% if settings_form.filtering %}
+        <input type="hidden" name="filter" value="{{ settings_form.needle }}">
         <p class="form-status">{{ t('adm.filter_partial_warning') }}</p>
       {% endif %}
 

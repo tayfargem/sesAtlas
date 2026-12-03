@@ -756,6 +756,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "tr": "Denetim henüz çalıştırılmadı.",
         "en": "The check has not been run yet.",
     },
+    "cat.dup.failed": {
+        "tr": "Yinelenen denetimi tamamlanamadı; katalog kayıtları yine de listeleniyor.",
+        "en": "The duplicate check could not be completed; the catalog records are still listed.",
+    },
     "cat.no_issues": {
         "tr": "Bütünlük kontrollerinde bir sorun bulunmadı.",
         "en": "The integrity checks found no problem.",

@@ -2,6 +2,10 @@
 
 All notable changes to SesAtlas are documented here. The format follows the project's `{type}(sesatlas MAJOR.MINOR.PATCH)` commit convention.
 
+## [0.130.3] - 2026-12-03
+
+- fix: Apply only the rendered keys on a filtered settings submit and tolerate a failed duplicate check. A filtered admin settings page posts only its own controls, so the submit now carries each rendered dotted path and changes nothing outside that set; an unticked rendered checkbox still means false, while the unfiltered form keeps the strict all-fields contract. The catalog page also stops treating a failed duplicate cross-check as an unrun or disabled check: it keeps listing the speakers and says the check could not be completed, with the cause left in the page error. Adds regression tests for both paths and refreshes the API/UI, recovery and coverage docs.
+
 ## [0.130.2] - 2026-12-03
 
 - fix: Restore saved L2 transform setting and align scorer backends. Reintroduce search.l2_transform in the strict config schema so saved profiles and .gui-local.json files load, make FAISS apply the configured transform like NumPy, and include it in the calibration fingerprint. Adds regression tests for saved GUI state, invalid values, backend parity, and fingerprint invalidation; refreshes the L2 docs and coverage report.

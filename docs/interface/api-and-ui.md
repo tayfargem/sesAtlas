@@ -1,6 +1,6 @@
 # REST API, web interface and configuration
 
-Status verified: 0.130.0 working tree (2026-11-24)
+Status verified: 0.130.3 working tree (2026-12-03)
 
 ## Persistent background jobs
 
@@ -187,14 +187,16 @@ operation rather than at the hosting screen. Unknown `?operation=` values are ig
   set. Connected rows are grouped; merging keeps the most-referenced speaker (ties by
   alphabetical order) and is irreversible, so it asks for confirmation — as do the
   speaker/reference deletes. "Merge all candidates" merges every group at once.
+  If the cross-check itself fails, the catalog still renders: the page error carries the cause and the card says the check could not be completed,
+  rather than treating the missing report as "not run" or disabled.
 - `/ui/admin/settings`, `/ui/admin/benchmarks`, `/ui/admin/system`: separated admin
   area. The settings page edits the whole `ApplicationConfig` schema in two tiers: the
   routinely-changed keys render open in a promoted tier at the top, every other key
   lives in a collapsible section group, and no key renders twice. A server-side filter
   (`GET ?filter=needle`) narrows the page to matching keys and reports "shown of total",
   so a narrow result is distinguishable from an empty one; the filter is a GET form of
-  its own so it cannot discard an unsubmitted edit. `/ui/admin/settings/advanced` is
-  retired and 307-redirects to the settings page, carrying an active filter along.
+  its own so it cannot discard an unsubmitted edit. Submitting a filtered page changes only the keys it shows: each control sends its dotted path, so an unchecked box is
+  still distinguishable from a key the filter hid. `/ui/admin/settings/advanced` is retired and 307-redirects to the settings page, carrying an active filter along.
   Benchmarks list history per
   run and each run opens `/ui/admin/benchmarks/{id}` (scores, settings, scope, per-speaker,
   confusions, raw report). System shows the service state.

@@ -129,6 +129,10 @@
   </div>
   {% if not duplicates_checked %}
     <p class="muted catalog-note">{{ t('cat.dup.idle') }}</p>
+  {% elif duplicates is none %}
+    {# A failed cross-check leaves no report. The page error above carries the
+       cause; say so here instead of claiming the check was never run or disabled. #}
+    <p class="muted catalog-note">{{ t('cat.dup.failed') }}</p>
   {% elif not duplicates.get('enabled') %}
     <p class="muted catalog-note">{{ t('cat.dup.disabled') }}</p>
   {% else %}
